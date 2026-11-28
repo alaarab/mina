@@ -6,8 +6,13 @@ fail() {
     exit 1
 }
 
-if [[ $# -ne 1 ]]; then
-    fail "Usage: $0 <archive-path>"
+require_project_build_number=false
+if [[ ${1:-} == --project-build-number ]]; then
+    require_project_build_number=true
+    shift
+fi
+if [[ $# -ne 1 || $1 == -* ]]; then
+    fail "Usage: $0 [--project-build-number] <archive-path>"
 fi
 
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/project.yml"
@@ -42,9 +47,13 @@ for bundle in "$app" "$widgets" "$watch"; do
 done
 
 marketing_version=$(project_version MARKETING_VERSION)
-# release.py sets the build number per upload, so the app's own value is the
-# reference; App Store Connect rejects extensions whose build differs from it.
-build_version=$(plist_value "$app" CFBundleVersion string)
+if [[ "$require_project_build_number" == true ]]; then
+    build_version=$(project_version CURRENT_PROJECT_VERSION)
+else
+    # release.py assigns a separate build number for each upload.
+    build_version=$(plist_value "$app" CFBundleVersion string)
+fi
+[[ "$build_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || fail "Invalid build number '$build_version'"
 for bundle in "$app" "$widgets" "$watch"; do
     expect_value "$bundle" CFBundleShortVersionString string "$marketing_version"
     expect_value "$bundle" CFBundleVersion string "$build_version"
