@@ -256,9 +256,16 @@ Siri can match them without launching the app.
 
 See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions behind it: no server, iCloud private database with explicit sharing, data protection on the store, Nanit token in a non-syncing Keychain item, privacy manifests, redacted lock-screen widgets.
 
-## Releasing
+## Release
 
-See [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md). `scripts/release.py` archives and uploads to TestFlight with an App Store Connect API key.
+CI checks the store metadata and builds and inspects an unsigned Release archive on every PR.
+On the release Mac, run `scripts/release.py --export-only` to export the signed build.
+Once the CloudKit Production schema is deployed and verified, run `scripts/release.py --schema-deployed` to upload.
+Use `--build-number` with the value of `CURRENT_PROJECT_VERSION` in `project.yml` if the local build counter differs.
+Run `scripts/check-archive.sh` on the archive path printed by `release.py`.
+Run `python3 scripts/asc-fill.py`, `python3 scripts/asc-prepare.py`, then `python3 scripts/asc-stage-review.py`.
+The staging script never submits for review.
+See [docs/TESTFLIGHT.md](docs/TESTFLIGHT.md) for signing and CloudKit setup.
 
 ## Layout
 
