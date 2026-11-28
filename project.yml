@@ -201,7 +201,8 @@ schemes:
       debugEnabled: false
       targets:
         - MinaTests
-        - MinaUITests
+        - name: MinaUITests
+          skippedTests: [TrailerTour]
   TrailerTour:
     build:
       targets:
