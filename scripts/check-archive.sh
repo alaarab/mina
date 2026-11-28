@@ -42,11 +42,13 @@ for bundle in "$app" "$widgets" "$watch"; do
 done
 
 marketing_version=$(project_version MARKETING_VERSION)
-build_version=$(project_version CURRENT_PROJECT_VERSION)
+# release.py sets the build number per upload, so the app's own value is the
+# reference; App Store Connect rejects extensions whose build differs from it.
+build_version=$(plist_value "$app" CFBundleVersion string)
 for bundle in "$app" "$widgets" "$watch"; do
     expect_value "$bundle" CFBundleShortVersionString string "$marketing_version"
+    expect_value "$bundle" CFBundleVersion string "$build_version"
 done
-expect_value "$app" CFBundleVersion string "$build_version"
 expect_value "$app" ITSAppUsesNonExemptEncryption bool false
 
 for bundle in "$app" "$widgets"; do
