@@ -23,6 +23,7 @@ jobs:
       - run: python -m pip install --require-hashes -r requirements.txt
       - run: python -m pip check
       - run: python scripts/check-tooling.py
+      - run: python scripts/check-release.py
       - run: git diff --check
 
   ios:
@@ -37,7 +38,7 @@ jobs:
           xcodegen generate
       - name: Foundation tests
         run: python3 scripts/test-age-core.py
-      - name: Build app, widgets and watch; run all unit and UI tests
+      - name: Build app, widgets and watch and run simulator tests
         run: |
           set -o pipefail
           xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
@@ -56,3 +57,31 @@ jobs:
             ${{ runner.temp }}/Mina.xcresult
             ${{ runner.temp }}/mina-xcode.log
           retention-days: 1
+
+  release-archive:
+    name: Release archive (unsigned)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build Release archive
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Mina.xcodeproj -scheme Mina -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mina.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            DEVELOPMENT_TEAM=MINATEST01 2>&1 | tee "$RUNNER_TEMP/mina-archive.log"
+      - name: Check archive
+        run: scripts/check-archive.sh "$RUNNER_TEMP/Mina.xcarchive"
+      - name: Archive build log
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-archive-log
+          path: ${{ runner.temp }}/mina-archive.log
+          retention-days: 1
+          if-no-files-found: ignore
