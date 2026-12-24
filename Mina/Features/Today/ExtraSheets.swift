@@ -6,6 +6,7 @@ import SwiftUI
 struct ExtraSheet: View {
     let kind: EntryKind
     let unit: VolumeUnit
+    let birthDate: Date?
     let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -33,9 +34,10 @@ struct ExtraSheet: View {
 
     private let bodyUnit = Prefs.bodyUnit
 
-    init(kind: EntryKind, unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
+    init(kind: EntryKind, unit: VolumeUnit, birthDate: Date? = nil, onSave: @escaping (EntryDraft) throws -> Void) {
         self.kind = kind
         self.unit = unit
+        self.birthDate = birthDate
         self.onSave = onSave
         _amount = State(initialValue: unit == .ounces ? 3 : 90)
         _growth = State(initialValue: GrowthInput(unit: Prefs.bodyUnit))
@@ -73,7 +75,7 @@ struct ExtraSheet: View {
                         }
                     }
                 case .growth:
-                    GrowthFields(growth: $growth)
+                    GrowthFields(growth: $growth, birthDate: birthDate, date: start)
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
@@ -206,6 +208,8 @@ struct MeasureRow: View {
     @Binding var value: Double
     /// What it was in the log, in the editor.
     var opened: Double?
+    /// The number in the other unit, where it may be that one.
+    var converted: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -217,7 +221,7 @@ struct MeasureRow: View {
         } else {
             HStack { Text(title).accessibilityHidden(true); input }
         }
-        LimitNotice(text: quantity.problem(value, opened: opened))
+        LimitNotice(text: quantity.problem(value, opened: opened) ?? converted)
     }
 
     @ViewBuilder
@@ -233,21 +237,30 @@ struct MeasureRow: View {
 /// Weight, length and head, for a new growth entry and for fixing one.
 struct GrowthFields: View {
     @Binding var growth: GrowthInput
+    let birthDate: Date?
+    /// When she was measured.
+    let date: Date
 
     var body: some View {
         Section("Weight") {
             if growth.unit.isImperial {
-                MeasureRow(title: "Pounds", quantity: .pounds, value: $growth.fields.pounds, opened: growth.shown.pounds)
+                MeasureRow(title: "Pounds", quantity: .pounds, value: $growth.fields.pounds, opened: growth.shown.pounds,
+                           converted: growth.poundsInKilograms(birthDate: birthDate, on: date))
                 MeasureRow(title: "Ounces", quantity: growth.ounces, value: $growth.fields.ounces, opened: growth.shown.ounces)
                 LimitNotice(text: growth.ouncesInPounds)
             } else {
-                MeasureRow(title: "Weight", quantity: .kilograms, value: $growth.fields.kilograms, opened: growth.shown.kilograms)
+                row("Weight", .kilograms, $growth.fields.kilograms, opened: growth.shown.kilograms)
             }
         }
         Section("Length and head") {
-            MeasureRow(title: "Length", quantity: .length(growth.unit), value: $growth.fields.length, opened: growth.shown.length)
-            MeasureRow(title: "Head", quantity: .head(growth.unit), value: $growth.fields.head, opened: growth.shown.head)
+            row("Length", .length(growth.unit), $growth.fields.length, opened: growth.shown.length)
+            row("Head", .head(growth.unit), $growth.fields.head, opened: growth.shown.head)
         }
+    }
+
+    private func row(_ title: String, _ quantity: Quantity, _ value: Binding<Double>, opened: Double) -> MeasureRow {
+        MeasureRow(title: title, quantity: quantity, value: value, opened: opened,
+                   converted: quantity.inOtherUnit(value.wrappedValue, opened: opened, birthDate: birthDate, on: date))
     }
 }
 

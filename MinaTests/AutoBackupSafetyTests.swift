@@ -90,6 +90,10 @@ final class AutoBackupSafetyTests: XCTestCase {
         let small = URL(fileURLWithPath: "/dev/shm")
         guard FileManager.default.fileExists(atPath: small.path) else { throw XCTSkip("needs a small disk") }
         func spare() throws -> Int { try XCTUnwrap(FileManager.default.attributesOfFileSystem(forPath: small.path)[.systemFreeSize] as? NSNumber).intValue }
+        // Another run of the tests in the same container fills it too.
+        let turn = open(small.appendingPathComponent("mina-tests.lock").path, O_CREAT | O_RDWR, 0o644)
+        defer { close(turn) }
+        XCTAssertEqual(flock(turn, LOCK_EX), 0)
         guard try (4_000_000..<200_000_000).contains(spare()) else { throw XCTSkip("needs a small disk") }
         backups = AutoBackup(root: root(in: small))
         backups.freeSpace = { _ in .max }

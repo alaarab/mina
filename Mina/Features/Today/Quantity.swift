@@ -61,10 +61,11 @@ enum Quantity: Equatable {
     /// Whether this can be saved. A number that is in the log already can stay,
     /// whatever it is: `opened` is what the editor showed at first.
     func takes(_ value: Double, opened: Double? = nil) -> Bool {
-        // To what a field shows: steps of 0.1 drift, and "20.29" is 20.2884.
-        func shown(_ value: Double) -> Double { (value * 100).rounded() / 100 }
-        return range.contains(shown(value)) || opened.map(shown) == shown(value)
+        range.contains(Self.shown(value)) || opened.map(Self.shown) == Self.shown(value)
     }
+
+    /// To what a field shows: steps of 0.1 drift, and "20.29" is 20.2884.
+    private static func shown(_ value: Double) -> Double { (value * 100).rounded() / 100 }
 
     /// Why Save is off. Nil too for a number that isn't finished, like the 9 of 98.6.
     func problem(_ value: Double, opened: Double? = nil) -> String? {
@@ -97,6 +98,50 @@ enum Quantity: Equatable {
         default:
             return nil
         }
+    }
+
+    // MARK: The other unit
+
+    /// The number in both units, "48 in is 122 cm.", where it may have been read
+    /// off in the other one.
+    ///
+    /// It only converts and never holds up Save: a girl born at 3 lb has it under
+    /// every weight, so it says nothing about the number, or her. Nil past the
+    /// limit, where `problem` speaks, and for a number that was there already.
+    ///
+    /// `milk` is a bottle here. What is pumped or stashed varies too much to tell.
+    func inOtherUnit(_ value: Double, opened: Double? = nil, birthDate: Date?, on date: Date, calendar: Calendar = .current) -> String? {
+        guard value > 0, takes(value), opened.map(Self.shown) != Self.shown(value) else { return nil }
+        func fits(_ other: Double, butNot typed: Double, _ kind: GrowthStandards.MeasureKind) -> Bool {
+            GrowthStandards.fits(other, butNot: typed, kind: kind, birthDate: birthDate, on: date, calendar: calendar)
+        }
+        let poundGrams = Measure.gramsPerOunce * 16
+        let converted: String?
+        switch self {
+        case .milk(let unit):
+            // Milliliters typed as ounces: 10 and 15, and in her first month 5.
+            // Most others are past the limit. 6 to 8 oz are usual later on, and
+            // nobody takes 180 ml for ounces.
+            let isNewborn = birthDate.flatMap { ChildAge.months(birthDate: $0, on: date, calendar: calendar) }.map { $0 < 1 } ?? false
+            guard unit == .ounces, value >= (isNewborn ? 5 : 10) else { return nil }
+            converted = VolumeUnit.milliliters.format(ml: unit.milliliters(fromDisplay: value))
+        case .pounds:
+            guard fits(value, butNot: value * poundGrams / 1000, .weight) else { return nil }
+            converted = Measure.weight(grams: value * poundGrams, unit: .metric)
+        case .kilograms:
+            guard fits(value * poundGrams / 1000, butNot: value, .weight) else { return nil }
+            converted = Measure.weight(grams: value * 1000, unit: .imperial)
+        case .length(let unit), .head(let unit):
+            let kind: GrowthStandards.MeasureKind = self == .length(unit) ? .length : .head
+            // Both in cm: what it is as inches, and as centimeters.
+            let (asInches, asCM) = (value * Measure.cmPerInch, value)
+            guard unit.isImperial ? fits(asCM, butNot: asInches, kind) : fits(asInches, butNot: asCM, kind) else { return nil }
+            // Whole centimeters are enough to see it is the wrong unit.
+            converted = unit.isImperial ? "\(VolumeUnit.trim(asInches.rounded())) cm" : Measure.length(cm: asCM, unit: .imperial, label: "")
+        case .stash, .ounces, .temperature:
+            return nil
+        }
+        return converted.map { "\(VolumeUnit.trim(value)) \(self.unit.symbol) is \($0)." }
     }
 
     // MARK: Steps
