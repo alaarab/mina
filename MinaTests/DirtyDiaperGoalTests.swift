@@ -15,6 +15,12 @@ final class DirtyDiaperGoalTests: XCTestCase {
         XCTAssertNil(target(28), "month 2: every few days can be fine")
     }
 
+    /// `ageDays` 0 is day 1. Three was asked for from birth, when one is normal.
+    func testTheGoalClimbsOverTheFirstDays() {
+        XCTAssertTrue(Guidance.stage(forAgeDays: 0).diapers[0].contains("Day 1: at least 1 wet and 1 stool"))
+        XCTAssertEqual((0...4).map(target), [1, 1, 2, 2, 3])
+    }
+
     func testOneDirtyDiaperIsADoneDayInWeekThree() throws {
         var summary = DaySummary(); summary.dirty = 1
         let night = try XCTUnwrap(Calendar.current.date(bySettingHour: 22, minute: 0, second: 0, of: .now))

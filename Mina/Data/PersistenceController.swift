@@ -1,6 +1,8 @@
 import CloudKit
+import Combine
 import CoreData
 import Foundation
+import UIKit
 
 /// One Core Data stack mirrored to CloudKit. The private store holds the baby
 /// you created; the shared store holds a baby your partner shared with you.
@@ -10,7 +12,7 @@ import Foundation
 /// The SQLite files live in the App Group so widgets can read and write them.
 /// Widgets open the same files without CloudKit; the app notices their writes
 /// through persistent history and exports them on its next run.
-final class PersistenceController {
+final class PersistenceController: ObservableObject {
     static let cloudContainerIdentifier = "iCloud.com.alaarab.mina"
     static var isExtension: Bool { Bundle.main.bundleURL.pathExtension == "appex" }
     static let shared = PersistenceController(cloud: !isExtension)
@@ -23,64 +25,91 @@ final class PersistenceController {
     let cloud: Bool
     private(set) var privateStore: NSPersistentStore?
     private(set) var sharedStore: NSPersistentStore?
-    private(set) var loadError: Error?
+    /// Why some of the log couldn't be opened. Cleared once all of it is open.
+    @Published private(set) var loadError: Error?
+    /// The private store's file, then the shared one's.
+    private let files: [URL]
+    private var retries: [NSObjectProtocol] = []
 
     var author: String { Self.isExtension ? Self.widgetAuthor : Self.appAuthor }
 
-    init(inMemory: Bool = false, cloud: Bool = true) {
+    /// `folder` is for tests that need real files.
+    init(inMemory: Bool = false, cloud: Bool = true, folder: URL? = nil) {
         self.inMemory = inMemory
         self.cloud = cloud && !inMemory
-        container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
-
-        let privateDescription: NSPersistentStoreDescription
-        var sharedDescription: NSPersistentStoreDescription?
         if inMemory {
-            privateDescription = NSPersistentStoreDescription(url: URL(fileURLWithPath: "/dev/null"))
+            files = [URL(fileURLWithPath: "/dev/null")]
         } else {
-            let directory = Self.storeDirectory()
-            Self.moveLegacyStores(into: directory)
-            Prefs.startUnits(newInstall: !FileManager.default.fileExists(atPath: directory.appendingPathComponent("Mina.sqlite").path))
-            privateDescription = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina.sqlite"))
-            let shared = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina-shared.sqlite"))
-            if self.cloud {
-                let privateOptions = NSPersistentCloudKitContainerOptions(containerIdentifier: Self.cloudContainerIdentifier)
-                privateOptions.databaseScope = .private
-                privateDescription.cloudKitContainerOptions = privateOptions
-                let sharedOptions = NSPersistentCloudKitContainerOptions(containerIdentifier: Self.cloudContainerIdentifier)
-                sharedOptions.databaseScope = .shared
-                shared.cloudKitContainerOptions = sharedOptions
-            }
-            sharedDescription = shared
-        }
-
-        let descriptions = [privateDescription, sharedDescription].compactMap { $0 }
-        for description in descriptions {
-            description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
-            description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
-            // Encrypted while the phone has not been unlocked since boot, readable
-            // after that. Stronger protection would break the two things that have
-            // to keep working with the phone locked: CloudKit importing the
-            // partner's entries in the background, and widget timeline reloads.
-            if !inMemory {
-                description.setOption(FileProtectionType.completeUntilFirstUserAuthentication.rawValue as NSString,
-                                      forKey: NSPersistentStoreFileProtectionKey)
+            let directory = folder ?? Self.storeDirectory()
+            files = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
+            if folder == nil {
+                Self.moveLegacyStores(into: directory)
+                Prefs.startUnits(newInstall: !FileManager.default.fileExists(atPath: files[0].path))
             }
         }
-        container.persistentStoreDescriptions = descriptions
-
-        var errors: [Error] = []
-        container.loadPersistentStores { _, error in
-            if let error { errors.append(error) }
-        }
-        loadError = errors.first
-
-        let coordinator = container.persistentStoreCoordinator
-        if let url = privateDescription.url { privateStore = coordinator.persistentStore(for: url) }
-        if let url = sharedDescription?.url { sharedStore = coordinator.persistentStore(for: url) }
+        container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
+        container.persistentStoreDescriptions = files.map(describe)
+        loadStores()
 
         container.viewContext.automaticallyMergesChangesFromParent = true
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         container.viewContext.transactionAuthor = author
+
+        guard loadError != nil else { return }
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+            retries.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.openMissingStores()
+            })
+        }
+    }
+
+    // MARK: Opening the log
+
+    private func describe(_ file: URL) -> NSPersistentStoreDescription {
+        let description = NSPersistentStoreDescription(url: file)
+        if cloud {
+            let options = NSPersistentCloudKitContainerOptions(containerIdentifier: Self.cloudContainerIdentifier)
+            options.databaseScope = file == files[0] ? .private : .shared
+            description.cloudKitContainerOptions = options
+        }
+        description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
+        // Encrypted while the phone has not been unlocked since boot, readable
+        // after that. Stronger protection would break the two things that have
+        // to keep working with the phone locked: CloudKit importing the
+        // partner's entries in the background, and widget timeline reloads.
+        if !inMemory {
+            description.setOption(FileProtectionType.completeUntilFirstUserAuthentication.rawValue as NSString,
+                                  forKey: NSPersistentStoreFileProtectionKey)
+        }
+        return description
+    }
+
+    /// Opens what `persistentStoreDescriptions` names.
+    private func loadStores() {
+        var errors: [Error] = []
+        container.loadPersistentStores { _, error in
+            if let error { errors.append(error) }
+        }
+        let coordinator = container.persistentStoreCoordinator
+        privateStore = coordinator.persistentStore(for: files[0])
+        if files.count > 1 { sharedStore = coordinator.persistentStore(for: files[1]) }
+        loadError = errors.first
+    }
+
+    /// Tries again what didn't open. Something can launch Mina after a restart
+    /// before the first unlock, when the files can't be read, and that same
+    /// process is still running when a parent opens the app. Call it on the
+    /// main thread. A store that is open is left alone.
+    func openMissingStores() {
+        let missing = files.filter { container.persistentStoreCoordinator.persistentStore(for: $0) == nil }
+        guard loadError != nil, !missing.isEmpty else { return }
+        container.persistentStoreDescriptions = missing.map(describe)
+        loadStores()
+        container.persistentStoreDescriptions = files.map(describe)
+        guard loadError == nil else { return }
+        retries.forEach { NotificationCenter.default.removeObserver($0) }
+        retries = []
     }
 
     // MARK: Locations
@@ -132,6 +161,14 @@ final class PersistenceController {
     func isShared(_ object: NSManagedObject) -> Bool {
         guard let sharedStore else { return false }
         return object.objectID.persistentStore == sharedStore
+    }
+
+    /// Only when the share itself says so. Core Data also answers "can't
+    /// update" while it hasn't heard yet, and then a feed at 3 AM has to go in.
+    func isViewOnly(_ baby: Baby) -> Bool {
+        guard isShared(baby), !container.canUpdateRecord(forManagedObjectWith: baby.objectID) else { return false }
+        let share = (try? container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
+        return share?.currentUserParticipant?.permission == .readOnly
     }
 
     /// A baby someone shared with you wins over one you created locally, so

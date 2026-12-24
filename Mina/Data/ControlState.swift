@@ -123,13 +123,11 @@ extension LogEntry {
         }
     }
 
-    /// `title` for a surface that can't be opened to check: an open entry that
-    /// isn't running reads as done, with no length, because none is known.
-    /// `timed: false` leaves a running timer's length out where it would freeze.
+    /// `title`, except that `timed: false` leaves a running timer's length out
+    /// where it would freeze.
     func surfaceTitle(unit: VolumeUnit, now: Date, timed: Bool = true) -> String {
-        guard endedAt == nil, kind == .sleep || kind == .nursing else { return title(unit: unit, now: now) }
-        if isRunning(at: now) { return timed ? title(unit: unit, now: now) : kind == .sleep ? "Sleeping" : title(unit: unit, now: startedAt ?? now) }
-        return kind == .sleep ? "Sleep" : "Nursed" + (side.map { " · \($0.title.lowercased())" } ?? "")
+        guard !timed, isRunning(at: now) else { return title(unit: unit, now: now) }
+        return kind == .sleep ? "Sleeping" : title(unit: unit, now: startedAt ?? now)
     }
 }
 

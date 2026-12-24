@@ -11,7 +11,8 @@ enum DayGrouping {
     /// An entry with no start date falls into `missing`'s day.
     static func byDay<S: Sequence>(_ entries: S, missing: Date = .distantPast,
                                    calendar: Calendar = .current) -> [Date: [LogEntry]] where S.Element == LogEntry {
-        Dictionary(grouping: entries) { calendar.startOfDay(for: $0.startedAt ?? missing) }
+        var days = DayFinder(calendar: calendar)
+        return Dictionary(grouping: entries) { days.day(of: $0.startedAt ?? missing) }
     }
 
     /// Day sections, newest day first, each keeping its entries in the order
@@ -32,18 +33,9 @@ enum DayGrouping {
         var result: [(day: Date, range: Range<Int>)] = []
         var start = entries.startIndex
         var current: Date?
-        // Where the current day ends. A run of entries inside it needs no
-        // calendar arithmetic at all, which matters on a list of years.
-        var currentEnd: Date?
+        var days = DayFinder(calendar: calendar)
         for index in entries.indices {
-            let at = entries[index].startedAt ?? missing
-            let day: Date
-            if let current, let currentEnd, at >= current, at < currentEnd {
-                day = current
-            } else {
-                day = calendar.startOfDay(for: at)
-                currentEnd = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
-            }
+            let day = days.day(of: entries[index].startedAt ?? missing)
             if let existing = current, existing != day {
                 result.append((day: existing, range: start..<index))
                 start = index
@@ -52,5 +44,23 @@ enum DayGrouping {
         }
         if let current { result.append((day: current, range: start..<entries.endIndex)) }
         return result
+    }
+
+    /// The start of each date's day. Dates inside the last one's day need no
+    /// calendar arithmetic, which matters on a month grid and a list of years.
+    private struct DayFinder {
+        let calendar: Calendar
+        private var day = Date.distantFuture
+        private var end = Date.distantPast
+
+        init(calendar: Calendar) { self.calendar = calendar }
+
+        mutating func day(of date: Date) -> Date {
+            if date >= day, date < end { return day }
+            day = calendar.startOfDay(for: date)
+            // Where clocks change at midnight a day can start at 1 AM; the next one doesn't.
+            end = calendar.date(byAdding: .day, value: 1, to: day).map(calendar.startOfDay(for:)) ?? day
+            return day
+        }
     }
 }

@@ -34,6 +34,7 @@ final class PersistenceController {
     var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
     init(inMemory: Bool) {}
     func newBackgroundContext() -> NSManagedObjectContext { container.newBackgroundContext() }
+    func isViewOnly(_ baby: Baby) -> Bool { false }
 }
 
 @MainActor final class WatchBridge { static let shared = WatchBridge() }

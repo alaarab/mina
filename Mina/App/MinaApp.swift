@@ -15,7 +15,7 @@ struct MinaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var sync = SyncMonitor()
     @Environment(\.scenePhase) private var scenePhase
-    private let persistence = PersistenceController.shared
+    @ObservedObject private var persistence = PersistenceController.shared
 
     init() {
         MinaShortcuts.updateAppShortcutParameters()
@@ -66,6 +66,8 @@ struct MinaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // A fetch made before the log could be opened stays empty, so start over once it is.
+                .id(persistence.loadError == nil)
                 .environment(\.managedObjectContext, persistence.container.viewContext)
                 .environmentObject(sync)
                 .tint(MinaTheme.accent)

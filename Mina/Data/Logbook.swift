@@ -113,14 +113,14 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
-        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
-        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
 }
@@ -151,6 +151,12 @@ final class Logbook: @unchecked Sendable {
         }
     }
 
+    /// Core Data takes whatever a view-only partner logs and iCloud turns it
+    /// down later, so the feed shows on their phone and never on the other.
+    func requireWriteAccess(to baby: Baby) throws {
+        if persistence.isViewOnly(baby) { throw LogbookError.viewOnly }
+    }
+
     // MARK: Baby
 
     func currentBaby(in context: NSManagedObjectContext) -> Baby? {
@@ -175,6 +181,7 @@ final class Logbook: @unchecked Sendable {
 
     @discardableResult
     func add(_ draft: EntryDraft, to baby: Baby, in context: NSManagedObjectContext, save: Bool = true) throws -> LogEntry {
+        try requireWriteAccess(to: baby)
         // The model above names "LogEntry" as this exact class, so the cast holds.
         let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
         entry.id = UUID()
@@ -233,6 +240,7 @@ final class Logbook: @unchecked Sendable {
 
     func delete(_ entry: LogEntry, in context: NSManagedObjectContext) throws {
         let baby = entry.baby
+        if let baby { try requireWriteAccess(to: baby) }
         let kind = entry.kind
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
@@ -328,6 +336,7 @@ final class Logbook: @unchecked Sendable {
         let sleep = ongoingSleep(for: baby, in: context)
         let open = try openTimers(.sleep, for: baby, in: context)
         guard !open.isEmpty else { return nil }
+        try requireWriteAccess(to: baby)
         let timers = open.compactMap(TimerSnapshot.init)
         let ends = try open.map { entry -> Date in
             guard entry == sleep else { return try leftoverEnd(of: entry, for: baby, by: date, in: context) }
@@ -356,6 +365,7 @@ final class Logbook: @unchecked Sendable {
             // Today stops showing a timer from days ago, so handing that one
             // back would leave the Nurse button doing nothing at all.
             guard date.timeIntervalSince(running.startedAt ?? date) > Self.forgottenAfter else { return running }
+            try requireWriteAccess(to: baby)
             finishNursing(running, at: try leftoverEnd(of: running, for: baby, by: date, in: context))
         }
         var draft = EntryDraft(kind: .nursing, startedAt: date)
@@ -372,10 +382,12 @@ final class Logbook: @unchecked Sendable {
         // The entry's own side is `both` from the first switch on, so the side
         // she is on now has to come from the log.
         guard entry.isOngoingNursing, let current = Self.sideLog(of: entry).last?.side ?? entry.side else { return }
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
         try Self.commit(context)
+        Self.widgetsChanged()   // they show the side she is on, and since when
         if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
     }
 
@@ -383,6 +395,7 @@ final class Logbook: @unchecked Sendable {
     @discardableResult
     func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let start = entry.startedAt ?? date
         let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
         let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
@@ -480,11 +493,24 @@ final class Logbook: @unchecked Sendable {
     /// automatically because Mina cannot know whether one contained breast
     /// milk or formula.
     func stashBalance(for baby: Baby, in context: NSManagedObjectContext) -> Double {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.pumping.rawValue, EntryKind.stash.rawValue])
-        return ((try? context.fetch(request)) ?? []).reduce(0) { total, entry in
-            total + (entry.kind == .pumping ? max(0, entry.amountML) : entry.amountML)
-        }
+        // Summed in the store: Today asks on every redraw, and months of
+        // pumping are thousands of entries.
+        let total = NSExpressionDescription()
+        total.name = "total"
+        total.expression = NSExpression(forFunction: "sum:", arguments: [NSExpression(forKeyPath: "amountML")])
+        total.expressionResultType = .doubleAttributeType
+        let request = NSFetchRequest<NSDictionary>(entityName: "LogEntry")
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "baby == %@", baby),
+            NSCompoundPredicate(orPredicateWithSubpredicates: [
+                NSPredicate(format: "kindRaw == %@", EntryKind.stash.rawValue),
+                NSPredicate(format: "kindRaw == %@ AND amountML > 0", EntryKind.pumping.rawValue)
+            ])
+        ])
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = [total]
+        // One row per store, private and shared, so her total isn't always first.
+        return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + ($1["total"] as? Double ?? 0) }
     }
 
     /// Removes only this phone's most recently created entry, and only while

@@ -86,7 +86,14 @@ final class ShareManager: ObservableObject {
     /// through the main-actor-isolated `persistence` property.
     nonisolated func accept(_ metadata: CKShare.Metadata) {
         let persistence = PersistenceController.shared
-        guard let store = persistence.sharedStore else { return }
+        if persistence.sharedStore == nil { persistence.openMissingStores() }
+        guard let store = persistence.sharedStore else {
+            // iOS delivers an invite once. Dropped here, the partner's phone
+            // just looks empty, with nothing to say why.
+            let reason = persistence.loadError.map { " (\($0.localizedDescription))" } ?? ""
+            Task { @MainActor in self.error = "Mina couldn't open its storage for shared logs\(reason). Close Mina, open it again, then tap the invite link once more." }
+            return
+        }
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
             guard let error else { return }
             Task { @MainActor in self.error = error.localizedDescription }
@@ -120,13 +127,19 @@ final class ShareManager: ObservableObject {
 
     /// Gives every invited person edit access and saves the share to iCloud.
     func grantWriteToEveryone(for baby: Baby) async {
+        guard !persistence.isShared(baby) else { error = "Only the person who shared the log can change this. Ask them to tap it on their phone."; return }
         guard let share = existingShare(for: baby) else { error = "There's no share on this log yet."; return }
+        let before = share.participants.map { ($0, $0.permission) }
         for participant in share.participants where participant.role != .owner { participant.permission = .readWrite }
         do {
             let database = cloudContainer.privateCloudDatabase
-            _ = try await database.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
+            let results = try await database.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
+            // The call itself succeeds when iCloud turns the share down; the
+            // refusal is only in the result for that record.
+            _ = try results.saveResults[share.recordID]?.get()
             objectWillChange.send()
         } catch {
+            for (participant, permission) in before { participant.permission = permission }
             self.error = "Couldn't update the share: \(error.localizedDescription)"
         }
     }
