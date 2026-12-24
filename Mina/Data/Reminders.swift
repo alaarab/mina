@@ -24,14 +24,24 @@ enum Reminders {
         for baby in babies { if let request = feedRequest(for: baby, now: now) { center.add(request) } }
     }
 
-    static func feedRequest(for baby: FeedAlerts.Outlook, now: Date = .now) -> UNNotificationRequest? {
-        guard feedRemindersOn, let prediction = baby.reminder, prediction.expectedAt > now.addingTimeInterval(60), !Quiet.isQuiet(at: prediction.expectedAt) else { return nil }
+    /// For a feed due in the partner's shift this one comes later, by the same
+    /// rule as the alarm (`FeedAlarmPlan.Backup`): iCloud may not have reached
+    /// their phone. An alarm on this phone backs up by itself.
+    static func feedRequest(for baby: FeedAlerts.Outlook, alarmRings: Bool = FeedAlarm.canRing, now: Date = .now) -> UNNotificationRequest? {
+        guard feedRemindersOn, let prediction = baby.reminder, baby.reminderPartner == nil || !alarmRings else { return nil }
+        let delay = baby.reminderPartner == nil ? 0 : FeedAlarmPlan.backupDelay
+        let date = prediction.expectedAt.addingTimeInterval(delay)
+        guard date > now.addingTimeInterval(60), !Quiet.isQuiet(at: date) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = "\(baby.babyName) is probably getting hungry"
         content.body = "Last feed was \(Format.duration(prediction.interval)) ago, going by \(prediction.basis)."
+        if let partner = baby.reminderPartner {
+            content.title = "No feed logged for \(baby.babyName) yet"
+            content.body = "It's \(partner.isEmpty ? "your partner" : partner)'s shift, and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case their phone hasn't heard."
+        }
         content.sound = .default
         content.threadIdentifier = "reminders"
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: prediction.expectedAt.timeIntervalSince(now), repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: date.timeIntervalSince(now), repeats: false)
         return UNNotificationRequest(identifier: "\(feedIdentifier).\(baby.babyID)", content: content, trigger: trigger)
     }
 }

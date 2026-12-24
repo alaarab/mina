@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @EnvironmentObject private var sync: SyncMonitor
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("onboarding.waitingForInvite", store: Prefs.defaults) private var waiting = false
+    @StoredVolumeUnit private var unit
     @State private var name = ""
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
     @State private var error: String?
@@ -118,7 +119,7 @@ struct OnboardingView: View {
 
         VStack(alignment: .leading, spacing: 6) {
             Text("Then just say").font(.mina(.headline))
-            Text("“Hey Siri, my baby ate four ounces.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
             Text("“Hey Siri, the baby just pooped.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
             Text("“My baby” and “Mina” both work as the trigger. Replies use \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "her name" : name + "'s name").")
                 .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
@@ -135,6 +136,7 @@ struct OnboardingView: View {
                 .fillLabel()
         }
         .buttonStyle(.borderedProminent)
+        .tint(MinaTheme.accent)
         .controlSize(.large)
     }
 

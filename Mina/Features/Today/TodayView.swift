@@ -319,7 +319,7 @@ private struct TodayContent: View {
                     } else {
                         Text("No feeds logged yet")
                             .font(.mina(.headline))
-                        Text("Tap Bottle below, or say “Hey Siri, \(baby.displayName) ate 3 ounces.”")
+                        Text("Tap Bottle below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
                             .font(.mina(.subheadline))
                             .foregroundStyle(MinaTheme.textSecondary)
                     }

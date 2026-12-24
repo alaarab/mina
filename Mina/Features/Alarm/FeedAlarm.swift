@@ -35,6 +35,8 @@ enum FeedAlarm {
         get { Prefs.defaults.bool(forKey: onKey) }
         set { Prefs.defaults.set(newValue, forKey: onKey) }
     }
+    /// On, on an iPhone that has alarms, and allowed by iOS.
+    static var canRing: Bool { isSupported && isOn && !Prefs.defaults.bool(forKey: blockedKey) }
     static var gapMinutes: Int {
         get { Prefs.defaults.object(forKey: gapKey) as? Int ?? 180 }
         set { Prefs.defaults.set(newValue, forKey: gapKey) }

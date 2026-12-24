@@ -282,6 +282,67 @@ struct LogWeightIntent: AppIntent {
     }
 }
 
+/// An action in Shortcuts, but with no phrase of its own yet: an app gets ten
+/// App Shortcuts and all ten are taken below. A parent who adds it to a shortcut
+/// can start it by that shortcut's name, and Siri asks for the minutes.
+struct LogTummyTimeIntent: AppIntent {
+    @Parameter(title: "Baby")
+    var baby: BabyEntity?
+
+    static var title: LocalizedStringResource = "Log tummy time"
+    static var description = IntentDescription("Records tummy time that just finished.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Minutes", inclusiveRange: (1, 60), requestValueDialog: "How many minutes?")
+    var minutes: Int
+
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$minutes) minutes of tummy time") }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let minutes = minutes
+        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+            try Self.record(minutes: minutes, for: baby, in: context)
+        }
+        return .result(dialog: "\(reply)")
+    }
+
+    /// Both parents may tell of the same ten minutes, or one of them twice. Told
+    /// again, it stays one entry and takes the longer length.
+    static func record(minutes: Int, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+        let said = "\(Format.count(minutes, "minute")) of tummy time"
+        let start = now.addingTimeInterval(-Double(minutes) * 60)
+        guard let (entry, logged) = try sameSession(from: start, to: now, for: baby, in: context) else {
+            var draft = EntryDraft(kind: .tummyTime, startedAt: start)
+            draft.endedAt = now
+            try logbook.add(draft, to: baby, in: context)
+            return "Logged \(said) for \(baby.displayName)."
+        }
+        // Whole minutes, or the seconds between the two tellings would count.
+        guard minutes > Int((logged / 60).rounded()) else {
+            return "\(baby.displayName)'s tummy time at \(Format.time(entry.startedAt ?? start)) is already logged, \(Format.spokenDuration(logged))."
+        }
+        try logbook.requireWriteAccess(to: baby)
+        entry.startedAt = start
+        entry.endedAt = now
+        try Logbook.commit(context)
+        logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+        return "\(baby.displayName)'s tummy time was already logged. It's now \(Format.count(minutes, "minute"))."
+    }
+
+    /// Two that share at least half of the shorter one. Less than that is a
+    /// second go whose length was rounded up.
+    private static func sameSession(from start: Date, to end: Date, for baby: Baby, in context: NSManagedObjectContext) throws -> (LogEntry, TimeInterval)? {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@ AND endedAt > %@", baby, EntryKind.tummyTime.rawValue, end as NSDate, start as NSDate)
+        for entry in try context.fetch(request) {
+            guard let from = entry.startedAt, let to = entry.endedAt else { continue }
+            let shared = min(to, end).timeIntervalSince(max(from, start))
+            if shared >= min(to.timeIntervalSince(from), end.timeIntervalSince(start)) / 2 { return (entry, to.timeIntervalSince(from)) }
+        }
+        return nil
+    }
+}
+
 // MARK: Asking intents
 
 struct FeedStatusIntent: AppIntent {

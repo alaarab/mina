@@ -63,7 +63,7 @@ struct UndoBar: View {
                 Text("Undo").font(.mina(.headline)).frame(minWidth: 72, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(MinaTheme.accent)
+            .foregroundStyle(MinaTheme.accentText)
             .accessibilityIdentifier("undo")
         }
         .padding(.leading, 16)

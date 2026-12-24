@@ -17,7 +17,7 @@ struct PhotoAttachment: View {
     /// True while a picture is being fetched and shrunk, which can take a while
     /// from iCloud Photos; saving has to wait for it or the picture is lost.
     @Binding var preparing: Bool
-    var tint: Color = MinaTheme.accent
+    var tint: Color = MinaTheme.accentText
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var choosing = false

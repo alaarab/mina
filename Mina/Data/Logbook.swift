@@ -629,7 +629,10 @@ final class Logbook: @unchecked Sendable {
     /// Returns how many moved; one the target already has (from a backup
     /// imported on the other phone) isn't added twice.
     ///
-    /// `local` is the only copy, so anything short of a full move throws first.
+    /// `local` is the only copy, so it goes last and in a save of its own. The
+    /// two logs are two files: in one save, a picture could leave the first
+    /// before the second has read it. Stopped in between, both logs are whole,
+    /// and merging again adds nothing twice.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
@@ -638,13 +641,18 @@ final class Logbook: @unchecked Sendable {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", local)
         let entries = try context.fetch(request)
+        // Saved first, or merging again couldn't tell what had been copied.
+        for entry in entries where entry.id == nil { entry.id = UUID() }
+        try Self.commit(context)
         let known = try entryIDs(for: target, in: context)
         var moved = 0
         for entry in entries where entry.id.map({ !known.contains($0) }) ?? true {
             let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
             copy.id = entry.id ?? copy.id
             // As stored: a kind this version doesn't know would become a note.
-            copy.kindRaw = entry.kindRaw
+            (copy.kindRaw, copy.sideRaw, copy.diaperRaw) = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
+            // Its own bytes: Core Data may hand out the file that goes with `local`.
+            copy.photo = entry.photo?.withUnsafeBytes { Data($0) }
             copy.startedAt = entry.startedAt
             copy.createdAt = entry.createdAt
             copy.deviceID = entry.deviceID
@@ -652,10 +660,12 @@ final class Logbook: @unchecked Sendable {
         }
         if target.birthDate == nil { target.birthDate = local.birthDate }
         let wasSelected = local.id != nil && Prefs.selectedBabyID == local.id
+        try Self.commit(context)
+        // From here on the shared log is the one to go on with.
+        if wasSelected { Prefs.selectedBabyID = target.id }
+        defer { didChangeEntries(for: target, in: context) }
         context.delete(local)
         try Self.commit(context)
-        if wasSelected { Prefs.selectedBabyID = target.id }
-        didChangeEntries(for: target, in: context)
         return moved
     }
 
