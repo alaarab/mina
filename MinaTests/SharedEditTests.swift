@@ -131,6 +131,21 @@ final class SharedEditTests: XCTestCase {
         XCTAssertNil(entry.photoThumb, "removed on purpose")
     }
 
+    /// What keeps a swipe down from closing the editor.
+    func testANewOrReplacedPictureIsNoticed() {
+        var opened = EntryDraft(kind: .note)
+        var draft = opened
+        XCTAssertFalse(draft.hasNewPhoto(since: opened))
+        draft.photo = EntryPhoto(full: Data([1]), thumb: Data([1]))
+        XCTAssertTrue(draft.hasNewPhoto(since: opened))
+        opened = draft
+        XCTAssertFalse(draft.hasNewPhoto(since: opened))
+        draft.photo = EntryPhoto(full: Data([2]), thumb: Data([2]))
+        XCTAssertTrue(draft.hasNewPhoto(since: opened), "replaced")
+        draft.photo = nil
+        XCTAssertFalse(draft.hasNewPhoto(since: opened), "the entry still has the one that was removed")
+    }
+
     /// Opening an entry and saving it is not a change.
     func testSavingWithoutAChangeWritesNothing() throws {
         let sessions = [try add(.nursing, minutes: 15) { $0.side = .both; $0.label = "left 8m · right 7m" },

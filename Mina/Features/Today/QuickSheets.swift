@@ -641,7 +641,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(preparingPhoto || hasTyped)
+        .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
     }
 
     // MARK: Times
@@ -681,9 +681,9 @@ struct EntryEditor: View {
         }
     }
 
-    /// Words a swipe down would throw away.
-    private var hasTyped: Bool {
-        if draft.note != opened.note { return true }
+    /// Words, or a picture, that a swipe down would throw away.
+    private var hasUnsaved: Bool {
+        if draft.note != opened.note || draft.hasNewPhoto(since: opened) { return true }
         switch draft.kind {
         case .solid: return solidFood != SolidMetadata.decode(opened.label).food
         case .medicine, .milestone, .vaccine, .checkup: return draft.label != opened.label

@@ -76,6 +76,10 @@ enum EntryInput {
 // MARK: Two phones, one entry
 
 extension EntryDraft {
+    /// A picture added or replaced since the editor opened. One taken with the
+    /// camera is nowhere else yet, not even in Photos.
+    func hasNewPhoto(since opened: EntryDraft) -> Bool { photo != nil && photo?.thumb != opened.photo?.thumb }
+
     /// What the parent changed since the editor `opened`, on the entry as it is
     /// `now`. The other phone may have corrected the amount or stopped the timer
     /// in between, and saving a time must not put the old amount back. When both
