@@ -17,14 +17,15 @@ struct ExtraSheet: View {
     @State private var minutes = 5
     @State private var growth: GrowthInput
     @State private var temperature: Double
-    @State private var medicine = "Vitamin D"
-    @State private var dose = "400 IU"
+    @State private var medicine = Self.usualMedicine.name
+    @State private var dose = Self.usualMedicine.dose
     @State private var stashAdding = true
     @State private var food = ""
     @State private var allergens: Set<String> = []
     @State private var saved = false
     @State private var error: String?
 
+    private static let usualMedicine = (name: "Vitamin D", dose: "400 IU")
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
     private let bodyUnit = Prefs.bodyUnit
@@ -77,6 +78,10 @@ struct ExtraSheet: View {
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
+                            // Vitamin D's dose must not end up on the Tylenol.
+                            .onChange(of: medicine) { _, name in
+                                if dose == Self.usualMedicine.dose, !name.hasPrefix(Self.usualMedicine.name) { dose = "" }
+                            }
                         TextField("Dose", text: $dose)
                     }
                 case .tummyTime:
@@ -116,6 +121,7 @@ struct ExtraSheet: View {
     private var canSave: Bool {
         switch kind {
         case .solid: return !food.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .medicine: return !medicine.trimmingCharacters(in: .whitespaces).isEmpty
         case .growth: return !growth.isEmpty
         case .temperature: return TemperatureFields.range(bodyUnit).contains(EntryInput.tenths(temperature))
         default: return true
