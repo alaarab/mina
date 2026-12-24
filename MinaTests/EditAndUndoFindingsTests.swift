@@ -92,6 +92,20 @@ final class EditAndUndoFindingsTests: XCTestCase {
         XCTAssertEqual(entry.side, .both, "she nursed on both")
     }
 
+    /// The partner corrects the side in the seconds before Undo is tapped here.
+    func testUndoingDoneKeepsASideThePartnerCorrected() throws {
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        var stopped = StoppedTimers(.nursing, for: baby, in: context)
+        try logbook.endNursing(entry, at: at(5), in: context)
+        stopped.noteEnds()
+        var edited = EntryDraft(entry: entry)
+        edited.side = .right
+        edited.label = ""
+        try logbook.update(entry, to: edited, in: context)
+        do { try logbook.resume(stopped, for: baby, in: context) } catch is UndoRefusal {}
+        XCTAssertEqual(entry.side, .right)
+    }
+
     // MARK: Attacks that found nothing, to be sure of it
 
     func testANoteOnASleepThePartnerReopenedLeavesHerAsleep() throws {
