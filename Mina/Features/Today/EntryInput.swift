@@ -36,6 +36,18 @@ enum EntryInput {
         return value > maximum ? (VolumeUnit.trim(maximum), maximum) : (text, value)
     }
 
+    // MARK: Temperature
+
+    /// The tenth of a degree on screen. Stepping by 0.1 drifts, so 98.6 stepped
+    /// up to "100.4" is really 100.3999….
+    static func tenths(_ value: Double) -> Double { (value * 10).rounded() / 10 }
+
+    /// Whether the reading on screen is at the guide's line for a call to the
+    /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
+    static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
+        tenths(displayed) >= (imperial ? 100.4 : 38)
+    }
+
     // MARK: Times
 
     /// When a session of this length started, given that it is already over.

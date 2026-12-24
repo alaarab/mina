@@ -131,7 +131,7 @@ struct ExtraSheet: View {
     private var start: Date { EntryInput.finishedStart(chosen, length: length, now: chosen == nil ? opened : .now) }
 
     private var lengthUnit: String { bodyUnit.isImperial ? "in" : "cm" }
-    private var isFever: Bool { Measure.celsius(fromDisplay: temperature, unit: bodyUnit) >= 38 }
+    private var isFever: Bool { EntryInput.isFever(temperature, imperial: bodyUnit.isImperial) }
 
     private func save() {
         var draft = EntryDraft(kind: kind, startedAt: start)
@@ -153,7 +153,7 @@ struct ExtraSheet: View {
         case .tummyTime:
             draft.endedAt = start.addingTimeInterval(length)
         case .temperature:
-            draft.temperatureC = Measure.celsius(fromDisplay: temperature, unit: bodyUnit)
+            draft.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: bodyUnit)
         default:
             break
         }

@@ -44,6 +44,25 @@ final class EntryInputTests: XCTestCase {
         check("4x", "junk", "", 0)
     }
 
+    // MARK: Temperature
+
+    func testFeverWarningStartsAtTheReadingOnScreen() {
+        var fahrenheit = 98.6
+        for _ in 1...17 { fahrenheit += 0.1 }
+        XCTAssertFalse(EntryInput.isFever(fahrenheit, imperial: true), "100.3")
+        fahrenheit += 0.1
+        XCTAssertEqual(String(format: "%.1f", fahrenheit), "100.4")
+        XCTAssertLessThan(fahrenheit, 100.4, "the drift this guards against")
+        XCTAssertTrue(EntryInput.isFever(fahrenheit, imperial: true))
+        XCTAssertEqual(EntryInput.tenths(fahrenheit), 100.4)
+
+        XCTAssertTrue(EntryInput.isFever(38, imperial: false))
+        XCTAssertFalse(EntryInput.isFever(37.9, imperial: false))
+        var celsius = 39.0
+        for _ in 1...10 { celsius -= 0.1 }
+        XCTAssertTrue(EntryInput.isFever(celsius, imperial: false))
+    }
+
     // MARK: Times
 
     func testAFinishedSessionCountsBackFromNow() {
