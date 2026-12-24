@@ -37,12 +37,29 @@ extension DiaperKind: AppEnum {
 /// has more than one and none was named.
 enum BabyChoice {
     static func resolve(_ chosen: BabyEntity?) async throws -> UUID? {
-        if let chosen { return chosen.id }
-        let babies = try await BabyQuery().suggestedEntities()
+        let persistence = PersistenceController.shared
+        if persistence.loadError != nil { await MainActor.run { persistence.openMissingStores() } }
+        let babies = (try? await BabyQuery().suggestedEntities()) ?? []
+        return try pick(chosen?.id, from: babies.map(\.id), selected: Prefs.selectedBabyID, logOpened: persistence.loadError == nil)
+    }
+
+    /// Nil leaves it to `Logbook.perform`: there is one baby, or none. A log that
+    /// isn't open yet looks like no baby at all, or like only the wrong one.
+    static func pick(_ chosen: UUID?, from babies: [UUID], selected: UUID?, logOpened: Bool) throws -> UUID? {
+        let named = chosen ?? selected
+        if let named, babies.contains(named) { return named }
+        if !logOpened, named != nil || babies.isEmpty { throw LogNotOpenError() }
+        if let chosen { return chosen }
         if babies.count <= 1 { return nil }
-        if let selected = Prefs.selectedBabyID, babies.contains(where: { $0.id == selected }) { return selected }
         throw LogbookError.ambiguous
     }
+}
+
+/// Siri can start Mina after a restart, before the first unlock, when the log
+/// can't be read. "Set up your baby first" was the wrong thing to say then.
+struct LogNotOpenError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
+    var errorDescription: String? { "Mina can't open the log yet. Unlock your iPhone, then try again." }
+    var localizedStringResource: LocalizedStringResource { "Mina can't open the log yet. Unlock your iPhone, then try again." }
 }
 
 struct LogBottleIntent: AppIntent {
@@ -97,13 +114,16 @@ struct LogNursingIntent: AppIntent {
         }
         FeedAlerts.refresh()   // the minutes can move the start of a feed already counted
         await FeedAlerts.settle()
-        if stoppedTimer {
-            let length = Format.spokenDuration((snapshot.endedAt ?? .now).timeIntervalSince(snapshot.startedAt))
-            return .result(dialog: "Stopped \(snapshot.babyName)'s nursing timer at \(length).")
-        }
+        if stoppedTimer { return .result(dialog: "\(Self.stopped(snapshot))") }
         var text = "Logged nursing \(side.spoken)"
         if let minutes { text += " for \(Format.count(minutes, "minute"))" }
         return .result(dialog: "\(text) for \(snapshot.babyName).")
+    }
+
+    /// The timer keeps its own sides, whichever one was said, so say those.
+    static func stopped(_ entry: EntrySnapshot) -> String {
+        let length = Format.spokenDuration((entry.endedAt ?? .now).timeIntervalSince(entry.startedAt))
+        return "Stopped \(entry.babyName)'s nursing timer at \(length)" + (entry.side.map { ", \($0.spoken)" } ?? "") + "."
     }
 
     /// "She nursed" is over by the time it's said, so the entry is always
@@ -207,7 +227,7 @@ struct LogPumpingIntent: AppIntent {
             draft.side = .both
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
-        return .result(dialog: "Logged \(Prefs.unit.format(ml: milliliters)) pumped at \(Format.time(snapshot.startedAt)).")
+        return .result(dialog: "Logged \(Prefs.unit.format(ml: milliliters)) pumped for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
     }
 }
 
@@ -379,17 +399,24 @@ struct FeedStatusIntent: AppIntent {
         } else {
             text = "No feeds logged for \(name) yet."
         }
-        if summary.feeds > 0 {
-            text += " Today: \(Format.count(summary.feeds, "feed"))"
-            if summary.bottleML > 0 { text += ", \(unit.format(ml: summary.bottleML)) by bottle" }
-            // Pluralised on the day's total, not the dirty count: "1 wet and 0 dirty diaper".
-            text += ", \(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")."
-        }
+        text += Self.today(summary, unit: unit)
         if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
         if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
         let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: stageForAge, ageDays: ageDays, weightGrams: weight, now: now)
         if !goals.isEmpty { text += " Goals: \(Goals.spoken(goals))." }
         return .result(dialog: "\(text)")
+    }
+}
+
+extension FeedStatusIntent {
+    /// Said with the first diaper of the day too, before any feed: "how many
+    /// diapers today" was left without an answer until she had eaten.
+    static func today(_ summary: DaySummary, unit: VolumeUnit) -> String {
+        guard summary.feeds > 0 || summary.diapers > 0 else { return "" }
+        var text = " Today: \(Format.count(summary.feeds, "feed"))"
+        if summary.bottleML > 0 { text += ", \(unit.format(ml: summary.bottleML)) by bottle" }
+        // Pluralised on the day's total, not the dirty count: "1 wet and 0 dirty diaper".
+        return text + ", \(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")."
     }
 }
 
@@ -415,7 +442,15 @@ struct UndoLastEntryIntent: AppIntent {
         guard let result else {
             return .result(dialog: "There isn't a recent entry from this phone to undo.")
         }
-        return .result(dialog: "Removed \(result.title) for \(result.babyName).")
+        return .result(dialog: "\(Self.removed(result))")
+    }
+
+    /// Siri answers on a locked phone too, to whoever is in the room. A note is
+    /// private there, so what a parent typed is not read out, only what it was.
+    static func removed(_ entry: EntrySnapshot) -> String {
+        let typed: [EntryKind] = [.note, .milestone, .medicine, .solid, .vaccine, .checkup]
+        let what = typed.contains(entry.kind) ? "the \(entry.kind.title.lowercased())" : entry.title
+        return "Removed \(what) for \(entry.babyName)."
     }
 
     /// The baby this phone last logged for. Right after "log a bottle for
