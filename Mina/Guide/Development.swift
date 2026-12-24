@@ -80,6 +80,9 @@ enum Development {
 
     /// Tummy time matters until she gets around by herself.
     static func showsTummyTime(month: Int) -> Bool { month <= 6 }
+    /// The "tummy" note's figures and sources, for the chart in Trends.
+    static let tummyTimeMinutes = 15...30
+    static let aboutTummyTimeMinutes = "The shaded band is the \(tummyTimeMinutes.lowerBound)–\(tummyTimeMinutes.upperBound) minutes a day the AAP suggests working up to by 7 weeks. The World Health Organization suggests at least 30 minutes, until she can move around."
 
     // MARK: Words around the lists
 

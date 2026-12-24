@@ -62,6 +62,10 @@ struct TrendsView: View {
                     feedChart(stats)
                     sleepChart(stats)
                     diaperChart(stats)
+                    // Only once some is logged: the band over an empty chart would read as falling short.
+                    if Development.showsTummyTime(month: Development.checklist(birthDate: baby.birthDate).month), stats.contains(where: { $0.tummySeconds > 0 }) {
+                        tummyChart(stats)
+                    }
                     growthList
                 }
                 .padding(.horizontal, 16)
@@ -235,6 +239,39 @@ struct TrendsView: View {
                 Label("Dirty", systemImage: "circle.fill").foregroundStyle(MinaTheme.diaperDirty)
             }
             .font(.mina(.caption2))
+        }
+        .minaCard()
+    }
+
+    private func tummyChart(_ stats: [DayStat]) -> some View {
+        let first = stats.first?.day ?? .now
+        let last = stats.last?.day ?? .now
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Tummy time minutes per day").font(.mina(.headline))
+            Chart {
+                // It spans the two weeks, so they all stay on the axis when only a few days have a bar.
+                RectangleMark(xStart: .value("Day", first), xEnd: .value("Day", end),
+                              yStart: .value("Minutes", Double(Development.tummyTimeMinutes.lowerBound)),
+                              yEnd: .value("Minutes", Double(Development.tummyTimeMinutes.upperBound)))
+                    .foregroundStyle(MinaTheme.textMuted.opacity(0.18))
+                    .accessibilityHidden(true)
+                ForEach(stats) { stat in
+                    if stat.tummySeconds > 0 {
+                        BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Minutes", stat.tummySeconds / 60))
+                            .foregroundStyle(shade(EntryKind.tummyTime.color, stat))
+                            .cornerRadius(4)
+                            .accessibilityLabel(spokenDay(stat))
+                            .accessibilityValue(Spoken.text(Format.duration(stat.tummySeconds)))
+                    }
+                }
+            }
+            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 2)) { _ in AxisValueLabel(format: .dateTime.day()) } }
+            .frame(height: chartHeight)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Tummy time minutes per day, last 14 days")
+            Text("\(Development.aboutTummyTimeMinutes) A day without a bar has none logged, which may not mean she had none.")
+                .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
         }
         .minaCard()
     }
