@@ -178,8 +178,9 @@ private struct HistoryList: View {
             }
             ForEach(groups, id: \.day) { group in
                 Section {
-                    ForEach(group.range, id: \.self) { index in
-                        let entry = entries[index]
+                    // By entry, not by its place in the list: when the partner logs
+                    // something, an open photo or swipe would pass to the entry above.
+                    ForEach(entries[group.range], id: \.objectID) { entry in
                         EntryRow(entry: entry, unit: unit, now: now)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
