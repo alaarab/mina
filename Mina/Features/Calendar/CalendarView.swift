@@ -49,6 +49,17 @@ enum MonthGrid {
         return title + ", " + day.formatted(.dateTime.year())
     }
 
+    /// A day's totals, given the days on either side: the one before for the
+    /// sleep that ran in from it, the one after to see that a sleep nobody ended
+    /// was over by then.
+    static func totals(of day: Date, byDay: [Date: [LogEntry]], now: Date, calendar: Calendar = .current) -> DaySummary {
+        let nearby = (-1...1).flatMap { offset -> [LogEntry] in
+            guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { return [] }
+            return byDay[calendar.startOfDay(for: other)] ?? []
+        }
+        return DaySummary(entries: nearby, day: day, now: now, calendar: calendar)
+    }
+
     /// Under the totals of a day that has no entries of its own. Its sleep can
     /// still be hours, from a night that began the evening before.
     static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, now: Date, calendar: Calendar = .current) -> String {
@@ -260,7 +271,7 @@ private struct MonthSection<Header: View>: View {
     /// The day as its dots and totals show it: with the sleep that ran in from
     /// the evening before, and the notes, meals and milestones it doesn't total.
     private func spoken(_ day: Date, entries: [LogEntry], byDay: [Date: [LogEntry]], now: Date) -> String {
-        let summary = totals(of: day, byDay: byDay, now: now)
+        let summary = MonthGrid.totals(of: day, byDay: byDay, now: now)
         let isToday = calendar.isDate(day, inSameDayAs: now)
         let others = entries.filter(\.kind.isOnlyDotted).count
         guard others > 0 else { return Spoken.day(day, summary: summary, isToday: isToday) }
@@ -270,20 +281,9 @@ private struct MonthSection<Header: View>: View {
         return Spoken.sentence([day.formatted(.dateTime.month(.wide).day()), isToday ? "today" : nil, Format.count(others, "entry", "entries")])
     }
 
-    /// A day's totals, given the days on either side: the one before for the
-    /// sleep that ran in from it, the one after to see that a sleep nobody ended
-    /// was over by then.
-    private func totals(of day: Date, byDay: [Date: [LogEntry]], now: Date) -> DaySummary {
-        let nearby = (-1...1).flatMap { offset -> [LogEntry] in
-            guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { return [] }
-            return byDay[calendar.startOfDay(for: other)] ?? []
-        }
-        return DaySummary(entries: nearby, day: day, now: now)
-    }
-
     private func dayDetail(byDay: [Date: [LogEntry]], now: Date) -> some View {
         let dayEntries = byDay[selected] ?? []
-        let summary = totals(of: selected, byDay: byDay, now: now)
+        let summary = MonthGrid.totals(of: selected, byDay: byDay, now: now)
         let sorted = dayEntries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         return VStack(alignment: .leading, spacing: 10) {
             Text(MonthGrid.title(of: selected, now: now))

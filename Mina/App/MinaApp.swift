@@ -151,10 +151,7 @@ struct RootView: View {
             } else if let error = persistence.loadError {
                 LogUnavailable(error: error)
             } else {
-                // Settings shows sharing errors, and there is no Settings yet:
-                // a failed invite must not look like an empty app.
                 OnboardingView()
-                    .errorAlert($sharing.error, title: "Couldn't open the shared log")
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
@@ -167,6 +164,9 @@ struct RootView: View {
             let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
             Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
         }
+        // Here, not in Settings: an invite can fail on any screen, and a tab
+        // that isn't showing presents nothing.
+        .errorAlert($sharing.error, title: babies.isEmpty ? "Couldn't open the shared log" : "Sharing problem")
         .errorAlert($mergeResult, title: "Merged")
         .errorAlert($mergeError, title: "Couldn't merge")
     }
@@ -234,7 +234,8 @@ private struct LogUnavailable: View {
 }
 
 /// After accepting a share: a log started on this phone for a baby with the
-/// same name as a shared one is almost certainly about the same child.
+/// same name as a shared one is almost certainly about the same child. So is
+/// one started without a name, which is called "Baby", when the birthdays match.
 struct MergeOffer {
     let local: Baby
     let shared: Baby
@@ -247,7 +248,17 @@ struct MergeOffer {
                 return MergeOffer(local: local, shared: shared)
             }
         }
+        for local in babies where !isShared(local) && !skipping(local) {
+            // With twins there would be two it could be.
+            let same = babies.filter { isShared($0) && isSameUnnamed($0, local) }
+            if same.count == 1 { return MergeOffer(local: local, shared: same[0]) }
+        }
         return nil
+    }
+
+    private static func isSameUnnamed(_ shared: Baby, _ local: Baby) -> Bool {
+        guard local.displayName == "Baby" || shared.displayName == "Baby", let one = local.birthDate, let other = shared.birthDate else { return false }
+        return abs(one.timeIntervalSince(other)) < 7 * 86_400
     }
 }
 

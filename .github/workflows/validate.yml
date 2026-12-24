@@ -75,6 +75,10 @@ jobs:
 
   release-archive:
     name: Release archive (unsigned)
+    # One Mac at a time. Two asked for at once, and GitHub drops the one that
+    # waits a quarter of an hour. This runs whatever the tests say.
+    needs: ios
+    if: ${{ !cancelled() }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:

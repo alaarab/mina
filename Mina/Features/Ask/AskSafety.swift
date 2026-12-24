@@ -74,7 +74,8 @@ enum AskSafety {
         stage?.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
     }
 
-    private static func matches(_ pattern: String, in text: String) -> Bool {
-        text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-    }
+    /// Every pattern above, to have them ready before the first question.
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } }
+
+    private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

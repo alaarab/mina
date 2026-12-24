@@ -12,25 +12,60 @@ enum FeedAlarmPlan {
 
     /// What the log, the shifts and quiet ask for.
     struct Need: Equatable {
-        /// When her last feed started.
+        /// When her last feed started, and the id of its entry.
         var feed: Date?
+        var entry: String?
         /// When the alarm for it should ring; nil with the alarm off or nothing to go by.
         var due: Date?
-        /// Whether this phone is on, and quiet, when the alarm would ring. The
-        /// shift that matters is the one at ring time: a feed at 12:30 rings at
-        /// 3:30, in the next person's block.
+        /// Whether this phone is on when the alarm would ring. The shift that
+        /// matters is the one at ring time: a feed at 12:30 rings at 3:30, in the
+        /// next person's block.
         var onDutyThen = true
         var onDutyNow = true
+        /// Nobody has claimed that time, so every phone is on.
+        var isAnyones = false
+        /// There is another parent, whose phone could be ringing too.
+        var hasPartner = false
         /// What to do about a feed that comes due in somebody else's shift.
         var backup = Backup.none
-        /// Whose shift that is.
+        /// Whose shift that is; empty when their phone has no name.
         var partner: String?
-        /// Quiet when it would ring here, as an alarm or as a backup.
-        var quietThen = false
-        var quietNow = false
         /// Somebody has this phone in hand: they logged the feed on it just now,
         /// or Mina is on screen.
         var isAttended = false
+    }
+
+    /// Whose feed it is to ring for.
+    enum Turn: String {
+        case mine, everyones, partners
+        /// Everyone's again, but it came due while it was this parent's alone, and
+        /// then they tapped "Hand off". With no schedule nobody is on after that.
+        /// This phone has had its ring, and only backs up the other.
+        case handedOff
+
+        var isBackup: Bool { self == .partners || self == .handedOff }
+    }
+
+    /// Closer together than this they are one meal, as for `Predictor`: she was
+    /// topped up, or both parents logged it.
+    static let oneMeal: TimeInterval = 20 * 60
+
+    private static func isSameMeal(_ need: Need, _ armed: Armed) -> Bool {
+        guard let feed = need.feed, let other = armed.feed else { return need.feed == armed.feed }
+        return abs(feed.timeIntervalSince(other)) < oneMeal
+    }
+
+    /// Also the one entry whose time was corrected since.
+    private static func isSameFeed(_ need: Need, _ armed: Armed) -> Bool {
+        isSameMeal(need, armed) || need.entry != nil && need.entry == armed.entry
+    }
+
+    static func turn(for need: Need, armed: Armed, now: Date) -> Turn? {
+        guard let due = need.due else { return nil }
+        if !need.onDutyThen { return .partners }
+        if !need.isAnyones { return .mine }
+        let wasMine = isSameFeed(need, armed) && (armed.turn == .mine || armed.turn == .handedOff)
+        return wasMine && need.hasPartner && due <= now ? .handedOff : .everyones
     }
 
     /// The phone whose shift it will be may never hear of the feed: iOS wakes
@@ -53,11 +88,12 @@ enum FeedAlarmPlan {
     struct Armed: Equatable {
         /// The feed that alarm was built from.
         var feed: Date?
+        var entry: String?
         var ringsAt: Date?
         var isScheduled = false
         var isBackup = false
-        /// At the last look that feed was the partner's to ring for.
-        var wasPartners = false
+        /// Whose that feed was at the last look; nil when it hasn't been noted.
+        var turn: Turn?
         /// Stopped by hand, with no feed logged since.
         var isDismissed = false
     }
@@ -76,38 +112,52 @@ enum FeedAlarmPlan {
     /// hold a newer feed, to arrive first.
     static let lateLead: TimeInterval = 2 * 60
 
-    static func step(for need: Need, armed: Armed, now: Date, settingsChanged: Bool = false) -> Step {
-        guard var due = need.due else { return .clear }
-        let sameFeed = armed.feed == need.feed
-        let backsUp = !need.onDutyThen && (need.backup == .wanted || need.backup == .ifArmed && sameFeed && armed.isScheduled)
-        if backsUp { due += backupDelay }
-        let rings = need.onDutyThen || backsUp
-        // "I'm on" and "Hand off" change whose feed it is. Just heard of, or just
-        // handed over, and already due: late beats never here too, unless the
-        // parent is up and looking at it.
-        let changedHands = sameFeed && armed.wasPartners == need.onDutyThen
-        let ringsLate = (!sameFeed || changedHands) && !settingsChanged && need.onDutyThen && need.onDutyNow && !need.quietNow && !need.isAttended
-            && due <= now.addingTimeInterval(shortestLead) && now.timeIntervalSince(due) <= latestRing
-        let late = now.addingTimeInterval(lateLead)
+    static func step(for need: Need, armed: Armed, now: Date, settingsChanged: Bool = false,
+                     isQuiet: (Date) -> Bool = { Quiet.isQuiet(at: $0) }) -> Step {
+        guard let due = need.due, let turn = turn(for: need, armed: armed, now: now) else { return .clear }
+        let sameFeed = isSameFeed(need, armed), wasCorrected = sameFeed && !isSameMeal(need, armed)
+        let soon = now.addingTimeInterval(shortestLead), late = now.addingTimeInterval(lateLead)
+        let isRinging = armed.isScheduled && armed.ringsAt.map { $0 <= now } ?? false
+        // "I'm on" and "Hand off" change whose feed it is, also after it was due.
+        let gaveUp = sameFeed && armed.turn?.isBackup == false && turn.isBackup
+        // Not for a parent whose backup rang and was stopped: they know of it.
+        let tookOn = sameFeed && armed.turn == .partners && !turn.isBackup && !(armed.isBackup && armed.isDismissed)
+
+        let backsUp = turn == .handedOff
+            || turn == .partners && (need.backup == .wanted || need.backup == .ifArmed && sameFeed && armed.isScheduled)
+        let rings = backsUp || !turn.isBackup
+        var time = backsUp ? due.addingTimeInterval(backupDelay) : due
+        // Handed over later than that, the partner's phone gets its half hour still.
+        if backsUp, gaveUp, !(armed.isScheduled && armed.isBackup), time <= soon, now.timeIntervalSince(due) <= latestRing {
+            time = now.addingTimeInterval(backupDelay)
+        }
+        // Just heard of, just handed over, or corrected before it rang, and already
+        // due. Late beats never here too, unless the parent is up and looking at it.
+        let isNews = !sameFeed || tookOn || wasCorrected && !armed.isDismissed && !isRinging
+        let ringsLate = isNews && !settingsChanged && !turn.isBackup && need.onDutyNow && !need.isAttended
+            && due <= soon && now.timeIntervalSince(due) <= latestRing && ![due, now, late].contains(where: isQuiet)
+
         if sameFeed, !settingsChanged {
-            // Stopped: it stays stopped until she's fed again. But the parent who
-            // stopped it and handed over is going back to bed, and the one it was
-            // handed to hasn't been woken.
-            if armed.isDismissed, !armed.isScheduled, !changedHands { return .keep }
+            // Stopped: it stays stopped until she's fed again, or turns out to have
+            // been fed later than that. But the parent who stopped it and handed
+            // over is going back to bed, and the one it was handed to hasn't been
+            // woken.
+            if armed.isDismissed, !armed.isScheduled, !gaveUp, !tookOn, !wasCorrected { return .keep }
             // Ringing or snoozed: a screen refresh must not take the snooze away.
             // Handing the shift over does, and leaves a backup.
-            if armed.isScheduled, let ringsAt = armed.ringsAt, ringsAt <= now {
-                guard rings, !need.quietNow else { return .clear }
-                if need.onDutyThen || armed.isBackup { return .keep }
+            if isRinging {
+                guard rings, !isQuiet(now) else { return .clear }
+                if armed.isBackup || !backsUp { return .keep }
             }
         }
-        guard rings, !need.quietThen else { return .clear }
+        guard rings else { return .clear }
         if sameFeed, armed.isScheduled, let ringsAt = armed.ringsAt {
-            if abs(ringsAt.timeIntervalSince(due)) < 1, armed.isBackup == backsUp { return .keep }
+            let isRight = abs(ringsAt.timeIntervalSince(time)) < 1 && armed.isBackup == backsUp
             // Her predicted time slid to a moment that's gone: late beats never.
-            if !settingsChanged, due <= now.addingTimeInterval(shortestLead), !ringsLate || ringsAt <= late { return .keep }
+            let isBetterThanNone = !settingsChanged && time <= soon && (!ringsLate || ringsAt <= late)
+            if isRight || isBetterThanNone { return isQuiet(ringsAt) ? .clear : .keep }
         }
-        if due > now.addingTimeInterval(shortestLead) { return .arm(due) }
+        if time > soon { return isQuiet(time) ? .clear : .arm(time) }
         return ringsLate ? .arm(late) : .clear
     }
 

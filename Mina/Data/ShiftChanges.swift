@@ -22,7 +22,7 @@ extension Shifts {
     static func takeOver(_ baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
         try checking(baby)
         baby.onDutyDeviceID = Prefs.deviceID
-        baby.onDutyName = Prefs.yourName.isEmpty ? "Me" : Prefs.yourName
+        baby.onDutyName = Prefs.yourName.isEmpty ? unnamed : Prefs.yourName
         baby.onDutySince = .now
         try Logbook.commit(context)
     }
@@ -43,7 +43,7 @@ extension Shifts {
     /// log knows which phone goes by that name, so the block is tied to that
     /// one, which the partner's phone understands whatever version it runs.
     private static func withOwner(_ block: ShiftBlock, baby: Baby, in context: NSManagedObjectContext) -> ShiftBlock {
-        guard let phone = isMyName(block.name) ? Prefs.deviceID : phone(goingBy: block.name, for: baby, in: context) else { return block }
+        guard !isUnnamed(block.name), let phone = isMyName(block.name) ? Prefs.deviceID : phone(goingBy: block.name, for: baby, in: context) else { return block }
         var owned = block
         owned.deviceID = phone
         return owned
@@ -68,7 +68,7 @@ extension Shifts {
             if block.deviceID == nil || block.deviceID == Prefs.deviceID { return withOwner(block, baby: baby, in: context) }
             // Two phones can go by one name. Only the one that logged under it
             // last claims the block, or each would take it back at every launch.
-            guard isMyName(block.name), phone(goingBy: block.name, for: baby, in: context) == Prefs.deviceID else { return block }
+            guard !isUnnamed(block.name), isMyName(block.name), phone(goingBy: block.name, for: baby, in: context) == Prefs.deviceID else { return block }
             return withOwner(block, baby: baby, in: context)
         }
         guard repaired != saved else { return }

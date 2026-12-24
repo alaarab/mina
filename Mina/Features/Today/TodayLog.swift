@@ -10,13 +10,13 @@ enum TodayLog {
         let yesterday = firstDay(now: now, calendar: calendar)
         let dayBefore = calendar.date(byAdding: .day, value: -1, to: yesterday) ?? yesterday
         let shown = NSPredicate(format: "startedAt >= %@", yesterday as NSDate)
-        let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt > %@", EntryKind.sleep.rawValue, dayBefore as NSDate, yesterday as NSDate)
-        // One nobody ended still counts up to the next, as in every other total.
-        let leftover = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt == nil", EntryKind.sleep.rawValue, dayBefore as NSDate)
+        // All of that day's, not only those that reach yesterday: one nobody
+        // ended counts up to the next, and the next may have been over by then.
+        let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@", EntryKind.sleep.rawValue, dayBefore as NSDate)
         let request = LogEntry.request()
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "baby == %@", baby),
-            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight, leftover]),
+            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight]),
         ])
         return request
     }
@@ -28,6 +28,12 @@ enum TodayLog {
         return DayGrouping.days(entries, missing: now, calendar: calendar)
             .filter { $0.day >= first }
             .map { ($0.day, $0.entries, DaySummary(entries: entries, day: $0.day, now: now, calendar: calendar)) }
+    }
+
+    /// When she'll want feeding next, from the feeds the alarm and the reminder
+    /// go by. The two days on Today can hold too few to tell her rhythm.
+    static func nextFeed(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> FeedPrediction? {
+        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), now: now)
     }
 
     static func firstDay(now: Date, calendar: Calendar) -> Date {

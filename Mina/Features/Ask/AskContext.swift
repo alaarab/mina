@@ -132,13 +132,13 @@ enum AskContext {
         return lines
     }
 
-    /// What Today predicts, from the same two days, so the two agree.
+    /// What Today predicts, from the same feeds and sleeps, so the two agree.
     private static func estimates(_ log: [LogEntry], stage: GuideStage?, ageDays: Int?, now: Date) -> [String] {
         let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) ?? now
         let recent = log.filter { ($0.startedAt ?? .distantPast) >= yesterday }
         var lines: [String] = []
-        if let feed = Predictor.nextFeed(feedTimes: recent.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, now: now) {
+        if let feed = Predictor.nextFeed(feedTimes: log.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, now: now) {
             lines.append("Mina's estimate of the next feed: \(stamp(feed.expectedAt)), going by \(feed.basis).")
         }
         if OpenTimers.running(.sleep, in: recent) == nil,

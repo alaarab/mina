@@ -73,7 +73,7 @@ struct AskView: View {
             .navigationTitle("Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onAppear { checkAvailability() }
+            .onAppear { checkAvailability(); AskPatterns.prepare() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: checkAvailability()   // Back from turning Apple Intelligence on in Settings.

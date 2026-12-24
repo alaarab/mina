@@ -52,6 +52,7 @@ final class ChangedHandsTests: XCTestCase {
     private func bottle(_ fed: Date, logged: Date? = nil, on device: String = Prefs.deviceID) throws {
         let entry = try logbook.add(EntryDraft(kind: .bottle, startedAt: fed), to: baby, in: context)
         entry.deviceID = device
+        if device != Prefs.deviceID { entry.loggedBy = nil }
         entry.createdAt = logged ?? fed
         try context.save()
     }
@@ -173,6 +174,69 @@ final class ChangedHandsTests: XCTestCase {
         try imOn(nil)
         let back = try await refresh(at(3, 45))
         XCTAssertEqual(back, [at(3, 47)])
+    }
+
+    func testABackupSurvivesAPauseThatIsEndedEarly() async throws {
+        Prefs.defaults.set("Ala", forKey: Prefs.nameKey)
+        defer { Quiet.until = nil }
+        for scheduled in [true, false] {
+            if scheduled { try tonight(on: .alas) } else { baby.shiftsJSON = nil }
+            try bottle(at(21, 30).addingTimeInterval(-86_400), on: "kileys-phone")
+            try bottle(at(0, 30))
+            try imOn("Ala", on: Prefs.deviceID, since: at(0, 0))
+            try await refresh(at(0, 31))
+            slot.stop(with: system, now: at(3, 31))
+            try imOn(nil)
+            let handedOff = try await refresh(at(3, 32))
+            XCTAssertEqual(handedOff, [at(4, 0)])
+            Quiet.until = at(4, 40)
+            let paused = try await refresh(at(3, 40))
+            XCTAssertEqual(paused, [])
+            Quiet.until = nil
+            let resumed = try await refresh(at(3, 45))
+            XCTAssertEqual(resumed, [at(4, 0)], scheduled ? "a schedule" : "no schedule")
+            slot.stop(with: system, now: at(4, 1))
+            for entry in try context.fetch(LogEntry.request()) { context.delete(entry) }
+            try await refresh(at(4, 2))
+        }
+    }
+
+    /// Heard of as the phone wakes up at 7: it was due while this phone was quiet.
+    func testTheEndOfQuietRingsForNothingThatWasDueInIt() async throws {
+        try tonight(on: .kileys)
+        defer { for key in [Quiet.hoursOnKey, Quiet.hoursStartKey, Quiet.hoursEndKey] { Prefs.defaults.removeObject(forKey: key) } }
+        Quiet.hoursOn = true
+        Quiet.hoursStart = 22 * 60
+        Quiet.hoursEnd = 6 * 60
+        try bottle(at(2, 30), on: "alas-phone")
+        let heard = try await refresh(at(6, 5))
+        XCTAssertEqual(heard, [])
+        try bottle(at(3, 2), on: "alas-phone")
+        let later = try await refresh(at(6, 6))
+        XCTAssertEqual(later, [at(6, 8)], "due at 6:02")
+    }
+
+    func testAnAlarmIOSTurnsDownIsTriedAgain() async throws {
+        try tonight(on: .kileys)
+        try bottle(at(0, 30), on: "alas-phone")
+        let babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: at(3, 33)))
+        var refusing = system
+        refusing.schedule = { _, _, _ in false }
+        await FeedAlarmSlot.sync(babies, forgetting: [], with: refusing, settingsChanged: false, now: at(3, 33))
+        XCTAssertEqual(alarms, [:])
+        let again = try await refresh(at(3, 40))
+        XCTAssertEqual(again, [at(3, 42)])
+    }
+
+    /// Whom the log was shared with may not have logged anything yet.
+    func testAPartnerWhoOnlyAcceptedTheShareCounts() throws {
+        try bottle(at(0, 30))
+        func need(accepted: Bool, _ now: Date) throws -> FeedAlarmPlan.Need {
+            try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now, hasPartner: { _ in accepted })).alarm
+        }
+        let stopped = FeedAlarmPlan.Armed(feed: at(0, 30), ringsAt: at(3, 30), turn: .mine, isDismissed: true)
+        XCTAssertEqual(FeedAlarmPlan.step(for: try need(accepted: true, at(3, 32)), armed: stopped, now: at(3, 32)), .arm(at(4, 0)))
+        XCTAssertEqual(FeedAlarmPlan.step(for: try need(accepted: false, at(3, 32)), armed: stopped, now: at(3, 32)), .keep)
     }
 
     // MARK: One parent, two phones

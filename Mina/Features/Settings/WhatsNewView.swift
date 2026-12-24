@@ -37,7 +37,13 @@ enum Changelog {
     /// True the first time this version runs, when there is something to show.
     static var shouldShow: Bool {
         guard let newest = sections.first, newest.version == current else { return false }
-        return Prefs.defaults.string(forKey: seenKey) != current
+        return isDue(seen: Prefs.defaults.string(forKey: seenKey), current: current, at: .now)
+    }
+
+    /// Not at night: a phone that updated itself would open on a page to read,
+    /// in the middle of a feed. The first launch by day shows it.
+    static func isDue(seen: String?, current: String, at date: Date, calendar: Calendar = .current) -> Bool {
+        seen != current && !NightMode.isActive(at: date, calendar: calendar, enabled: true)
     }
 
     static func markSeen() { Prefs.defaults.set(current, forKey: seenKey) }

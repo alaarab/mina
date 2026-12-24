@@ -94,9 +94,12 @@ final class ShareManager: ObservableObject {
             Task { @MainActor in self.error = "Mina couldn't open its storage for shared logs\(reason). Close Mina, open it again, then tap the invite link once more." }
             return
         }
+        // The log takes a while to arrive; until then the first screen says it is coming.
+        Invite.opened()
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
             guard let error else { return }
-            Task { @MainActor in self.error = error.localizedDescription }
+            Invite.failed()
+            Task { @MainActor in self.error = "\(error.localizedDescription)\n\nOpen the invite in Messages again to try once more." }
         }
     }
 
@@ -165,7 +168,8 @@ final class ShareManager: ObservableObject {
             let owner = share.owner.userIdentity.nameComponents.map { formatter.string(from: $0) }
             return owner.map { "Shared with you by \($0)" } ?? "Shared with you"
         }
-        if others.isEmpty { return "Invite sent, waiting for your partner" }
+        // The share is made before the invite is: closing the sheet leaves one with nobody on it.
+        if others.isEmpty { return share.participants.count > 1 ? "Invite sent, waiting for your partner" : "Nobody invited yet" }
         return "Shared with \(others.joined(separator: ", "))"
     }
 }

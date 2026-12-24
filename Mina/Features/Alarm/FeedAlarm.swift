@@ -74,7 +74,7 @@ extension AlarmSystem {
         schedule: { id, date, baby in
             let manager = AlarmManager.shared
             guard try await manager.requestAuthorization() == .authorized else { return false }
-            let title = FeedAlarmPlan.title(babyName: baby.babyName, backupFor: baby.alarm.onDutyThen ? nil : baby.alarm.partner ?? "")
+            let title = FeedAlarmPlan.title(babyName: baby.babyName, backupFor: baby.alarm.partner)
             let alert = AlarmPresentation.Alert(
                 title: LocalizedStringResource(stringLiteral: title),
                 stopButton: .init(text: "I'm up", textColor: .white, systemImageName: "sun.max.fill"),

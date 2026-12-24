@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import SwiftUI
 
@@ -11,6 +12,7 @@ struct OnboardingView: View {
     @EnvironmentObject private var sync: SyncMonitor
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("onboarding.waitingForInvite", store: Prefs.defaults) private var waiting = false
+    @AppStorage(Invite.openedKey, store: Prefs.defaults) private var inviteOpenedAt = 0.0
     @StoredVolumeUnit private var unit
     @State private var name = ""
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
@@ -38,7 +40,7 @@ struct OnboardingView: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    if waiting {
+                    if waiting || isJoining {
                         inviteSteps
                     } else {
                         invitePrompt
@@ -88,17 +90,30 @@ struct OnboardingView: View {
         .minaCard()
     }
 
+    private var isJoining: Bool { Invite.isOnItsWay(openedAt: inviteOpenedAt) }
+
     private var inviteSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Waiting for the shared log").font(.mina(.headline))
-            Text("1. On your partner's phone: open Settings in Mina, tap “Share with your partner” and send you the invite.")
-            Text("2. On this phone: open the invite in Messages.")
-            Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
+            if isJoining {
+                Text("Joining your partner's log").font(.mina(.headline))
+                Text("The invite is open. Keep Mina open and this phone online: the log appears here by itself, usually within a minute.")
+                Text("Still nothing after a few minutes? Open the invite in Messages once more.")
+            } else {
+                Text("Waiting for the shared log").font(.mina(.headline))
+                Text("1. On your partner's phone: open Settings in Mina, tap “Share with your partner” and send you the invite.")
+                Text("2. On this phone: open the invite in Messages.")
+                Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
+            }
             Divider()
-            Label(sync.statusText, systemImage: "icloud")
-                .font(.mina(.footnote))
-                .foregroundStyle(MinaTheme.textMuted)
-            Button { waiting = false } label: {
+            if sync.accountStatus == .noAccount {
+                Label("This phone isn't signed in to iCloud, so the shared log can't arrive. Sign in at the top of the phone's own Settings app, then open the invite again.", systemImage: "exclamationmark.icloud")
+                    .foregroundStyle(MinaTheme.warningText)
+            } else {
+                Label(sync.statusText, systemImage: "icloud")
+                    .font(.mina(.footnote))
+                    .foregroundStyle(MinaTheme.textMuted)
+            }
+            Button { waiting = false; inviteOpenedAt = 0 } label: {
                 Text("Start a new log instead").font(.mina(.subheadline, weight: .semibold)).frame(minHeight: 44)
             }
             .buttonStyle(.borderless)

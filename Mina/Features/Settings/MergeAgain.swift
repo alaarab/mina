@@ -30,7 +30,7 @@ extension MergeOffer {
     static func partnerMayBeOn(_ people: [ShareManager.Participant]) -> Bool { people.contains { !$0.isOwner } }
 
     func question(entries: Int, partnerIsOnMine: Bool) -> String {
-        "You already had a log for \(local.displayName) with \(Format.count(entries, "entry", "entries")) on this phone. Move them into the log your partner shared? "
+        "You already had a log for \(local.displayName) with \(Format.count(entries, "entry", "entries")) on this phone. Move them into the log your partner shared\(local.displayName.lowercased() == shared.displayName.lowercased() ? "" : " for \(shared.displayName)")? "
             + "Your own log is removed afterwards\(partnerIsOnMine ? ", on your partner's phone too" : ""), and the two can't be separated again."
             + (partnerIsOnMine ? " First open Mina on your partner's phone, and check that its latest entry is here: what hasn't arrived would be lost. If it asks to merge there too, choose Keep both." : "")
     }
