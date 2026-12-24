@@ -39,17 +39,12 @@ struct GuideView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
                     headlineCard
+                    NavigationLink { DevelopmentView(baby: baby) } label: {
+                        GuideLinkCard(title: "Learning & play", detail: "Ways to help, milestones and the research", symbol: "sparkles", color: MinaTheme.accent)
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { CareScheduleView(baby: baby, initialMonth: stage.startMonth) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "calendar.badge.clock").foregroundStyle(MinaTheme.note)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Visits & vaccines").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                                Text("Dates from her birthday · tap to track").font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted)
-                        }
-                        .minaCard()
+                        GuideLinkCard(title: "Visits & vaccines", detail: "Dates from her birthday · tap to track", symbol: "calendar.badge.clock", color: MinaTheme.note)
                     }
                     .buttonStyle(.plain)
                     GuideSection(title: "Feeding", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle, items: stage.feeding)
@@ -105,38 +100,10 @@ struct GuideView: View {
             }
             ForEach(Array(stage.milestones.enumerated()), id: \.offset) { _, item in
                 let entry = done[item]
-                Button {
+                MilestoneRow(title: item, entry: entry) {
                     if let entry { editing = entry; return }
                     do { try Logbook.shared.toggleMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
-                } label: {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: entry == nil ? "circle" : "checkmark.circle.fill")
-                            .font(.body)
-                            .foregroundStyle(entry == nil ? MinaTheme.textMuted : MinaTheme.warning)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item)
-                                .font(.mina(.subheadline))
-                                .foregroundStyle(MinaTheme.textSecondary)
-                                .strikethrough(entry != nil, color: MinaTheme.textMuted)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let date = entry?.startedAt {
-                                Text(date.formatted(date: .abbreviated, time: .omitted))
-                                    .font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.warning)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item)
-                .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
-                .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
-                .accessibilityAddTraits(entry == nil ? .isButton : [.isButton, .isSelected])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,27 +117,10 @@ struct GuideView: View {
                     ForEach(Guidance.stages) { candidate in
                         let isCurrent = candidate.id == currentStage.id
                         let isSelected = candidate.id == stage.id
-                        Button {
+                        GuidePill(title: candidate.title, isCurrent: isCurrent, isSelected: isSelected) {
                             withAnimation(reduceMotion ? nil : .snappy) { selectedStageID = candidate.id }
-                        } label: {
-                            HStack(spacing: 6) {
-                                if isCurrent { Circle().fill(isSelected ? .white : MinaTheme.accent).frame(width: 6, height: 6).accessibilityHidden(true) }
-                                Text(candidate.title)
-                            }
-                            .font(.mina(.subheadline, weight: .semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(isSelected ? MinaTheme.accent : MinaTheme.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(isSelected ? .clear : MinaTheme.border, lineWidth: 1))
-                            .foregroundStyle(isSelected ? .white : MinaTheme.text)
-                            .padding(.vertical, 4)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
                         .accessibilityIdentifier("guide-stage-\(candidate.id)")
-                        .accessibilityLabel(isCurrent ? "\(candidate.title), her stage now" : candidate.title)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .id(candidate.id)
                     }
                 }
@@ -246,6 +196,18 @@ private struct GuideSection: View {
     let items: [String]
 
     var body: some View {
+        GuideSectionContent(title: title, symbol: symbol, color: color, items: items).minaCard()
+    }
+}
+
+/// A titled list of tips, for a card that may hold more than the list.
+struct GuideSectionContent: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let items: [String]
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(color).accessibilityHidden(true)
@@ -262,6 +224,94 @@ private struct GuideSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A card in the Guide that opens another screen.
+private struct GuideLinkCard: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                Text(detail).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted)
+        }
         .minaCard()
+    }
+}
+
+/// One age in a row of them. The dot marks the one she is in now.
+struct GuidePill: View {
+    let title: String
+    let isCurrent: Bool
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isCurrent { Circle().fill(isSelected ? .white : MinaTheme.accent).frame(width: 6, height: 6).accessibilityHidden(true) }
+                Text(title)
+            }
+            .font(.mina(.subheadline, weight: .semibold))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(isSelected ? MinaTheme.accent : MinaTheme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(isSelected ? .clear : MinaTheme.border, lineWidth: 1))
+            .foregroundStyle(isSelected ? .white : MinaTheme.text)
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isCurrent ? "\(title), her stage now" : title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A milestone as a checkbox, with the date once she has done it.
+struct MilestoneRow: View {
+    let title: String
+    let entry: LogEntry?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: entry == nil ? "circle" : "checkmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(entry == nil ? MinaTheme.textMuted : MinaTheme.warning)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.mina(.subheadline))
+                        .foregroundStyle(MinaTheme.textSecondary)
+                        .strikethrough(entry != nil, color: MinaTheme.textMuted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let date = entry?.startedAt {
+                        Text(date.formatted(date: .abbreviated, time: .omitted))
+                            .font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.warning)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
+        .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
+        .accessibilityAddTraits(entry == nil ? .isButton : [.isButton, .isSelected])
     }
 }

@@ -15,7 +15,7 @@ struct MinaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var sync = SyncMonitor()
     @Environment(\.scenePhase) private var scenePhase
-    private let persistence = PersistenceController.shared
+    @ObservedObject private var persistence = PersistenceController.shared
 
     init() {
         MinaShortcuts.updateAppShortcutParameters()
@@ -24,7 +24,8 @@ struct MinaApp: App {
         WatchBridge.shared.start()
         EntryIndex.refresh()
         Logbook.anyEntryLogged = { baby, context in
-            WeeklyDigest.schedule(for: baby, in: context)
+            LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
+            WeeklyDigest.schedule(in: context)
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
@@ -65,6 +66,8 @@ struct MinaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // A fetch made before the log could be opened stays empty, so start over once it is.
+                .id(persistence.loadError == nil)
                 .environment(\.managedObjectContext, persistence.container.viewContext)
                 .environmentObject(sync)
                 .tint(MinaTheme.accent)
@@ -137,8 +140,9 @@ struct RootView: View {
         Group {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
                 MainTabs(baby: baby).id(baby.objectID)
+                    .task { LogUnits.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
-                    .task { WeeklyDigest.schedule(for: baby, in: context) }
+                    .task { WeeklyDigest.schedule(in: context) }
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
             } else if let error = persistence.loadError {

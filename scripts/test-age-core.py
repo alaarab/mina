@@ -22,6 +22,7 @@ import sys
 import tempfile
 
 SOURCES = [
+    'Mina/App/LogUnits.swift',
     'Mina/App/Preferences.swift',
     'Mina/Data/Backup.swift',
     'Mina/Data/ControlState.swift',
@@ -46,6 +47,7 @@ SOURCES = [
     'Mina/Features/Today/EntryInput.swift',
     'Mina/Features/Today/TodayLog.swift',
     'Mina/Features/Trends/ReportContent.swift',
+    'Mina/Guide/Development.swift',
     'Mina/Guide/Guidance.swift',
 ]
 # Logic that shares a file with a view, a store or a notification.
@@ -90,18 +92,24 @@ TESTS = [
     'MinaTests/CSVExportTests.swift',
     'MinaTests/CareTimerPolicyTests.swift',
     'MinaTests/DailyAverageTests.swift',
+    'MinaTests/DayFindingTests.swift',
+    'MinaTests/DevelopmentTests.swift',
+    'MinaTests/DigestForEveryBabyTests.swift',
     'MinaTests/DirtyDiaperGoalTests.swift',
     'MinaTests/EntryInputTests.swift',
     'MinaTests/FailedSaveTests.swift',
     'MinaTests/FeedAlarmPlanTests.swift',
     'MinaTests/FeedAlertsTests.swift',
     'MinaTests/FirstDayGoalsTests.swift',
+    'MinaTests/FirstUnitsTests.swift',
     'MinaTests/GrowthPercentileTests.swift',
     'MinaTests/HistorySearchTests.swift',
     'MinaTests/LogMathTests.swift',
+    'MinaTests/MeasureRoundingTests.swift',
     'MinaTests/MergeOfferTests.swift',
     'MinaTests/MergeTests.swift',
     'MinaTests/MilkGoalCapTests.swift',
+    'MinaTests/OpenTimerTitleTests.swift',
     'MinaTests/OpenTimerTotalsTests.swift',
     'MinaTests/PartnerAlertTextTests.swift',
     'MinaTests/PredictionGapTests.swift',
@@ -112,6 +120,7 @@ TESTS = [
     'MinaTests/SiriLoggingTests.swift',
     'MinaTests/SleepTotalsTests.swift',
     'MinaTests/SpentPredictionTests.swift',
+    'MinaTests/StashBalanceTests.swift',
     'MinaTests/TodayLogTests.swift',
     'MinaTests/UndoTests.swift',
     'MinaTests/WatchBridgeTests.swift',

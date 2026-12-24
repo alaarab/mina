@@ -93,7 +93,8 @@ enum Prefs {
     }
     static var lastBottleML: Double {
         let stored = defaults.double(forKey: lastBottleKey)
-        return stored > 0 ? stored : 3 * VolumeUnit.millilitersPerOunce
+        // A round number until there is one: 3 oz reads as "89 ml".
+        return stored > 0 ? stored : unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90
     }
     static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
@@ -129,6 +130,45 @@ enum Prefs {
         defaults.set(fresh, forKey: deviceIDKey)
         return fresh
     }
+}
+
+// MARK: First units
+
+extension Prefs {
+    /// The unit settings that are still a first guess, not yet anyone's habit,
+    /// with the guess: a setting that no longer matches was changed by hand.
+    static let guessedUnitsKey = "units.guessed"
+
+    /// Ounces, pounds and °F in the United States, milliliters, kilograms and °C
+    /// elsewhere, going by the phone's region and its Measurement System setting.
+    /// That includes the UK, which mixes them: the NHS doses formula in ml per
+    /// kg, clinics weigh babies in kg, and "oz" here is the US ounce, 4% more
+    /// than a British one.
+    static func regionalUnits(_ locale: Locale = .current) -> (volume: VolumeUnit, body: BodyUnit) {
+        // Foundation counts the US territories as metric; their bottles and scales are American.
+        let territories: Set = ["AS", "GU", "MP", "PR", "VI"]
+        let american = locale.measurementSystem == .us || territories.contains(locale.region?.identifier ?? "")
+        return american ? (.ounces, .imperial) : (.milliliters, .metric)
+    }
+
+    /// Writes down a new install's units. Every version up to 1.1.1 read a
+    /// missing setting as ounces and pounds without saving it, and still does:
+    /// a phone that has run Mina before is left exactly as it is.
+    ///
+    /// Called just before the log's file is first made, by whichever gets there
+    /// first: the app, a widget or Siri. The file is what tells the two apart. It
+    /// can be seen before the first unlock after a restart, when every setting
+    /// reads as missing.
+    static func startUnits(newInstall: Bool, locale: Locale = .current, in defaults: UserDefaults = Prefs.defaults) {
+        guard newInstall, [unitKey, bodyUnitKey, deviceIDKey].allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
+        let units = regionalUnits(locale)
+        let guess = [unitKey: units.volume.rawValue, bodyUnitKey: units.body.rawValue]
+        for (key, unit) in guess { defaults.set(unit, forKey: key) }
+        defaults.set(guess, forKey: guessedUnitsKey)
+    }
+
+    /// The guess stands. Someone starting a log here has seen these units.
+    static func keepUnits() { defaults.removeObject(forKey: guessedUnitsKey) }
 }
 
 /// The chosen bottle unit, read straight into a view and kept live when

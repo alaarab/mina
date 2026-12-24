@@ -168,8 +168,8 @@ extension Logbook {
 
     /// Sets timers that were stopped by mistake running again, as if they never
     /// stopped. Not once another has been logged after them: open again behind
-    /// it, an hour's nap would run up to where the next one starts. Only the end, the side and its log go back: a note the partner has
-    /// added since stays.
+    /// it, an hour's nap would run up to where the next one starts. Only the end,
+    /// the side and its log go back: a note the partner has added since stays.
     func resume(_ stopped: StoppedTimers, for baby: Baby, in context: NSManagedObjectContext) throws {
         let timers = stopped.timers.filter { $0.entry.managedObjectContext != nil && $0.entry.endedAt != nil }
         guard let newest = timers.compactMap({ $0.entry.startedAt }).max(), let kind = timers.first?.entry.kind else { return }
@@ -194,6 +194,7 @@ extension Logbook {
     /// the edit began, so that only what changed since is written. `end` is for a
     /// nursing timer the edit stops, which turns its side log into the split.
     func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let current = EntryDraft(entry: entry), opened = opened ?? current
         var draft = edited.changes(since: opened, on: current)
         if let end, draft.kind == .nursing, opened.endedAt == nil, current.endedAt != nil {
