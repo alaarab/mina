@@ -117,6 +117,11 @@ open class NSManagedObjectContext: NSObject {
     var persistentStoreCoordinator: NSPersistentStoreCoordinator?
     fileprivate var registered: [NSManagedObject] = []
 
+    /// What fetches took out of the store since the first was turned on, for the
+    /// tests that count it. Without that, Core Data lets go of what nobody holds.
+    var retainsRegisteredObjects = false { didSet { registeredObjects = [] } }
+    private(set) var registeredObjects: Set<NSManagedObject> = []
+
     init(concurrencyType: NSManagedObjectContextConcurrencyType) {}
 
     var hasChanges: Bool { registered.contains(where: \.hasChanges) }
@@ -173,6 +178,14 @@ open class NSManagedObjectContext: NSObject {
     }
 
     func fetch<T: NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] {
+        let found = matching(request)
+        if retainsRegisteredObjects { registeredObjects.formUnion(found) }
+        return found
+    }
+
+    func count<T: NSManagedObject>(for request: NSFetchRequest<T>) throws -> Int { matching(request).count }
+
+    private func matching<T: NSManagedObject>(_ request: NSFetchRequest<T>) -> [T] {
         catchUp()
         let found = registered.filter { !$0.isDeleted && $0.entity.name == request.entityName && request.predicate?.matches($0) ?? true }
         let sorted = found.enumerated().sorted { a, b in
@@ -185,7 +198,6 @@ open class NSManagedObjectContext: NSObject {
         return sorted.prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
     }
 
-    func count<T: NSManagedObject>(for request: NSFetchRequest<T>) throws -> Int { try fetch(request).count }
     func existingObject(with id: NSManagedObjectID) throws -> NSManagedObject {
         catchUp()
         guard let object = registered.first(where: { $0.objectID == id && !$0.isDeleted }) else { throw CocoaError(.fileNoSuchFile) }

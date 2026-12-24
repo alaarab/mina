@@ -49,7 +49,7 @@ struct DevelopmentView: View {
         .minaCanvas()
         .navigationTitle("Learning & play")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .entryEditor($editing)
         .sheet(isPresented: $loggingTummyTime) {
             ExtraSheet(kind: .tummyTime, unit: unit) { draft in
                 try Logbook.shared.add(draft, to: baby, in: context)
@@ -121,10 +121,7 @@ struct DevelopmentView: View {
             Text("\(Development.aboutMilestones) Tap one when she does it.")
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             ForEach(checklist.milestones, id: \.area) { group in
-                Label(group.area.title, systemImage: group.area.symbol)
-                    .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
-                    .padding(.top, 4)
-                    .accessibilityAddTraits(.isHeader)
+                AreaTitle(area: group.area).padding(.top, 4)
                 ForEach(group.items, id: \.self) { item in
                     let label = checklist.label(item)
                     let entry = done[label]
@@ -146,6 +143,21 @@ struct DevelopmentView: View {
 }
 
 // MARK: Pieces
+
+/// The symbols differ in width by half, and the titles have to line up.
+private struct AreaTitle: View {
+    let area: Development.Area
+    @ScaledMetric(relativeTo: .subheadline) private var symbolWidth = 22.0
+    @ScaledMetric(relativeTo: .subheadline) private var gap = 6.0
+
+    var body: some View {
+        HStack(spacing: gap) {
+            Image(systemName: area.symbol).frame(width: symbolWidth).accessibilityHidden(true)
+            Text(area.title).accessibilityAddTraits(.isHeader)
+        }
+        .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+    }
+}
 
 private struct ResearchNote: View {
     let note: Development.Note

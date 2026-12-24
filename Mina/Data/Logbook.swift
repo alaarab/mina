@@ -111,6 +111,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     case ambiguous
     case viewOnly
     case logGone
+    case entryGone
 
     var errorDescription: String? {
         switch self {
@@ -118,6 +119,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
+        case .entryGone: return "This entry was deleted on another phone."
         }
     }
     var localizedStringResource: LocalizedStringResource {
@@ -126,6 +128,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
+        case .entryGone: return "This entry was deleted on another phone."
         }
     }
 }
@@ -169,13 +172,14 @@ final class Logbook: @unchecked Sendable {
         return persistence.preferredBaby(from: babies)
     }
 
+    /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
         baby.name = name
-        baby.birthDate = birthDate
+        baby.birthDate = ChildAge.birthday(picked: birthDate)
         if let store = persistence.privateStore { context.assign(baby, to: store) }
         try Self.commit(context)
         Prefs.keepUnits()
@@ -247,7 +251,14 @@ final class Logbook: @unchecked Sendable {
         }
     }
 
+    /// The partner can delete an entry while it is open here. Core Data raises
+    /// an exception when it is deleted again, and nothing in Mina catches those.
+    func requireEntry(_ entry: LogEntry) throws {
+        if entry.isDeleted || entry.managedObjectContext == nil { throw LogbookError.entryGone }
+    }
+
     func delete(_ entry: LogEntry, in context: NSManagedObjectContext) throws {
+        try requireEntry(entry)
         let baby = entry.baby
         if let baby { try requireWriteAccess(to: baby) }
         let kind = entry.kind
@@ -414,7 +425,8 @@ final class Logbook: @unchecked Sendable {
                 ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
             }
         }
-        let timers = ends.compactMap { TimerSnapshot($0.0) }
+        // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
+        let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }

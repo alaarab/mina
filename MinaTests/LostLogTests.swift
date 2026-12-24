@@ -32,6 +32,7 @@ final class LostLogTests: XCTestCase {
         @discardableResult
         func lose(_ name: String, bottles: Int = 3, pictures: Int = 0, on day: Double = 0) throws -> UUID {
             let baby = try logbook.createBaby(name: name, birthDate: start, in: context)
+            baby.birthDate = start   // as an older version saved it
             for index in 0..<(bottles + pictures) {
                 var draft = EntryDraft(kind: index < bottles ? .bottle : .milestone, startedAt: start.addingTimeInterval(Double(index) * 1200))
                 draft.amountML = index < bottles ? 90 : 0

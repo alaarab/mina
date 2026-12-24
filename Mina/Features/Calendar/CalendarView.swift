@@ -236,7 +236,7 @@ private struct MonthSection<Header: View>: View {
                 }
             }
         }
-        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .entryEditor($editing)
     }
 
     private func grid(byDay: [Date: [LogEntry]], now: Date) -> some View {

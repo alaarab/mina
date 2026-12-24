@@ -123,6 +123,25 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(entries(baby).count, 2, "five minutes apart is one nap on two phones")
     }
 
+    /// The watch shows a waiting tap as if it were logged: "awake" at 40 minutes,
+    /// while she has been down again since 90. The phone's status is what it was
+    /// before the pair came in, and iOS doesn't send the same status twice.
+    func testTheWatchIsPutRightByATapThatChangedNothing() async throws {
+        let baby = try babyArrives(), now = Date.now
+        try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier.addingTimeInterval(90 * 60)), to: baby, in: context)
+        func status() -> [String] {
+            context.refreshAllObjects()
+            return logbook.watchStatus(for: baby, in: context, now: now).map { "\($0): \($1)" }.sorted()
+        }
+        let before = status()
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        await WatchBridge.shared.take(message("awake", minutes: 40), logbook: logbook)
+        let after = status()
+        XCTAssertTrue(after.contains("sleepingSince: \(earlier.addingTimeInterval(90 * 60).timeIntervalSince1970)"), "\(after)")
+        XCTAssertNotEqual(after, before, "the watch would never hear it")
+        XCTAssertEqual(after, status(), "nothing more to send")
+    }
+
     /// iOS may suspend Mina as soon as the delegate call returns.
     func testATapIsStoredBeforeTheHandoverReturns() async throws {
         WatchBridge.shared.session(.default, didReceiveUserInfo: message("bottle"))
