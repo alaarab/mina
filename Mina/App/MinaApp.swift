@@ -34,6 +34,7 @@ struct MinaApp: App {
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
             WeeklyDigest.schedule(in: context)
+            VisitReminders.entryLogged()
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
@@ -362,7 +363,7 @@ struct MainTabs: View {
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag("settings")
         }
-        .task(id: baby.birthDate) { CareSchedule.scheduleReminders(for: baby, in: context) }
+        .task(id: baby.birthDate) { VisitReminders.refresh(in: context) }
         .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
     }

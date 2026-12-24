@@ -110,6 +110,6 @@ struct NotificationAsking: ViewModifier {
         // iOS doesn't take a notification before it may show one.
         FeedAlerts.refresh()
         WeeklyDigest.schedule(in: context)
-        for baby in babies { CareSchedule.scheduleReminders(for: baby, in: context) }
+        VisitReminders.refresh(in: context)
     }
 }
