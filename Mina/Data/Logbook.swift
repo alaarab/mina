@@ -115,7 +115,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     var errorDescription: String? {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
-        case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
@@ -123,7 +123,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
-        case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
@@ -723,7 +723,7 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
-    private func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
+    func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
         let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]
         var id = id
         for _ in 0...merged.count {
@@ -768,7 +768,7 @@ final class Logbook: @unchecked Sendable {
             if let babyID {
                 guard let named = self.baby(babyID, among: babies) else { throw LogbookError.notSetUp }
                 baby = named
-            } else if babies.count > 1, Prefs.selectedBabyID == nil {
+            } else if Prefs.selectedBabyID == nil, Set(babies.map { $0.displayName.lowercased() }).count > 1 {   // twins, not one baby with two logs
                 throw LogbookError.ambiguous
             } else {
                 guard let chosen = self.persistence.preferredBaby(from: babies) else { throw LogbookError.notSetUp }
