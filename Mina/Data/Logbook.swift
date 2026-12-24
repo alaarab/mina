@@ -206,12 +206,16 @@ final class Logbook: @unchecked Sendable {
     }
 
     func apply(_ draft: EntryDraft, to entry: LogEntry) {
-        entry.kind = draft.kind
+        // A kind, side or diaper only a newer version knows reads as a note, or
+        // as nothing. Writing that back would make it one on both phones, so
+        // these are written only when the draft says something else.
+        let changesKind = entry.kindRaw == nil || entry.kind != draft.kind
+        if changesKind { entry.kind = draft.kind }
         entry.startedAt = draft.startedAt
         entry.endedAt = draft.endedAt
         entry.amountML = draft.amountML
-        entry.side = draft.kind == .nursing || draft.kind == .pumping ? draft.side : nil
-        entry.diaper = draft.kind == .diaper ? draft.diaper : nil
+        if changesKind || entry.side != draft.side { entry.side = draft.kind == .nursing || draft.kind == .pumping ? draft.side : nil }
+        if changesKind || entry.diaper != draft.diaper { entry.diaper = draft.kind == .diaper ? draft.diaper : nil }
         entry.weightGrams = draft.weightGrams
         entry.lengthCM = draft.lengthCM
         entry.headCM = draft.headCM

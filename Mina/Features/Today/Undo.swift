@@ -62,9 +62,12 @@ struct DeletedEntry {
     let id: UUID?
     let createdAt: Date?
     let deviceID: String?
+    /// As stored, for the ones only a newer version can read.
+    fileprivate let raw: (kind: String?, side: String?, diaper: String?)
 
     init(_ entry: LogEntry) {
         draft = EntryDraft(entry: entry)
+        raw = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
         id = entry.id
         createdAt = entry.createdAt
         deviceID = entry.deviceID
@@ -90,6 +93,7 @@ extension Logbook {
         entry.id = deleted.id ?? entry.id
         entry.createdAt = deleted.createdAt ?? entry.createdAt
         entry.deviceID = deleted.deviceID
+        (entry.kindRaw, entry.sideRaw, entry.diaperRaw) = deleted.raw
         try Self.commit(context)
         didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
         return entry
