@@ -684,7 +684,7 @@ struct EntryEditor: View {
         switch draft.kind {
         case .bottle: return amountDisplay > 0 || draft.amountML <= 0
         case .stash: return amountDisplay > 0 || draft.amountML == 0
-        case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
+        case .growth: return growth.problem == nil && (!growth.isEmpty || growth == GrowthInput(unit: growth.unit))
         case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
         default: return true
         }

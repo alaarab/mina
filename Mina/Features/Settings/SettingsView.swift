@@ -44,6 +44,7 @@ struct SettingsView: View {
     @State private var linkingNanit = false
     @State private var exportURL: URL?
     @State private var csvURL: URL?
+    @State private var exportedAt: Date?
     @State private var importing = false
     @State private var backupMessage: String?
     /// What the file buttons are busy with.
@@ -111,6 +112,8 @@ struct SettingsView: View {
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
+                // "Share the file" days later would be a backup without the days since.
+                if let made = exportedAt, Date.now.timeIntervalSince(made) > 3600 { (exportURL, csvURL, backupMessage, exportedAt) = (nil, nil, nil, nil) }
                 await sync.refreshAccount()
                 notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             }
@@ -459,6 +462,7 @@ struct SettingsView: View {
             try Self.write(try Backup.exportData(baby: baby, in: context), for: baby, as: "json")
         } then: { file in
             exportURL = file.url
+            exportedAt = exportedAt ?? .now
             backupMessage = "Ready to share: \(file.size)."
         }
     }
@@ -468,6 +472,7 @@ struct SettingsView: View {
             try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
         } then: { file in
             csvURL = file.url
+            exportedAt = exportedAt ?? .now
             backupMessage = "CSV ready: \(file.size). Photos are only in the file you get from “Export everything to a file”."
         }
     }
@@ -569,6 +574,8 @@ struct ShiftsView: View {
     @ObservedObject var baby: Baby
     @Environment(\.managedObjectContext) private var context
     @State private var blocks: [ShiftBlock] = []
+    /// The schedule as this screen last saved it.
+    @State private var saved: String?
     @State private var error: String?
     /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
@@ -616,11 +623,21 @@ struct ShiftsView: View {
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
             guard value != Shifts.blocks(for: baby) else { return }
-            do { try Shifts.save(value, to: baby, in: context) } catch {
+            do {
+                try Shifts.save(value, to: baby, in: context)
+                saved = baby.shiftsJSON
+            } catch {
                 self.error = error.localizedDescription
                 // Back to the plan both phones have, or this one shows shifts nobody else sees.
                 blocks = Shifts.blocks(for: baby)
             }
+        }
+        // Changed on the other phone. Left as it was, this showed the old plan,
+        // and the next edit here put it back on both.
+        .onChange(of: baby.shiftsJSON) { _, json in
+            guard json != saved else { return }
+            saved = nil
+            blocks = Shifts.blocks(for: baby)
         }
         .errorAlert($error)
     }

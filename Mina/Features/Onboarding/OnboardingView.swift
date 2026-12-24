@@ -44,6 +44,7 @@ struct OnboardingView: View {
                         inviteSteps
                     } else {
                         invitePrompt
+                        usedBefore
                         newLog
                     }
                 }
@@ -125,6 +126,19 @@ struct OnboardingView: View {
     }
 
     // MARK: Starting one
+
+    /// On a new phone, or after deleting Mina, this screen comes up while the
+    /// log is still on its way, and looks as if it were gone. One started then
+    /// is a second log, and Mina merges only with one a partner shared.
+    private var usedBefore: some View {
+        Text(sync.accountStatus == .noAccount
+             ? "Used Mina before? This phone isn't signed in to iCloud. Sign in at the top of the phone's own Settings app, and your log comes back by itself."
+             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one.")
+            .font(.mina(.subheadline))
+            .foregroundStyle(MinaTheme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .minaCard()
+    }
 
     @ViewBuilder
     private var newLog: some View {
