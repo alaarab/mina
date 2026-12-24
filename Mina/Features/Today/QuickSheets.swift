@@ -565,9 +565,7 @@ struct EntryEditor: View {
                     }
                 case .pumping:
                     Section("Pumping") {
-                        Stepper(value: $amountDisplay, in: 0...unit.maximum, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amountDisplay)) \(unit.symbol)").font(.mina(.body, weight: .semibold))
-                        }
+                        VolumeRow(value: $amountDisplay, unit: unit)
                         Picker("Side", selection: Binding(get: { draft.side ?? .both }, set: { draft.side = $0 })) {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
                         }
@@ -580,9 +578,7 @@ struct EntryEditor: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Stepper(value: $amountDisplay, in: 0...unit.maximum * 5, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amountDisplay)) \(unit.symbol)").font(.mina(.body, weight: .semibold))
-                        }
+                        VolumeRow(value: $amountDisplay, unit: unit, maximum: unit.maximum * 5)
                     }
                 case .solid:
                     Section("Food") { TextField("Food", text: $solidFood) }
@@ -671,6 +667,7 @@ struct EntryEditor: View {
     private var hasValue: Bool {
         switch draft.kind {
         case .bottle: return amountDisplay > 0 || draft.amountML <= 0
+        case .stash: return amountDisplay > 0 || draft.amountML == 0
         case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
         case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
         default: return true
