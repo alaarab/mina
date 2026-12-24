@@ -44,8 +44,8 @@ struct GuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
-                    NavigationLink { EmergenciesView(stage: currentStage) } label: {
-                        GuideLinkCard(title: "Emergencies", detail: "When to call 911 or Poison Control", symbol: "cross.case.fill", color: MinaTheme.danger)
+                    NavigationLink { EmergenciesView(stage: currentStage, ageDays: baby.ageDays()) } label: {
+                        GuideLinkCard(title: "Emergencies", detail: HelpRegion.current.text(Emergencies.detail), symbol: "cross.case.fill", color: MinaTheme.danger)
                     }
                     .buttonStyle(.plain)
                     headlineCard
@@ -67,7 +67,7 @@ struct GuideView: View {
                     if !stage.milestones.isEmpty { milestoneSection }
                     GuideSection(title: "Checkups", symbol: "stethoscope", color: MinaTheme.note, items: stage.checkups)
                     GuideSection(title: "Worth a call", symbol: "exclamationmark.bubble.fill", color: MinaTheme.warning, items: stage.watchFor)
-                    GuideSection(title: "When to get help", symbol: "phone.fill", color: MinaTheme.danger, items: stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor)
+                    GuideSection(title: "When to get help", symbol: "phone.fill", color: MinaTheme.danger, items: HelpRegion.current.whenToGetHelp(stage))
                     GuideSection(title: "Everyday", symbol: "house.fill", color: MinaTheme.textSecondary, items: stage.startMonth == nil ? Guidance.everyday : Guidance.olderEveryday)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)

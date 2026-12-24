@@ -4,27 +4,24 @@ import SwiftUI
 /// numbers come first, and the "When to get help" lines for the age she is last.
 struct EmergenciesView: View {
     let stage: GuideStage
+    let ageDays: Int?
 
     var body: some View {
+        let region = HelpRegion.current
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(Emergencies.ifInDanger)
-                        .font(.mina(.body)).foregroundStyle(MinaTheme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    EmergencyCalls(calls: Emergencies.calls, numbers: Emergencies.numbers)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .minaCard()
-                ForEach(Emergencies.topics) { topic in
+                EmergencyCalls(numbers: region.numbers(poison: true), text: region.text(Emergencies.ifInDanger))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .minaCard()
+                ForEach(Emergencies.topics(ageDays: ageDays, in: region)) { topic in
                     VStack(alignment: .leading, spacing: 8) {
                         EmergencyLines(topic: topic)
-                        // 911 is at the top of the screen; this number is for these alone.
-                        if topic.callsPoisonControl { EmergencyCalls(calls: topic.calls, numbers: topic.numbers) }
+                        // Emergency services are at the top of the screen; whom to call for a poison is for these alone.
+                        if topic.callsPoisonControl { EmergencyCalls(numbers: region.numbers(poison: true)) }
                     }
                     .minaCard()
                 }
-                GuideSectionContent(title: "When to get help at her age", symbol: "phone.fill", color: MinaTheme.danger, items: stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor).minaCard()
+                GuideSectionContent(title: "When to get help at her age", symbol: "phone.fill", color: MinaTheme.danger, items: region.whenToGetHelp(stage)).minaCard()
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                     SourceLinks(sources: Emergencies.Source.allCases.map { (title: $0.title, url: $0.url) })
@@ -44,8 +41,8 @@ struct EmergenciesView: View {
     }
 }
 
-/// What happened, and its lines. Each line is read by itself, so VoiceOver can
-/// stop at one, and the titles are headings to skip between.
+/// What happened, and its lines under whom to call for them. Each line is read by
+/// itself, so VoiceOver can stop at one, and both titles are headings to skip between.
 struct EmergencyLines: View {
     let topic: Emergencies.Topic
 
@@ -55,37 +52,59 @@ struct EmergencyLines: View {
                 .font(.mina(.headline)).foregroundStyle(MinaTheme.dangerText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(topic.lines, id: \.text) { line in
-                Text(line.text)
-                    .font(.mina(.body)).foregroundStyle(MinaTheme.text)
+            if let summary = topic.summary { text(summary) }
+            ForEach(topic.groups, id: \.step) { group in
+                Text(group.title)
+                    .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 4)
+                ForEach(group.lines, id: \.text) { text($0) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func text(_ line: Emergencies.Line) -> some View {
+        Text(line.text)
+            .font(.mina(.body)).foregroundStyle(MinaTheme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
-/// Numbers to tap, like the hotline under Learning & play: the phone asks before it dials.
+/// Numbers to tap, like the hotline under Learning & play: the phone asks before it
+/// dials. Where there are none to offer, whom to call in words, large and first.
 struct EmergencyCalls: View {
-    let calls: [Emergencies.Call]
-    let numbers: String
+    let numbers: HelpRegion.Numbers
+    var text: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(calls, id: \.url) { call in
-                if let url = URL(string: call.url) {
-                    Link(destination: url) {
-                        Label(call.title, systemImage: "phone.fill")
-                            .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            if let first = numbers.first { line(first, .title2, .bold) }
+            if let text { line(text, .body, .regular) }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(numbers.calls, id: \.url) { call in
+                    if let url = URL(string: call.url) {
+                        Link(destination: url) {
+                            Label(call.title, systemImage: "phone.fill")
+                                .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
                     }
                 }
+                if let poison = numbers.poison { line(poison, .headline, .semibold).padding(.bottom, 8) }
+                Text(numbers.note)
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(numbers)
-                .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func line(_ text: String, _ style: Font.TextStyle, _ weight: Font.Weight) -> some View {
+        Text(text)
+            .font(.mina(style, weight: weight)).foregroundStyle(MinaTheme.text)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
