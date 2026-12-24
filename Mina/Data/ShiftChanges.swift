@@ -2,9 +2,15 @@ import CoreData
 import Foundation
 
 /// The writes behind who's on; reading it is in Shifts.swift. Stored on the
-/// shared baby, so a change here reaches the partner's phone.
+/// shared baby, so a change here reaches the partner's phone, unless this one
+/// may only view the log. Then it is refused: "I'm on" that only this phone
+/// knows of leaves each parent expecting the other's to ring.
 extension Shifts {
-    static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
+    typealias AccessCheck = (Baby) throws -> Void
+    static let requireWriteAccess: AccessCheck = { try Logbook.shared.requireWriteAccess(to: $0) }
+
+    static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
+        try checking(baby)
         try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
     }
 
@@ -13,7 +19,8 @@ extension Shifts {
         try Logbook.commit(context)
     }
 
-    static func takeOver(_ baby: Baby, in context: NSManagedObjectContext) throws {
+    static func takeOver(_ baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
+        try checking(baby)
         baby.onDutyDeviceID = Prefs.deviceID
         baby.onDutyName = Prefs.yourName.isEmpty ? "Me" : Prefs.yourName
         baby.onDutySince = .now
@@ -21,7 +28,8 @@ extension Shifts {
     }
 
     /// Back to "everyone" (or the schedule, if there is one).
-    static func handOff(_ baby: Baby, in context: NSManagedObjectContext) throws {
+    static func handOff(_ baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
+        try checking(baby)
         baby.onDutyDeviceID = nil
         baby.onDutyName = nil
         baby.onDutySince = nil
@@ -54,7 +62,7 @@ extension Shifts {
 
     /// Schedules saved by 1.1.1 can hold a partner's block tied to this phone,
     /// and this phone's own block tied to the partner's.
-    static func repairOwners(for baby: Baby, in context: NSManagedObjectContext) throws {
+    static func repairOwners(for baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
         let saved = blocks(for: baby)
         let repaired = saved.map { block -> ShiftBlock in
             if block.deviceID == nil || block.deviceID == Prefs.deviceID { return withOwner(block, baby: baby, in: context) }
@@ -63,6 +71,8 @@ extension Shifts {
             guard isMyName(block.name), phone(goingBy: block.name, for: baby, in: context) == Prefs.deviceID else { return block }
             return withOwner(block, baby: baby, in: context)
         }
-        if repaired != saved { try store(repaired, to: baby, in: context) }
+        guard repaired != saved else { return }
+        try checking(baby)
+        try store(repaired, to: baby, in: context)
     }
 }

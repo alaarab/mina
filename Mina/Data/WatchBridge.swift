@@ -202,6 +202,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                     if id != nil { WatchTap.rememberWake(at: date, for: babyID) }
                     return "Already awake"
                 }
+                try logbook.requireWriteAccess(to: baby)
                 earlier.endedAt = max(date, earlier.startedAt ?? date)
                 try Logbook.commit(context)
                 logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
