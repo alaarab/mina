@@ -126,8 +126,11 @@ struct RootView: View {
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @ObservedObject private var sharing = ShareManager.shared
-    @State private var mergeCandidate: Baby?
+    @State private var mergeOffer: MergeOffer?
     @State private var mergeResult: String?
+    @State private var mergeError: String?
+    /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
+    @State private var unmerged: Set<NSManagedObjectID> = []
 
     var body: some View {
         let persistence = PersistenceController.shared
@@ -138,6 +141,8 @@ struct RootView: View {
                     .task { WeeklyDigest.schedule(for: baby, in: context) }
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
+            } else if let error = persistence.loadError {
+                LogUnavailable(error: error)
             } else {
                 // Settings shows sharing errors, and there is no Settings yet:
                 // a failed invite must not look like an empty app.
@@ -146,32 +151,90 @@ struct RootView: View {
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
-        .alert("Merge your log?", isPresented: Binding(get: { mergeCandidate != nil }, set: { if !$0 { mergeCandidate = nil } }), presenting: mergeCandidate) { local in
-            Button("Merge into the shared log") { merge(local) }
-            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: "merge.declined.\(local.id?.uuidString ?? "")") }
-        } message: { local in
-            let count = Logbook.shared.entries(for: local, from: .distantPast, in: context).count
-            Text("You already had a log for \(local.displayName) with \(count) \(count == 1 ? "entry" : "entries") on this phone. Move them into the log your partner shared? Your own copy is removed afterwards.")
+        // With twins there can be a second log to ask about once the first is settled.
+        .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
+        .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
+            Button("Merge into the shared log") { merge(offer) }
+            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: Self.declinedKey(offer.local)) }
+        } message: { offer in
+            let count = Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count
+            Text("You already had a log for \(offer.local.displayName) with \(count) \(count == 1 ? "entry" : "entries") on this phone. Move them into the log your partner shared? Your own copy is removed afterwards.")
         }
-        .errorAlert(Binding(get: { mergeResult }, set: { mergeResult = $0 }), title: "Merged")
+        .errorAlert($mergeResult, title: "Merged")
+        .errorAlert($mergeError, title: "Couldn't merge")
     }
 
-    /// After accepting a share: a local baby with the same name as the shared one is almost certainly the same child.
+    private var mergeSettled: Bool { mergeOffer == nil && mergeResult == nil && mergeError == nil }
+
+    private static func declinedKey(_ local: Baby) -> String { "merge.declined.\(local.id?.uuidString ?? "")" }
+
     private func offerMergeIfNeeded() {
-        let persistence = PersistenceController.shared
-        guard mergeCandidate == nil,
-              let shared = babies.first(where: { persistence.isShared($0) }),
-              let local = babies.first(where: { !persistence.isShared($0) && $0.displayName.lowercased() == shared.displayName.lowercased() }),
-              !Prefs.defaults.bool(forKey: "merge.declined.\(local.id?.uuidString ?? "")") else { return }
-        mergeCandidate = local
+        guard mergeSettled else { return }
+        mergeOffer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared) {
+            unmerged.contains($0.objectID) || Prefs.defaults.bool(forKey: Self.declinedKey($0))
+        }
     }
 
-    private func merge(_ local: Baby) {
-        guard let shared = babies.first(where: { PersistenceController.shared.isShared($0) }) else { return }
+    private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(local, into: shared, in: context)
+            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
-        } catch { mergeResult = "Couldn't merge: \(error.localizedDescription)" }
+        } catch {
+            unmerged.insert(offer.local.objectID)
+            mergeError = error.localizedDescription
+        }
+    }
+}
+
+/// The log's files wouldn't open: the phone is out of storage, or something
+/// launched Mina after a restart before the first unlock. They read as empty
+/// then, and onboarding would tell a parent of three weeks that the log is gone.
+private struct LogUnavailable: View {
+    let error: Error
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.largeTitle)
+                    .foregroundStyle(MinaTheme.danger)
+                    .accessibilityHidden(true)
+                Text("Mina couldn't open the log")
+                    .font(.mina(.title3, weight: .bold))
+                    .foregroundStyle(MinaTheme.text)
+                Text("Mina hasn't deleted anything. Close Mina in the app switcher and open it again. If you still see this, check that your phone has free storage. Don't delete Mina: entries that haven't reached iCloud are only on this phone.")
+                    .font(.mina(.body))
+                    .foregroundStyle(MinaTheme.textSecondary)
+                Text(error.localizedDescription)
+                    .font(.mina(.footnote))
+                    .foregroundStyle(MinaTheme.textMuted)
+                    .textSelection(.enabled)
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .padding(.top, 80)
+            .frame(maxWidth: .infinity)
+            .readableWidth()
+        }
+        .background(MinaTheme.canvas.ignoresSafeArea())
+    }
+}
+
+/// After accepting a share: a log started on this phone for a baby with the
+/// same name as a shared one is almost certainly about the same child.
+struct MergeOffer {
+    let local: Baby
+    let shared: Baby
+
+    /// The first pair not to be skipped. Every shared baby is looked at: twins come as two.
+    static func find(in babies: [Baby], isShared: (Baby) -> Bool, skipping: (Baby) -> Bool) -> MergeOffer? {
+        for shared in babies where isShared(shared) {
+            let name = shared.displayName.lowercased()
+            if let local = babies.first(where: { !isShared($0) && !skipping($0) && $0.displayName.lowercased() == name }) {
+                return MergeOffer(local: local, shared: shared)
+            }
+        }
+        return nil
     }
 }
 

@@ -24,8 +24,40 @@ enum AskSafety {
         // Dictation and the keyboard both type a curly apostrophe.
         let asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
         let matched = topics.filter { matches($0.asked, in: asked) }
-        let lines = stage?.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
-        return lines.filter { line in matched.contains { matches($0.guide, in: line) } }
+        return lines(for: stage).filter { line in matched.contains { matches($0.guide, in: line) } }
+    }
+
+    // MARK: Without the model
+
+    /// Ask's whole answer on a phone that can't run the model.
+    struct GuideReply {
+        /// The guide's lines about what was asked.
+        let help: [String]
+        let text: String
+        /// Its whole list, when nothing in it was matched: the words are only
+        /// a way in, and missing them must not read as good news.
+        let list: [String]
+    }
+
+    static let ifWorried = "If you're worried, call her pediatrician, or emergency services if it can't wait."
+
+    /// Things to tap that show what this is for. Each one finds lines at any age.
+    static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
+
+    static func guideReply(for question: String, stage: GuideStage?) -> GuideReply {
+        let help = help(for: question, stage: stage)
+        guard help.isEmpty else {
+            return GuideReply(help: help, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(ifWorried)", list: [])
+        }
+        return GuideReply(help: [], text: """
+        Nothing on the Guide's list matched those words. That doesn't mean nothing is wrong. \(ifWorried)
+
+        Answers from her log need Apple Intelligence. This is the whole list:
+        """, list: lines(for: stage))
+    }
+
+    private static func lines(for stage: GuideStage?) -> [String] {
+        stage?.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
     }
 
     private static func matches(_ pattern: String, in text: String) -> Bool {
