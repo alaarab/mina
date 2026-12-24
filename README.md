@@ -117,6 +117,8 @@ feed + your chosen gap (or her predicted next feed) every time a feed is
 logged. Stopping the alarm only means you're up; when you open the app it asks
 "Did she eat?" with a one-tap Log, so nothing is recorded that didn't happen.
 Snooze is 10 minutes. Older iOS keeps the plain notification reminder.
+With several children each has her own alarm, and Settings says for whom. A child
+past her first birthday starts out without one while there is a baby under a year.
 
 ## Who's on
 

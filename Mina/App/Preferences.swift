@@ -123,6 +123,12 @@ enum Prefs {
         defaults.set(ml, forKey: lastBottleKey)
         defaults.set(lastBottles.merging([babyID?.uuidString ?? "": ml]) { $1 }, forKey: lastBottlesKey)
     }
+    /// Whom this phone rings and reminds for, where a parent has said: [baby id: yes or no].
+    static let feedAlertChoicesKey = "feedAlarmChildren"
+    static var feedAlertChoices: [String: Bool] {
+        get { defaults.dictionary(forKey: feedAlertChoicesKey) as? [String: Bool] ?? [:] }
+        set { defaults.set(newValue, forKey: feedAlertChoicesKey) }
+    }
     /// The side she finished on last time, so the next feed can start on the other.
     static var lastNursingSide: NursingSide? {
         get { defaults.string(forKey: lastNursingSideKey).flatMap(NursingSide.init(rawValue:)) }

@@ -254,6 +254,7 @@ struct SettingsView: View {
             }
             Toggle("Remind me when a feed is due", isOn: $feedReminders)
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
+            FeedAlertChildren(babies: FeedAlerts.oneLogEach(Array(babies), shown: baby, isShared: persistence.isShared))
             Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
                 .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }

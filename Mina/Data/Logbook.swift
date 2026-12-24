@@ -785,7 +785,7 @@ final class Logbook: @unchecked Sendable {
         let old = local.id
         context.delete(local)
         try Self.commit(context)
-        Goals.moveCustom(from: old, to: target.id)
+        moveSettings(from: old, to: target.id)
         return moved
     }
 
@@ -852,7 +852,15 @@ final class Logbook: @unchecked Sendable {
         for _ in 0...merged.count { last = merged[last] ?? last }
         merged[last] = new.uuidString
         Prefs.defaults.set(merged, forKey: Self.mergedKey)
-        Goals.moveCustom(from: UUID(uuidString: last), to: new)
+        moveSettings(from: UUID(uuidString: last), to: new)
+    }
+
+    /// What a parent set for one child on this phone, when her log goes on under
+    /// another id. What that one has already stays.
+    private func moveSettings(from old: UUID?, to new: UUID?) {
+        Goals.moveCustom(from: old, to: new)
+        guard let old, let new, old != new, let choice = Prefs.feedAlertChoices[old.uuidString] else { return }
+        Prefs.feedAlertChoices = Prefs.feedAlertChoices.filter { $0.key != old.uuidString }.merging([new.uuidString: choice]) { stays, _ in stays }
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
