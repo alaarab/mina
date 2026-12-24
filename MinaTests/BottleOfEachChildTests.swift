@@ -11,7 +11,7 @@ final class BottleOfEachChildTests: XCTestCase {
     private var newborn: Baby!
     private let now = Date.now
     private let ounce = VolumeUnit.millilitersPerOunce
-    private let keys = [Prefs.lastBottleKey, Prefs.lastBottlesKey, Prefs.unitKey]
+    private let keys = [Prefs.lastBottleKey, Prefs.unitKey]
     private var saved: [String: Any] = [:]
 
     override func setUpWithError() throws {
@@ -29,47 +29,58 @@ final class BottleOfEachChildTests: XCTestCase {
         (toddler, newborn, logbook) = (nil, nil, nil)
     }
 
-    private func bottle(_ ounces: Double, for baby: Baby, hoursAgo: Double = 1) throws {
+    /// Typed on this phone's sheet, or told to its Siri, unless `phone` says otherwise.
+    @discardableResult
+    private func bottle(_ ounces: Double, for baby: Baby, hoursAgo: Double = 1, on phone: String? = nil) throws -> LogEntry {
         var draft = EntryDraft(kind: .bottle, startedAt: now.addingTimeInterval(-hoursAgo * 3600))
         draft.amountML = ounces * ounce
-        try logbook.add(draft, to: baby, in: context)
+        let entry = try logbook.add(draft, to: baby, in: context)
+        if let phone { entry.deviceID = phone } else { Prefs.rememberBottle(ml: draft.amountML) }
+        return entry
     }
     private func next(_ baby: Baby) -> String { VolumeUnit.ounces.format(ml: logbook.bottleML(for: baby, now: now, in: context)) }
 
     func testAToddlersBottleIsNotOnTheNewbornsButtons() throws {
-        try bottle(2, for: newborn)
-        Prefs.rememberBottle(ml: 2 * ounce, for: newborn.id)
+        try bottle(2, for: newborn, hoursAgo: 2)
         try bottle(8, for: toddler)
-        Prefs.rememberBottle(ml: 8 * ounce, for: toddler.id)
         XCTAssertEqual([next(newborn), next(toddler)], ["2 oz", "8 oz"])
         XCTAssertEqual(ControlState.load(logbook: logbook, context: context).bottleValue, "Olivia · 2 oz")
         XCTAssertEqual(logbook.watchStatus(for: newborn, in: context)["bottleTitle"] as? String, "2 oz")
         XCTAssertEqual(logbook.watchStatus(for: toddler, in: context)["bottleTitle"] as? String, "8 oz")
     }
 
-    /// After the update there is one amount, from whichever of them had the last bottle.
-    func testUntilThereIsOneOfHersItIsWhatHerLogSays() throws {
-        Prefs.defaults.set(8 * ounce, forKey: Prefs.lastBottleKey)
+    /// Nothing for her from this phone: her other parent's last, or the guide's.
+    func testUntilThisPhoneHasOneOfHersItIsWhatHerLogSays() throws {
+        try bottle(8, for: toddler)
         XCTAssertEqual(next(newborn), "2 oz", "the guide's at four days")
+        try bottle(2.5, for: newborn, hoursAgo: 5, on: "dads-phone")
+        try bottle(1.5, for: newborn, hoursAgo: 2, on: "dads-phone")
+        XCTAssertEqual(next(newborn), "1.5 oz")
+        try bottle(1, for: newborn, hoursAgo: 3)
+        XCTAssertEqual(next(newborn), "1 oz", "this phone's own, as with one child")
+        context.delete(try XCTUnwrap(logbook.lastFeed(for: toddler, in: context)))
         XCTAssertEqual(next(toddler), "3 oz", "the guide has none at two years")
-        try bottle(2.5, for: newborn, hoursAgo: 5)
-        try bottle(1.5, for: newborn, hoursAgo: 2)
-        try bottle(7, for: toddler, hoursAgo: 1)
-        XCTAssertEqual([next(newborn), next(toddler)], ["1.5 oz", "7 oz"])
+    }
+
+    func testAnAmountPutRightIsNotLoggedAgain() throws {
+        let wrong = try bottle(8, for: newborn)
+        wrong.amountML = ounce
+        XCTAssertEqual(next(newborn), "1 oz")
     }
 
     /// A button drawn by 1.1.1 carries neither a child nor an amount.
     func testAnOldWidgetButtonLogsWhatHersWouldShow() throws {
-        Prefs.rememberBottle(ml: 2 * ounce, for: newborn.id)
-        Prefs.rememberBottle(ml: 8 * ounce, for: toddler.id)
+        try bottle(2, for: newborn, hoursAgo: 2)
+        try bottle(8, for: toddler)
         logFromWidget(EntryDraft(kind: .bottle), logbook: logbook)
-        XCTAssertEqual(logbook.lastFeed(for: newborn, in: context)?.amountML ?? 0, 2 * ounce, accuracy: 0.001)
-        XCTAssertNil(logbook.lastFeed(for: toddler, in: context))
+        let logged = try XCTUnwrap(logbook.lastFeed(for: newborn, in: context))
+        XCTAssertGreaterThan(logged.startedAt ?? .distantPast, now.addingTimeInterval(-60))
+        XCTAssertEqual(logged.amountML, 2 * ounce, accuracy: 0.001)
     }
 
     func testAWatchTapWithoutAnAmountToo() async throws {
-        Prefs.rememberBottle(ml: 2 * ounce, for: newborn.id)
-        Prefs.rememberBottle(ml: 8 * ounce, for: toddler.id)
+        try bottle(2, for: newborn, hoursAgo: 2)
+        try bottle(8, for: toddler)
         let reply = try await WatchBridge.shared.perform("bottle", babyID: try XCTUnwrap(newborn.id), logbook: logbook)
         XCTAssertEqual(reply, "Logged 2 oz")
     }
@@ -79,17 +90,10 @@ final class BottleOfEachChildTests: XCTestCase {
         try context.save()
         XCTAssertEqual(next(newborn), "3 oz")
         Prefs.defaults.set(4 * ounce, forKey: Prefs.lastBottleKey)   // from 1.1.1, or the first start
-        try bottle(2, for: newborn)                                 // her partner's
+        try bottle(2, for: newborn, on: "dads-phone")
         XCTAssertEqual(next(newborn), "4 oz")
-        Prefs.rememberBottle(ml: 5 * ounce, for: newborn.id)
+        try bottle(5, for: newborn)
         XCTAssertEqual(next(newborn), "5 oz")
         XCTAssertEqual(Prefs.lastBottleML, 5 * ounce, "where 1.1.1 looks")
-    }
-
-    func testTheWidgetsAreDrawnAgain() {
-        Prefs.rememberBottle(ml: 2 * ounce, for: newborn.id)
-        let before = WidgetSettings.Shown()
-        Prefs.rememberBottle(ml: 2 * ounce, for: toddler.id)
-        XCTAssertNotEqual(WidgetSettings.Shown(), before)
     }
 }

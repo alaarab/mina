@@ -66,9 +66,7 @@ enum Prefs {
     static let unitKey = "volumeUnit"
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
-    /// The last bottle on this phone, and each child's own as [baby id: ml].
     static let lastBottleKey = "lastBottleML"
-    static let lastBottlesKey = "lastBottles"
     static let partnerAlertsKey = "partnerAlerts"
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
@@ -118,10 +116,8 @@ enum Prefs {
     }
     /// A round number until there is one: 3 oz reads as "89 ml".
     static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
-    static var lastBottles: [String: Double] { defaults.dictionary(forKey: lastBottlesKey) as? [String: Double] ?? [:] }
-    static func rememberBottle(ml: Double, for babyID: UUID?) {
+    static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
-        defaults.set(lastBottles.merging([babyID?.uuidString ?? "": ml]) { $1 }, forKey: lastBottlesKey)
     }
     /// Whom this phone rings and reminds for, where a parent has said: [baby id: yes or no].
     static let feedAlertChoicesKey = "feedAlarmChildren"

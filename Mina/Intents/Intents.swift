@@ -81,7 +81,7 @@ struct LogBottleIntent: AppIntent {
             var draft = EntryDraft(kind: .bottle)
             draft.amountML = milliliters
             // Before the save: that is what redraws the widgets' "4 oz" button.
-            Prefs.rememberBottle(ml: milliliters, for: baby.id)
+            Prefs.rememberBottle(ml: milliliters)
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
         await FeedAlerts.settle()

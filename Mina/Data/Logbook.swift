@@ -534,17 +534,20 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// What the next bottle starts at, on the sheet and on every button that logs one
-    /// in a tap: the last amount typed or told to Siri for her on this phone. With
-    /// two children the other one's is no guide, a toddler's 8 oz least of all. Then
-    /// it is the last bottle in her own log, or what the guide gives at her age.
+    /// in a tap: her last one from this phone. `Prefs.lastBottleML` is any child's, and
+    /// a toddler's 8 oz is no guide for a newborn, so with two children it is then her
+    /// last one from anybody, or what the guide gives at her age. Read from the log
+    /// each time, an amount put right is right here as well.
     func bottleML(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Double {
-        if let hers = Prefs.lastBottles[baby.id?.uuidString ?? ""] { return hers }
+        func last(_ phone: NSPredicate?) -> Double? {
+            let request = LogEntry.request(), hers = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND amountML > 0", baby, EntryKind.bottle.rawValue)
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [hers, phone].compactMap { $0 })
+            request.fetchLimit = 1
+            return (try? context.fetch(request))?.first?.amountML
+        }
+        if let ours = last(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) { return ours }
         guard ((try? context.fetch(Baby.request())) ?? []).count > 1 else { return Prefs.lastBottleML }
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND amountML > 0", baby, EntryKind.bottle.rawValue)
-        request.fetchLimit = 1
-        if let last = try? context.fetch(request).first { return last.amountML }
-        return baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
+        return last(nil) ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
     }
 
     /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.

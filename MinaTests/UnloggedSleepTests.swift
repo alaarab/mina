@@ -29,7 +29,7 @@ final class UnloggedSleepTests: XCTestCase {
         try logbook.add(draft, to: child ?? baby, in: context, save: false)
     }
 
-    /// The way Today asks. Fifteen hours is the guide's at two months.
+    /// The way Today asks. Fourteen hours is the guide's at this age.
     private func row(custom: [Goal.Kind: Double] = [:], now: Date? = nil) throws -> Goal {
         let now = now ?? self.now
         let summary = DaySummary(entries: logbook.entries(for: baby, from: at(-1, 0), in: context), day: now, now: now)
