@@ -133,6 +133,17 @@ private struct ResearchNote: View {
                 part("What they found", note.found)
                 part("How sure is this?", note.howSure)
                 part("Try this", note.tryThis)
+                ForEach(note.calls, id: \.url) { call in
+                    if let url = URL(string: call.url) {
+                        Link(destination: url) {
+                            Label(call.title, systemImage: call.url.hasPrefix("sms") ? "message.fill" : "phone.fill")
+                                .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                }
                 SourceLinks(sources: note.sources)
             }
             .padding(.top, 10)
@@ -160,17 +171,21 @@ private struct ResearchNote: View {
     }
 }
 
-private struct SourceLinks: View {
+/// The whole 44 points of a row open it, not only the line of text.
+struct SourceLinks: View {
     let sources: [(title: String, url: String)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(sources, id: \.url) { source in
                 if let url = URL(string: source.url) {
-                    Link(source.title, destination: url)
-                        .font(.mina(.subheadline))
-                        .multilineTextAlignment(.leading)
-                        .frame(minHeight: 44, alignment: .leading)
+                    Link(destination: url) {
+                        Text(source.title)
+                            .font(.mina(.subheadline))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
         }

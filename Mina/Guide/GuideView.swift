@@ -59,13 +59,9 @@ struct GuideView: View {
                     GuideSection(title: "Worth a call", symbol: "exclamationmark.bubble.fill", color: MinaTheme.warning, items: stage.watchFor)
                     GuideSection(title: "When to get help", symbol: "phone.fill", color: MinaTheme.danger, items: stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor)
                     GuideSection(title: "Everyday", symbol: "house.fill", color: MinaTheme.textSecondary, items: stage.startMonth == nil ? Guidance.everyday : Guidance.olderEveryday)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Sources").font(.mina(.headline))
-                        ForEach(Guidance.sources, id: \.url) { source in
-                            if let url = URL(string: source.url) {
-                                Link(source.title, destination: url).frame(minHeight: 44, alignment: .leading)
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                        SourceLinks(sources: Guidance.sources)
                     }.minaCard()
                     Text(Guidance.disclaimer)
                         .font(.mina(.caption))
@@ -211,7 +207,7 @@ struct GuideSectionContent: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(color).accessibilityHidden(true)
-                Text(title).font(.mina(.headline))
+                Text(title).font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             }
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .top, spacing: 10) {
@@ -236,13 +232,13 @@ private struct GuideLinkCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(color)
+            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
                 Text(detail).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
         }
         .minaCard()
     }
@@ -299,7 +295,7 @@ struct MilestoneRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let date = entry?.startedAt {
                         Text(date.formatted(date: .abbreviated, time: .omitted))
-                            .font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.warning)
+                            .font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.textMuted)
                     }
                 }
                 Spacer(minLength: 0)

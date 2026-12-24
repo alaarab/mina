@@ -61,6 +61,8 @@ enum Development {
         let howSure: String
         let tryThis: String
         let sources: [(title: String, url: String)]
+        /// Phone numbers in `tryThis`, to tap.
+        var calls: [(title: String, url: String)] = []
     }
 
     // MARK: Lookup
@@ -336,7 +338,8 @@ enum Development {
             tryThis: "If low mood or worry won't lift, tell your doctor or her pediatrician. In the US, the National Maternal Mental Health Hotline is free and open day and night, for partners too: call or text 1-833-852-6262. If you might hurt yourself or her, call 911, or call or text 988, right away.",
             sources: [("National Maternal Mental Health Hotline", "https://mchb.hrsa.gov/national-maternal-mental-health-hotline"),
                       ("AAP: depression during and after pregnancy", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/Understanding-Motherhood-and-Mood-Baby-Blues-and-Beyond.aspx"),
-                      ("AAP: depression in partners", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/dads-can-get-postpartum-depression-too.aspx")]
+                      ("AAP: depression in partners", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/dads-can-get-postpartum-depression-too.aspx")],
+            calls: [("Call the hotline: 1-833-852-6262", "tel:18338526262"), ("Text the hotline", "sms:18338526262"), ("In a crisis, call 988", "tel:988")]
         ),
     ]
 }

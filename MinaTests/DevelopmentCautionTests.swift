@@ -29,6 +29,19 @@ final class DevelopmentCautionTests: XCTestCase {
         XCTAssertTrue(Development.aboutMilestones.contains("born early, count from her due date"))
     }
 
+    /// The buttons have to ring the numbers the words give.
+    func testTheNumbersToTapAreTheNumbersInTheText() throws {
+        let parents = try note("parents")
+        XCTAssertEqual(parents.calls.count, 3)
+        for call in parents.calls {
+            let digits = String(call.url.drop { $0 != ":" }.dropFirst())
+            XCTAssertTrue(["18338526262", "988"].contains(digits), call.url)
+            XCTAssertTrue(parents.tryThis.filter(\.isNumber).contains(digits), call.url)
+            XCTAssertNotNil(URL(string: call.url))
+        }
+        XCTAssertTrue(Development.notes.filter { $0.id != "parents" }.allSatisfy(\.calls.isEmpty))
+    }
+
     func testANewFoodComesWithWhatToWatchFor() throws {
         let advice = try note("allergens").tryThis
         for caution in ["one new food at a time", "rash, vomiting or diarrhea", "stop that food", "Trouble breathing needs urgent medical help"] {
