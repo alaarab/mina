@@ -224,8 +224,8 @@ are only on that phone, and a log somebody shared with you is not copied.
   105 min after 3 months), ending at six months. Older children use their logged sleep
   routine rather than a newborn wake-window estimate.
 - **Trends** tab: 14-day charts for bottle volume and feed count, sleep with the longest
-  stretch, wet/dirty diapers and food entries; 7-day averages; growth entries; **Share report** makes a
-  one-page PDF for the pediatrician.
+  stretch, wet/dirty diapers and food entries; 7-day averages; growth entries. **Report for the
+  pediatrician** opens a one-page PDF with the week, growth, visits and notes, to read and then share.
 - **History** (Calendar → magnifier): every entry, searchable, filtered by feeds, diapers, sleep, health or notes, grouped by day; the month title jumps to any of the last 24 months.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date

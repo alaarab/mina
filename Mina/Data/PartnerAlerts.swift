@@ -104,6 +104,8 @@ final class PartnerAlerts {
                 viewContext.perform {
                     if let baby = Logbook.shared.currentBaby(in: viewContext) {
                         Logbook.shared.didChangeEntries(for: baby, in: viewContext)
+                    } else if PersistenceController.shared.loadError == nil {
+                        Self.logIsGone(in: viewContext)
                     }
                     Task { await FeedAlerts.settle(); awake.end() }
                 }
@@ -145,6 +147,16 @@ final class PartnerAlerts {
                 }
             }
         }
+    }
+
+    /// The partner stopped sharing the only log here. What was set from it would
+    /// still come: a feed alarm at 3 AM, Sunday's numbers, checkups for years.
+    private static func logIsGone(in context: NSManagedObjectContext) {
+        FeedAlerts.refresh()
+        WeeklyDigest.schedule(in: context)
+        VisitReminders.refresh(in: context)
+        Logbook.widgetsChanged()
+        Task { @MainActor in WatchBridge.shared.refresh(in: context) }
     }
 
     // MARK: Rate limiting

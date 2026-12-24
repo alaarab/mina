@@ -124,8 +124,11 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
 - A compromised Apple Account, as above.
 - Anything Nanit does with the account on their side.
 - Hiding the log from the other parent. Sharing is symmetric on purpose.
-- Erasing data from a partner's phone after unsharing. Revoking the share cuts
-  iCloud access; a local copy already on their device stays theirs to delete.
+- Erasing everything from a partner's phone after unsharing. Revoking the share
+  cuts iCloud access. iCloud should then take the log off their phone when it
+  next syncs, with what they logged in it, but Mina can't check that it did. A
+  phone that stays offline keeps its copy, and files they exported and pictures
+  they saved are theirs to delete.
 
 ## Reporting
 

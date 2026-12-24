@@ -1,5 +1,6 @@
 import Charts
 import CoreData
+import QuickLook
 import SwiftUI
 
 /// Fourteen days of charts, a seven-day average, the growth entries, and the
@@ -19,6 +20,7 @@ struct TrendsView: View {
     /// before the charts' two weeks.
     @FetchRequest private var milestones: FetchedResults<LogEntry>
     @State private var reportURL: URL?
+    @State private var shownReport: URL?
     @State private var asking = false
     /// Charts grow with the text so the axis labels keep their room.
     @ScaledMetric(relativeTo: .body) private var chartHeight = 160.0
@@ -80,9 +82,8 @@ struct TrendsView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     if let reportURL {
-                        ShareLink(item: reportURL, subject: Text("\(baby.displayName)'s week")) {
-                            Label("Share report", systemImage: "square.and.arrow.up")
-                        }
+                        // Shown first, and shared from there: it has what they wrote in their notes.
+                        Button { shownReport = reportURL } label: { Label("Report for the pediatrician", systemImage: "doc.text") }
                     } else {
                         ProgressView()
                     }
@@ -90,6 +91,7 @@ struct TrendsView: View {
             }
             // Keyed on what the page says, so fixing an amount remakes it as surely as a new entry does.
             .task(id: report) { reportURL = await Report.render(report) }
+            .quickLookPreview($shownReport)
             .sheet(isPresented: $asking) {
                 AskView(baby: baby)
             }
