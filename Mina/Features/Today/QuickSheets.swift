@@ -488,17 +488,16 @@ struct EntryEditor: View {
 
     init(entry: LogEntry) {
         _entry = ObservedObject(wrappedValue: entry)
-        let draft = EntryDraft(entry: entry)
+        // Read once: a session that ends a moment after `latest` has to start
+        // a moment earlier, and would look corrected.
+        let now = Date.now
+        let (draft, running) = EntryDraft.opening(entry, now: now)
         _draft = State(initialValue: draft)
         _opened = State(initialValue: draft)
         let amount = Prefs.unit.display(ml: abs(draft.amountML))
         _amountDisplay = State(initialValue: amount)
-        // Read once: a session that ends a moment after `latest` has to start
-        // a moment earlier, and would look corrected.
-        let now = Date.now
         latest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
-        let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
         let length = max(0, (draft.endedAt ?? (running ? now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
         _minutes = State(initialValue: minutes)
