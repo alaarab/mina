@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What to expect at her age, and her baby book. It opens on the stage she is
 /// in now but lets you read ahead or back; the milestones in each stage are
-/// checkboxes, and ticking one logs it with today's date.
+/// checkboxes. Ticking one logs it with today's date, and tapping it again
+/// opens that entry, for the real date, a photo, or to take it back.
 
 // MARK: Screen
 
@@ -14,6 +15,8 @@ struct GuideView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedStageID: String?
+    @State private var editing: LogEntry?
+    @State private var error: String?
     @FetchRequest private var milestones: FetchedResults<LogEntry>
 
     init(baby: Baby) {
@@ -80,12 +83,15 @@ struct GuideView: View {
             }
             .minaCanvas()
             .navigationTitle("Guide")
+            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+            .errorAlert($error)
         }
     }
 
     // MARK: Subviews
 
     /// Each milestone is a checkbox; ticking it logs the date, so the guide doubles as her baby book.
+    /// Only the first tap toggles: a second one that unticked would delete the date, note and photo from both phones.
     private var milestoneSection: some View {
         let done = Dictionary(milestones.compactMap { entry in entry.label.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 10) {
@@ -100,7 +106,8 @@ struct GuideView: View {
             ForEach(Array(stage.milestones.enumerated()), id: \.offset) { _, item in
                 let entry = done[item]
                 Button {
-                    try? Logbook.shared.toggleMilestone(item, for: baby, in: context)
+                    if let entry { editing = entry; return }
+                    do { try Logbook.shared.toggleMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
                 } label: {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: entry == nil ? "circle" : "checkmark.circle.fill")
@@ -128,8 +135,8 @@ struct GuideView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(item)
                 .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
-                .accessibilityHint(entry == nil ? "Logs it with today's date" : "Removes it from her log")
-                .accessibilityAddTraits(.isToggle)
+                .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
+                .accessibilityAddTraits(entry == nil ? .isButton : [.isButton, .isSelected])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
