@@ -640,6 +640,11 @@ final class Logbook: @unchecked Sendable {
     /// This takes seconds with a long log, and widgets, Siri, the watch and
     /// iCloud write on: whatever came in meanwhile moves too, and `local` stays
     /// if the partner's phone has deleted `target`.
+    ///
+    /// Known and left: a parent who merges on an iPhone and an iPad before
+    /// either has heard from the other has it all twice, with the same ids. And
+    /// a feed both parents logged, each in their own log, stays double if it was
+    /// before yesterday, because Today only asks about the last two days.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
@@ -671,6 +676,8 @@ final class Logbook: @unchecked Sendable {
                 moved += 1
             }
             if target.birthDate == nil { target.birthDate = local.birthDate }
+            // None, or cleared. Any others this can't read are a newer version's.
+            if [nil, "[]"].contains(target.shiftsJSON) { target.shiftsJSON = local.shiftsJSON }
             try Self.commit(context)
             // From here on the shared log is the one to go on with.
             if wasSelected { Prefs.selectedBabyID = target.id }
