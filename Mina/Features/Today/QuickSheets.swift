@@ -371,6 +371,12 @@ struct EntryEditor: View {
     @State private var solidFood: String
     @State private var solidAllergens: Set<String>
 
+    /// Timer entries as they were when the editor opened. Minutes nobody
+    /// touched keep their exact length, seconds included.
+    @State private var original: (side: NursingSide?, minutes: Int, length: TimeInterval, running: Bool)
+    /// Nothing can be moved past this: now, or where the entry already was.
+    private let latest: Date
+
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
     init(entry: LogEntry) {
@@ -378,9 +384,13 @@ struct EntryEditor: View {
         let draft = EntryDraft(entry: entry)
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
-        let seconds = (draft.endedAt ?? draft.startedAt).timeIntervalSince(draft.startedAt)
-        _minutes = State(initialValue: max(1, Int((seconds / 60).rounded())))
-        _ongoing = State(initialValue: draft.kind == .sleep && draft.endedAt == nil)
+        latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
+        let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
+        let minutes = max(1, Int((length / 60).rounded()))
+        _minutes = State(initialValue: minutes)
+        _original = State(initialValue: (side: draft.side, minutes: minutes, length: length, running: running))
+        _ongoing = State(initialValue: running)
         _endedAt = State(initialValue: draft.endedAt ?? .now)
         _stashAdding = State(initialValue: draft.amountML >= 0)
         let solid = SolidMetadata.decode(draft.label)
@@ -392,10 +402,10 @@ struct EntryEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    DatePicker(draft.kind == .sleep ? "Fell asleep" : "When", selection: $draft.startedAt, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
                     HStack(spacing: 8) {
                         ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
-                            Button { draft.startedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60) } label: {
+                            Button { draft.startedAt = start.addingTimeInterval(Double(minutes) * 60) } label: {
                                 Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
@@ -423,11 +433,15 @@ struct EntryEditor: View {
                     }
                 case .nursing:
                     Section("Nursing") {
-                        Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
-                            ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
+                        if original.running { Toggle("Still nursing", isOn: $ongoing) }
+                        // A running timer that has switched already knows both sides.
+                        if !original.running || original.side != .both {
+                            Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
+                                ForEach(sides) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
-                        Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                        if !ongoing { Stepper("\(minutes) min", value: $minutes, in: 1...120) }
                     }
                 case .diaper:
                     Section("Diaper") {
@@ -440,7 +454,7 @@ struct EntryEditor: View {
                     Section("Sleep") {
                         Toggle("Still asleep", isOn: $ongoing)
                         if !ongoing {
-                            DatePicker("Woke up", selection: $endedAt, in: draft.startedAt..., displayedComponents: [.date, .hourAndMinute])
+                            DatePicker("Woke up", selection: $endedAt, in: start...latest, displayedComponents: [.date, .hourAndMinute])
                         }
                     }
                 case .pumping:
@@ -521,24 +535,73 @@ struct EntryEditor: View {
         }
     }
 
+    // MARK: Times
+
+    private var startTitle: String {
+        switch draft.kind {
+        case .sleep: return "Fell asleep"
+        case .nursing: return "Started"
+        default: return "When"
+        }
+    }
+
+    /// What the picker shows and Save writes: a start that has happened, early
+    /// enough that a finished session is over by now.
+    private var start: Date {
+        let finished = draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing)
+        return EntryInput.finishedStart(draft.startedAt, length: finished ? length : 0, now: latest)
+    }
+
+    private var startBinding: Binding<Date> { Binding(get: { start }, set: { draft.startedAt = $0 }) }
+
+    private var sides: [NursingSide] { original.running ? [.left, .right] : NursingSide.allCases }
+
+    private var length: TimeInterval { minutes == original.minutes ? original.length : Double(minutes) * 60 }
+
     // MARK: Actions
 
     private func save() {
+        guard entry.managedObjectContext != nil else {
+            error = "This entry was deleted on another phone."
+            return
+        }
         var final = draft
+        final.startedAt = start
         switch draft.kind {
         case .bottle, .pumping: final.amountML = unit.milliliters(fromDisplay: amountDisplay)
         case .stash: final.amountML = unit.milliliters(fromDisplay: amountDisplay) * (stashAdding ? 1 : -1)
         case .solid: final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
-        case .nursing, .tummyTime: final.endedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60)
-        case .sleep: final.endedAt = ongoing ? nil : max(endedAt, draft.startedAt)
+        case .tummyTime: final.endedAt = start.addingTimeInterval(length)
+        case .nursing where original.running:
+            // The timer lives on in the entry, so read its side log fresh: it
+            // may have switched, or been stopped, while this was open.
+            let corrected = draft.side == original.side ? nil : draft.side
+            final.endedAt = entry.endedAt
+            final.side = corrected ?? entry.side
+            final.label = entry.isOngoingNursing ? EntryInput.sideLog(entry.label ?? "", start: start, side: corrected?.rawValue) : entry.label ?? ""
+        case .nursing:
+            final.endedAt = start.addingTimeInterval(length)
+            // "left 8m · right 6m" no longer describes a session whose minutes or side changed.
+            if minutes != original.minutes || draft.side != original.side { final.label = "" }
+        case .sleep:
+            if ongoing { final.endedAt = original.running ? entry.endedAt : nil }
+            else { final.endedAt = min(max(endedAt, start), latest) }
         case .diaper, .note, .growth, .medicine, .bath, .temperature, .milestone, .vaccine, .checkup: break
         }
         Logbook.shared.apply(final, to: entry)
         do {
-            try context.save()
-            Logbook.widgetsChanged()
+            if entry.isOngoingNursing, !ongoing {
+                try Logbook.shared.endNursing(entry, at: start.addingTimeInterval(length), in: context)
+            } else {
+                try context.save()
+            }
+            // A corrected time moves the feed alarm, not only the widgets.
+            if let baby = entry.baby { Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
             saved &+= 1
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            context.refresh(entry, mergeChanges: false)
+            self.error = error.localizedDescription
+        }
     }
 }
