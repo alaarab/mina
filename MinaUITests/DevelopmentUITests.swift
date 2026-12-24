@@ -31,8 +31,9 @@ final class DevelopmentUITests: XCTestCase {
         scroll(to: milestone, in: app)
         XCTAssertGreaterThanOrEqual(milestone.frame.height, 44)
         if milestone.value as? String == "not yet" { milestone.tap() }
-        let done = expectation(for: NSPredicate(format: "value BEGINSWITH %@", "done"), evaluatedWith: milestone)
-        wait(for: [done], timeout: 5)
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "done"), object: milestone)
+        // On a busy machine, looking the button up has taken four seconds.
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 20), .completed, "it says “\(milestone.value ?? "nothing")”")
         keep(app.screenshot(), "Learning & play, a milestone, \(name)")
 
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Tummy time builds strength")).firstMatch

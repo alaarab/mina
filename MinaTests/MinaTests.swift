@@ -738,6 +738,7 @@ final class SpokenFormatTests: XCTestCase {
 
 
 final class BabyChoiceTests: XCTestCase {
+    @MainActor
     func testPerformAsksWhenTwoBabiesAndNoneSelected() async throws {
         let persistence = PersistenceController(inMemory: true)
         let logbook = Logbook(persistence: persistence)

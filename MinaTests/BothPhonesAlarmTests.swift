@@ -10,7 +10,9 @@ import XCTest
 /// latest `FeedAlarmPlan.backupDelay` afterwards.
 ///
 /// Ala is on from 9 PM to 2 AM and Kiley until 7, or there is no schedule.
+@MainActor
 final class BothPhonesAlarmTests: XCTestCase {
+    @MainActor
     private final class Phone {
         /// Some phones have only the reminder: no iOS 26, or the alarm is off.
         enum Kind { case alarm, reminder }
@@ -157,7 +159,7 @@ final class BothPhonesAlarmTests: XCTestCase {
     private var kileys: Phone!
     private var before: [String: Any] = [:]
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { before[key] = Prefs.defaults.object(forKey: key) }
         try startTheNight()
     }
@@ -181,7 +183,7 @@ final class BothPhonesAlarmTests: XCTestCase {
         }
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { Prefs.defaults.set(before[key], forKey: key) }
         alas = nil
         kileys = nil

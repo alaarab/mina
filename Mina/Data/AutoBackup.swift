@@ -89,7 +89,9 @@ struct AutoBackup {
     }
 
     private func contents(of folder: URL) -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        // By name in the folder as it was asked for: what is listed comes back as
+        // /private/var for /var, and the same copy wouldn't equal itself.
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { folder.appendingPathComponent($0) }
     }
 
     private func pictures(in folder: URL) -> [URL] { contents(of: folder).filter { $0.pathExtension == "jpg" } }
