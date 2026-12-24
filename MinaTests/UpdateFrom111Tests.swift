@@ -19,7 +19,8 @@ final class UpdateFrom111Tests: XCTestCase {
     override func setUpWithError() throws {
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         context = logbook.persistence.container.viewContext
-        baby = try logbook.createBaby(name: "Mina", birthDate: Date(timeIntervalSince1970: 1_776_556_800), in: context)
+        baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        baby.birthDate = Date(timeIntervalSince1970: 1_776_556_800)   // midnight, as 1.1.1 saved it
         settings = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(Self.settings111.utf8), format: nil) as? [String: Any])
         for (key, value) in settings {
             replaced[key] = .some(Prefs.defaults.object(forKey: key))
