@@ -284,7 +284,7 @@ struct SettingsView: View {
     private var quietSection: some View {
         Section {
             Toggle("Quiet hours", isOn: $quietHours)
-                .onChange(of: quietHours) { _, _ in FeedAlerts.refresh() }
+                .onChange(of: quietHours) { _, on in Quiet.hoursSwitched(on: on) }
             if quietHours {
                 DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
                     .onChange(of: quietStart) { _, _ in FeedAlerts.refresh() }
