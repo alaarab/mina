@@ -82,9 +82,7 @@ private struct TodayContent: View {
         self.now = now
         _sheet = sheet
         _editing = editing
-        let today = Calendar.current.startOfDay(for: now)
-        let start = Calendar.current.date(byAdding: .day, value: -1, to: today) ?? today
-        _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
+        _entries = FetchRequest(fetchRequest: TodayLog.request(for: baby, now: now), animation: .default)
     }
 
     /// One pass over the fetch: everything the screen shows about today,
@@ -98,7 +96,7 @@ private struct TodayContent: View {
         var feedPrediction: FeedPrediction?
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
-        var sections: [(day: Date, entries: [LogEntry])] = []
+        var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
 
         init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, now: Date) {
             let all = Array(entries)
@@ -125,7 +123,7 @@ private struct TodayContent: View {
             feedPrediction = Predictor.nextFeed(feedTimes: feedTimes, stage: stage, now: now)
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: all.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams ?? weightGrams, now: now)
-            sections = DayGrouping.days(all, missing: now)
+            sections = TodayLog.days(all, now: now)
         }
     }
 
@@ -528,11 +526,11 @@ private struct TodayContent: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
             }
-            ForEach(groups, id: \.day) { date, dayEntries in
+            ForEach(groups, id: \.day) { date, dayEntries, summary in
                 VStack(alignment: .leading, spacing: 8) {
                     // The recap sits beside the day; once text is large it goes underneath.
                     let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline))
-                    let recap = Text(dayLine(dayEntries, day: date)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 2) { title; recap }.padding(.horizontal, 4)
                     } else {
@@ -561,8 +559,7 @@ private struct TodayContent: View {
     }
 
     /// The one-line recap beside a day header in the timeline.
-    private func dayLine(_ dayEntries: [LogEntry], day: Date) -> String {
-        let summary = DaySummary(entries: dayEntries, day: day, now: now)
+    private func dayLine(_ summary: DaySummary) -> String {
         var parts: [String] = []
         if summary.feeds > 0 {
             parts.append(Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))

@@ -27,6 +27,34 @@ final class TodayLogTests: XCTestCase {
 
     private var shown: [LogEntry] { logbook.entries(for: baby, from: .distantPast, in: context) }
 
+    // MARK: Yesterday and today
+
+    func testANightsSleepCountsOnBothDays() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: start)
+        func at(_ day: Int, _ hour: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: day, to: today)!)!
+        }
+        try log(.sleep, from: at(-3, 21), to: at(-2, 6))        // over before yesterday began
+        try log(.bath, from: at(-2, 20))
+        try log(.sleep, from: at(-2, 21), to: at(-1, 6))
+        try log(.sleep, from: at(-1, 13), to: at(-1, 14))
+        let night = try log(.sleep, from: at(-1, 21), to: at(0, 6))
+        let bottle = try log(.bottle, from: at(0, 7))
+        let now = at(0, 9)
+
+        let fetched = try context.fetch(TodayLog.request(for: baby, now: now))
+        XCTAssertEqual(fetched.count, 4)
+        let days = TodayLog.days(fetched, now: now)
+        XCTAssertEqual(days.map(\.day), [today, calendar.startOfDay(for: at(-1, 12))])
+        XCTAssertEqual(days[0].entries, [bottle])
+        XCTAssertEqual(days[0].summary.sleepSeconds, 6 * 3600)
+        XCTAssertEqual(days[0].summary.feeds, 1)
+        XCTAssertEqual(days[1].entries.first, night)
+        XCTAssertEqual(days[1].entries.count, 2, "the night before belongs to the day before")
+        XCTAssertEqual(days[1].summary.sleepSeconds, 10 * 3600)
+    }
+
     // MARK: Running timers
 
     func testTodayAgreesWithTheWidgetsOnWhoIsAsleep() throws {
