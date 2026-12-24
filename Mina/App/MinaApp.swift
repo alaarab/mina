@@ -169,6 +169,7 @@ struct RootView: View {
     @ObservedObject private var putBack = PutBackNotice.shared
     @ObservedObject private var mergeAnswer = MergeAnswer.shared
     @State private var mergeOffer: MergeOffer?
+    @State private var logGone: String?
     /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
     @State private var shown = RootAlert.merged("")
     @State private var shownText = ""
@@ -191,8 +192,14 @@ struct RootView: View {
                 OnboardingView()
             }
         }
-        .onChange(of: babies.count, initial: true) { _, _ in
-            Invite.arrived(Array(babies), isShared: PersistenceController.shared.isShared)
+        .onChange(of: babies.count, initial: true) { before, count in
+            Invite.arrived(Array(babies), isShared: persistence.isShared)
+            // A log that can't be opened yet isn't gone.
+            if persistence.loadError == nil, let gone = SharedLogs.look(Array(babies), isShared: persistence.isShared) {
+                logGone = gone
+            } else if count > before {
+                logGone = nil
+            }
             offerMergeIfNeeded()
         }
         // Siri knows the names it was last told: at launch, before she was added or renamed.
@@ -218,18 +225,20 @@ struct RootView: View {
     // MARK: One alert at a time
 
     private var waiting: RootAlert? {
-        RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text)
+        RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text, gone: logGone)
     }
 
     private func showWaiting() async {
         guard let next = waiting else { return }
         do {
+            // iCloud can take a log away and bring it right back.
+            if case .gone = next { try await Task.sleep(for: .seconds(5)) }
             // Said with how many entries there are, and all of them have to move.
             if case .offer = next { while !OwnLog.isHere() { try await Task.sleep(for: .seconds(1)) } }
             try await Screen.uncovered()
         } catch { return }
         switch next {
-        case .sharing(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
+        case .sharing(let text), .gone(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):
             // By now it may be merged or declined in Settings, no longer shared,
             // or for the partner to merge. Then see what else there is to ask.
@@ -246,6 +255,7 @@ struct RootView: View {
     private func settle(_ alert: RootAlert) {
         switch alert {
         case .sharing(let text): if sharing.error == text { sharing.error = nil }
+        case .gone(let text): if logGone == text { logGone = nil }
         case .backup(let text): if putBack.text == text { putBack.text = nil }
         case .notMerged(let text): if mergeAnswer.error == text { mergeAnswer.error = nil }
         case .merged(let text): if mergeAnswer.result == text { mergeAnswer.result = nil }
