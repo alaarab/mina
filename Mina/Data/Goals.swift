@@ -36,6 +36,23 @@ enum Goals {
         Prefs.defaults.set(try? JSONEncoder().encode(raw), forKey: customKey)
     }
 
+    /// A target as the Daily goals screen shows it: milk in whole ounces or milliliters.
+    static func shown(_ target: Double, _ kind: Goal.Kind, unit: VolumeUnit) -> Double {
+        kind == .volume ? unit.display(ml: target).rounded() : target
+    }
+
+    /// Keeps one number changed on that screen, and leaves the others as they are.
+    /// Put back to what her age gives, it isn't kept, and follows her age again.
+    static func change(_ kind: Goal.Kind, to number: Double, from guide: [Goal.Kind: Double], unit: VolumeUnit) {
+        var targets = custom()
+        if let usual = guide[kind], shown(usual, kind, unit: unit) == number {
+            targets[kind] = nil
+        } else {
+            targets[kind] = kind == .volume ? unit.milliliters(fromDisplay: number) : number
+        }
+        setCustom(targets)
+    }
+
     /// The usual intake rule once feeding is established: about 150 ml per kilo a day
     /// (2½ oz per pound). Below that, and before a weight is logged, the guide's
     /// per-feed range times its feed count.

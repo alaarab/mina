@@ -782,33 +782,29 @@ extension SettingsView {
 
 struct GoalsSettingsView: View {
     @ObservedObject var baby: Baby
-    @State private var feeds = 0.0
-    @State private var volume = 0.0     // display units
-    @State private var wet = 0.0
-    @State private var dirty = 0.0
-    @State private var sleep = 0.0
-    @State private var gap = 0.0
+    /// The numbers her parents changed, as saved. The rest are her age's.
+    @State private var custom: [Goal.Kind: Double] = [:]
     @State private var useCustom = false
 
     @Environment(\.managedObjectContext) private var context
     private var unit: VolumeUnit { Prefs.unit }
-    private var defaults: [Goal.Kind: Double] { Goals.targets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context)) }
+    private var defaults: [Goal.Kind: Double] { Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context)) }
 
     var body: some View {
         Form {
             Section {
                 Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: the goals follow her age, as in the Guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
-                    Stepper("Feeds: \(Int(feeds))", value: $feeds, in: 1...20)
-                    Stepper("Milk by bottle: \(VolumeUnit.trim(volume)) \(unit.symbol)", value: $volume, in: unit == .ounces ? 4...60 : 100...1800, step: unit == .ounces ? 1 : 10)
-                    Stepper("Wet diapers: \(Int(wet))", value: $wet, in: 1...15)
-                    Stepper("Dirty diapers: \(Int(dirty))", value: $dirty, in: 0...12)
-                    Stepper("Sleep: \(VolumeUnit.trim(sleep)) h", value: $sleep, in: 8...20, step: 0.5)
-                    Stepper("Longest feed gap: \(VolumeUnit.trim(gap)) h", value: $gap, in: 2...8, step: 0.5)
+                    stepper(.feeds, in: 1...20, first: 8)
+                    stepper(.volume, in: unit == .ounces ? 4...60 : 100...1800, step: unit == .ounces ? 1 : 10, first: unit.display(ml: 600).rounded())
+                    stepper(.wet, in: 1...15, first: 6)
+                    stepper(.dirty, in: 0...12, first: 1)
+                    stepper(.sleep, in: 8...20, step: 0.5, first: 15)
+                    stepper(.feedGap, in: 2...8, step: 0.5, first: 4)
                 }
             } else {
                 Section("From her age") {
@@ -826,21 +822,30 @@ struct GoalsSettingsView: View {
         .readableWidth()
         .minaCanvas()
         .onAppear {
-            let c = Goals.custom(); useCustom = !c.isEmpty
-            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 1
-            volume = unit.display(ml: c[.volume] ?? defaults[.volume] ?? 600).rounded()
-            sleep = c[.sleep] ?? defaults[.sleep] ?? 15; gap = c[.feedGap] ?? defaults[.feedGap] ?? 4
+            custom = Goals.custom()
+            // On with nothing changed is her age's numbers, which is what off means.
+            useCustom = !custom.isEmpty
         }
-        .onChange(of: useCustom) { _, on in save(on) }
-        .onChange(of: feeds) { _, _ in save(useCustom) }.onChange(of: volume) { _, _ in save(useCustom) }.onChange(of: wet) { _, _ in save(useCustom) }
-        .onChange(of: dirty) { _, _ in save(useCustom) }.onChange(of: sleep) { _, _ in save(useCustom) }.onChange(of: gap) { _, _ in save(useCustom) }
+        .onChange(of: useCustom) { _, on in
+            if !on { Goals.setCustom([:]); custom = [:] }
+        }
+    }
+
+    private func shown(_ kind: Goal.Kind) -> Double? {
+        (custom[kind] ?? defaults[kind]).map { Goals.shown($0, kind, unit: unit) }
+    }
+
+    /// `first` is where a goal starts that her age has no number for.
+    private func stepper(_ kind: Goal.Kind, in range: ClosedRange<Double>, step: Double = 1, first: Double) -> some View {
+        let value = Binding<Double>(get: { shown(kind) ?? first }, set: { number in
+            Goals.change(kind, to: shown(kind) == nil ? first : number, from: defaults, unit: unit)
+            custom = Goals.custom()
+        })
+        let symbol = kind == .volume ? " \(unit.symbol)" : kind == .sleep || kind == .feedGap ? " h" : ""
+        return Stepper("\(label(kind)): \(shown(kind).map { VolumeUnit.trim($0) + symbol } ?? "not set")", value: value, in: range, step: step)
     }
 
     private func label(_ kind: Goal.Kind) -> String {
         switch kind { case .feeds: return "Feeds"; case .volume: return "Milk by bottle"; case .wet: return "Wet diapers"; case .dirty: return "Dirty diapers"; case .sleep: return "Sleep"; case .feedGap: return "Longest feed gap" }
-    }
-
-    private func save(_ on: Bool) {
-        Goals.setCustom(on ? [.feeds: feeds, .volume: unit.milliliters(fromDisplay: volume), .wet: wet, .dirty: dirty, .sleep: sleep, .feedGap: gap] : [:])
     }
 }
