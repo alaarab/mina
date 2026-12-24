@@ -90,7 +90,7 @@ struct PhotoAttachment: View {
             }
             if failed {
                 Text("That photo couldn't be added. Try again, or choose another.")
-                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.danger)
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             }
         }
         .photosPicker(isPresented: $choosing, selection: $pickerItem, matching: .images, photoLibrary: .shared())

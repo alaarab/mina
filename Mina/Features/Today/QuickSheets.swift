@@ -68,7 +68,7 @@ struct BottleSheet: View {
                             .buttonStyle(.bordered)
                             .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
                             .accessibilityAddTraits(amount == pick ? .isSelected : [])
-                            .tint(amount == pick ? MinaTheme.bottle : MinaTheme.textMuted)
+                            .tint(amount == pick ? MinaTheme.bottleText : MinaTheme.textMuted)
                             .font(.mina(.body, weight: .semibold))
                     }
                 }
@@ -87,7 +87,7 @@ struct BottleSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 Button { save() } label: {
-                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel().fillLabel()
+                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
@@ -190,7 +190,7 @@ struct NursingSheet: View {
                     .minaCard()
 
                     Button { save() } label: {
-                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel().fillLabel()
+                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(MinaTheme.nursing)
@@ -292,7 +292,7 @@ struct NoteSheet: View {
                     .font(.mina(.body))
                     .minaCard()
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
-                PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.note)
+                PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.noteText)
                     .minaCard()
                 DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
                     .font(.mina(.body))
@@ -420,7 +420,7 @@ struct MinuteChips: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("\(pick) minutes")
                     .accessibilityAddTraits(minutes == pick ? .isSelected : [])
-                    .tint(minutes == pick ? MinaTheme.nursing : MinaTheme.textMuted)
+                    .tint(minutes == pick ? MinaTheme.nursingText : MinaTheme.textMuted)
                     .font(.mina(.body, weight: .semibold))
             }
         }
@@ -540,7 +540,7 @@ struct EntryEditor: View {
                         ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
-                                    .buttonStyle(.bordered).tint(amountDisplay == pick ? MinaTheme.bottle : MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
+                                    .buttonStyle(.bordered).tint(amountDisplay == pick ? MinaTheme.bottleText : MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                                     .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
                                     .accessibilityAddTraits(amountDisplay == pick ? .isSelected : [])
                             }
@@ -622,7 +622,7 @@ struct EntryEditor: View {
                 }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
-                        PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind.color)
+                        PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind == .milestone ? MinaTheme.warningText : MinaTheme.noteText)
                     }
                 }
                 Section {
