@@ -491,27 +491,16 @@ struct ShiftsView: View {
     @State private var error: String?
 
     var body: some View {
+        // As saved: saving can tie a block to the partner's phone.
+        let ringsHere = Shifts.tiedToThisPhone(for: baby)
+        let standIns = Shifts.standIns(for: baby)
         Form {
             Section {
                 ForEach($blocks) { $block in
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Who", text: $block.name)
-                        HStack {
-                            DatePicker("From", selection: minuteBinding($block.startMinute), displayedComponents: .hourAndMinute).labelsHidden()
-                            Text("to").foregroundStyle(MinaTheme.textMuted)
-                            DatePicker("To", selection: minuteBinding($block.endMinute), displayedComponents: .hourAndMinute).labelsHidden()
-                            Spacer()
-                            Button { block.deviceID = Prefs.deviceID; block.name = Prefs.yourName.isEmpty ? block.name : Prefs.yourName } label: {
-                                Image(systemName: block.deviceID == Prefs.deviceID ? "iphone.badge.checkmark" : "iphone").frame(minWidth: 30, minHeight: 30)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel("This is my phone")
-                            .accessibilityValue(block.deviceID == Prefs.deviceID ? "yes" : "no")
-                        }
-                    }
+                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id))
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
-                Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? "Me" : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
+                Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
                     Label("Add a block", systemImage: "plus")
                 }
             } header: {
@@ -530,7 +519,12 @@ struct ShiftsView: View {
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
-        .onAppear { blocks = Shifts.blocks(for: baby) }
+        .onAppear {
+            // Your partner may have logged under their name since the app was
+            // opened. This writes only when that changes whose block it is.
+            try? Shifts.repairOwners(for: baby, in: context)
+            blocks = Shifts.blocks(for: baby)
+        }
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
             guard value != Shifts.blocks(for: baby) else { return }
@@ -538,11 +532,84 @@ struct ShiftsView: View {
         }
         .errorAlert($error)
     }
+}
 
-    private func minuteBinding(_ minute: Binding<Int>) -> Binding<Date> {
+private struct ShiftBlockRow: View {
+    @Binding var block: ShiftBlock
+    let isMine: Bool
+    let isStandIn: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Who", text: $block.name)
+            // Two times and a button don't fit side by side once text is large.
+            if dynamicTypeSize.isAccessibilitySize {
+                from
+                to
+                myPhone
+            } else {
+                HStack {
+                    from.labelsHidden()
+                    Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                    to.labelsHidden()
+                    Spacer()
+                    myPhone
+                }
+            }
+            if isStandIn {
+                Text(Shifts.standInNotice)
+                    .font(.mina(.footnote))
+                    .foregroundStyle(MinaTheme.textSecondary)
+                    .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
+            }
+        }
+    }
+
+    private var from: some View {
+        DatePicker("From", selection: time($block.startMinute), displayedComponents: .hourAndMinute)
+    }
+
+    private var to: some View {
+        DatePicker("To", selection: time($block.endMinute), displayedComponents: .hourAndMinute)
+    }
+
+    private var myPhone: some View {
+        Button { block.deviceID = Prefs.deviceID; block.name = Prefs.yourName.isEmpty ? block.name : Prefs.yourName } label: {
+            Image(systemName: isMine ? "iphone.badge.checkmark" : "iphone").frame(minWidth: 30, minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("This is my phone")
+        .accessibilityValue(isMine ? "yes" : "no")
+    }
+
+    private func time(_ minute: Binding<Int>) -> Binding<Date> {
         Binding(get: { Calendar.current.date(bySettingHour: minute.wrappedValue / 60, minute: minute.wrappedValue % 60, second: 0, of: .now) ?? .now },
                 set: { minute.wrappedValue = Calendar.current.component(.hour, from: $0) * 60 + Calendar.current.component(.minute, from: $0) })
     }
+}
+
+extension Shifts {
+    /// The name on a new block while this phone has none.
+    static let unnamed = "Me"
+
+    static func tiedToThisPhone(for baby: Baby) -> Set<UUID> {
+        Set(blocks(for: baby).filter { $0.deviceID == Prefs.deviceID }.map(\.id))
+    }
+
+    /// The blocks that ring here under somebody else's name. Saving ties a
+    /// block to the phone that logs under its name, so one still tied to this
+    /// phone names somebody no other phone goes by.
+    static func standIns(for baby: Baby) -> Set<UUID> {
+        let named = blocks(for: baby).filter { block in
+            let name = block.name.trimmingCharacters(in: .whitespaces)
+            return !name.isEmpty && name != unnamed && !isMyName(name)
+        }
+        return tiedToThisPhone(for: baby).intersection(named.map(\.id))
+    }
+
+    /// Without the name in it, or it would change at every letter typed above it.
+    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this block. If it's your partner's, ask them to enter this same name in Settings on their phone, under You, and then log something."
 }
 
 
