@@ -30,6 +30,12 @@ enum TodayLog {
             .map { ($0.day, $0.entries, DaySummary(entries: entries, day: $0.day, now: now, calendar: calendar)) }
     }
 
+    /// When she'll want feeding next, from the feeds the alarm and the reminder
+    /// go by. The two days on Today can hold too few to tell her rhythm.
+    static func nextFeed(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> FeedPrediction? {
+        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), now: now)
+    }
+
     static func firstDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today
