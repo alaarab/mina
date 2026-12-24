@@ -15,6 +15,9 @@ struct Goal: Identifiable, Equatable {
     let unit: String           // "feeds", "wet", "h"
     let status: Status
     let detail: String         // "5 of 8 · on track"
+    /// The guide's number for her age while she is short of it, whatever the
+    /// target: `Goals.concern` goes by this and never by a parent's own number.
+    var guideShortOf: Double? = nil
 
     var id: String { kind.rawValue }
     var progress: Double { target > 0 ? min(1, value / target) : 0 }
@@ -42,8 +45,13 @@ enum Goals {
     static let mostMLPerDay = 32 * VolumeUnit.millilitersPerOunce
 
     /// Whole-day targets for a stage, with any custom overrides applied.
-    /// `weightGrams` is her latest logged weight; volume scales with it.
     static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil) -> [Goal.Kind: Double] {
+        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams).merging(custom()) { _, theirs in theirs }
+    }
+
+    /// What her age gives, before anything her parents set.
+    /// `weightGrams` is her latest logged weight; volume scales with it.
+    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil) -> [Goal.Kind: Double] {
         var t: [Goal.Kind: Double] = [:]
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
@@ -62,7 +70,6 @@ enum Goals {
             // day" in weeks 3 and 4, and no number at all after that.
             if let ageDays, ageDays < 28 { t[.dirty] = ageDays < 2 ? 1 : ageDays < 4 ? 2 : ageDays < 14 ? 3 : 1 }
         }
-        for (kind, value) in custom() { t[kind] = value }
         return t
     }
 
@@ -74,6 +81,7 @@ enum Goals {
 
     static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams)
+        let guide = guideTargets(for: stage, ageDays: ageDays)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21
@@ -110,7 +118,8 @@ enum Goals {
         }
         if let target = t[.wet] {
             let v = Double(summary.wet); let s = status(v, target)
-            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: "\(Int(v)) of \(Int(target)) · \(word(s))"))
+            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: "\(Int(v)) of \(Int(target)) · \(word(s))",
+                              guideShortOf: guide[.wet].flatMap { status(v, $0) == .short ? $0 : nil }))
         }
         if let target = t[.dirty] {
             let v = Double(summary.dirty); let s = status(v, target)
@@ -127,18 +136,21 @@ enum Goals {
             let gap = lastFeed.map { now.timeIntervalSince($0) / 3600 } ?? 0
             let s: Goal.Status = lastFeed == nil ? .onTrack : (gap >= limit ? .short : (gap >= limit - 0.5 ? .behind : .onTrack))
             let detail = lastFeed == nil ? "no feed yet" : (gap >= limit ? "\(Format.duration(gap * 3600)) since the last feed · check her feeding plan" : "\(Format.duration(gap * 3600)) since the last feed · limit \(VolumeUnit.trim(limit))h")
-            goals.append(Goal(kind: .feedGap, title: "Since last feed", value: min(gap, limit), target: limit, unit: "h", status: s, detail: detail))
+            // A longer gap a parent set on purpose stands. A shorter one doesn't move the guide's.
+            let isOverdue = lastFeed != nil && gap >= max(limit, guide[.feedGap] ?? limit)
+            goals.append(Goal(kind: .feedGap, title: "Since last feed", value: min(gap, limit), target: limit, unit: "h", status: s, detail: detail, guideShortOf: isOverdue ? guide[.feedGap] : nil))
         }
         return goals
     }
 
-    /// The one-line worry for the day, or nil when there's nothing to say.
+    /// The one-line worry for the day, or nil when there's nothing to say. It is
+    /// the guide's, so it names the guide's number, not a goal her parents set.
     static func concern(_ goals: [Goal], ageDays: Int?) -> String? {
-        if let gap = goals.first(where: { $0.kind == .feedGap }), gap.status == .short, (ageDays ?? 99) < 14 {
-            return "Newborns should be woken to feed every \(VolumeUnit.trim(gap.target)) hours until they're back to birth weight."
+        if let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, (ageDays ?? 99) < 14 {
+            return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight."
         }
-        if let wet = goals.first(where: { $0.kind == .wet }), wet.status == .short, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
-            return "Fewer than \(Int(wet.target)) wet diapers after day 5 is worth a call to the pediatrician."
+        if let wet = goals.first(where: { $0.kind == .wet })?.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
+            return "Fewer than \(Int(wet)) wet diapers after day 5 is worth a call to the pediatrician."
         }
         return nil
     }

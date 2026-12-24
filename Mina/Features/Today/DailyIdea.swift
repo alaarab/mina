@@ -22,7 +22,7 @@ enum DailyIdea {
     /// Whether nothing on Today needs her parents first: no alarm to answer, no
     /// feed overdue, nothing short or worth a call, and no fever since yesterday.
     static func hasRoom(isAlarmWaiting: Bool, feedDue: Date?, goals: [Goal], entries: [LogEntry], now: Date) -> Bool {
-        if isAlarmWaiting || goals.contains(where: { $0.status == .short }) { return false }
+        if isAlarmWaiting || goals.contains(where: { $0.status == .short || $0.guideShortOf != nil }) { return false }
         // As late as this the next feed turns to the warning color.
         if let feedDue, feedDue < now.addingTimeInterval(-15 * 60) { return false }
         return !entries.contains { $0.kind == .temperature && EntryInput.isFever($0.temperatureC, imperial: false) }
