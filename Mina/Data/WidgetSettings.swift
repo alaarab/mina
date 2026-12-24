@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// What the widgets and controls show that isn't in the log: which baby, which
 /// unit, the bottle button's amount, the next side. Changing one saves no
@@ -9,24 +10,28 @@ enum WidgetSettings {
         var babyID = Prefs.selectedBabyID
         var unit = Prefs.unit
         var bottleML = Prefs.lastBottleML
-        var side = Prefs.suggestedNursingSide
+        var side = Prefs.lastNursingSide
     }
 
     private static let changes = Throttle(interval: 1)
     private static var shown = Shown()
-    private static var observer: NSObjectProtocol?
+    private static var observers: [NSObjectProtocol] = []
 
     static func start() {
-        guard observer == nil else { return }
+        guard observers.isEmpty else { return }
         shown = Shown()
+        // After a flight "today" starts at another hour, and so do the totals.
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: nil) { _ in
+            Logbook.widgetsChanged()
+        })
         // Posted for every default the app writes, so compare before reloading.
-        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
+        observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
             changes.call {
                 let current = Shown()
                 guard current != shown else { return }
                 shown = current
                 Logbook.widgetsChanged()
             }
-        }
+        })
     }
 }

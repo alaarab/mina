@@ -7,6 +7,8 @@ import Foundation
 /// can check it without a widget process.
 struct ControlState: Equatable {
     var hasBaby = false
+    /// Her name when there is more than one baby on this phone, else nil.
+    var name: String?
     var nursingSince: Date?
     /// The side she is on right now while the timer runs, and since when.
     var nursingSide: NursingSide?
@@ -14,7 +16,9 @@ struct ControlState: Equatable {
     var sleepingSince: Date?
     var lastBottleML = Prefs.lastBottleML
     var unit = Prefs.unit
-    var suggestedSide = Prefs.suggestedNursingSide
+    /// Nil when nobody knows where she finished last, as on Today. The timer then
+    /// starts on the left, and says so once it runs.
+    var suggestedSide: NursingSide? = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
 
     var isNursing: Bool { nursingSince != nil }
     var isSleeping: Bool { sleepingSince != nil }
@@ -25,6 +29,7 @@ struct ControlState: Equatable {
             context.refreshAllObjects()
             guard let baby = logbook.currentBaby(in: context) else { return }
             state.hasBaby = true
+            state.name = logbook.nameToShow(for: baby, in: context)
             if let nursing = logbook.currentNursing(for: baby, at: now, in: context) {
                 state.nursingSince = nursing.startedAt
                 state.nursingSide = Self.currentSide(of: nursing)
@@ -51,22 +56,44 @@ struct ControlState: Equatable {
 
     // MARK: Text
 
-    /// "4 oz": the amount the bottle button logs.
-    var bottleValue: String { unit.format(ml: lastBottleML) }
+    /// "4 oz": what the bottle button logs.
+    var bottleValue: String {
+        guard hasBaby else { return Self.noLog }
+        return Self.named(unit.format(ml: lastBottleML), name)
+    }
 
-    /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't.
+    /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
+    /// or "Start nursing" when there is no side to suggest.
     var nursingValue: String {
+        guard hasBaby else { return Self.noLog }
         if let since = nursingSideSince ?? nursingSince {
-            let side = (nursingSide ?? .left).title
-            return "\(side) since \(Format.time(since))"
+            return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
         }
-        return "Start on the \(suggestedSide.title.lowercased())"
+        return Self.named(suggestedSide.map { "Start on the \($0.title.lowercased())" } ?? "Start nursing", name)
     }
 
     /// "Asleep since 2:15 PM" or "Awake".
     var sleepValue: String {
-        if let since = sleepingSince { return "Asleep since \(Format.time(since))" }
-        return "Awake"
+        guard hasBaby else { return Self.noLog }
+        return Self.named(sleepingSince.map { "Asleep since \(Format.time($0))" } ?? "Awake", name)
+    }
+
+    /// Without a log to go by, "Awake" would be a guess.
+    private static let noLog = "Open Mina"
+
+    /// "Awake", or "Olivia · Awake" on a phone with twins.
+    static func named(_ text: String, _ name: String?) -> String {
+        name.map { "\($0) · \(text)" } ?? text
+    }
+}
+
+extension Logbook {
+    /// The widgets and controls show one baby and log for her. With twins, the
+    /// other parent can't tell from "Fed 20 min ago" which of them that was. The
+    /// same baby twice, in a private log and a shared one, is not twins.
+    func nameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
+        let names = Set(((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() })
+        return names.count > 1 ? baby.displayName : nil
     }
 }
 
@@ -142,11 +169,53 @@ func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
         let isAsleep = logbook.currentSleep(for: baby, in: context) != nil
         if asleep == isAsleep {
             Logbook.widgetsChanged()   // the button was out of date
-        } else if isAsleep {
-            _ = try? logbook.endSleep(for: baby, in: context)
         } else {
-            _ = try? logbook.startSleep(for: baby, in: context)
+            WidgetTap.save {
+                if isAsleep { _ = try logbook.endSleep(for: baby, in: context) } else { _ = try logbook.startSleep(for: baby, in: context) }
+            }
         }
+    }
+}
+
+/// The widget's and Control Center's bottle, pee and poop buttons.
+func logFromWidget(_ draft: EntryDraft, logbook: Logbook = .shared) {
+    let context = logbook.persistence.container.viewContext
+    context.performAndWait {
+        WidgetTap.save {
+            guard let baby = logbook.currentBaby(in: context) else { throw LogbookError.notSetUp }
+            try logbook.add(draft, to: baby, in: context)
+        }
+    }
+}
+
+/// A button on a widget has nowhere to show an error. A bottle that wasn't
+/// saved, because the phone is full or this parent may only view the log, looked
+/// the same as one that was. The widget now says so for a few minutes.
+enum WidgetTap {
+    private static let key = "widget.tapNotSaved"
+    static let shownFor: TimeInterval = 5 * 60
+
+    static func save(now: Date = .now, _ work: () throws -> Void) {
+        do {
+            try work()
+            guard Prefs.defaults.object(forKey: key) != nil else { return }
+            Prefs.defaults.removeObject(forKey: key)
+            Logbook.widgetsChanged()   // the reload that came with the save may have read it still
+        } catch {
+            NSLog("widget tap: \(error)")
+            var viewOnly = false
+            if case LogbookError.viewOnly = error { viewOnly = true }
+            Prefs.defaults.set(["at": now, "viewOnly": viewOnly] as [String: Any], forKey: key)
+            Logbook.widgetsChanged()
+        }
+    }
+
+    /// What to say about the last tap at `date`, and until when.
+    static func problem(at date: Date) -> (text: String, until: Date)? {
+        guard let stored = Prefs.defaults.dictionary(forKey: key), let at = stored["at"] as? Date else { return nil }
+        let until = at.addingTimeInterval(shownFor)
+        guard date >= at, date < until else { return nil }
+        return (stored["viewOnly"] as? Bool == true ? "Not saved. You can only view this log." : "Not saved. Open Mina.", until)
     }
 }
 
@@ -155,14 +224,21 @@ func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
 /// When a widget redraws without being told to: every half hour, because a
 /// running nap moves the totals, and at midnight, when they start again.
 enum WidgetTimeline {
-    static func dates(from now: Date, calendar: Calendar = .current) -> [Date] {
+    /// `also` is when something else shown runs out.
+    static func dates(from now: Date, also: Date? = nil, calendar: Calendar = .current) -> [Date] {
         let length: TimeInterval = 4 * 3600
-        var dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
-        if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
-           midnight < now.addingTimeInterval(length), !dates.contains(midnight) {
-            dates.append(midnight)
-            dates.sort()
-        }
-        return dates
+        let dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
+        let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        let extra = [midnight, also].compactMap { $0 }.filter { $0 > now && $0 < now.addingTimeInterval(length) }
+        return Set(dates + extra).sorted()
     }
+
+    /// When to look again at a log that couldn't be opened. A widget drawn after
+    /// a restart, before the first unlock, can't read it, and would go on saying
+    /// so for as long as its entries last.
+    static let retryAfter: TimeInterval = 10 * 60
+
+    /// What a widget says when it has no baby to show. "No feeds yet" there told
+    /// a parent of three weeks that the log was empty.
+    static func notice(logOpened: Bool) -> String { logOpened ? "Open Mina to set up" : "Can't read the log yet" }
 }

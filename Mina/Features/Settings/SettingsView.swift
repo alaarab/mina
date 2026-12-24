@@ -115,7 +115,7 @@ struct SettingsView: View {
                             Text(person.isOwner ? "\(person.name) (owner)" : person.name)
                             Spacer()
                             Text(person.isOwner ? "" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
-                                .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.danger)
+                                .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.dangerText)
                         }
                         .font(.mina(.subheadline))
                     }
@@ -128,21 +128,24 @@ struct SettingsView: View {
                     }
                     LabeledContent("iCloud", value: sync.statusText)
                         .font(.mina(.subheadline))
-                    Text(sync.stepsText.isEmpty ? "No sync activity yet" : sync.stepsText)
-                        .font(.mina(.caption2))
-                        .foregroundStyle(MinaTheme.textMuted)
+                    if !sync.stepsText.isEmpty {
+                        DisclosureGroup("Sync details") {
+                            Text(sync.stepsText).font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+                        }
+                        .font(.mina(.caption))
+                    }
                     ForEach(sync.details.keys.sorted(), id: \.self) { key in
                         if let detail = sync.details[key] {
                             DisclosureGroup("\(key) error") {
                                 Text(detail).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                             }
-                            .font(.mina(.caption)).foregroundStyle(MinaTheme.danger)
+                            .font(.mina(.caption)).foregroundStyle(MinaTheme.dangerText)
                         }
                     }
                 } header: {
                     Text("Sharing")
                 } footer: {
-                    Text("Both phones need to be signed in to iCloud. Send the invite by Messages; when your partner opens it, Mina opens with the same log and every entry syncs both ways.")
+                    Text("Your partner installs Mina first, and both phones need to be signed in to iCloud. Then send the invite by Messages. When your partner opens it, this log appears on their phone, and what either of you logs shows up on both.")
                 }
 
                 Section {
@@ -190,7 +193,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week; with more than one baby, a line for each. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
+                    Text("Partner alerts come while Mina is in the background: “Mom fed Mina: 4 oz bottle at 2:15 PM”. The Sunday digest sums up the week next to the one before. A feed reminder is a normal notification at her predicted next feed. The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate.")
                 }
 
                 Section {
@@ -218,7 +221,7 @@ struct SettingsView: View {
                     if let camera = nanit.baby {
                         Label("Connected to \(camera.name)'s camera", systemImage: "video.fill")
                         LabeledContent("Last sync", value: nanit.lastSync.map { Format.ago(from: $0) } ?? "not yet")
-                        if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.danger) }
+                        if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText) }
                         if !nanit.seenTypes.isEmpty {
                             Text("Events seen: \(nanit.seenTypes.joined(separator: ", "))").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
                         }
@@ -250,7 +253,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink { ShiftsView(baby: baby) } label: {
-                        LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count) blocks")
+                        LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : Format.count(Shifts.blocks(for: baby).count, "block"))
                     }
                 } header: {
                     Text("Who's on")
@@ -286,8 +289,8 @@ struct SettingsView: View {
                     Text("Siri")
                 } footer: {
                     Text(babies.count > 1
-                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName) in Mina” to name one, or Siri asks which."
-                         : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger; replies use \(baby.displayName)'s name.")
+                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work, and log for the baby selected above. To name one, say “log a bottle for \(baby.displayName) in Mina”."
+                         : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work, whatever your baby is called.")
                 }
 
                 Section {
@@ -316,7 +319,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     NavigationLink("What's new") { WhatsNewView() }
                     if let loadError = persistence.loadError {
-                        Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.danger)
+                        Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.dangerText)
                     }
                 }
             }
@@ -451,6 +454,8 @@ struct AddBabySheet: View {
                 Section {
                     TextField("Name", text: $name)
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                    // The date starts at today.
+                    Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
                     Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby.")
                 }

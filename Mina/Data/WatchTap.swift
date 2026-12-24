@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 
 /// Taps from the watch's queue that couldn't be saved yet. watchOS hands each
@@ -28,6 +29,36 @@ final class KeptTaps: @unchecked Sendable {
         // back would have it retry without end.
         if !NSArray(array: stored).isEqual(to: waiting) { Prefs.defaults.set(waiting.isEmpty ? nil : waiting, forKey: Self.key) }
         return waiting
+    }
+}
+
+extension Logbook {
+    /// What the phone tells the watch. The watch keeps what it was last told, so
+    /// without a baby this has to say so: saying nothing left the name and the
+    /// last feed of a log that was deleted, or is no longer shared, on the wrist.
+    ///
+    /// `kept` are the taps this phone has but couldn't save. In a log it may only
+    /// view that won't change by itself, and the watch had said "Saved".
+    func watchStatus(for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now, viewOnly: Bool? = nil, kept: [[String: Any]] = []) -> [String: Any] {
+        guard let baby else {
+            return ["babyID": "", "babyName": "Mina", "lastFeedTitle": "Open Mina on iPhone", "bottleTitle": ""]
+        }
+        let last = lastFeed(for: baby, in: context)
+        var status: [String: Any] = [
+            "babyID": baby.id?.uuidString ?? "",
+            "babyName": baby.displayName,
+            "lastFeedTitle": last?.surfaceTitle(unit: Prefs.unit, now: now, timed: false) ?? "No feeds yet",
+            "lastBottleML": Prefs.lastBottleML,
+            "bottleTitle": Prefs.unit.format(ml: Prefs.lastBottleML),
+            "unit": Prefs.unit.rawValue,
+        ]
+        if let date = last?.startedAt { status["lastFeed"] = date.timeIntervalSince1970 }
+        if let date = currentSleep(for: baby, at: now, in: context)?.startedAt { status["sleepingSince"] = date.timeIntervalSince1970 }
+        if viewOnly ?? persistence.isViewOnly(baby) {
+            status["viewOnly"] = true
+            if kept.contains(where: { WatchTap($0, now: now)?.babyID == baby.id }) { status["notSaved"] = true }
+        }
+        return status
     }
 }
 

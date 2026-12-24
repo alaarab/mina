@@ -18,13 +18,23 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var lastFeedTitle = "Open Mina on iPhone"
     @Published var lastFeed: Date?
     @Published var sleepingSince: Date?
+    /// What the last tap did, for a moment. Left up, "Logged 4 oz" would still be
+    /// there at the next feed.
     @Published var message = ""
+    /// Taps are in the watch's queue, not in the log yet.
+    @Published var waiting = false
     @Published var working = false
+    /// This parent may only look at the shared log, so nothing tapped here can be
+    /// saved. Phones before this version don't say; the reply to a tap still does.
+    @Published var viewOnly = false
+    /// The phone has a tap from this watch that it couldn't save for that reason.
+    @Published var notSaved = false
     /// "4 oz": what the bottle button logs. Empty until the phone has said.
     @Published var bottleTitle = ""
     private var bottleML: Double?
     private var babyID: String?
-    private static let queuedMessage = "Saved. Logs when your iPhone is near."
+    private var clearing: Task<Void, Never>?
+    static let queuedMessage = "Saved. Logs when your iPhone is near."
 
     override init() {
         super.init()
@@ -64,6 +74,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private func queue(_ tap: [String: Any]) {
         WCSession.default.transferUserInfo(tap)
         applyPending(tap)
+        waiting = true
         show(Self.queuedMessage, .success)
         // There's no reply to wait for, so hold the buttons against a double tap.
         working = true
@@ -73,6 +84,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private func show(_ text: String, _ haptic: WKHapticType) {
         message = text
         WKInterfaceDevice.current().play(haptic)
+        clearing?.cancel()
+        clearing = Task {
+            // A failure is longer to read, and has to be seen.
+            guard (try? await Task.sleep(for: .seconds(haptic == .failure ? 60 : 8))) != nil else { return }
+            message = ""
+        }
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
@@ -84,6 +101,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         Task { @MainActor in self.apply(applicationContext) }
     }
 
+    /// The phone has a queued tap. It may have nothing new to say after one, a
+    /// diaper changes nothing shown here, so don't wait for that.
+    nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        Task { @MainActor in self.waiting = !WCSession.default.outstandingUserInfoTransfers.isEmpty }
+    }
+
     private func apply(_ value: [String: Any]) {
         babyID = value["babyID"] as? String
         babyName = value["babyName"] as? String ?? babyName
@@ -92,11 +115,16 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         sleepingSince = (value["sleepingSince"] as? Double).map(Date.init(timeIntervalSince1970:))
         bottleTitle = value["bottleTitle"] as? String ?? bottleTitle
         bottleML = value["lastBottleML"] as? Double ?? bottleML
+        viewOnly = value["viewOnly"] as? Bool ?? false
+        notSaved = value["notSaved"] as? Bool ?? false
         guard WCSession.default.activationState == .activated else { return }
-        let waiting = WCSession.default.outstandingUserInfoTransfers
-        if waiting.isEmpty, message == Self.queuedMessage { message = "" }
-        for transfer in waiting { applyPending(transfer.userInfo) }
+        let queued = WCSession.default.outstandingUserInfoTransfers
+        waiting = !queued.isEmpty
+        for transfer in queued { applyPending(transfer.userInfo) }
     }
+
+    /// The phone's rule for a nap nobody ended, `Logbook.forgottenAfter`.
+    nonisolated static func isForgotten(_ since: Date, at date: Date) -> Bool { date.timeIntervalSince(since) > 86_400 }
 
     /// Shows a queued tap as if the phone had it, so a nap started out of reach
     /// can be ended from here too.
@@ -107,7 +135,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         case "bottle" where at > lastFeed ?? .distantPast:
             lastFeed = at
             lastFeedTitle = bottleTitle.isEmpty ? "Bottle" : "Bottle · \(bottleTitle)"
-        case "asleep": sleepingSince = sleepingSince ?? at
+        case "asleep":
+            if let since = sleepingSince, !Self.isForgotten(since, at: at) { return }
+            sleepingSince = at
         case "awake": sleepingSince = nil
         default: break
         }
@@ -118,30 +148,53 @@ private struct WatchHome: View {
     @EnvironmentObject private var model: WatchModel
 
     var body: some View {
+        // Redrawn each minute, so a nap nobody ended stops counting after a day,
+        // as on the phone, without the phone having to say so.
+        TimelineView(.everyMinute) { timeline in
+            home(sleepingSince: model.sleepingSince.flatMap { WatchModel.isForgotten($0, at: timeline.date) ? nil : $0 })
+        }
+    }
+
+    private func home(sleepingSince: Date?) -> some View {
         ScrollView {
             VStack(spacing: 10) {
                 Text(model.babyName).font(.headline)
-                if let sleepingSince = model.sleepingSince {
-                    Label { Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill") }
-                        .foregroundStyle(.indigo)
+                if let sleepingSince {
+                    Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
                 }
-                VStack(spacing: 2) {
-                    Text(model.lastFeedTitle).font(.caption).multilineTextAlignment(.center)
-                    if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
+                // The answer to a tap goes here: under the buttons it was off the
+                // bottom of a small watch. Two lines tall either way, so the
+                // buttons don't move under a thumb.
+                Group {
+                    if model.message.isEmpty {
+                        VStack(spacing: 2) {
+                            Text(model.lastFeedTitle).font(.caption).multilineTextAlignment(.center)
+                            if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
+                        }
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Text(model.message).font(.caption).multilineTextAlignment(.center)
+                    }
+                }
+                .frame(minHeight: 38)
+                if model.viewOnly {
+                    Text(model.notSaved ? "Your last tap isn't saved. You can only view this log." : "You can only view this log.")
+                        .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 Button { model.send("bottle") } label: {
                     Label(model.bottleTitle.isEmpty ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
                 }
-                .disabled(model.working)
+                .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
+                .disabled(model.working || model.viewOnly)
                 HStack {
                     Button { model.send("pee") } label: { Image(systemName: "drop.fill") }.tint(.green).accessibilityLabel("Log pee")
                     Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
-                    Button { model.send(model.sleepingSince == nil ? "asleep" : "awake") } label: { Image(systemName: model.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill") }.tint(.indigo)
-                        .accessibilityLabel(model.sleepingSince == nil ? "Start sleep" : "End sleep")
+                    Button { model.send(sleepingSince == nil ? "asleep" : "awake") } label: { Image(systemName: sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill") }.tint(.indigo)
+                        .accessibilityLabel(sleepingSince == nil ? "Start sleep" : "End sleep")
                 }
-                .disabled(model.working)
+                .disabled(model.working || model.viewOnly)
                 if model.working { ProgressView() }
-                if !model.message.isEmpty { Text(model.message).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                if model.waiting, model.message.isEmpty { Text(WatchModel.queuedMessage).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             }
         }
     }

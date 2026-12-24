@@ -17,19 +17,22 @@ enum AskContext {
     }
 
     /// `entries` is everything from `start` on, plus older growth entries if the
-    /// caller has them, in any order.
-    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> String {
+    /// caller has them, in any order. A question about her development gets its
+    /// notes from the guide; medicine and the days behind the averages make room.
+    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
         let ageDays = birthDate.map { ChildAge.days(birthDate: $0, on: now) }
 
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
+        if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
         lines += targets(stage: stage, ageDays: ageDays, weightGrams: log.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams, unit: unit)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
-        lines += totals(log, unit: unit, now: now)
+        lines += totals(log, unit: unit, now: now, everyDay: development == nil)
+        lines += tummyTime(log, now: now)
 
         func section(_ title: String, _ kinds: Set<EntryKind>?, limit: Int, length: Int) {
             let rows = log.filter { kinds?.contains($0.kind) ?? true }.prefix(limit)
@@ -39,7 +42,11 @@ enum AskContext {
         }
         // Medicine has its own few rows: a daily vitamin D would push out last week's fever.
         section("Temperatures, growth, vaccines and visits, newest first:", [.temperature, .growth, .vaccine, .checkup], limit: 8, length: 100)
-        section("Medicine, newest first:", [.medicine], limit: 4, length: 100)
+        if development == nil {
+            section("Medicine, newest first:", [.medicine], limit: 4, length: 100)
+        } else {
+            lines.append("Medicine isn't listed here. If asked about it, say to look in History.")
+        }
         section("Notes and milestones, newest first:", [.note, .milestone], limit: 5, length: 140)
         section("Most recent entries of any kind, newest first:", nil, limit: 8, length: 60)
         return lines.joined(separator: "\n")
@@ -54,6 +61,13 @@ enum AskContext {
     If the question touches anything under "When to get help", say that first. \
     Never diagnose, never give a medicine dose, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so.
     """
+
+    /// The whole of what the model is given with a question.
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil) -> String {
+        let history = history(turns)
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + "\n\nDATA:\n" + data
+            + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT:\n" + history)
+    }
 
     /// The last few turns as text, so "and last week?" still lands. Every
     /// question starts a new session: its numbers are then current even if the
@@ -134,15 +148,18 @@ enum AskContext {
         return lines
     }
 
-    private static func totals(_ log: [LogEntry], unit: VolumeUnit, now: Date) -> [String] {
+    private static func totals(_ log: [LogEntry], unit: VolumeUnit, now: Date, everyDay: Bool) -> [String] {
         let stats = TrendMath.stats(entries: log, days: days + 1, now: now)
         guard let today = stats.last, let first = stats.firstIndex(where: hasEntries) else {
             return ["Nothing has been logged in the last \(days) days."]
         }
         let before = Array(stats.dropLast())
-        var lines = ["Daily totals, oldest first:"]
-        lines += stats[first...].dropLast().map { stat in
-            "\(day(stat.day)): " + (hasEntries(stat) ? row(stat, unit: unit) + (stat.isFull ? "" : " (partly logged)") : "nothing logged")
+        var lines: [String] = []
+        if everyDay {
+            lines.append("Daily totals, oldest first:")
+            lines += stats[first...].dropLast().map { stat in
+                "\(day(stat.day)): " + (hasEntries(stat) ? row(stat, unit: unit) + (stat.isFull ? "" : " (partly logged)") : "nothing logged")
+            }
         }
         lines.append("Today so far, \(day(today.day)): \(hasEntries(today) ? row(today, unit: unit) : "nothing logged yet")")
         lines.append("This week, the 7 days before today: \(average(before.suffix(7), unit: unit) ?? "no fully logged day, so no average").")
@@ -154,6 +171,18 @@ enum AskContext {
             lines.append("Nursing has no measured amount, so bottle totals are not all the milk she had.")
         }
         return lines
+    }
+
+    /// Nothing else here counts it, and the guide suggests minutes a day.
+    private static func tummyTime(_ log: [LogEntry], now: Date) -> [String] {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now)
+        let sessions = log.filter { $0.kind == .tummyTime && ($0.duration(now: now) ?? 0) >= 60 }
+        let days = (0...7).compactMap { back -> String? in
+            guard let start = calendar.date(byAdding: .day, value: -back, to: today) else { return nil }
+            let seconds = sessions.filter { $0.startedAt.map { calendar.isDate($0, inSameDayAs: start) } == true }.reduce(0) { $0 + ($1.duration(now: now) ?? 0) }
+            return seconds > 0 ? "\(back == 0 ? "today so far" : day(start)) \(Format.duration(seconds))" : nil
+        }
+        return days.isEmpty ? [] : ["Tummy time logged this week, on the days with any: \(days.joined(separator: "; "))."]
     }
 
     // MARK: Wording

@@ -40,9 +40,25 @@ struct AutoBackup {
     static let copyLimit = 50_000_000
     static let pictureLimit = 150_000_000
 
+    /// What a copy has to leave free on the phone, in bytes: a feed that can't
+    /// be saved is worse than a day without a copy. The log needs a few
+    /// megabytes to go on: SQLite puts what is saved in a file beside it, until
+    /// that is about 4 MB (sqlite.org/wal.html). This is ten times as much, as
+    /// other apps want some too.
+    static let roomForTheLog = 50_000_000
+    /// Pictures are nearly all of a backup, and the log has them already. More
+    /// than three times their limit: they are never what fills a phone up.
+    static let roomForPictures = 500_000_000
+
     /// A folder per baby, by id. Mina's exports are never written here, so
     /// nothing a parent saved can be deleted from here.
     let root: URL
+    /// Free bytes where the copies go. Not knowing counts as none.
+    var freeSpace: (URL) -> Int = { folder in
+        // Before the first copy that folder isn't there yet.
+        let disk = [folder.path, NSHomeDirectory()].lazy.compactMap { try? FileManager.default.attributesOfFileSystem(forPath: $0) }.first
+        return (disk?[.systemFreeSize] as? NSNumber)?.intValue ?? 0
+    }
 
     init(root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Backups", isDirectory: true)) {
         self.root = root
@@ -77,23 +93,51 @@ struct AutoBackup {
 
     private static func size(of url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
 
+    /// What a copy made now would go without, for the Backups screen. Nothing
+    /// interrupts a parent to say so.
+    var shortage: String? {
+        let free = freeSpace(root)
+        if free < Self.roomForTheLog { return "This phone is almost full. Mina makes no new copies until there is more room, so the log can still be saved." }
+        return free < Self.roomForPictures ? "This phone is low on storage. New copies go without new pictures until there is more room." : nil
+    }
+
     // MARK: Making one
 
     private static var observer: NSObjectProtocol?
     private static let jobs = SerialTasks()
+    private static let awake = BackgroundTime("Making the automatic backup")
+    @MainActor private static var openings = 0
 
     static func start() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
-            jobs.enqueue { await saveAll() }
+            // UIKit posts this on the main thread.
+            let opening: Int = MainActor.assumeIsolated { opened() }
+            Task { if await isStillOpen(opening) { jobs.enqueue { await saveAll() } } }
         }
     }
 
+    @MainActor static func opened() -> Int {
+        openings += 1
+        return openings
+    }
+
+    /// The first screen, and whatever a parent opened Mina to log, go first. The
+    /// wait goes on while Mina is suspended, and is then over the moment it is
+    /// opened again, so only an opening that lasted all of it counts.
+    static func isStillOpen(_ opening: Int, after wait: Duration = .seconds(15)) async -> Bool {
+        try? await Task.sleep(for: wait)
+        return await MainActor.run { opening == openings && UIApplication.shared.applicationState == .active }
+    }
+
     private static func saveAll() async {
-        // The first screen, and whatever a parent opened Mina to log, go first.
-        try? await Task.sleep(for: .seconds(15))
         let persistence = PersistenceController.shared
         guard persistence.loadError == nil else { return }
+        // The log is in the App Group. iOS ends an app that has a file there
+        // locked, as reading does, when it is suspended: finish first.
+        awake.begin()
+        awake.claim()
+        defer { awake.end() }
         let context = persistence.newBackgroundContext()
         await context.perform {
             for baby in ownLogs((try? context.fetch(Baby.request())) ?? [], isShared: persistence.isShared) {
@@ -119,21 +163,35 @@ struct AutoBackup {
 
         let folder = folder(id)
         try prepare(folder)
-        // A picture that can't be kept is no reason to go without the entries.
-        do { try savePictures(of: baby, to: folder, in: context) } catch { NSLog("automatic backup, pictures: \(error)") }
-        if let last = earlier.first, let saved = try? Data(contentsOf: last.url) {
-            file.exportedAt = last.date
-            if try Backup.encode(file, as: .sortedKeys) == saved { return nil }
+        var copy: Copy?
+        if try !isUnchanged(file, since: earlier) {
+            let seconds = Int(now.timeIntervalSince1970)
+            file.exportedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
+            let data = try Backup.encode(file, as: .sortedKeys)
+            guard freeSpace(root) - data.count >= Self.roomForTheLog else { throw CocoaError(.fileWriteOutOfSpace) }
+            let new = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
+            try write(data, to: new.url)
+            for old in Self.surplus([new] + earlier) { try? FileManager.default.removeItem(at: old.url) }
+            dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
+            copy = new
         }
-        let seconds = Int(now.timeIntervalSince1970)
-        file.exportedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
-        let data = try Backup.encode(file, as: .sortedKeys)
-        let copy = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
-        try write(data, to: copy.url)
-
-        for old in Self.surplus([copy] + earlier) { try? FileManager.default.removeItem(at: old.url) }
-        dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
+        // After the entries, which the copy is for. One that can't be kept now
+        // is tried again the next day, changed log or not.
+        do { try savePictures(of: baby, to: folder, in: context) } catch { NSLog("automatic backup, pictures: \(error)") }
         return copy
+    }
+
+    /// Whether the last copy already says all this. While the phone is locked
+    /// none can be read: that is not a change, and the next opening can tell.
+    private func isUnchanged(_ file: Backup.File, since earlier: [Copy]) throws -> Bool {
+        guard !earlier.isEmpty else { return false }
+        for copy in earlier {
+            guard let saved = try? Data(contentsOf: copy.url) else { continue }
+            var file = file
+            file.exportedAt = copy.date
+            return try Backup.encode(file, as: .sortedKeys) == saved
+        }
+        throw CocoaError(.fileReadNoPermission)
     }
 
     /// The copies that can go.
@@ -169,15 +227,19 @@ struct AutoBackup {
 
     // MARK: Pictures
 
-    /// Adds the ones that aren't here yet, until `pictureLimit`. Named after
-    /// the entry and its thumbnail, so a changed picture is a new file.
+    /// Adds the ones that aren't here yet, while there is room for them. Named
+    /// after the entry and its thumbnail, so a changed picture is a new file.
     private func savePictures(of baby: Baby, to folder: URL, in context: NSManagedObjectContext) throws {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND photoThumb != nil", baby)
         let saved = pictures(in: folder)
         let names = Set(saved.map(\.lastPathComponent))
-        var room = Self.pictureLimit - saved.reduce(0) { $0 + Self.size(of: $1) }
+        var room = min(Self.pictureLimit - saved.reduce(0) { $0 + Self.size(of: $1) }, freeSpace(root) - Self.roomForPictures)
+        // A year of them takes longer than iOS lets Mina finish once a parent
+        // has left. The rest are for tomorrow.
+        let deadline = Date.now.addingTimeInterval(5)
         for entry in try context.fetch(request) {
+            guard room > 0, Date.now < deadline else { return }
             guard let id = entry.id?.uuidString, let thumb = entry.photoThumb else { continue }
             // FNV-1a, because `hashValue` is different at every launch.
             let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }

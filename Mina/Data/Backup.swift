@@ -143,7 +143,7 @@ enum Backup {
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
-        var added = 0
+        var added: [LogEntry] = []
         for item in file.entries where known.insert(item.id).inserted {
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
@@ -151,7 +151,11 @@ enum Backup {
             // Not now: the whole file would be this phone's newest entries,
             // and "undo the last entry" would delete one of them.
             entry.createdAt = item.createdAt ?? item.startedAt
-            entry.deviceID = Prefs.deviceID
+            // A file doesn't say which phone it was. The partner's entries must
+            // not make this one the partner's: shifts ring the phone that logs
+            // under a name.
+            let by = item.loggedBy ?? ""
+            entry.deviceID = by.isEmpty || Shifts.isMyName(by) ? Prefs.deviceID : nil
             entry.kindRaw = item.kind
             entry.startedAt = item.startedAt
             entry.endedAt = item.endedAt
@@ -173,14 +177,21 @@ enum Backup {
             }
             entry.baby = baby
             if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
-            added += 1
+            added.append(entry)
+        }
+        // A timer in the file was going when the file was made, not now. That is
+        // as long as anyone can say it went on.
+        let open = added.filter { $0.isOngoingSleep || $0.isOngoingNursing }
+        let ends = open.map { OpenTimers.end(of: $0, in: added, now: max(file.exportedAt, $0.startedAt ?? file.exportedAt)) }
+        for (timer, end) in zip(open, ends) {
+            if timer.kind == .nursing { Logbook.shared.finishNursing(timer, at: end) } else { timer.endedAt = end }
         }
         var learnedBirthDate = false
         if baby.birthDate == nil, let birthDate = file.birthDate { baby.birthDate = birthDate; learnedBirthDate = true }
-        if added > 0 || learnedBirthDate { try Logbook.commit(context) }
+        if !added.isEmpty || learnedBirthDate { try Logbook.commit(context) }
         // One pass of the after-save hooks for the whole file, not one per entry.
-        if added > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) }
-        return added
+        if !added.isEmpty { Logbook.shared.didChangeEntries(for: baby, in: context) }
+        return added.count
     }
 
     /// Where a recovery build drops its export so it can be copied off the phone.
