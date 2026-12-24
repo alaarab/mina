@@ -72,6 +72,8 @@ enum Prefs {
     static let lastNursingSideKey = "lastNursingSide"
     static let selectedBabyKey = "selectedBaby"
     static let shownBabyKey = "shownBaby"
+    /// Set when Mina is installed, until iCloud has brought all of the parent's own log.
+    static let ownLogArrivingKey = "ownLog.isArriving"
 
     /// `-fresh-install` starts a Debug build on an empty log and without
     /// settings, beside what the simulator already holds: a folder for the log,
