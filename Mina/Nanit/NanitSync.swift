@@ -61,12 +61,16 @@ final class NanitSync: ObservableObject {
     @Published private(set) var seenTypes: [String] = []
     @Published private(set) var syncing = false
 
-    let client = NanitClient()
-    private let persistence = PersistenceController.shared
+    let client: NanitClient
+    private let logbook: Logbook
+    private let isOn: Bool
 
     var isLinked: Bool { baby != nil && tokens != nil }
 
-    init() {
+    init(client: NanitClient = NanitClient(), logbook: Logbook = .shared, isOn: Bool = FeatureFlags.nanit) {
+        self.client = client
+        self.logbook = logbook
+        self.isOn = isOn
         if let data = Prefs.defaults.data(forKey: Self.babyKey) { baby = try? JSONDecoder().decode(NanitBaby.self, from: data) }
         lastSync = Prefs.defaults.object(forKey: Self.lastSyncKey) as? Date
         seenTypes = Prefs.defaults.stringArray(forKey: Self.seenTypesKey) ?? []
@@ -116,8 +120,11 @@ final class NanitSync: ObservableObject {
 
     // MARK: Sync
 
+    /// Does nothing where the feature is off. A camera can still be linked there,
+    /// by an earlier or a personal build, and iOS still starts the background
+    /// refresh that one asked for.
     func sync() async {
-        guard let baby, !syncing else { return }
+        guard isOn, let baby, !syncing else { return }
         syncing = true
         defer { syncing = false }
         do {
@@ -145,8 +152,8 @@ final class NanitSync: ObservableObject {
         var processed = Set(Prefs.defaults.array(forKey: Self.processedKey) as? [Int] ?? [])
         let linkedAt = Prefs.defaults.object(forKey: Self.linkedAtKey) as? Date ?? .distantPast
         let floor = linkedAt.addingTimeInterval(-24 * 3600)
-        let context = persistence.container.viewContext
-        guard let target = Logbook.shared.currentBaby(in: context) else { return }
+        let context = logbook.persistence.container.viewContext
+        guard let target = logbook.currentBaby(in: context) else { return }
 
         // Every event lands in one save, and the after-save hooks run once for
         // the batch rather than once per nap.
@@ -157,7 +164,7 @@ final class NanitSync: ObservableObject {
                 draft.endedAt = event.end
                 draft.loggedBy = Self.source
                 draft.label = "nanit:\(event.startID)"
-                try Logbook.shared.add(draft, to: target, in: context, save: false)
+                try logbook.add(draft, to: target, in: context, save: false)
                 changed = true
                 processed.insert(event.startID)
                 if let endID = event.endID { processed.insert(endID) }
@@ -174,7 +181,7 @@ final class NanitSync: ObservableObject {
         }
         if changed {
             try Logbook.commit(context)
-            Logbook.shared.didChangeEntries(for: target, in: context, feedChanged: false)
+            logbook.didChangeEntries(for: target, in: context, feedChanged: false)
         }
         Prefs.defaults.set(Array(processed.sorted().suffix(1000)), forKey: Self.processedKey)
     }
@@ -192,7 +199,7 @@ final class NanitSync: ObservableObject {
     }
 
     static func scheduleBackgroundRefresh() {
-        guard shared.isLinked else { return }
+        guard shared.isOn, shared.isLinked else { return }
         let request = BGAppRefreshTaskRequest(identifier: refreshTaskID)
         request.earliestBeginDate = Date.now.addingTimeInterval(30 * 60)
         try? BGTaskScheduler.shared.submit(request)

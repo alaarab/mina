@@ -129,6 +129,8 @@ class Source:
         text = re.sub(r'^@objc\(\w+\)$', '', text, flags=re.MULTILINE)
         text = re.sub(r'@NSManaged (public var (\w+): \S+)', r'\1 { get { managed("\2") } set { setManaged("\2", newValue) } }', text)
         text = re.sub(r'canImport\((\w+)\)', lambda match: 'true' if match[1] == 'WatchConnectivity' else 'false', text)
+        # Linux has no way to set these, and no test goes on the network.
+        text = re.sub(r'^ *\w+\.(waitsForConnectivity|tlsMinimumSupportedProtocolVersion) = \S+$', '', text, flags=re.MULTILINE)
         # Errors and failed tests name the file in the repository, and its line.
         return ('import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\n'
                 f'#sourceLocation(file: "{repo / self.path}", line: 1)\n{text}\n')
