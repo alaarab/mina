@@ -126,7 +126,7 @@ enum Backup {
         }
         var learnedBirthDate = false
         if baby.birthDate == nil, let birthDate = file.birthDate { baby.birthDate = birthDate; learnedBirthDate = true }
-        if added > 0 || learnedBirthDate { try context.save() }
+        if added > 0 || learnedBirthDate { try Logbook.commit(context) }
         // One pass of the after-save hooks for the whole file, not one per entry.
         if added > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) }
         return added

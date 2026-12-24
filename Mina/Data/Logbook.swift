@@ -136,6 +136,18 @@ final class Logbook: @unchecked Sendable {
     let persistence: PersistenceController
     init(persistence: PersistenceController) { self.persistence = persistence }
 
+    /// Saves, or takes the change back out and says why. Every screen shares one
+    /// context, so a change left in it after a failed save goes out with the
+    /// next one: "couldn't save", Bottle again, and both bottles are logged.
+    static func commit(_ context: NSManagedObjectContext) throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
     // MARK: Baby
 
     func currentBaby(in context: NSManagedObjectContext) -> Baby? {
@@ -151,7 +163,7 @@ final class Logbook: @unchecked Sendable {
         baby.name = name
         baby.birthDate = birthDate
         if let store = persistence.privateStore { context.assign(baby, to: store) }
-        try context.save()
+        try Self.commit(context)
         return baby
     }
 
@@ -173,7 +185,7 @@ final class Logbook: @unchecked Sendable {
         // A shared baby lives in the shared store; its entries must too.
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
-        try context.save()
+        try Self.commit(context)
         if draft.kind == .nursing, entry.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
@@ -220,7 +232,7 @@ final class Logbook: @unchecked Sendable {
         let kind = entry.kind
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
-        try context.save()
+        try Self.commit(context)
         if let baby { didChangeEntries(for: baby, in: context, feedChanged: kind.isFeed) }
         else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
@@ -313,15 +325,13 @@ final class Logbook: @unchecked Sendable {
         let open = try openTimers(.sleep, for: baby, in: context)
         guard !open.isEmpty else { return nil }
         let timers = open.compactMap(TimerSnapshot.init)
-        for entry in open {
+        let ends = try open.map { entry -> Date in
+            guard entry == sleep else { return try leftoverEnd(of: entry, for: baby, by: date, in: context) }
             let start = entry.startedAt ?? date
-            if entry == sleep {
-                entry.endedAt = date.timeIntervalSince(start) > Self.forgottenAfter ? start : max(date, start)
-            } else {
-                entry.endedAt = try leftoverEnd(of: entry, for: baby, by: date, in: context)
-            }
+            return date.timeIntervalSince(start) > Self.forgottenAfter ? start : max(date, start)
         }
-        try context.save()
+        for (entry, end) in zip(open, ends) { entry.endedAt = end }
+        try Self.commit(context)
         // Every after-save hook, not just the widgets: a Watch still showing
         // her asleep would start a new sleep on the next "Woke up".
         didChangeEntries(for: baby, in: context, feedChanged: false)
@@ -367,7 +377,7 @@ final class Logbook: @unchecked Sendable {
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
-        try context.save()
+        try Self.commit(context)
         if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
     }
 
@@ -377,20 +387,20 @@ final class Logbook: @unchecked Sendable {
         guard entry.isOngoingNursing else { return entry }
         let start = entry.startedAt ?? date
         let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
-        var timers = [TimerSnapshot(entry)]
+        let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
+        var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
         if let baby = entry.baby {
             for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
-                timers.append(TimerSnapshot(leftover))
-                finishNursing(leftover, at: try leftoverEnd(of: leftover, for: baby, by: date, in: context))
+                ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
             }
         }
-        let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
-        finishNursing(entry, at: forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)
+        let timers = ends.compactMap { TimerSnapshot($0.0) }
+        for (timer, end) in ends { finishNursing(timer, at: end) }
+        try Self.commit(context)
         Prefs.lastNursingSide = lastSide
-        try context.save()
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
         else { Self.widgetsChanged() }
-        for timer in timers.compactMap({ $0 }) { Self.timerChanged?(timer, true) }
+        for timer in timers { Self.timerChanged?(timer, true) }
         return entry
     }
 
@@ -525,7 +535,7 @@ final class Logbook: @unchecked Sendable {
         }
         if target.birthDate == nil { target.birthDate = local.birthDate }
         context.delete(local)
-        try context.save()
+        try Self.commit(context)
         if Prefs.selectedBabyID == local.id { Prefs.selectedBabyID = nil }
         didChangeEntries(for: target, in: context)
         return entries.count
