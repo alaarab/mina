@@ -48,7 +48,9 @@ struct EntryDraft {
         headCM = entry.headCM
         temperatureC = entry.temperatureC
         label = entry.label ?? ""
-        if let full = entry.photo, let thumb = entry.photoThumb { photo = EntryPhoto(full: full, thumb: thumb) }
+        // Without its full picture an entry still has the small one. Read as no
+        // photo, saving any other change would take that away too.
+        if let thumb = entry.photoThumb { photo = EntryPhoto(full: entry.photo ?? thumb, thumb: thumb) }
     }
 }
 

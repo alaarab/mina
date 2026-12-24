@@ -121,9 +121,18 @@ extension Logbook {
         for timer in timers.compactMap({ TimerSnapshot($0.entry) }) { Self.timerChanged?(timer, false) }
     }
 
-    /// Saves an edit, or leaves the entry as it was. `end` is for a nursing
-    /// timer the edit stops, which turns its side log into the split.
-    func update(_ entry: LogEntry, to draft: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+    /// Saves an edit, or leaves the entry as it was. `opened` is the entry when
+    /// the edit began, so that only what changed since is written. `end` is for a
+    /// nursing timer the edit stops, which turns its side log into the split.
+    func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+        let current = EntryDraft(entry: entry), opened = opened ?? current
+        var draft = edited.changes(since: opened, on: current)
+        if let end, draft.kind == .nursing, opened.endedAt == nil, current.endedAt != nil {
+            // Both phones stopped it. This end is the one being saved, and the
+            // split was for the other.
+            draft.endedAt = max(end, draft.startedAt)
+            draft.label = ""
+        }
         apply(draft, to: entry)
         if let end, entry.isOngoingNursing {
             // This looks for leftover timers before it saves; if that fails,

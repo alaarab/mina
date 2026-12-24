@@ -73,6 +73,67 @@ enum EntryInput {
     }
 }
 
+// MARK: Two phones, one entry
+
+extension EntryDraft {
+    /// What the parent changed since the editor `opened`, on the entry as it is
+    /// `now`. The other phone may have corrected the amount or stopped the timer
+    /// in between, and saving a time must not put the old amount back. When both
+    /// changed the same thing, this draft wins.
+    func changes(since opened: EntryDraft, on now: EntryDraft) -> EntryDraft {
+        var result = now
+        func take<Value: Equatable>(_ field: WritableKeyPath<EntryDraft, Value>) {
+            if self[keyPath: field] != opened[keyPath: field] { result[keyPath: field] = self[keyPath: field] }
+        }
+        take(\.startedAt)
+        take(\.amountML)
+        take(\.side)
+        take(\.diaper)
+        take(\.note)
+        take(\.weightGrams)
+        take(\.lengthCM)
+        take(\.headCM)
+        take(\.temperatureC)
+        take(\.photo)
+        if kind == .solid {
+            // One column, two things on screen.
+            let mine = SolidMetadata.decode(label), before = SolidMetadata.decode(opened.label), theirs = SolidMetadata.decode(now.label)
+            let food = mine.food == before.food ? theirs.food : mine.food
+            let allergens = mine.allergens == before.allergens ? theirs.allergens : mine.allergens
+            if food != theirs.food || allergens != theirs.allergens { result.label = SolidMetadata.encode(food: food, allergens: allergens) }
+        } else {
+            take(\.label)
+        }
+
+        if kind == .nursing || kind == .tummyTime, let end = endedAt {
+            // These are a start and a length: moving the start moves the end.
+            let length = end.timeIntervalSince(startedAt)
+            let kept = opened.endedAt.map { abs($0.timeIntervalSince(opened.startedAt) - length) < 0.001 } ?? false
+            if !kept {
+                result.endedAt = result.startedAt.addingTimeInterval(length)
+            } else if let theirs = now.endedAt, result.startedAt != now.startedAt {
+                result.endedAt = result.startedAt.addingTimeInterval(theirs.timeIntervalSince(now.startedAt))
+            }
+        } else {
+            take(\.endedAt)
+        }
+        if let end = result.endedAt { result.endedAt = max(end, result.startedAt) }
+
+        // A running timer keeps its side log in the label, and may have switched
+        // or been stopped since.
+        let corrected = side != opened.side
+        if kind == .nursing, opened.endedAt == nil, corrected || startedAt != opened.startedAt {
+            if now.endedAt == nil {
+                if now.side == .both { result.side = .both }
+                result.label = EntryInput.sideLog(now.label, start: result.startedAt, side: corrected ? side?.rawValue : nil)
+            } else {
+                result.label = "" // The split no longer describes the session.
+            }
+        }
+        return result
+    }
+}
+
 /// Weight, length and head in the family's units, as the fields show them. A
 /// measurement nobody touched gives back exactly what was stored, so opening an
 /// entry to fix one never rounds the others.
