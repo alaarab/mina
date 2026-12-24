@@ -31,13 +31,15 @@ final class LoadedRowsTests: XCTestCase {
         try Logbook.commit(context)
 
         var counts: [String: Int] = [:]
-        func count(_ path: String, _ work: (NSManagedObjectContext, Baby) throws -> Void) throws {
+        func count(_ path: String, adds: Bool = false, _ work: (NSManagedObjectContext, Baby) throws -> Void) throws {
             let own = persistence.newBackgroundContext()
             try own.performAndWait {
                 own.retainsRegisteredObjects = true   // before anything is loaded: Core Data refuses it after
                 let baby = try XCTUnwrap(own.fetch(Baby.request()).first)
                 try work(own, baby)
-                counts[path] = own.registeredObjects.filter { $0 is LogEntry }.count
+                // Adding an entry, Core Data also takes the id of every one she has, to
+                // keep the baby's own list of them. Those come without their data.
+                counts[path] = own.registeredObjects.filter { $0 is LogEntry && !(adds && $0.isFault) }.count
             }
         }
         try count("digest") { context, _ in _ = WeeklyDigest.weeks(until: now, in: context, logbook: logbook, now: now) }
@@ -52,7 +54,7 @@ final class LoadedRowsTests: XCTestCase {
             _ = try $0.fetch(TodayLog.request(for: $1, now: now))
             _ = TodayLog.nextFeed(for: $1, now: now, logbook: logbook, in: $0)
         }
-        try count("a nap") {
+        try count("a nap", adds: true) {
             try logbook.startSleep(for: $1, at: now, in: $0)
             try logbook.endSleep(for: $1, at: now, in: $0)
         }

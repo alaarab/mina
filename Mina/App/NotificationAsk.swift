@@ -43,7 +43,7 @@ extension NotificationAsk.Reason {
     var message: String {
         let what = self == .partner
             ? "Mina can tell this phone what was just logged on the other one, so nobody has to ask when she last ate."
-            : "On Sundays at 7 PM, Mina can sum up the week's feeds, diapers and sleep next to the week before."
+            : "On Sundays at \(Format.time(WeeklyDigest.nextFireDate())), Mina can sum up the week's feeds, diapers and sleep next to the week before."
         return what + " You'll be asked to allow notifications next."
     }
 }

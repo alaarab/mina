@@ -30,6 +30,11 @@ enum AskContext {
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        // Her last weight, which the milk target goes by: the three above can all be of her head.
+        let weighed = LogEntry.request()
+        weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
+        weighed.fetchLimit = 1
+        entries += try context.fetch(weighed).filter { !entries.contains($0) }
         return entries
     }
 
@@ -87,10 +92,14 @@ enum AskContext {
     Never diagnose, never give a medicine dose or say when the next is due, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so and point to History; never say something never happened.
     """
 
+    /// The Guide's lines on whom to call are above the answer, so it must not talk her parent out of it.
+    static let emergencyRules = "The parent may be describing an emergency, and the app already shows whom to call above your answer. Never say that she is fine, that it can wait or how to treat her. Answer only what they ask about the log, in a sentence or two."
+
     /// The whole of what the model is given with a question.
-    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil) -> String {
-        let history = history(turns)
-        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + "\n\nDATA:\n" + data
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false) -> String {
+        // One turn fewer makes room for the rules.
+        let history = history(Array(turns.suffix(emergency ? 2 : 3)))
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + "\n\nDATA:\n" + data
             // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
             + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }

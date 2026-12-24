@@ -201,6 +201,11 @@ enum Format {
         date.formatted(date: .omitted, time: .shortened)
     }
 
+    /// The same for an hour that is no particular day's: "2:15 PM", or "14:15".
+    static func time(hour: Int, minute: Int = 0) -> String {
+        time(Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now) ?? .now)
+    }
+
     /// "Today", "Yesterday", or "Wed, Sep 10".
     static func dayTitle(_ day: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return "Today" }

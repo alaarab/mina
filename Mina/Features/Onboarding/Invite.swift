@@ -7,6 +7,9 @@ import Foundation
 enum Invite {
     static let openedKey = "onboarding.inviteOpenedAt"
 
+    /// "I'm joining my partner" was tapped: the first screen shows how, not a form.
+    static let waitingKey = "onboarding.waitingForInvite"
+
     /// The logs that were shared with this phone when it was opened.
     static let sharedBeforeKey = "onboarding.inviteSharedBefore"
 
@@ -24,6 +27,9 @@ enum Invite {
     /// parent is waiting to see, even if another baby was picked here once.
     static func arrived(_ babies: [Baby], isShared: (Baby) -> Bool, now: Date = .now) {
         let defaults = Prefs.defaults
+        // The wait is over. Left on, the first screen would go on waiting, and hide
+        // the backup and the form, on the day the last log is gone from this phone.
+        if !babies.isEmpty { defaults.removeObject(forKey: waitingKey) }
         guard isOnItsWay(openedAt: defaults.double(forKey: openedKey), now: now) else { return }
         let before = defaults.stringArray(forKey: sharedBeforeKey) ?? []
         guard let id = babies.first(where: { isShared($0) && !before.contains($0.id?.uuidString ?? "") })?.id else { return }

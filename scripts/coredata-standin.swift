@@ -71,6 +71,8 @@ public final class NSManagedObjectID: NSObject {
 open class NSManagedObject: NSObject {
     public fileprivate(set) var objectID: NSManagedObjectID
     public fileprivate(set) weak var managedObjectContext: NSManagedObjectContext?
+    /// Everything here has its data.
+    var isFault: Bool { false }
     public fileprivate(set) var isDeleted = false
     var entity: NSEntityDescription { objectID.entity }
     fileprivate var values: [String: Any]

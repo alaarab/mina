@@ -8,8 +8,9 @@ import UIKit
 /// bottle|ask|history|whats-new` opens a sheet or screen, `-appearance
 /// dark|light` shows it as at night or by day whatever the hour, `-sharing-error
 /// x` fails an invite. `-fresh-install` starts with the setup, on an empty log
-/// that lasts until Mina quits. Used for screenshots, UI tests and quick manual
-/// checks in the simulator.
+/// that lasts until Mina quits, and in the units of the phone's region; with
+/// `-seed-demo` it is that one that gets filled. Used for screenshots, UI tests
+/// and quick manual checks in the simulator.
 enum DebugLaunch {
     /// Screenshot runs skip the notification prompt so it doesn't cover the UI.
     static var isDemo: Bool {
@@ -38,6 +39,8 @@ enum DebugLaunch {
     static func seedIfRequested(logbook: Logbook, context: NSManagedObjectContext) {
         #if DEBUG
         if let message = argument("-sharing-error") { Task { @MainActor in ShareManager.shared.error = message } }
+        // The log is made in a folder of its own, where nothing else does this.
+        if Prefs.freshInstall != nil { Prefs.startUnits(newInstall: true) }
         guard ProcessInfo.processInfo.arguments.contains("-seed-demo"),
               logbook.currentBaby(in: context) == nil else { return }
         let clock = Date.now

@@ -28,19 +28,22 @@ enum AskSafety {
         return lines(for: stage).filter { line in matched.contains { matches($0.guide, in: line) } }
     }
 
-    /// What is shown above the model's answer. For a fall, a seizure or a double
-    /// dose the Guide has no line, and the answer would stand there by itself.
-    static func aboveTheAnswer(to question: String, stage: GuideStage?) -> [String] {
+    /// What is shown above the model's answer, under the emergencies the question
+    /// is about. Where the Guide has neither, say for a rash or a sunken soft spot,
+    /// the answer would stand there by itself.
+    static func aboveTheAnswer(to question: String, stage: GuideStage?, emergencies: [Emergencies.Topic]) -> [String] {
         let help = help(for: question, stage: stage), asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
-        return help.isEmpty && (AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)) ? [ifWorried] : help
+        return help.isEmpty && emergencies.isEmpty && (AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)) ? [ifWorried] : help
     }
 
-    private static let seemsWrong = #"\bdropped (her|him|the baby|my baby)\b|\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\boverdos|\b(too much|double|twice the|wrong|extra) (\w+ )?(dose|medicine|tylenol|acetaminophen|paracetamol|calpol|ibuprofen|motrin|advil|drops)\b"#
+    private static let seemsWrong = #"\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\beyes\b.{0,20}\broll\w*\b.{0,6}\bback\b|\bhaving (a )?fits?\b|\b(bleach|ammonia|detergent|cleaner|chemicals?)\b.{0,30}\b(eyes?|skin|on (her|him))\b|\bunder ?water\b|\b(banged|smashed|whacked) (her|his)\b|\bstuck (up|in) (her|his) (nose|ears?)\b|\bacting (really |very )?(weird|strange|odd|funny|off|differently)\b|\bout of it\b"#
 
     // MARK: Without the model
 
     /// Ask's whole answer when the model has no part in it, in the order it's shown.
     struct GuideReply {
+        /// Whom to call for what may have happened.
+        let emergencies: [Emergencies.Topic]
         /// The guide's lines about what was asked.
         let help: [String]
         /// What the lists say, and `Development.ifNotYet`.
@@ -55,25 +58,31 @@ enum AskSafety {
 
     static let ifWorried = "If you're worried, call her pediatrician, or emergency services if it can't wait."
 
+    /// Under a card that says to call 911 now, "if it can't wait" would take it back.
+    static func whoToCall(_ emergencies: [Emergencies.Topic]) -> String { emergencies.isEmpty ? ifWorried : Emergencies.ifInDanger }
+
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
     static func guideReply(for question: String, stage: GuideStage?, development: AskDevelopment.Found? = nil) -> GuideReply {
-        let help = help(for: question, stage: stage)
+        let help = help(for: question, stage: stage), emergencies = AskEmergencies.topics(for: question), whoToCall = whoToCall(emergencies)
         let notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
         if !help.isEmpty {
-            return GuideReply(help: help, notYet: notYet, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(ifWorried)", list: [], ideas: ideas, notes: notes)
+            return GuideReply(emergencies: emergencies, help: help, notYet: notYet, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [], ideas: ideas, notes: notes)
         }
         if let development, !development.unwell {
             let text = development.notYet
                 ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing, so it leaves that to her clinician."
                 : "This is what the Guide says about that, going by the words you used."
-            return GuideReply(help: [], notYet: notYet, text: text, list: [], ideas: ideas, notes: notes)
+            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: text, list: [], ideas: ideas, notes: notes)
         }
         guard development == nil else {
-            return GuideReply(help: [], notYet: notYet, text: "She may be hurt or ill too, and Ask can't tell. \(ifWorried) This is the Guide's whole list of when to get help:", list: lines(for: stage))
+            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: "She may be hurt or ill too, and Ask can't tell. \(whoToCall) This is the Guide's whole list of when to get help:", list: lines(for: stage))
         }
-        return GuideReply(help: [], text: """
+        guard emergencies.isEmpty else {
+            return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])
+        }
+        return GuideReply(emergencies: [], help: [], text: """
         Nothing on the Guide's list matched those words. That doesn't mean nothing is wrong. \(ifWorried)
 
         Answers from her log need Apple Intelligence. This is the whole list:

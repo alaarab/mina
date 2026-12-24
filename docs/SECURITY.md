@@ -16,6 +16,7 @@ what an attacker gets in the three cases worth worrying about.
 | Automatic backups: a daily copy of the entries for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's, stay until deleted. Settings can delete them all at once |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
 | Nanit sign-in token, if a camera is connected | Keychain, service `com.alaarab.mina.nanit` |
+| The connected Nanit camera: its name and id, which baby it is for, when it was connected and last read, the ids of the events read and the kinds seen | `UserDefaults` in the App Group |
 | Nanit password | Nowhere. It is held in memory on the link sheet only for the two calls the login needs, then cleared |
 
 The App Group is what lets the widgets read and write the same log as the app.
@@ -31,8 +32,8 @@ It is also why the store is not inside the app's own sandbox directory.
   the point of the app.
 - **Apple**, to the extent that iCloud holds the records. Mina uses the private
   and shared CloudKit databases, not the public one.
-- **Nanit**, for the account the user connects, and only the camera event list
-  Mina reads back.
+- **Nanit**, for the account the user connects: the sign-in, and requests for the
+  account's babies and the camera's event list. Nothing from the log.
 - **Nobody else.** Nothing is sent to the developer or to any third party.
 
 Settings shows a participant's email or phone number only when iCloud has no
@@ -76,7 +77,8 @@ cannot be stronger than the Apple Account behind it. Two-factor authentication
 on that account is the real control here.
 
 **Someone is on the network.** CloudKit traffic is Apple's, over TLS. The only
-other traffic is Nanit: HTTPS to `api.nanit.com`, TLS 1.2 minimum, App Transport
+other traffic is Nanit: HTTPS to `api.nanit.com`, with a redirect to any other
+address not followed, TLS 1.2 minimum, App Transport
 Security left at its defaults with no exception domains, and no custom trust
 evaluation anywhere in the app. The Nanit session is an ephemeral `URLSession`
 with no cookie jar, no credential store and no on-disk cache, so nothing about
@@ -99,7 +101,8 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
 - Disconnecting Nanit deletes the Keychain token (both the synchronisable and
   non-synchronisable forms, for items written by older builds), the camera, the
   processed message ids, the seen type list and the scheduled background
-  refresh.
+  refresh. A build with the feature off does the same at launch, for a camera
+  connected in an earlier one.
 - Photos are re-rendered before they are stored: at most 1600 px on the long
   side, written from a bare bitmap, so the GPS, Exif and TIFF blocks a camera
   embeds (where and when it was taken, on which phone) never reach the store or

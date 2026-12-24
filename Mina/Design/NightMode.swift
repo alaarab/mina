@@ -6,6 +6,7 @@ enum NightMode {
     static let key = "threeAMDimMode"
     static let startHour = 22
     static let endHour = 6
+    static var hours: String { "\(Format.time(hour: startHour)) to \(Format.time(hour: endHour))" }
 
     static func isActive(at date: Date = .now, calendar: Calendar = .current, enabled: Bool) -> Bool {
         guard enabled else { return false }

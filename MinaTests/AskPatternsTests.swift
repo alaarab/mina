@@ -5,8 +5,8 @@ import XCTest
 /// that isn't a pattern matches nothing, and a fever would then pass without a word.
 final class AskPatternsTests: XCTestCase {
     func testEveryPatternCompiles() {
-        let patterns = AskSafety.patterns + AskDevelopment.patterns
-        XCTAssertGreaterThan(patterns.count, 90)
+        let patterns = AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns
+        XCTAssertGreaterThan(patterns.count, 120)
         for pattern in patterns { XCTAssertNoThrow(try NSRegularExpression(pattern: pattern), pattern) }
     }
 

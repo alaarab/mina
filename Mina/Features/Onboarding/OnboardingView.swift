@@ -11,7 +11,7 @@ struct OnboardingView: View {
     @Environment(\.managedObjectContext) private var context
     @EnvironmentObject private var sync: SyncMonitor
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("onboarding.waitingForInvite", store: Prefs.defaults) private var waiting = false
+    @AppStorage(Invite.waitingKey, store: Prefs.defaults) private var waiting = false
     @AppStorage(Invite.openedKey, store: Prefs.defaults) private var inviteOpenedAt = 0.0
     @StoredVolumeUnit private var unit
     @State private var name = ""
