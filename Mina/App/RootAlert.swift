@@ -22,17 +22,20 @@ enum Screen {
 enum RootAlert: Equatable {
     /// First: iOS hands an invite over once, and this says to open it again.
     case sharing(String)
+    /// The backup of a log that was gone, when not all of it is back.
+    case backup(String)
     case notMerged(String)
     case merged(String)
     case offer(MergeOffer)
 
-    static func next(sharingError: String?, mergeError: String?, mergeResult: String?, offer: MergeOffer?) -> RootAlert? {
-        sharingError.map(sharing) ?? mergeError.map(notMerged) ?? mergeResult.map(merged) ?? offer.map(RootAlert.offer)
+    static func next(sharingError: String?, mergeError: String?, mergeResult: String?, offer: MergeOffer?, backup: String? = nil) -> RootAlert? {
+        sharingError.map(sharing) ?? backup.map(RootAlert.backup) ?? mergeError.map(notMerged) ?? mergeResult.map(merged) ?? offer.map(RootAlert.offer)
     }
 
     func title(hasLog: Bool) -> String {
         switch self {
         case .sharing: return hasLog ? "Sharing problem" : "Couldn't open the shared log"
+        case .backup: return "Your backup"
         case .notMerged: return "Couldn't merge"
         case .merged: return "Merged"
         case .offer: return "Merge your log?"

@@ -111,6 +111,7 @@ extension AutoBackup {
                 break
             }
             if started == nil { started = id; Prefs.selectedBabyID = id }
+            logbook.rememberPutBack(of: log.id, as: id)
             // Hers again, so that they thin out like any others, and the rest of
             // one that stopped is found under her name.
             let folder = log.copy.url.deletingLastPathComponent()

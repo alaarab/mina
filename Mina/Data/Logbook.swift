@@ -729,6 +729,17 @@ final class Logbook: @unchecked Sendable {
         Prefs.defaults.set(merged.merging([old: new]) { $1 }, forKey: Self.mergedKey)
     }
 
+    /// A log that was gone is back from its backup, under a new id. The watch,
+    /// a widget or a shortcut can still have the old one, or that of the log it
+    /// was merged into: with twins, their bottles went to whoever is picked.
+    func rememberPutBack(of old: UUID, as new: UUID) {
+        var merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]
+        var last = old.uuidString
+        for _ in 0...merged.count { last = merged[last] ?? last }
+        merged[last] = new.uuidString
+        Prefs.defaults.set(merged, forKey: Self.mergedKey)
+    }
+
     /// The baby with this id, or the one its log was merged into on this phone.
     func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
         let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]

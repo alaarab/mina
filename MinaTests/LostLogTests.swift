@@ -62,6 +62,7 @@ final class LostLogTests: XCTestCase {
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: phone.backups.root)
         Prefs.selectedBabyID = nil
+        Prefs.defaults.removeObject(forKey: "merge.into")
     }
 
     // MARK: What is offered
@@ -131,6 +132,17 @@ final class LostLogTests: XCTestCase {
         XCTAssertNil(try phone.putBack())
         XCTAssertEqual(try phone.babies.map(\.name), ["Emma", "Olivia"])
         XCTAssertEqual(try phone.babies.map { phone.entries(of: $0).count }, [4, 2])
+    }
+
+    /// A shortcut for one twin, made before her log was merged away, or after.
+    func testTheOldIdsFindTheLogThatIsBack() async throws {
+        try phone.lose("Emma")
+        let own = try phone.lose("Olivia"), shared = UUID()
+        Prefs.defaults.set([own.uuidString: shared.uuidString], forKey: "merge.into")
+        XCTAssertNil(phone.logbook.baby(own, among: try phone.babies))
+        XCTAssertNil(try phone.putBack())
+        for id in [own, shared] { XCTAssertEqual(phone.logbook.baby(id, among: try phone.babies)?.name, "Olivia") }
+        XCTAssertNil(phone.logbook.baby(UUID(), among: try phone.babies))
     }
 
     /// iCloud or an invite was faster than the tap.
