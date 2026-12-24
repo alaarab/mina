@@ -125,6 +125,7 @@ enum Backup {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let file = try? decoder.decode(File.self, from: data) else { throw ImportError.notABackup }
+        try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
