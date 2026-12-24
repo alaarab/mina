@@ -102,7 +102,7 @@ struct SettingsView: View {
                 Text(question.text)
             }
             .sheet(item: $sharing.item) { item in
-                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
+                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log", log: baby.objectID)
                     .ignoresSafeArea()
             }
             .errorAlert($saveError)
@@ -617,7 +617,8 @@ struct ShiftsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text((hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
+                Text((SharingEnded.clearedAt(baby).map { SharingEnded.notice($0) + "\n\n" } ?? "")
+                     + (hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
                      + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
