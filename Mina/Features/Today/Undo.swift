@@ -113,6 +113,7 @@ extension Logbook {
     /// Saves an edit, or leaves the entry as it was. `end` is for a nursing
     /// timer the edit stops, which turns its side log into the split.
     func update(_ entry: LogEntry, to draft: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         apply(draft, to: entry)
         if let end, entry.isOngoingNursing {
             // This looks for leftover timers before it saves; if that fails,

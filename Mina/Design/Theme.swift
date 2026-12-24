@@ -40,6 +40,9 @@ enum MinaTheme {
     /// The quietest text still has to read: 4.6:1 on the canvas in light, 5.3:1 on a card in dark.
     static let textMuted = Color.adaptive(light: 0x7A706C, dark: 0x9C908A)
     static let border = Color.adaptive(light: 0xF1E3D9, dark: 0x3A332F)
+    /// Text on a solid fill of a color below. Those are the same in light and
+    /// dark, so this is too: `text` turns pale in the dark, 1.8:1 on `bottle`.
+    static let onFill = Color(hex: 0x2B2321)
 
     static let accent = Color(hex: 0xE4826F)
     static let bottle = Color(hex: 0xF0A04B)
@@ -72,6 +75,17 @@ struct MinaCard: ViewModifier {
     }
 }
 
+/// iOS writes white on a filled button: 2.1:1 on `bottle`, 2.5:1 on `diaper`,
+/// 2.7:1 on `nursing`. The dark text is 7.2, 6.2 and 5.6:1. A disabled button
+/// loses its fill, so its label goes quiet instead.
+struct FillLabel: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? MinaTheme.onFill : MinaTheme.textMuted)
+    }
+}
+
 /// Keeps scroll content readable on an iPad: past `max` points the column
 /// stops growing and sits centered, so cards never stretch across a 13-inch
 /// screen. On a phone (compact width) it does nothing at all.
@@ -93,6 +107,9 @@ struct ReadableWidth: ViewModifier {
 
 extension View {
     func minaCard(padding: CGFloat = 16) -> some View { modifier(MinaCard(padding: padding)) }
+
+    /// For the label of a `.borderedProminent` button, inside the button.
+    func fillLabel() -> some View { modifier(FillLabel()) }
 
     /// Centers content in a column no wider than `max` on regular-width
     /// screens (iPad). Apply to a scroll view's content, or to a `Form`.
