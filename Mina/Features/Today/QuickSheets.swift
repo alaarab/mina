@@ -506,28 +506,27 @@ struct EntryEditor: View {
     /// How the fields showed it. What nobody touched keeps its exact value: the
     /// seconds of a session, the milliliters behind "4.06".
     @State private var original: (minutes: Int, length: TimeInterval, running: Bool, amount: Double)
-    /// Nothing can be moved past this: now, or where the entry already was.
-    private let latest: Date
+    /// When the editor opened, or the latest time in the entry if that is later.
+    private let openedLatest: Date
     private let canStillBeAsleep: Bool
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
     init(entry: LogEntry) {
         _entry = ObservedObject(wrappedValue: entry)
-        // Read once: a session that ends a moment after `latest` has to start
-        // a moment earlier, and would look corrected.
+        // Read once: a session that ends a moment after `openedLatest` has to
+        // start a moment earlier, and would look corrected.
         let now = Date.now
         let (draft, running) = EntryDraft.opening(entry, now: now)
         _draft = State(initialValue: draft)
         _opened = State(initialValue: draft)
         let amount = Prefs.unit.display(ml: abs(draft.amountML))
         _amountDisplay = State(initialValue: amount)
-        latest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
+        openedLatest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
-        let length = max(0, (draft.endedAt ?? (running ? now : draft.startedAt)).timeIntervalSince(draft.startedAt))
-        let minutes = max(1, Int((length / 60).rounded()))
-        _minutes = State(initialValue: minutes)
-        _original = State(initialValue: (minutes: minutes, length: length, running: running, amount: amount))
+        let session = EntryInput.session(from: draft.startedAt, to: draft.endedAt ?? (running ? now : draft.startedAt))
+        _minutes = State(initialValue: session.minutes)
+        _original = State(initialValue: (minutes: session.minutes, length: session.length, running: running, amount: amount))
         _ongoing = State(initialValue: running)
         _endedAt = State(initialValue: draft.endedAt ?? now)
         _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
@@ -575,7 +574,7 @@ struct EntryEditor: View {
                     }
                 case .nursing:
                     Section("Nursing") {
-                        if original.running { Toggle("Still nursing", isOn: $ongoing) }
+                        if original.running { Toggle("Still nursing", isOn: ongoingBinding) }
                         // A running timer that has switched already knows both sides.
                         if !original.running || opened.side != .both {
                             Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
@@ -598,9 +597,10 @@ struct EntryEditor: View {
                     }
                 case .sleep:
                     Section("Sleep") {
-                        if canStillBeAsleep { Toggle("Still asleep", isOn: $ongoing) }
+                        if canStillBeAsleep { Toggle("Still asleep", isOn: ongoingBinding) }
                         if !ongoing {
-                            DatePicker("Woke up", selection: $endedAt, in: start...latest, displayedComponents: [.date, .hourAndMinute])
+                            let start = self.start
+                            DatePicker("Woke up", selection: $endedAt, in: start...max(start, latest), displayedComponents: [.date, .hourAndMinute])
                         }
                     }
                 case .pumping:
@@ -684,6 +684,9 @@ struct EntryEditor: View {
 
     // MARK: Times
 
+    /// Nothing can be moved past this.
+    private var latest: Date { EntryInput.latest(openedLatest, now: .now) }
+
     private var startTitle: String {
         switch draft.kind {
         case .sleep: return "Fell asleep"
@@ -700,6 +703,22 @@ struct EntryEditor: View {
     }
 
     private var startBinding: Binding<Date> { Binding(get: { start }, set: { draft.startedAt = $0 }) }
+
+    /// Switched off, she stopped just now. The editor may have been open since
+    /// she started, and her start may have been corrected in it.
+    private var ongoingBinding: Binding<Bool> {
+        Binding(get: { ongoing }, set: { isOngoing in
+            if !isOngoing, opened.endedAt == nil {
+                let now = Date.now
+                let session = EntryInput.session(from: start, to: now)
+                minutes = session.minutes
+                original.minutes = session.minutes
+                original.length = session.length
+                endedAt = now
+            }
+            ongoing = isOngoing
+        })
+    }
 
     private var sides: [NursingSide] { original.running ? [.left, .right] : NursingSide.allCases }
 

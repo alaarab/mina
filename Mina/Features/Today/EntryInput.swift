@@ -69,6 +69,16 @@ enum EntryInput {
         return min(chosen ?? latest, latest)
     }
 
+    /// What the stepper shows for a session, and its exact length.
+    static func session(from start: Date, to end: Date) -> (minutes: Int, length: TimeInterval) {
+        let length = max(0, end.timeIntervalSince(start))
+        return (max(1, Int((length / 60).rounded())), length)
+    }
+
+    /// How late the editor lets a time be: now, or where the entry was when it
+    /// `opened`, which can be ahead. Now moves on while the editor is open.
+    static func latest(_ opened: Date, now: Date) -> Date { max(opened, now) }
+
     /// A running nursing timer's side log ("left:1000|right:1600") after its
     /// start, or the side it started on, was corrected. The first stamp has to
     /// follow the start, or the split at the end wouldn't add up.
