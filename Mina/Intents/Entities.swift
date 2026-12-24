@@ -64,6 +64,17 @@ struct LogEntryEntity: AppEntity, Identifiable {
         }
     }
 
+    /// A medicine is found under its other names as well: "acetaminophen" for what was logged as "Tylenol".
+    func matches(_ text: String) -> Bool {
+        let needle = text.lowercased(), medicines = Medicines.named(in: text)
+        return summary.lowercased().contains(needle) || kind.lowercased().contains(needle) || Medicines.named(in: summary).contains(where: medicines.contains)
+    }
+
+    /// What Spotlight finds a result by, besides its two lines.
+    var searchKeywords: [String] {
+        [kind, "baby", "log"] + (babyName.map { [$0] } ?? []) + Medicines.named(in: summary).flatMap(\.names)
+    }
+
     /// The second line of a result in Spotlight.
     var searchDescription: String {
         (babyName.map { "\($0): " } ?? "") + "\(kind) at \(time.formatted(date: .abbreviated, time: .shortened))"
@@ -77,8 +88,7 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
 
     func entities(matching string: String) async throws -> [LogEntryEntity] {
         let all = try await fetch { $0.fetchLimit = 300 }
-        let needle = string.lowercased()
-        return all.filter { $0.summary.lowercased().contains(needle) || $0.kind.lowercased().contains(needle) }
+        return all.filter { $0.matches(string) }
     }
 
     func suggestedEntities() async throws -> [LogEntryEntity] {
@@ -272,7 +282,7 @@ extension LogEntryEntity: IndexedEntity {
         let attributes = CSSearchableItemAttributeSet(contentType: .text)
         attributes.title = summary
         attributes.contentDescription = searchDescription
-        attributes.keywords = [kind, "baby", "log"] + (babyName.map { [$0] } ?? [])
+        attributes.keywords = searchKeywords
         attributes.thumbnailData = thumbnail
         return attributes
     }

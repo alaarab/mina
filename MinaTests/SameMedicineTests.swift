@@ -1,0 +1,100 @@
+import CoreData
+import XCTest
+@testable import Mina
+
+/// One parent logs "Tylenol", the other looks for "acetaminophen", reads that
+/// there is nothing, and gives a second dose.
+final class SameMedicineTests: XCTestCase {
+    private var logbook: Logbook!
+    private var baby: Baby!
+    private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+    /// Six in the evening, so that the day has room before and after.
+    private let evening = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
+
+    override func setUpWithError() throws {
+        logbook = Logbook(persistence: PersistenceController(inMemory: true))
+        baby = try logbook.createBaby(name: "Mia", birthDate: evening.addingTimeInterval(-120 * 86_400), in: context)
+    }
+    override func tearDown() { (logbook, baby) = (nil, nil) }
+
+    @discardableResult
+    private func log(_ label: String, kind: EntryKind = .medicine, minutes: Double = 0, by phone: String? = nil, note: String = "") throws -> LogEntry {
+        var draft = EntryDraft(kind: kind, startedAt: evening.addingTimeInterval(minutes * 60))
+        (draft.label, draft.note) = (label, note)
+        let entry = try logbook.add(draft, to: baby, in: context)
+        if let phone { entry.deviceID = phone }
+        entry.createdAt = entry.startedAt
+        try context.save()
+        return entry
+    }
+
+    // MARK: History's search
+
+    private func found(_ query: String, _ filter: HistoryFilter = .all) throws -> Set<LogEntry> {
+        let request = LogEntry.request()
+        request.predicate = HistoryFilter.predicate(baby: baby, filter: filter, query: query)
+        return Set(try context.fetch(request))
+    }
+
+    func testSearchFindsAMedicineUnderAnyOfItsNames() throws {
+        let fever: Set = [try log("Tylenol · 2.5 ml"), try log("acetaminophen", minutes: 300), try log("infant Panadol 2.5 ml", minutes: 600),
+                          try log("Gave paracetamol for teething", minutes: 900), try log("", kind: .temperature, minutes: 1200, note: "after Tylenol")]
+        let other: Set = [try log("Children's Motrin", minutes: 60), try log("Advil · 1.25 ml", minutes: 700)]
+        try log("Vitamin D · 400 IU", minutes: 90)
+        for query in ["acetaminophen", "Paracetamol", "TYLENOL", "Feverall", "Tempra", "Actamin", "Panadol", "Tylenol®", " tylenol, ",
+                      "Children's Tylenol", "infants’ tylenol", "infant tylenol", "baby Panadol"] {
+            XCTAssertEqual(try found(query), fever, query)
+        }
+        for query in ["ibuprofen", "Motrin", "advil", "Infants' Advil"] { XCTAssertEqual(try found(query), other, query) }
+        XCTAssertEqual(try found("acetaminophen teething").count, 1, "the other words still narrow it")
+        XCTAssertEqual(try found("paracetamol", .health).count, 5)
+        XCTAssertEqual(Set(fever.map { $0.title(unit: .ounces) }).count, 5, "each is shown as it was typed")
+    }
+
+    /// Whole names only: "temp" is on its way to "temperature", not to Tempra.
+    func testAWordThatOnlyStartsLikeANameIsNotTheMedicine() throws {
+        let dose = try log("Tylenol"), reading = try log("", kind: .temperature, minutes: 60, note: "temperature after her bath")
+        XCTAssertEqual(try found("temp"), [reading])
+        XCTAssertEqual(try found("temperature"), [reading])
+        XCTAssertEqual(try found("tempra"), [dose])
+        XCTAssertEqual(try found("panda"), [])
+    }
+
+    func testABabysOwnWordsAreStillLookedFor() throws {
+        let note = try log("", kind: .note, note: "Infant class at ten")
+        try log("", kind: .note, minutes: 60, note: "Class cancelled")
+        XCTAssertEqual(try found("infant class"), [note], "left out only beside a medicine")
+    }
+
+    /// Nothing found is not nothing given.
+    func testAnEmptySearchIsNoProofThatNoneWasGiven() {
+        for query in ["tylenol", "Children's Motrin", "paracetamol 2.5 ml", "medicine"] {
+            let text = HistoryFilter.all.emptyText(query: query, name: "Mia")
+            XCTAssertEqual(text, "Nothing in Mia's log matches “\(query)”. That doesn't mean she had none: it may be under another name, or not logged. Ask whoever else looks after her.")
+            XCTAssertEqual(HistoryFilter.health.emptyText(query: query, name: nil), "Nothing under Health matches “\(query)”. That doesn't mean she had none. Tap All to search everything.")
+        }
+        // A name Mina doesn't know is a word like any other, and this has to be true of it too.
+        XCTAssertEqual(HistoryFilter.all.emptyText(query: "amoxicillin", name: nil), "Nothing matches “amoxicillin”. It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it.")
+    }
+
+    // MARK: Siri, Shortcuts and Spotlight
+
+    func testSiriAndSpotlightFindItUnderAnyName() throws {
+        let dose = LogEntryEntity(entry: try log("Tylenol · 2.5 ml"), unit: .ounces), vitamin = LogEntryEntity(entry: try log("Vitamin D"), unit: .ounces)
+        for name in ["tylenol", "acetaminophen", "Paracetamol", "children's Panadol", "medicine"] { XCTAssertTrue(dose.matches(name), name) }
+        for name in ["ibuprofen", "temp"] { XCTAssertFalse(dose.matches(name), name) }
+        XCTAssertFalse(vitamin.matches("tylenol"))
+        XCTAssertTrue(Set(dose.searchKeywords).isSuperset(of: ["Medicine", "acetaminophen", "paracetamol"]))
+        XCTAssertFalse(dose.searchKeywords.contains("ibuprofen") || vitamin.searchKeywords.contains("acetaminophen"))
+        XCTAssertEqual(dose.summary, "Tylenol · 2.5 ml")
+    }
+
+    // MARK: The table
+
+    func testEachNameIsInTheTableOnce() {
+        let names = Medicines.all.flatMap(\.names)
+        XCTAssertEqual(Set(names.map { $0.lowercased() }).count, names.count)
+        XCTAssertEqual(names.count, 10)
+        for name in names { XCTAssertEqual(name.filter(\.isLetter), name, "a name is one word, or no word in the log is it") }
+    }
+}
