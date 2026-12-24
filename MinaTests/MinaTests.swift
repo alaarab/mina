@@ -802,7 +802,7 @@ final class GoalsTests: XCTestCase {
 
 final class WeeklyDigestTests: XCTestCase {
     func testDigestTextAndComparison() {
-        var this = WeeklyDigest.Summary(); this.feeds = 52; this.bottleML = 7 * 17 * VolumeUnit.millilitersPerOunce; this.wet = 41; this.dirty = 12; this.sleepSeconds = 7 * 14.5 * 3600; this.longestSleep = 5 * 3600 + 600; this.nights = 7
+        var this = WeeklyDigest.Summary(); this.feeds = 52; this.bottleML = 7 * 17 * VolumeUnit.millilitersPerOunce; this.wet = 41; this.dirty = 12; this.sleepSeconds = 7 * 14.5 * 3600; this.longestSleep = 5 * 3600 + 600; this.nights = 7; this.sleepNights = 7
         var last = this; last.bottleML = 7 * 15 * VolumeUnit.millilitersPerOunce; last.longestSleep = 4 * 3600
         let text = WeeklyDigest.text(this: this, last: last, unit: .ounces, babyName: "Test")
         XCTAssertTrue(text.hasPrefix("Test this week: 52 feeds, 17 oz a day by bottle, 41 wet and 12 dirty diapers, 14h 30m of sleep a day, longest stretch 5h 10m."), text)

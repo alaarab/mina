@@ -45,7 +45,7 @@ enum Goals {
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
             if let feeds = stage.expectation.feedsPerDay { t[.feeds] = Double(feeds.lowerBound) }
-            if let wet = stage.expectation.wetDiapersPerDay { t[.wet] = Double(wet) }
+            if let wet = stage.wetDiapers(ageDays: ageDays) { t[.wet] = Double(wet) }
             if let sleep = stage.expectation.sleepHours { t[.sleep] = sleep.lowerBound }
             if let feeds = stage.expectation.feedsPerDay, let volume = stage.expectation.mlPerFeed {
                 t[.volume] = Double(feeds.lowerBound) * volume.lowerBound
@@ -68,16 +68,18 @@ enum Goals {
 
     static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams)
-        let fraction = dayFraction(now: now, calendar: calendar)
+        // On the day logging begins, only the hours since then can be judged.
+        let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
+        let late = calendar.component(.hour, from: now) >= 21
         var goals: [Goal] = []
 
-        func status(_ value: Double, _ target: Double) -> Goal.Status {
+        func status(_ value: Double, _ target: Double, grace: Double = 1) -> Goal.Status {
             if value >= target { return .done }
-            // Expected-by-now with a one-unit grace; after 9 PM anything short is "short".
-            let hour = calendar.component(.hour, from: now)
-            if hour >= 21 { return .short }
-            let expected = target * fraction
-            return value + 1 >= expected ? .onTrack : .behind
+            // After 9 PM anything short of a whole day's target is "short".
+            if late, summary.coveredFrom == nil { return .short }
+            // Before that, expected-by-now with a one-unit grace.
+            if value + grace >= target * fraction { return .onTrack }
+            return late ? .short : .behind
         }
         func word(_ s: Goal.Status) -> String {
             switch s { case .done: return "done"; case .onTrack: return "on track"; case .behind: return "a bit behind"; case .short: return "short today" }
@@ -89,8 +91,10 @@ enum Goals {
         }
         if let target = t[.volume] {
             let v = summary.bottleML
+            // The grace is one feed, as it is for the feed count: a millilitre
+            // of it would call her behind at 1 AM every night.
+            var s = status(v, target, grace: target / max(1, t[.feeds] ?? 8))
             // Nursing has no volume, so a nursed day can't be called short on this.
-            var s = status(v, target)
             if summary.nursingCount > 0, s == .behind || s == .short { s = .onTrack }
             // Whole ounces read better as a goal than the log's quarter-ounce precision.
             func whole(_ ml: Double) -> String { "\(VolumeUnit.trim(unit.display(ml: ml).rounded())) \(unit.symbol)" }
@@ -107,8 +111,11 @@ enum Goals {
             goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: "\(Int(v)) of \(Int(target)) · \(word(s))"))
         }
         if let target = t[.sleep] {
-            let v = summary.sleepSeconds / 3600; let s = status(v, target)
-            goals.append(Goal(kind: .sleep, title: "Sleep", value: v, target: target, unit: "h", status: s, detail: "\(summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m") of \(VolumeUnit.trim(target))h · \(word(s))"))
+            let v = summary.sleepSeconds / 3600
+            // No sleep at all means nobody timed it, which says nothing about her.
+            let s: Goal.Status = v > 0 ? status(v, target) : .onTrack
+            let detail = v > 0 ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))" : "none logged yet · \(VolumeUnit.trim(target))h goal"
+            goals.append(Goal(kind: .sleep, title: "Sleep", value: v, target: target, unit: "h", status: s, detail: detail))
         }
         if let limit = t[.feedGap] {
             let gap = lastFeed.map { now.timeIntervalSince($0) / 3600 } ?? 0
@@ -134,6 +141,7 @@ enum Goals {
     static func spoken(_ goals: [Goal]) -> String {
         let parts = goals.filter { $0.kind != .feedGap }.map { g -> String in
             switch g.kind {
+            case .sleep where g.value == 0: return "no sleep logged"
             case .sleep: return "\(Format.spokenDuration(g.value * 3600)) of \(VolumeUnit.trim(g.target)) hours of sleep"
             case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded())) of \(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(Prefs.unit == .ounces ? "ounces" : "milliliters")"
             default: return "\(Int(g.value)) of \(Int(g.target)) \(g.unit)"

@@ -25,9 +25,9 @@ enum CareSchedule {
     }
 
     static let items: [Item] = [
+        .init(id: "vaccines-birth", kind: .vaccine, title: "Birth vaccines", detail: "Hepatitis B; ask about RSV protection and maternal vaccination", days: 0, months: nil),
         .init(id: "checkup-3d", kind: .checkup, title: "3–5 day checkup", detail: "Feeding, jaundice, hydration and weight", days: 3, months: nil),
         .init(id: "checkup-1m", kind: .checkup, title: "1-month checkup", detail: "Growth, feeding and newborn screening follow-up", days: nil, months: 1),
-        .init(id: "vaccines-birth", kind: .vaccine, title: "Birth vaccines", detail: "Hepatitis B; ask about RSV protection and maternal vaccination", days: 0, months: nil),
         .init(id: "checkup-2m", kind: .checkup, title: "2-month checkup", detail: "Growth and development", days: nil, months: 2),
         .init(id: "vaccines-2m", kind: .vaccine, title: "2-month vaccines", detail: "Rotavirus, DTaP, Hib, pneumococcal and polio; HepB timing varies", days: nil, months: 2),
         .init(id: "checkup-4m", kind: .checkup, title: "4-month checkup", detail: "Growth and development", days: nil, months: 4),

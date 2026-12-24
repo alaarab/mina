@@ -83,7 +83,7 @@ struct CalendarView: View {
             Menu {
                 ForEach(recentMonths, id: \.self) { candidate in
                     Button(candidate.formatted(.dateTime.month(.wide).year())) {
-                        withAnimation(reduceMotion ? nil : .snappy) { month = candidate; selected = candidate }
+                        withAnimation(reduceMotion ? nil : .snappy) { show(candidate) }
                     }
                 }
             } label: {
@@ -117,12 +117,15 @@ struct CalendarView: View {
 
     private func shift(_ months: Int) {
         guard let next = calendar.date(byAdding: .month, value: months, to: month) else { return }
-        withAnimation(reduceMotion ? nil : .snappy) {
-            month = next
-            if let interval = calendar.dateInterval(of: .month, for: next) {
-                let today = calendar.startOfDay(for: .now)
-                selected = interval.contains(today) ? today : interval.start
-            }
+        withAnimation(reduceMotion ? nil : .snappy) { show(next) }
+    }
+
+    /// Lands on today in the month that has it, and on the first in any other.
+    private func show(_ next: Date) {
+        month = next
+        if let interval = calendar.dateInterval(of: .month, for: next) {
+            let today = calendar.startOfDay(for: .now)
+            selected = interval.contains(today) ? today : interval.start
         }
     }
 
@@ -209,7 +212,7 @@ private struct MonthSection<Header: View>: View {
                     let dayEntries = byDay[day] ?? []
                     DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
                         .onTapGesture { withAnimation(reduceMotion ? nil : .snappy) { selected = day } }
-                        .accessibilityLabel(Spoken.day(day, summary: dayEntries.isEmpty ? nil : DaySummary(entries: dayEntries, day: day, now: now), isToday: day == today))
+                        .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
                         .accessibilityAddTraits(day == selected ? [.isButton, .isSelected] : .isButton)
                 } else {
                     Color.clear.frame(height: 54)
@@ -217,6 +220,20 @@ private struct MonthSection<Header: View>: View {
             }
         }
         .minaCard(padding: 10)
+    }
+
+    /// The day as its dots and totals show it: with the sleep that ran in from
+    /// the evening before, and the notes, meals and milestones it doesn't total.
+    private func spoken(_ day: Date, entries: [LogEntry], byDay: [Date: [LogEntry]], now: Date) -> String {
+        let evening = calendar.date(byAdding: .day, value: -1, to: day).flatMap { byDay[calendar.startOfDay(for: $0)] } ?? []
+        let summary = DaySummary(entries: entries + evening, day: day, now: now)
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        let others = entries.filter(\.kind.isOnlyDotted).count
+        guard others > 0 else { return Spoken.day(day, summary: summary, isToday: isToday) }
+        if summary.feeds + summary.diapers > 0 || summary.sleepSeconds > 0 {
+            return Spoken.sentence([Spoken.day(day, summary: summary, isToday: isToday), Format.count(others, "other entry", "other entries")])
+        }
+        return Spoken.sentence([day.formatted(.dateTime.month(.wide).day()), isToday ? "today" : nil, Format.count(others, "entry", "entries")])
     }
 
     private func dayDetail(_ dayEntries: [LogEntry], now: Date) -> some View {
@@ -256,6 +273,11 @@ private struct MonthSection<Header: View>: View {
 
 // MARK: Pieces
 
+private extension EntryKind {
+    /// Everything without a dot color or a total of its own: notes, growth, visits, milestones, meals.
+    var isOnlyDotted: Bool { !isFeed && self != .diaper && self != .sleep }
+}
+
 private struct DayCell: View {
     let day: Date
     let entries: [LogEntry]
@@ -271,7 +293,7 @@ private struct DayCell: View {
         if entries.contains(where: { $0.kind.isFeed }) { colors.append(MinaTheme.bottle) }
         if entries.contains(where: { $0.kind == .diaper }) { colors.append(MinaTheme.diaper) }
         if entries.contains(where: { $0.kind == .sleep }) { colors.append(MinaTheme.sleep) }
-        if entries.contains(where: { $0.kind == .note || EntryKind.extras.contains($0.kind) }) { colors.append(MinaTheme.note) }
+        if entries.contains(where: \.kind.isOnlyDotted) { colors.append(MinaTheme.note) }
         return colors
     }
 

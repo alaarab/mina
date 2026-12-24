@@ -435,7 +435,7 @@ private struct TodayContent: View {
             NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
                 StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaper,
                          detail: "\(summary.wet) wet · \(summary.dirty) dirty",
-                         expect: stage.flatMap { $0.expectation.wetDiapersPerDay == nil ? nil : "expect \($0.expectation.wetText())" })
+                         expect: stage?.wetDiapers(ageDays: baby.ageDays(on: now)).map { "expect \($0)+ wet" })
             }
             NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
                 StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleep,

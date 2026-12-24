@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Everything ever logged, searchable and filterable, grouped by day. The
 /// filter and the search text go into the fetch itself rather than filtering in
-/// memory, and the fetch is batched, so a year of entries scrolls without ever
-/// being loaded all at once.
+/// memory, the fetch is batched, and the list grows a page at a time, so years
+/// of entries open and scroll without ever being loaded all at once.
 
 // MARK: Filter
 
@@ -36,19 +36,11 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     static func predicate(baby: Baby, filter: HistoryFilter, query: String) -> NSPredicate {
         var parts = [NSPredicate(format: "baby == %@", baby)]
         if let kinds = filter.kinds { parts.append(NSPredicate(format: "kindRaw IN %@", kinds.map(\.rawValue))) }
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty {
-            var text = [NSPredicate(format: "note CONTAINS[cd] %@", trimmed), NSPredicate(format: "label CONTAINS[cd] %@", trimmed),
-                        NSPredicate(format: "loggedBy CONTAINS[cd] %@", trimmed)]
-            if let kind = EntryKind.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "kindRaw == %@", kind.rawValue))
-            }
-            if let diaper = DiaperKind.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "diaperRaw == %@", diaper.rawValue))
-            }
-            if let side = NursingSide.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "sideRaw == %@", side.rawValue))
-            }
+        for term in HistorySearch.terms(query) {
+            var text = ["note", "label", "loggedBy"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, term.text) }
+            if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
+            if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
+            if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
             parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
         }
         return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
@@ -121,6 +113,11 @@ private struct HistoryList: View {
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
     @State private var editing: LogEntry?
+    @State private var error: String?
+    /// How many entries the list has reached. Finding the days reads every
+    /// entry it is given, so handing it the whole log would load the whole log.
+    @State private var shown = Self.page
+    private static let page = 300
 
     init(baby: Baby, filter: HistoryFilter, query: String) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -136,7 +133,7 @@ private struct HistoryList: View {
         let now = Date.now
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
-        let groups = DayGrouping.dayRuns(entries)
+        let groups = DayGrouping.dayRuns(entries.prefix(shown))
         List {
             if entries.isEmpty {
                 Text(emptyText)
@@ -156,7 +153,7 @@ private struct HistoryList: View {
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { try? Logbook.shared.delete(entry, in: context) } label: { Label("Delete", systemImage: "trash") }
+                                Button(role: .destructive) { delete(entry) } label: { Label("Delete", systemImage: "trash") }
                                 Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
                             }
                     }
@@ -165,6 +162,15 @@ private struct HistoryList: View {
                         .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).textCase(nil)
                 }
             }
+            if shown < entries.count {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Loading older entries")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .id(shown)
+                    .onAppear { shown += Self.page }
+            }
         }
         .listStyle(.insetGrouped)
         .animation(nil, value: entries.count)
@@ -172,6 +178,11 @@ private struct HistoryList: View {
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
         .sheet(item: $editing) { EntryEditor(entry: $0) }
+        .errorAlert($error, title: "Couldn't delete")
+    }
+
+    private func delete(_ entry: LogEntry) {
+        do { try Logbook.shared.delete(entry, in: context) } catch { self.error = error.localizedDescription }
     }
 
     /// One friendly line with the obvious next step.

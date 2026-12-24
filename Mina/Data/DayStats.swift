@@ -1,0 +1,72 @@
+import Foundation
+
+/// A row per day, and what a typical one looks like. Trends, the pediatrician's
+/// report, Ask and the Sunday digest all read these, so they agree on which
+/// days are fit to average.
+
+/// One day's totals.
+struct DayStat: Identifiable {
+    let day: Date
+    let summary: DaySummary
+    /// The longest finished sleep that began this day.
+    let longestSleep: TimeInterval
+    /// The log covers the whole day: something was logged on it, it's over, and
+    /// logging was already under way when it began. The evening the app was
+    /// installed and today so far are not a day's worth of feeds.
+    let isFull: Bool
+    var id: Date { day }
+}
+
+enum TrendMath {
+    /// The last `days` days, oldest first, today included.
+    static func stats(entries: [LogEntry], days: Int, now: Date = .now, calendar: Calendar = .current) -> [DayStat] {
+        guard let start = calendar.date(byAdding: .day, value: 1 - days, to: calendar.startOfDay(for: now)) else { return [] }
+        return stats(entries: entries, from: start, days: days, now: now, calendar: calendar)
+    }
+
+    /// `days` days from `start`, oldest first. Pass entries reaching back a day
+    /// further, for the sleep that runs into the first one.
+    static func stats(entries: [LogEntry], from start: Date, days: Int, now: Date = .now, calendar: Calendar = .current) -> [DayStat] {
+        let counted = entries.filter(\.kind.isCounted)
+        let began = counted.compactMap(\.startedAt).min() ?? .distantFuture
+        return (0..<days).compactMap { offset -> DayStat? in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start),
+                  let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+            let onDay = counted.filter { $0.startedAt.map { $0 >= day.start && $0 < day.end } ?? false }
+            let longest = onDay.filter { $0.kind == .sleep && $0.endedAt != nil }.compactMap { $0.duration(now: now) }.max() ?? 0
+            return DayStat(day: day.start, summary: DaySummary(entries: entries, day: day.start, now: now, calendar: calendar),
+                           longestSleep: longest, isFull: !onDay.isEmpty && began < day.start && day.end <= now)
+        }
+    }
+
+    static func average(_ values: [Double]) -> Double {
+        values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
+    }
+}
+
+/// A typical day, from the full days among `stats` and no others.
+struct DayAverages {
+    let days: Int
+    let feeds: Double
+    let foods: Double
+    let bottleML: Double
+    let nursingSeconds: Double
+    let diapers: Double
+    let wet: Double
+    let dirty: Double
+    /// Over the days that have any sleep: a day without is one nobody timed.
+    let sleepSeconds: Double
+
+    init(_ stats: [DayStat]) {
+        let full = stats.filter(\.isFull).map(\.summary)
+        days = full.count
+        feeds = TrendMath.average(full.map { Double($0.feeds) })
+        foods = TrendMath.average(full.map { Double($0.foods) })
+        bottleML = TrendMath.average(full.map(\.bottleML))
+        nursingSeconds = TrendMath.average(full.map(\.nursingSeconds))
+        diapers = TrendMath.average(full.map { Double($0.diapers) })
+        wet = TrendMath.average(full.map { Double($0.wet) })
+        dirty = TrendMath.average(full.map { Double($0.dirty) })
+        sleepSeconds = TrendMath.average(full.map(\.sleepSeconds).filter { $0 > 0 })
+    }
+}
