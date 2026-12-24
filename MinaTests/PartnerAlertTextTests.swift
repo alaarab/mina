@@ -19,7 +19,8 @@ final class PartnerAlertTextTests: XCTestCase {
 
     func testARunningNursingTimerIsNotReportedAsDone() throws {
         let baby = try logbook.createBaby(name: "Mina", birthDate: now, in: context)
-        let running = try entry(.nursing, for: baby, at: now.addingTimeInterval(-120)) { $0.side = .left }
+        let running = try logbook.startNursing(side: .left, for: baby, at: now.addingTimeInterval(-120), in: context)
+        running.loggedBy = "Kiley"
         let started = PartnerAlerts.message(for: running, unit: .ounces, now: now)
         XCTAssertEqual(started.title, "Kiley is feeding Mina")
         XCTAssertEqual(started.body, "Started nursing on the left at \(Format.time(now.addingTimeInterval(-120)))")
