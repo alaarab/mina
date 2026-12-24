@@ -103,8 +103,8 @@ final class NanitSync: ObservableObject {
     /// Disconnecting leaves nothing behind: the Keychain token, the camera, the
     /// processed message IDs, the seen type list and the scheduled background
     /// refresh all go. Reconnecting later starts from a clean slate, which is
-    /// also what makes a re-link re-import recent sleeps instead of silently
-    /// skipping them as already processed.
+    /// also what makes a re-link re-import recent sleeps that were deleted,
+    /// instead of silently skipping them as already processed.
     func unlink() {
         links += 1
         tokens = nil
@@ -183,25 +183,30 @@ final class NanitSync: ObservableObject {
         // the batch rather than once per nap.
         var changed = false
         for event in events where event.start >= floor {
-            if !processed.contains(event.startID) {
+            let isNew = !processed.contains(event.startID)
+            let end = event.endID.map(processed.contains) == false ? event.end : nil
+            guard isNew || end != nil else { continue }
+            // It can be in the log already: from before the camera was connected
+            // again, or from the other parent's phone.
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@ AND label == %@", target, "nanit:\(event.startID)")
+            request.fetchLimit = 1
+            if let entry = try context.fetch(request).first {
+                if let end, entry.endedAt == nil {
+                    try logbook.requireWriteAccess(to: target)
+                    entry.endedAt = end
+                    changed = true
+                }
+            } else if isNew {
                 var draft = EntryDraft(kind: .sleep, startedAt: event.start)
                 draft.endedAt = event.end
                 draft.loggedBy = Self.source
                 draft.label = "nanit:\(event.startID)"
                 try logbook.add(draft, to: target, in: context, save: false)
                 changed = true
-                processed.insert(event.startID)
-                if let endID = event.endID { processed.insert(endID) }
-            } else if let endID = event.endID, let end = event.end, !processed.contains(endID) {
-                let request = LogEntry.request()
-                request.predicate = NSPredicate(format: "baby == %@ AND label == %@", target, "nanit:\(event.startID)")
-                request.fetchLimit = 1
-                if let entry = try context.fetch(request).first, entry.endedAt == nil {
-                    entry.endedAt = end
-                    changed = true
-                }
-                processed.insert(endID)
             }
+            processed.insert(event.startID)
+            if let endID = event.endID { processed.insert(endID) }
         }
         if changed {
             try Logbook.commit(context)

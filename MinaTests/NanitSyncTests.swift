@@ -166,6 +166,30 @@ final class NanitSyncTests: XCTestCase {
         await camera().sync()
         XCTAssertEqual([naps(ada).count, naps(bea).count], [1, 0])
     }
+
+    // MARK: Once each
+
+    func testConnectingAgainDoesNotLogTheSameNapsAgain() async throws {
+        let camera = camera()
+        says([(1, "ASLEEP", ago(300)), (2, "AWAKE", ago(240)), (3, "ASLEEP", ago(60))])
+        await link(camera)
+        try logbook.delete(try XCTUnwrap(naps(ada).first { $0.startedAt == ago(300) }), in: context)
+        camera.unlink()
+        says([(1, "ASLEEP", ago(300)), (2, "AWAKE", ago(240)), (3, "ASLEEP", ago(60)), (4, "AWAKE", ago(10))])
+        await link(camera)
+        XCTAssertEqual(naps(ada).compactMap(\.startedAt).sorted(), [ago(300), ago(60)])
+        XCTAssertEqual(naps(ada).compactMap(\.endedAt).sorted(), [ago(240), ago(10)])
+    }
+
+    /// Both parents connected the camera, and iCloud has brought the other's entry.
+    func testANapThePartnersPhoneGotFromTheCameraIsNotLoggedAgain() async throws {
+        var draft = EntryDraft(kind: .sleep, startedAt: ago(60))
+        draft.label = "nanit:1"
+        try logbook.add(draft, to: ada, in: context).deviceID = "dads-phone"
+        says([(1, "ASLEEP", ago(60)), (2, "AWAKE", ago(10))])
+        await link(camera())
+        XCTAssertEqual(naps(ada).map(\.endedAt), [ago(10)])
+    }
 }
 
 // MARK: - Made-up answers
