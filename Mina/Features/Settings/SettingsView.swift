@@ -76,11 +76,19 @@ struct SettingsView: View {
                             baby.name = trimmed
                             saveBaby()
                         }
+                        // Renamed on the other phone while this screen was open.
+                        .onChange(of: baby.name) { _, value in
+                            if let value, value != name.trimmingCharacters(in: .whitespaces) { name = value }
+                        }
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                         .onChange(of: birthDate) { _, value in
+                            guard value != baby.birthDate else { return }
                             baby.birthDate = value
-                            saveBaby()
-                            CareSchedule.scheduleReminders(for: baby, in: context)
+                            // A date that didn't save goes back, or picking it again would do nothing.
+                            if !saveBaby() { birthDate = baby.birthDate ?? value }
+                        }
+                        .onChange(of: baby.birthDate) { _, value in
+                            if let value, value != birthDate { birthDate = value }
                         }
                     Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
                 }
@@ -179,7 +187,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, moves itself every time a feed is logged, and its Log feed button records a bottle at the last amount.")
+                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
                 }
 
                 Section {
@@ -348,8 +356,21 @@ struct SettingsView: View {
         Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
     }
 
-    private func saveBaby() {
-        do { try Logbook.commit(context) } catch { saveError = error.localizedDescription }
+    /// The name is saved at every keystroke; what follows a save can wait for a pause.
+    private static let edits = Throttle(interval: 1)
+
+    @discardableResult
+    private func saveBaby() -> Bool {
+        do { try Logbook.commit(context) } catch {
+            saveError = error.localizedDescription
+            return false
+        }
+        // Widgets, the Watch, the digest and the visit reminders all show her name or go by her age.
+        Self.edits.call { [baby, context] in
+            Logbook.shared.didChangeEntries(for: baby, in: context)
+            CareSchedule.scheduleReminders(for: baby, in: context)
+        }
+        return true
     }
 
     // MARK: Subviews
@@ -479,6 +500,8 @@ struct ShiftsView: View {
         .minaCanvas()
         .onAppear { blocks = Shifts.blocks(for: baby) }
         .onChange(of: blocks) { _, value in
+            // Showing the schedule isn't changing it; a save here would sync to the other phone.
+            guard value != Shifts.blocks(for: baby) else { return }
             do { try Shifts.save(value, to: baby, in: context) } catch { self.error = error.localizedDescription }
         }
         .errorAlert($error)
