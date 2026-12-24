@@ -93,7 +93,7 @@ enum Backup {
     /// Times are the phone's own, with the offset: in UTC an 11 PM feed was on
     /// the next day, and a birthday east of London on the day before.
     static func csvData(baby: Baby, in context: NSManagedObjectContext, timeZone: TimeZone = .current) throws -> Data {
-        let file = try makeFile(baby: baby, in: context)
+        let file = try makeFile(baby: baby, in: context, pictures: false)
         let formatter = ISO8601DateFormatter(), day = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         formatter.timeZone = timeZone
