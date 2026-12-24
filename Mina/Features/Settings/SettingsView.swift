@@ -307,7 +307,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("A plain JSON file with every entry. Importing adds only entries that aren't already in the log, so it's safe to import the same file twice or a file from another phone.")
+                    Text("Deleted something by mistake? Automatic backups can put it back.\n\nAn exported file is plain JSON with every entry. Importing adds only entries that aren't already in the log, so it's safe to import the same file twice or a file from another phone.")
                 }
 
                 Section("About") {
