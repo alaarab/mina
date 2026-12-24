@@ -530,12 +530,13 @@ final class Logbook: @unchecked Sendable {
         return try? context.fetch(request).first
     }
 
-    /// Her most recent recorded weight, in grams, or nil before the first growth entry.
-    func latestWeightGrams(for baby: Baby, in context: NSManagedObjectContext) -> Double? {
+    /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.
+    func latestWeight(for baby: Baby, in context: NSManagedObjectContext) -> (grams: Double, at: Date)? {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
         request.fetchLimit = 1
-        return try? context.fetch(request).first?.weightGrams
+        guard let entry = try? context.fetch(request).first else { return nil }
+        return (entry.weightGrams, entry.startedAt ?? .distantPast)
     }
 
     /// Whether anyone writes her diapers down: one of any kind in the last seven days, today included.

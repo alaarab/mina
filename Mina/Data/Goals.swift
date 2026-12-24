@@ -60,15 +60,19 @@ enum Goals {
     /// Where that rule stops. The guide, month 3: "more than 32 oz is worth
     /// mentioning to the doctor". A goal can't ask for what it warns about.
     static let mostMLPerDay = 32 * VolumeUnit.millilitersPerOunce
+    /// How long a logged weight is taken for what she weighs. Mina's own choice, not
+    /// from the guide or any source: a birth weight asks for too little for months.
+    /// After it the goal is the larger of that weight's and the guide's own.
+    static let daysAWeightHolds = 28
 
     /// Whole-day targets for a stage, with any custom overrides applied.
-    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil) -> [Goal.Kind: Double] {
-        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams).merging(custom()) { _, theirs in theirs }
+    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, now: Date = .now) -> [Goal.Kind: Double] {
+        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now).merging(custom()) { _, theirs in theirs }
     }
 
     /// What her age gives, before anything her parents set.
-    /// `weightGrams` is her latest logged weight; volume scales with it.
-    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil) -> [Goal.Kind: Double] {
+    /// `weightGrams` is her latest logged weight, from `weighedAt`; volume scales with it.
+    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, now: Date = .now) -> [Goal.Kind: Double] {
         var t: [Goal.Kind: Double] = [:]
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
@@ -76,9 +80,11 @@ enum Goals {
             if let wet = stage.wetDiapers(ageDays: ageDays) { t[.wet] = Double(wet) }
             if let sleep = stage.expectation.sleepHours { t[.sleep] = sleep.lowerBound }
             if let feeds = stage.expectation.feedsPerDay, let volume = stage.expectation.mlPerFeed {
-                t[.volume] = Double(feeds.lowerBound) * volume.lowerBound
+                let usual = Double(feeds.lowerBound) * volume.lowerBound
+                t[.volume] = usual
                 if let weightGrams, weightGrams > 0, (ageDays ?? 0) >= 7 {
-                    t[.volume] = min(mostMLPerDay, weightGrams / 1000 * mlPerKiloPerDay)
+                    let isOld = weighedAt.map { ChildAge.days(birthDate: $0, on: now) > daysAWeightHolds } ?? false
+                    t[.volume] = min(mostMLPerDay, max(weightGrams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
                 }
                 t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
             }
@@ -97,8 +103,8 @@ enum Goals {
     }
 
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, logsDiapers: Bool = true, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
-        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams)
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)

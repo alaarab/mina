@@ -788,14 +788,17 @@ struct GoalsSettingsView: View {
 
     @Environment(\.managedObjectContext) private var context
     private var unit: VolumeUnit { Prefs.unit }
-    private var defaults: [Goal.Kind: Double] { Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context)) }
+    private var defaults: [Goal.Kind: Double] {
+        let weight = Logbook.shared.latestWeight(for: baby, in: context)
+        return Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: weight?.grams, weighedAt: weight?.at)
+    }
 
     var body: some View {
         Form {
             Section {
                 Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {

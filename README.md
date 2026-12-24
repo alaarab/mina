@@ -139,8 +139,9 @@ Each phone has its own quiet setting; the alarm re-arms itself when quiet ends.
 ## Today's goals and the Sunday digest
 
 Today shows goals for her age: feeds, milk by bottle (about 2½ oz per pound a
-day from her latest logged weight, never past 32 oz, since the guide says more
-than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
+day from her latest logged weight, or the guide's own amount for her age if that is
+more and the weight is over four weeks old; never past 32 oz, since the guide says
+more than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
 the gap since the last feed (the wake-to-feed limit in the first two weeks). The rings
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
