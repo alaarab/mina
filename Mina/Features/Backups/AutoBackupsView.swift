@@ -7,6 +7,7 @@ struct AutoBackupsView: View {
     @ObservedObject var baby: Baby
     @State private var copies: [AutoBackup.Copy]?
     @State private var others: [AutoBackup.Copy] = []
+    @State private var shortage: String?
     @State private var found: Found?
     @State private var working = false
     @State private var confirmDelete = false
@@ -29,6 +30,7 @@ struct AutoBackupsView: View {
                         : "No copies yet. Mina makes one a day, soon after you open it.").foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(copies ?? []) { row($0) }
+                if let shortage { Text(shortage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
                 if working { HStack(spacing: 10) { ProgressView(); Text("Reading the copy…").font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
                 if let message { Text(message).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
             } header: {
@@ -90,6 +92,7 @@ struct AutoBackupsView: View {
     @MainActor private func load() async {
         let babies = PersistenceController.shared.loadError != nil ? nil : try? await Logbook.shared.perform(babyID: baby.id) { context, _ in Set(try context.fetch(Baby.request()).compactMap(\.id)) }
         copies = baby.id.map(AutoBackup().copies(of:)) ?? []
+        shortage = PersistenceController.shared.isShared(baby) ? nil : AutoBackup().shortage
         // A log that couldn't be opened is not a log that is gone.
         others = babies.map(AutoBackup().copies(notOf:)) ?? []
     }
