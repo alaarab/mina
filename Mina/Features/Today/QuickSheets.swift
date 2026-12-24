@@ -165,6 +165,8 @@ struct NursingSheet: View {
                     Text("Already done").tag(true)
                 }
                 .pickerStyle(.segmented)
+                // She just finished, which this sheet can have waited for.
+                .onChange(of: manual) { _, _ in opened = .now }
 
                 if manual {
                     Picker("Side", selection: $side) {
