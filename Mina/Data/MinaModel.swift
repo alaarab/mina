@@ -417,10 +417,9 @@ enum Measure {
     static func weight(grams: Double, unit: BodyUnit = Prefs.bodyUnit) -> String? {
         guard grams > 0 else { return nil }
         if unit.isImperial {
-            let totalOunces = grams / gramsPerOunce
-            let pounds = Int(totalOunces / 16)
-            let ounces = totalOunces - Double(pounds) * 16
-            return "\(pounds) lb \(VolumeUnit.trim((ounces * 10).rounded() / 10)) oz"
+            // Rounded before it is split, or 3175 g reads "6 lb 16 oz".
+            let tenths = Int((grams / gramsPerOunce * 10).rounded())
+            return "\(tenths / 160) lb \(VolumeUnit.trim(Double(tenths % 160) / 10)) oz"
         }
         return "\(VolumeUnit.trim((grams / 1000 * 100).rounded() / 100)) kg"
     }
@@ -432,7 +431,7 @@ enum Measure {
     }
 
     static func temperature(celsius: Double, unit: BodyUnit = Prefs.bodyUnit) -> String {
-        if unit.isImperial { return "\(VolumeUnit.trim((celsius * 9 / 5 + 32) * 10 / 10)) °F".replacingOccurrences(of: ".0 ", with: " ") }
+        if unit.isImperial { return "\(VolumeUnit.trim(((celsius * 9 / 5 + 32) * 10).rounded() / 10)) °F" }
         return "\(VolumeUnit.trim((celsius * 10).rounded() / 10)) °C"
     }
 
