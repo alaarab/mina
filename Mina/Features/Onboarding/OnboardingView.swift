@@ -56,6 +56,12 @@ struct OnboardingView: View {
         // Mina is new on this phone, not updated: nothing for "What's new" to open over the
         // log with, whether it is started here or arrives from the partner.
         .onAppear { Changelog.markSeen() }
+        // Or the partner has just stopped sharing the only log here. Its checkup
+        // reminders would come for years, and Sunday's numbers once more.
+        .task {
+            VisitReminders.refresh(in: context)
+            WeeklyDigest.schedule(in: context)
+        }
         // Signing in to iCloud happens in Settings; notice it on the way back.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await sync.refreshAccount() } }
