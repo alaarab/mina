@@ -46,6 +46,7 @@ SOURCES = [
     'Mina/Features/Today/EntryInput.swift',
     'Mina/Features/Today/TodayLog.swift',
     'Mina/Features/Trends/ReportContent.swift',
+    'Mina/Guide/Development.swift',
     'Mina/Guide/Guidance.swift',
 ]
 # Logic that shares a file with a view, a store or a notification.
@@ -91,6 +92,7 @@ TESTS = [
     'MinaTests/CareTimerPolicyTests.swift',
     'MinaTests/DailyAverageTests.swift',
     'MinaTests/DayFindingTests.swift',
+    'MinaTests/DevelopmentTests.swift',
     'MinaTests/DirtyDiaperGoalTests.swift',
     'MinaTests/EntryInputTests.swift',
     'MinaTests/FailedSaveTests.swift',
