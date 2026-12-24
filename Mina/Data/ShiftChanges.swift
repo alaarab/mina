@@ -12,6 +12,7 @@ extension Shifts {
     static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
         try checking(baby)
         try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
+        SharingEnded.planned(baby)
     }
 
     private static func store(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
@@ -50,14 +51,15 @@ extension Shifts {
     }
 
     /// The phone that last logged under this name. That can be this one, under
-    /// the name it had before.
+    /// the name it had before, but not one that has lost the log since.
     private static func phone(goingBy name: String, for baby: Baby, in context: NSManagedObjectContext) -> String? {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return nil }
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND loggedBy CONTAINS[cd] %@", baby, name)
         request.fetchLimit = 50
-        return (try? context.fetch(request))?.first { $0.loggedBy?.lowercased() == name.lowercased() }?.deviceID
+        let gone = SharingEnded.phones(without: baby)
+        return (try? context.fetch(request))?.first { $0.loggedBy?.lowercased() == name.lowercased() && !gone.contains($0.deviceID ?? "") }?.deviceID
     }
 
     /// Whoever corrects the name of this phone corrects it on this phone's own

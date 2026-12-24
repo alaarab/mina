@@ -39,9 +39,17 @@ enum ShiftAlarmGap: Equatable {
     var detail: String {
         switch self {
         case .off, .blocked, .quiet: return "Your partner's alarm won't ring on time during your shift."
-        case .unsupported: return "Your partner's alarm won't ring on time during your shift, and this iPhone needs iOS 26 to ring one."
+        case .unsupported: return "Your partner's alarm won't ring on time during your shift, and this iPhone needs iOS 26 to ring one. A reminder is a notification: silent mode or a Focus keeps it quiet."
         case .refused: return "Your partner's alarm won't ring on time during your shift, and this phone can't say when a feed is due."
         }
+    }
+
+    /// Under "Nobody's on". The feed alarm and the reminder are off until a
+    /// parent turns them on, so "both phones ring" can be true of neither.
+    static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool) -> String {
+        if isSupported, isOn, !isBlocked { return "Alarms and alerts go to both phones" }
+        if remindersOn, !isRefused { return "Reminders and alerts go to both phones" }
+        return "Alerts go to both phones, but nothing on this one says when a feed is due. You can turn that on in Settings, under Notifications."
     }
 
     // MARK: On Today
@@ -64,6 +72,49 @@ enum ShiftAlarmGap: Equatable {
             return Notice(gap: gap, turn: turn)
         }
         return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
+    }
+}
+
+struct NobodyIsOn: View {
+    @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
+    @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
+    @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
+    @AppStorage(Reminders.refusedKey, store: Prefs.defaults) private var isRefused = false
+
+    var body: some View {
+        Text("Nobody's on").font(.mina(.headline))
+        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused))
+            .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+    }
+}
+
+/// What is logged here doesn't reach the other parent's phone.
+struct FullICloudNotice: View {
+    let inPartnersLog: Bool
+
+    @EnvironmentObject private var sync: SyncMonitor
+    @AppStorage private var dismissed: Bool
+
+    init(inPartnersLog: Bool) {
+        self.inPartnersLog = inPartnersLog
+        _dismissed = AppStorage(wrappedValue: false, SyncTroubles.dismissedKey(inPartnersLog ? SyncTroubles.sharedExport : SyncTroubles.ownExport), store: Prefs.defaults)
+    }
+
+    var body: some View {
+        if !dismissed, let notice = sync.troubles.notSent(inPartnersLog: inPartnersLog) {
+            StatusRow(symbol: "exclamationmark.icloud", color: MinaTheme.warning) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(notice.title).font(.mina(.headline))
+                    Text(notice.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            } trailing: {
+                Button { dismissed = true } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Dismiss")
+            }
+        }
     }
 }
 

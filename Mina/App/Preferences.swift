@@ -67,6 +67,8 @@ enum Prefs {
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
     static let lastBottleKey = "lastBottleML"
+    /// That amount, while it is Mina's own: no bottle was logged on this phone yet.
+    static let guessedBottleKey = "lastBottleML.guessed"
     static let partnerAlertsKey = "partnerAlerts"
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
@@ -118,6 +120,7 @@ enum Prefs {
     static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
     static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
+        if defaults.object(forKey: guessedBottleKey) != nil { defaults.removeObject(forKey: guessedBottleKey) }
     }
     /// Whom this phone rings and reminds for, where a parent has said: [baby id: yes or no].
     static let feedAlertChoicesKey = "feedAlarmChildren"

@@ -53,3 +53,19 @@ enum YourName {
         "Another phone also logs as “\(typed.trimmingCharacters(in: .whitespaces))”. If it's your partner's, one of you needs a different name, or both phones ring in either one's shift. If it's your own, that's fine."
     }
 }
+
+/// Her name, in the field at the top of Settings. Saved once the typing is over:
+/// letter by letter, half a name went to both phones, and clearing the field
+/// left its last letter as her name.
+enum BabyName {
+    /// Nil keeps the one she has.
+    static func toSave(_ typed: String, over saved: String?) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name == saved ? nil : name
+    }
+
+    /// Whether the field takes the name she was just given, here or on the other phone.
+    static func follows(_ typed: String, before: String?, isTyping: Bool) -> Bool {
+        !isTyping || typed.trimmingCharacters(in: .whitespaces) == before ?? ""
+    }
+}

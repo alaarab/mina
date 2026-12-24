@@ -302,8 +302,7 @@ private struct TodayContent: View {
                             Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
                             Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            Text("Nobody's on").font(.mina(.headline))
-                            Text("Alarms and alerts go to both phones").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                            NobodyIsOn()
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -321,7 +320,10 @@ private struct TodayContent: View {
             }
             // Not only about shifts: it also says when a twin's alarm went off.
             ShiftAlarmNotice(baby: baby, now: now)
-            if showsWhoIsOn { Divider() }
+            if showsWhoIsOn {
+                if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
+                Divider()
+            }
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {

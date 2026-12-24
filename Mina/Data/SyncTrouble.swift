@@ -58,6 +58,7 @@ struct SyncTroubles: Equatable {
     mutating func worked(_ step: String) {
         current[step] = nil
         current = current.filter { $0.value != .offline }
+        Prefs.defaults.removeObject(forKey: Self.dismissedKey(step))
     }
 
     /// For Settings: the one a parent has to do something about comes first.
@@ -65,14 +66,30 @@ struct SyncTroubles: Equatable {
         let steps = current.sorted { $0.key < $1.key }
         if let full = steps.first(where: { $0.value == .full }) {
             // What goes into a shared log counts against whoever shared it.
-            return full.key.hasPrefix(Self.shared)
-                ? "Your partner's iCloud storage is full, so what you log stays on this phone. It's sent once they have made room."
-                : "Your iCloud storage is full, so what you log stays on this phone. \(SyncTrouble.makeRoom), and it's sent."
+            let words = Self.full(inPartnersLog: full.key.hasPrefix(Self.shared))
+            return "\(words.title), so what you log stays on this phone. \(words.remedy)"
         }
         for case (let step, .other(let text)) in steps { return "Problem: \(step): \(text)" }
         return steps.isEmpty ? nil : "No connection to iCloud. What you log is kept and sent later."
     }
 
+    private static func full(inPartnersLog: Bool) -> (title: String, remedy: String) {
+        inPartnersLog ? ("Your partner's iCloud storage is full", "It's sent once they have made room.")
+            : ("Your iCloud storage is full", "\(SyncTrouble.makeRoom), and it's sent.")
+    }
+
+    /// For Today: the other parent sees nothing of what is logged here, and
+    /// their alarm goes by old feeds. Not while offline, which passes.
+    func notSent(inPartnersLog: Bool) -> (title: String, detail: String)? {
+        guard current[inPartnersLog ? Self.sharedExport : Self.ownExport] == .full else { return nil }
+        let words = Self.full(inPartnersLog: inPartnersLog)
+        return (words.title, "What you log stays on this phone. \(words.remedy)")
+    }
+
+    /// Waved away on Today, until that step has worked and fails again.
+    static func dismissedKey(_ step: String) -> String { "iCloudFull.dismissed.\(step)" }
+
     /// How `SyncMonitor` names the log a partner shared.
     static let shared = "Shared log"
+    static let sharedExport = "Shared log Export", ownExport = "Your log Export"
 }

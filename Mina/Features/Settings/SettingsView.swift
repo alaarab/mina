@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage(CareTimerPolicy.sleepKey, store: Prefs.defaults) private var sleepActivity = false
     @AppStorage(CareTimerPolicy.nursingKey, store: Prefs.defaults) private var nursingActivity = false
     @State private var name: String
+    @FocusState private var isNaming: Bool
     @State private var birthDate: Date
     @State private var preparingShare = false
     @State private var askingName = false
@@ -102,7 +103,7 @@ struct SettingsView: View {
                 Text(question.text)
             }
             .sheet(item: $sharing.item) { item in
-                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
+                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log", log: baby.objectID)
                     .ignoresSafeArea()
             }
             .errorAlert($saveError)
@@ -114,6 +115,8 @@ struct SettingsView: View {
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
             .errorAlert($partnersTurn, title: "Merge on your partner's phone")
+            // Off to another tab, or another baby, in the middle of a name.
+            .onDisappear { saveName() }
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -141,15 +144,11 @@ struct SettingsView: View {
             }
             TextField("Name", text: $name)
                 .disabled(isViewOnly)
-                .onChange(of: name) { _, value in
-                    let trimmed = value.trimmingCharacters(in: .whitespaces)
-                    guard !trimmed.isEmpty, trimmed != baby.name else { return }
-                    baby.name = trimmed
-                    saveBaby()
-                }
-                // Renamed on the other phone while this screen was open.
-                .onChange(of: baby.name) { _, value in
-                    if let value, value != name.trimmingCharacters(in: .whitespaces) { name = value }
+                .submitLabel(.done)
+                .focused($isNaming)
+                .onChange(of: isNaming) { _, typing in if !typing { saveName() } }
+                .onChange(of: baby.name) { before, value in
+                    if let value, BabyName.follows(name, before: before, isTyping: isNaming) { name = value }
                 }
             DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                 .disabled(isViewOnly)
@@ -180,6 +179,10 @@ struct SettingsView: View {
         let people = sharing.participants(of: share)
         Section {
             Label(sharing.describe(share, baby: baby), systemImage: "person.2.fill")
+            if persistence.isShared(baby), share != nil {
+                Text("To leave this log, tap “Manage sharing” and then “Remove Me”. The log and all you logged stay with the parent who shared it.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
             Button {
                 if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
             } label: {
@@ -188,7 +191,7 @@ struct SettingsView: View {
                     if preparingShare { Spacer(); ProgressView() }
                 }
             }
-            .disabled(preparingShare || persistence.isShared(baby))
+            .disabled(preparingShare || persistence.isShared(baby) && share == nil)
             ForEach(people) { person in
                 LabeledContent {
                     Text(person.isOwner ? "owner" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
@@ -263,8 +266,8 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "")
-                 + "The reminder is a normal notification at her predicted next feed. Partner alerts come while Mina is in the background: “Mom fed Mina: \(Prefs.unit == .ounces ? "4 oz" : "120 ml") bottle at \(Format.time(hour: 14, minute: 15))”. The digest sums up the week next to the one before.")
+            Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "The feed alarm, which rings through silent mode, needs iOS 26. ")
+                 + "The reminder is a normal notification at her predicted next feed, so silent mode or a Focus keeps it quiet. Partner alerts come while Mina is in the background: “Mom fed Mina: \(Prefs.unit == .ounces ? "4 oz" : "120 ml") bottle at \(Format.time(hour: 14, minute: 15))”. The digest sums up the week next to the one before.")
         }
     }
 
@@ -276,7 +279,7 @@ struct SettingsView: View {
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off.")
+            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged or that were during its own shift, and can't tell when your phone is off or its battery is empty. Charge the one that's on.")
         }
     }
 
@@ -426,8 +429,18 @@ struct SettingsView: View {
         Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
     }
 
-    /// The name is saved at every keystroke; what follows a save can wait for a pause.
+    /// A birthday is saved at every date on the way to the right one; what follows a save can wait for a pause.
     private static let edits = Throttle(interval: 1)
+
+    private func saveName() {
+        // The log can have left this phone meanwhile.
+        guard !baby.isDeleted, baby.managedObjectContext != nil else { return }
+        if let typed = BabyName.toSave(name, over: baby.name) {
+            baby.name = typed
+            saveBaby()
+        }
+        name = baby.name ?? ""
+    }
 
     @discardableResult
     private func saveBaby() -> Bool {
@@ -617,7 +630,8 @@ struct ShiftsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text((hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
+                Text((SharingEnded.clearedAt(baby).map { SharingEnded.notice($0) + "\n\n" } ?? "")
+                     + (hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
                      + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
