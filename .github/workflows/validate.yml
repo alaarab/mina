@@ -26,6 +26,20 @@ jobs:
       - run: python scripts/check-release.py
       - run: git diff --check
 
+  foundation:
+    name: Foundation tests on Linux
+    runs-on: ubuntu-24.04 # ships with Swift
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift --version
+      - name: Check Swift syntax
+        run: |
+          find Mina MinaWidgets MinaWatch MinaTests MinaUITests -name '*.swift' -print0 |
+            xargs -0 swiftc -frontend -parse -swift-version 5
+      - name: Foundation tests
+        run: python3 scripts/test-age-core.py
+
   ios:
     name: App build and all simulator tests
     runs-on: macos-26
