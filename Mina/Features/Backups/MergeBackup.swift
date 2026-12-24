@@ -57,8 +57,11 @@ extension MergeOffer {
         guard isHere ?? (logbook.persistence.inMemory || OwnLog.isHere()) else { throw StillArriving() }
         // Said before anything is moved, if it is clear by then.
         let count = try context.count(for: LogEntry.request(for: local, from: .distantPast))
-        if count > 0, backups.freeSpace(backups.root) < AutoBackup.roomForTheLog { throw NotBackedUp(cause: CocoaError(.fileWriteOutOfSpace)) }
-        return try logbook.merge(local, into: shared, in: context) { log in
+        func requireRoom() throws {
+            if backups.freeSpace(backups.root) < AutoBackup.roomForTheLog { throw NotBackedUp(cause: CocoaError(.fileWriteOutOfSpace)) }
+        }
+        if count > 0 { try requireRoom() }
+        return try logbook.merge(local, into: shared, in: context, beforeNextPart: requireRoom) { log in
             do { try backups.save(log, in: context, isLast: true) } catch { throw NotBackedUp(cause: error) }
         }
     }
