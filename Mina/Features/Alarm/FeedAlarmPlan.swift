@@ -166,7 +166,9 @@ enum FeedAlarmPlan {
             // Handing the shift over does, and leaves a backup.
             if isRinging {
                 guard rings, !isQuiet(now) else { return .clear }
-                if armed.isBackup || !backsUp || !changedHands(need, armed) { return .keep }
+                // Unless it rang too early: corrected since, she isn't due for a while.
+                let rangTooEarly = wasCorrected && time > soon && armed.ringsAt.map { $0 < due } ?? false
+                if !rangTooEarly, armed.isBackup || !backsUp || !changedHands(need, armed) { return .keep }
             }
         }
         guard rings else { return .clear }
