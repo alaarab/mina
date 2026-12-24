@@ -1,0 +1,104 @@
+import CoreData
+import XCTest
+@testable import Mina
+
+/// Taps handed over by the watch's queue while the log can't take them. Here
+/// that is a phone set up again, whose baby hasn't come back from iCloud yet.
+@MainActor
+final class WatchKeptTapTests: XCTestCase {
+    private var logbook: Logbook!
+    private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+    private let babyID = UUID()
+    private let earlier = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded() - 3 * 3600)
+
+    override func setUp() async throws {
+        clear()
+        logbook = Logbook(persistence: PersistenceController(inMemory: true))
+    }
+
+    override func tearDown() async throws {
+        clear()
+        await WatchBridge.shared.logKept(logbook: logbook)   // nothing left in memory for the next test
+        logbook = nil
+    }
+
+    private func clear() {
+        for key in ["watch.keptTaps", "watch.handledTaps"] { Prefs.defaults.removeObject(forKey: key) }
+    }
+
+    private func message(_ action: String, minutes: Double = 0, id: UUID = UUID()) -> [String: Any] {
+        ["action": action, "babyID": babyID.uuidString, "id": id.uuidString, "at": earlier.addingTimeInterval(minutes * 60).timeIntervalSince1970, "ml": 90.0]
+    }
+
+    private func babyArrives() throws -> Baby {
+        let baby = try logbook.createBaby(name: "Mina", birthDate: earlier, in: context)
+        baby.id = babyID
+        try context.save()
+        return baby
+    }
+
+    private func entries(_ baby: Baby) -> [LogEntry] {
+        context.refreshAllObjects()
+        return logbook.entries(for: baby, from: .distantPast, in: context)
+    }
+
+    func testATapThatCannotBeSavedYetIsLoggedOnceAtItsOwnTime() async throws {
+        let tap = message("bottle")
+        await WatchBridge.shared.take(tap, logbook: logbook)
+        await WatchBridge.shared.take(tap, logbook: logbook)   // delivered again
+        XCTAssertEqual(Prefs.defaults.array(forKey: "watch.keptTaps")?.count, 1)
+
+        let baby = try babyArrives()
+        await WatchBridge.shared.logKept(logbook: logbook)
+        await WatchBridge.shared.logKept(logbook: logbook)
+        await WatchBridge.shared.take(tap, logbook: logbook)
+        let logged = entries(baby)
+        XCTAssertEqual(logged.count, 1)
+        XCTAssertEqual(logged.first?.startedAt, earlier)
+        XCTAssertEqual(logged.first?.amountML, 90)
+        XCTAssertNil(Prefs.defaults.object(forKey: "watch.keptTaps"))
+    }
+
+    /// The app was stopped after the save and before the tap was ticked off.
+    func testATapSavedButNotTickedOffIsNotLoggedAgain() async throws {
+        let baby = try babyArrives()
+        let tap = message("pee")
+        await WatchBridge.shared.take(tap, logbook: logbook)
+        Prefs.defaults.removeObject(forKey: "watch.handledTaps")
+        await WatchBridge.shared.take(tap, logbook: logbook)
+        XCTAssertEqual(entries(baby).count, 1)
+    }
+
+    func testKeptTapsGoInBeforeTheNextOne() async throws {
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        let refused = await WatchBridge.shared.receive(message("awake", minutes: 40), logbook: logbook)
+        XCTAssertEqual(refused["ok"] as? Bool, false, "the parent is told, and taps again")
+
+        let baby = try babyArrives()
+        let reply = await WatchBridge.shared.receive(message("awake", minutes: 45), logbook: logbook)
+        XCTAssertEqual(reply["message"] as? String, "Marked awake")
+        let nap = try XCTUnwrap(entries(baby).first)
+        XCTAssertEqual(entries(baby).count, 1)
+        XCTAssertEqual(nap.startedAt, earlier)
+        XCTAssertEqual(try XCTUnwrap(nap.duration()), 45 * 60, accuracy: 0.001)
+    }
+
+    func testAPairThatWaitedLeavesNoNapOpenBehindANewerOne() async throws {
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        await WatchBridge.shared.take(message("awake", minutes: 30), logbook: logbook)
+        let baby = try babyArrives()
+        var newer = EntryDraft(kind: .sleep, startedAt: earlier.addingTimeInterval(2 * 3600))
+        newer.endedAt = earlier.addingTimeInterval(2.5 * 3600)
+        try logbook.add(newer, to: baby, in: context)
+        await WatchBridge.shared.logKept(logbook: logbook)
+        XCTAssertEqual(try entries(baby).map { try XCTUnwrap($0.duration()) / 60 }, [30, 30])
+    }
+
+    func testOnlyTapsStillWorthLoggingWait() {
+        let first = UUID(), second = UUID(), done = UUID()
+        let messages = [message("awake", minutes: 5, id: second), message("asleep", id: first), message("asleep", id: first), message("pee", id: done),
+                        message("bottle", minutes: -8 * 24 * 60), ["action": "bottle", "babyID": babyID.uuidString]]
+        let waiting = WatchTap.waiting(messages, handled: [done.uuidString])
+        XCTAssertEqual(waiting.compactMap { $0["id"] as? String }, [first.uuidString, second.uuidString], "in the order they were made")
+    }
+}

@@ -251,6 +251,7 @@ class NSPredicate {
                 switch comparison {
                 case "==": return compare(stored, value) == .orderedSame
                 case "!=": return compare(stored, value) != .orderedSame
+                case "CONTAINS[cd]": return (stored as? String)?.range(of: value as! String, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 case "IN": return (value as! [Any]).contains { compare(stored, $0) == .orderedSame }
                 case "<": return stored != nil && compare(stored, value) == .orderedAscending
                 case ">": return stored != nil && compare(stored, value) == .orderedDescending

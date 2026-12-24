@@ -33,6 +33,7 @@ SOURCES = [
     'Mina/Data/MinaModel.swift',
     'Mina/Data/Prediction.swift',
     'Mina/Data/Quiet.swift',
+    'Mina/Data/ShiftChanges.swift',
     'Mina/Data/Shifts.swift',
     'Mina/Data/Summary.swift',
     'Mina/Data/WatchTap.swift',
@@ -50,12 +51,13 @@ SOURCES = [
 # Logic that shares a file with a view, a store or a notification.
 DECLARATIONS = {
     'Mina/App/MinaApp.swift': ['struct MergeOffer'],
+    'Mina/Data/WatchBridge.swift': ['private extension Logbook'],
     'Mina/Design/NightMode.swift': ['enum NightMode'],
+    'Mina/Features/Alarm/ShiftAlarmNotice.swift': ['enum ShiftAlarmGap'],
     'Mina/Features/Calendar/CalendarView.swift': ['enum MonthGrid'],
     'Mina/Features/Today/Undo.swift': ['struct DeletedEntry', 'struct StoppedTimers', 'extension Logbook'],
     'Mina/Nanit/NanitClient.swift': ['struct NanitMessage', 'extension NanitMessage'],
     'Mina/Nanit/NanitSync.swift': ['struct NanitSleepEvent', 'enum NanitEventMapper'],
-    'MinaWidgets/WidgetIntents.swift': ['func setSleepFromWidget('],
 }
 # Plain members of a type that is otherwise all framework; the shims declare the type.
 MEMBERS = {
@@ -106,6 +108,7 @@ TESTS = [
     'MinaTests/QuietResumeTests.swift',
     'MinaTests/ReportContentTests.swift',
     'MinaTests/RunningTimerTests.swift',
+    'MinaTests/ShiftOwnerTests.swift',
     'MinaTests/SiriLoggingTests.swift',
     'MinaTests/SleepTotalsTests.swift',
     'MinaTests/SpentPredictionTests.swift',

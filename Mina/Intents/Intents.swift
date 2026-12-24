@@ -107,11 +107,14 @@ struct LogNursingIntent: AppIntent {
 
     /// "She nursed" is over by the time it's said, so the entry is always
     /// closed; an open one is a running timer. A timer already running is that
-    /// same feed: finish it instead of counting the feed twice.
+    /// same feed: finish it instead of counting the feed twice. One left on
+    /// since last night isn't; it is closed with only the length it recorded.
     static func record(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> (EntrySnapshot, stoppedTimer: Bool) {
-        if minutes == nil, let running = logbook.ongoingNursing(for: baby, in: context),
-           let started = running.startedAt, now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
-            return (EntrySnapshot(entry: try logbook.endNursing(running, at: now, in: context)), true)
+        if minutes == nil, let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
+            if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
+                return (EntrySnapshot(entry: try logbook.endNursing(running, at: now, in: context)), true)
+            }
+            try logbook.endNursing(running, at: ControlState.lastSwitch(of: running) ?? started, in: context)
         }
         var draft = EntryDraft(kind: .nursing, startedAt: now.addingTimeInterval(-Double(minutes ?? 0) * 60))
         draft.side = side
@@ -209,11 +212,8 @@ struct StartSleepIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let (name, ongoingSince) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, Date?) in
-            if let sleeping = Logbook.shared.ongoingSleep(for: baby, in: context) {
-                return (baby.displayName, sleeping.startedAt)
-            }
-            try Logbook.shared.add(EntryDraft(kind: .sleep), to: baby, in: context)
-            return (baby.displayName, nil)
+            let (sleep, wasAsleep) = try Logbook.shared.startSleep(for: baby, in: context)
+            return (baby.displayName, wasAsleep ? sleep.startedAt : nil)
         }
         if let ongoingSince {
             return .result(dialog: "\(name) has already been asleep for \(Format.spokenDuration(Date.now.timeIntervalSince(ongoingSince))).")
@@ -231,12 +231,21 @@ struct EndSleepIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (name, slept) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, TimeInterval?) in
-            let ended = try Logbook.shared.endSleep(for: baby, in: context)
-            return (baby.displayName, ended?.duration())
+        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+            try Self.wake(baby, in: context)
         }
-        guard let slept else { return .result(dialog: "\(name) wasn't marked as asleep.") }
-        return .result(dialog: "\(name) is up. She slept \(Format.spokenDuration(slept)).")
+        return .result(dialog: "\(reply)")
+    }
+
+    static func wake(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+        guard let sleep = try logbook.endSleep(for: baby, at: now, in: context), let started = sleep.startedAt else {
+            return "\(baby.displayName) wasn't marked as asleep."
+        }
+        // Closed without a length, so "she slept under a minute" would be wrong.
+        if Logbook.isForgotten(started, at: now) {
+            return "\(baby.displayName) is up. Nobody ended the sleep from \(started.formatted(.dateTime.weekday(.wide))) at \(Format.time(started)), so I can't say how long it was. You can set the end in Mina."
+        }
+        return "\(baby.displayName) is up. She slept \(Format.spokenDuration(sleep.duration() ?? 0))."
     }
 }
 

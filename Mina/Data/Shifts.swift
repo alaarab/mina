@@ -21,9 +21,13 @@ enum Shifts {
         return (try? JSONDecoder().decode([ShiftBlock].self, from: data)) ?? []
     }
 
-    static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
-        baby.shiftsJSON = String(data: try JSONEncoder().encode(blocks), encoding: .utf8)
-        try context.save()
+    static func isMyName(_ name: String) -> Bool {
+        !Prefs.yourName.isEmpty && name.trimmingCharacters(in: .whitespaces).lowercased() == Prefs.yourName.lowercased()
+    }
+
+    /// By name as well as by phone: on a new phone the id is new too.
+    private static func isMine(_ block: ShiftBlock) -> Bool {
+        block.deviceID == Prefs.deviceID || isMyName(block.name)
     }
 
     /// The block covering `date`, if any.
@@ -36,29 +40,23 @@ enum Shifts {
     static func thisPhoneIsOn(for baby: Baby, at date: Date = .now) -> Bool {
         if let device = baby.onDutyDeviceID { return device == Prefs.deviceID }
         if let block = scheduled(for: baby, at: date) {
-            if let device = block.deviceID { return device == Prefs.deviceID }
-            return block.name.lowercased() == Prefs.yourName.lowercased()
+            return isMine(block)
         }
         return true   // nobody claimed it: everyone is on
+    }
+
+    /// When this phone is next the only one on: now, or when its next block
+    /// starts. Nil with no turn of its own coming up.
+    static func nextTurn(for baby: Baby, from now: Date = .now, calendar: Calendar = .current) -> Date? {
+        if let device = baby.onDutyDeviceID { return device == Prefs.deviceID ? now : nil }
+        if let block = scheduled(for: baby, at: now, calendar: calendar), isMine(block) { return now }
+        return blocks(for: baby).filter(isMine).compactMap { block in
+            calendar.nextDate(after: now, matching: DateComponents(hour: block.startMinute / 60, minute: block.startMinute % 60), matchingPolicy: .nextTime)
+        }.min()
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
         if let name = baby.onDutyName, baby.onDutyDeviceID != nil { return name }
         return scheduled(for: baby, at: date)?.name
-    }
-
-    static func takeOver(_ baby: Baby, in context: NSManagedObjectContext) throws {
-        baby.onDutyDeviceID = Prefs.deviceID
-        baby.onDutyName = Prefs.yourName.isEmpty ? "Me" : Prefs.yourName
-        baby.onDutySince = .now
-        try context.save()
-    }
-
-    /// Back to "everyone" (or the schedule, if there is one).
-    static func handOff(_ baby: Baby, in context: NSManagedObjectContext) throws {
-        baby.onDutyDeviceID = nil
-        baby.onDutyName = nil
-        baby.onDutySince = nil
-        try context.save()
     }
 }
