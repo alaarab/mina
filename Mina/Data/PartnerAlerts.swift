@@ -23,6 +23,9 @@ final class PartnerAlerts {
     /// (re-arm the alarm, rebuild the digest, reload the widgets) runs once for
     /// the burst instead of once per notification.
     private let followUp = Throttle(interval: 2)
+    /// iCloud wakes Mina for the partner's entries and may suspend it before
+    /// the follow-up, two seconds later in a burst, has moved the alarm.
+    private let awake = BackgroundTime("Moving the feed alarm for a partner's entry")
 
     func start() {
         guard observer == nil, !persistence.inMemory else { return }
@@ -94,6 +97,7 @@ final class PartnerAlerts {
 
             let foreign = transactions.filter { $0.author != PersistenceController.appAuthor }
             guard !foreign.isEmpty else { return }
+            awake.begin()
 
             let viewContext = persistence.container.viewContext
             viewContext.perform {
@@ -104,11 +108,13 @@ final class PartnerAlerts {
             }
             // A feed from the other phone moves the alarm, even if Today isn't
             // on screen; the widgets and the digest follow the same entries.
-            followUp.call {
+            followUp.call { [awake] in
+                awake.claim()
                 viewContext.perform {
                     if let baby = Logbook.shared.currentBaby(in: viewContext) {
                         Logbook.shared.didChangeEntries(for: baby, in: viewContext)
                     }
+                    Task { await FeedAlerts.settle(); awake.end() }
                 }
             }
 

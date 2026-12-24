@@ -25,9 +25,9 @@ enum FeedAlerts {
         jobs.enqueue {
             let context = PersistenceController.shared.newBackgroundContext()
             await context.perform {
-                do {
-                    for baby in try context.fetch(Baby.request()) { try Shifts.repairOwners(for: baby, in: context) }
-                } catch { NSLog("shifts: \(error)") }
+                for baby in (try? context.fetch(Baby.request())) ?? [] {
+                    do { try Shifts.repairOwners(for: baby, in: context) } catch { NSLog("shifts: \(error)") }
+                }
             }
         }
         refresh()
@@ -51,30 +51,68 @@ enum FeedAlerts {
     // MARK: Reading
 
     struct Outlook {
+        var babyID = ""
         var babyName = ""
         var alarm = FeedAlarmPlan.Need()
         var reminder: FeedPrediction?
     }
 
-    /// Always the selected baby: with twins, a bottle Siri logs for the other
-    /// one must not take this one's alarm with it. Nil when the log can't be read.
-    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now) -> Outlook? {
+    /// One for each baby on this phone, the one Today shows first. Nil when the
+    /// log can't be read.
+    static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now) -> [Outlook]? {
+        guard let babies = try? context.fetch(Baby.request()) else { return nil }
+        guard let shown = logbook.persistence.preferredBaby(from: babies) else { return logbook.persistence.loadError == nil ? [] : nil }
+        return oneLogEach(babies, shown: shown, isShared: logbook.persistence.isShared)
+            .compactMap { outlook(logbook: logbook, in: context, for: $0, now: now) }
+    }
+
+    /// Whoever kept their own log after accepting the partner's has her twice,
+    /// under one name. That is one hungry baby, not twins: the log Today shows
+    /// counts, else the shared one.
+    static func oneLogEach(_ babies: [Baby], shown: Baby, isShared: (Baby) -> Bool) -> [Baby] {
+        let others = babies.filter { $0 != shown }
+        var kept = [shown]
+        for baby in others.filter(isShared) + others.filter({ !isShared($0) }) {
+            let isSecondLog = kept.contains { isShared($0) != isShared(baby) && $0.displayName.lowercased() == baby.displayName.lowercased() }
+            if !isSecondLog { kept.append(baby) }
+        }
+        return kept
+    }
+
+    /// For the baby Today shows unless told otherwise. A bottle for the other
+    /// twin says nothing about this one. Nil when the log can't be read.
+    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, for chosen: Baby? = nil, now: Date = .now) -> Outlook? {
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
         var outlook = Outlook()
-        guard let baby = logbook.persistence.preferredBaby(from: babies) else {
+        guard let baby = chosen ?? logbook.persistence.preferredBaby(from: babies) else {
             // Launched before the first unlock after a restart, the log can't be
             // opened and reads as empty. That is not "no alarm wanted".
             return logbook.persistence.loadError == nil ? outlook : nil
         }
         let feeds = logbook.recentFeedTimes(for: baby, in: context)
         let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: now)
+        outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.alarm.feed = feeds.first
         outlook.alarm.quietNow = Quiet.isQuiet(at: now)
-        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: prediction) {
+        // Once a guess is spent Today stops making it, but an alarm already set
+        // by it still has to ring: late beats never. So this asks for the guess
+        // as it stood at the feed.
+        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: $0) }
+        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
             outlook.alarm.due = due
             outlook.alarm.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
+            outlook.alarm.onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
             outlook.alarm.quietThen = Quiet.isQuiet(at: due)
+            outlook.alarm.isAttended = logbook.lastFeed(for: baby, in: context)?.isFromPartner == false
+            if !outlook.alarm.onDutyThen {
+                outlook.alarm.partner = Shifts.onDutyLabel(for: baby, at: due) ?? ""
+                outlook.alarm.quietThen = Quiet.isQuiet(at: due.addingTimeInterval(FeedAlarmPlan.backupDelay))
+                // Counting the shift she was fed in, not only the one now: the
+                // 1:50 bottle is often logged at 2:10, after the handover.
+                let fed = feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false
+                outlook.alarm.backup = baby.onDutyDeviceID != nil ? .none : outlook.alarm.onDutyNow || fed ? .wanted : .ifArmed
+            }
         }
         if let prediction, Shifts.thisPhoneIsOn(for: baby, at: prediction.expectedAt) { outlook.reminder = prediction }
         return outlook
@@ -83,8 +121,13 @@ enum FeedAlerts {
     private static func reconcile(settingsChanged: Bool) async {
         let now = Date.now
         let context = PersistenceController.shared.newBackgroundContext()
-        guard let current = await context.perform({ outlook(logbook: .shared, in: context, now: now) }) else { return }
-        Reminders.scheduleFeed(current.reminder, babyName: current.babyName, now: now)
-        await FeedAlarm.update(for: current.alarm, babyName: current.babyName, settingsChanged: settingsChanged, now: now)
+        guard var babies = await context.perform({ outlooks(logbook: .shared, in: context, now: now) }) else { return }
+        if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
+            for index in babies.indices { babies[index].alarm.isAttended = true }
+        }
+        let gone = FeedAlarmSlot.known.filter { id in !babies.contains { $0.babyID == id } }
+        Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
+        await FeedAlarm.update(for: babies, forgetting: gone, settingsChanged: settingsChanged, now: now)
+        FeedAlarmSlot.known = babies.map(\.babyID)
     }
 }

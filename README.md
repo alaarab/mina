@@ -85,10 +85,12 @@ partner a little later than one logged in the app or by Siri.
 Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
-more menu: growth (weight, length, head), medicine (name + dose, defaults to
-vitamin D), tummy time, bath, temperature (with a fever warning under
-3 months). Weight, length and temperature have their own unit setting (pounds and ounces,
-inches and °F by default; or kg, cm and °C), separate from bottle amounts.
+more menu: growth (weight, length, head), medicine (starts with the
+last one's name, never a dose), tummy time, bath, temperature (with a fever warning under
+3 months). Weight, length and temperature have their own unit setting (pounds and
+ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
+milliliters). A new install starts in US units in the United States and metric
+elsewhere, or in the units of the log it joins. Updating never changes them.
 
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
@@ -140,9 +142,10 @@ guide does. Targets follow the guide's ranges unless you set your own under
 Settings → Goals (a pediatrician's plan). The lock-screen widget shows the same
 numbers, and "how is my baby doing today" includes them.
 
-Sunday at 7 PM, one notification: the week's feeds, bottle ounces a day, wet
+Sunday at 7 PM, one notification: the week's feeds, bottle amount a day, wet
 and dirty diapers, sleep a day, longest stretch, and how it moved since last
-week. Built on the phone from the log. Toggle in Settings → Notifications.
+week. With more than one baby it has a line for each: feeds first, then as many
+of the numbers as fit on the Lock Screen. Built on the phone from the log. Toggle in Settings → Notifications.
 
 ## Looking back
 

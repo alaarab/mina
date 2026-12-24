@@ -173,6 +173,7 @@ final class Logbook: @unchecked Sendable {
         baby.birthDate = birthDate
         if let store = persistence.privateStore { context.assign(baby, to: store) }
         try Self.commit(context)
+        Prefs.keepUnits()
         return baby
     }
 

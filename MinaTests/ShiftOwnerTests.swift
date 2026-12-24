@@ -92,6 +92,27 @@ final class ShiftOwnerTests: XCTestCase {
         XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "or Kiley's phone would ring too")
     }
 
+    /// Kiley typed both blocks on 1.1.1, which ties both to Kiley's phone.
+    func testMyBlockTypedOnThePartners111PhoneIsTiedToMine() throws {
+        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context)   // Ala logs on this phone
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Ala", deviceID: "kileys-phone", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
+        try context.save()
+        try Shifts.repairOwners(for: baby, in: context)
+        XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(23, 0)))
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "1.1.1 goes by the id, so Kiley's phone rings in Ala's shift too")
+    }
+
+    /// Ala's iPad goes by "Ala" as well. It keeps ringing in Ala's shift, by the
+    /// owner's decision, and the two don't take the block from each other.
+    func testASecondDeviceWithTheSameNameRingsTooAndLeavesTheBlockAlone() throws {
+        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context).deviceID = "alas-other-device"
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Ala", deviceID: "alas-other-device", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
+        try context.save()
+        try Shifts.repairOwners(for: baby, in: context)
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "alas-other-device")
+        XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(23, 0)))
+    }
+
     func testNextTurn() throws {
         XCTAssertNil(Shifts.nextTurn(for: baby, from: at(20)), "everyone is on: no turn of its own")
         try partnerHasLogged()

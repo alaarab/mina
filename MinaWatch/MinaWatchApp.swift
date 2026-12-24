@@ -44,7 +44,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         guard session.activationState == .activated else { return show("Still connecting. Try again.", .failure) }
         var tap: [String: Any] = ["action": action, "babyID": babyID, "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970]
         if action == "bottle", let bottleML { tap["ml"] = bottleML }
-        guard session.isReachable else { return queue(tap) }
+        // Behind taps that are still queued, this one has to queue as well: sent
+        // at once, "awake" would reach the phone before its "asleep".
+        guard session.isReachable, session.outstandingUserInfoTransfers.isEmpty else { return queue(tap) }
         working = true
         session.sendMessage(tap, replyHandler: { reply in
             Task { @MainActor in

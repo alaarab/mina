@@ -12,7 +12,7 @@ struct FeedAlarmActivity: Widget {
             HStack(spacing: 12) {
                 Image(systemName: "waterbottle.fill").font(.title2).foregroundStyle(MinaTheme.bottle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(context.attributes.metadata?.babyName ?? "Baby")'s feed").font(.headline)
+                    Text(title(context.attributes.metadata)).font(.headline)
                     if case .countdown(let countdown) = context.state.mode {
                         Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).font(.subheadline).monospacedDigit()
                     } else {
@@ -26,7 +26,7 @@ struct FeedAlarmActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle) }
-                DynamicIslandExpandedRegion(.center) { Text("\(context.attributes.metadata?.babyName ?? "Baby")'s feed") }
+                DynamicIslandExpandedRegion(.center) { Text(title(context.attributes.metadata)) }
                 DynamicIslandExpandedRegion(.trailing) {
                     if case .countdown(let countdown) = context.state.mode {
                         Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).monospacedDigit()
@@ -43,6 +43,8 @@ struct FeedAlarmActivity: Widget {
             }
         }
     }
+
+    private func title(_ metadata: FeedAlarmMetadata?) -> String { metadata?.title ?? "\(metadata?.babyName ?? "Baby")'s feed" }
 
     /// Redrawn just after the snooze ran out, the fire date is in the past, and
     /// a range that runs backwards stops the widget process.

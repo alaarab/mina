@@ -48,6 +48,30 @@ final class FeedAlertsTests: XCTestCase {
         XCTAssertTrue(outlook.alarm.onDutyThen, "7:30 is outside every block, though it's the partner's now")
     }
 
+    /// Ring after: Predicted. She was fed at noon, for 3 PM; then the partner's
+    /// offline feeds arrive and shorten her rhythm to an hour.
+    func testASpentPredictionDoesNotCancelTheAlarm() throws {
+        let baby = try logbook.createBaby(name: "Test", birthDate: Date(timeIntervalSince1970: 1_779_000_000), in: context)
+        FeedAlarm.gapMinutes = 0
+        for hour in [0, 3, 6, 9, 12] { try bottle(at: at(hour, 0), for: baby) }
+        let first = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(12, 1))).alarm
+        XCTAssertEqual(FeedAlarmPlan.step(for: first, armed: .init(), now: at(12, 1)), .arm(at(15, 0)))
+
+        for (hour, minute) in [(7, 0), (8, 0), (10, 0), (11, 0)] { try bottle(at: at(hour, minute), for: baby) }
+        let now = at(14, 5)
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+        XCTAssertNil(outlook.reminder, "Today no longer makes this guess either")
+        var armed = FeedAlarmPlan.Armed(feed: at(12, 0), ringsAt: at(15, 0), isScheduled: true)
+        XCTAssertEqual(FeedAlarmPlan.step(for: outlook.alarm, armed: armed, now: now), .keep)
+        armed.isScheduled = false
+        XCTAssertEqual(FeedAlarmPlan.step(for: outlook.alarm, armed: armed, now: now), .clear, "nothing new is set by it")
+
+        FeedAlarm.isOn = false
+        let off = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now)).alarm
+        armed.isScheduled = true
+        XCTAssertEqual(FeedAlarmPlan.step(for: off, armed: armed, now: now), .clear)
+    }
+
     func testAPauseThatEndsFirstLeavesTheAlarm() throws {
         let baby = try logbook.createBaby(name: "Test", birthDate: at(0, 0), in: context)
         try bottle(at: at(12, 0), for: baby)
