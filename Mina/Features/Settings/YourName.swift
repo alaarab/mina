@@ -1,0 +1,44 @@
+import CoreData
+import Foundation
+
+/// The name this phone puts on entries, partner alerts and shifts. Asked for
+/// once, where it starts to matter: when a log is first shared, and on the
+/// phone that joins it. Always in Settings, under Sharing.
+enum YourName {
+    static let askedKey = "yourName.asked"
+
+    static func shouldAsk(in defaults: UserDefaults = Prefs.defaults) -> Bool {
+        (defaults.string(forKey: Prefs.nameKey) ?? "").trimmingCharacters(in: .whitespaces).isEmpty && !defaults.bool(forKey: askedKey)
+    }
+
+    static func save(_ typed: String, in defaults: UserDefaults = Prefs.defaults) {
+        let name = typed.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty { defaults.set(name, forKey: Prefs.nameKey) }
+        defaults.set(true, forKey: askedKey)
+    }
+
+    /// Whether another phone goes by this name in her log. `Shifts.isMyName`
+    /// can't tell the two apart, so both would ring in either one's shift. Only
+    /// the name a phone used last counts, and only lately: not the one its
+    /// owner has since changed, nor a phone that was replaced.
+    static func isTaken(_ typed: String, in baby: Baby, context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        let name = typed.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !name.isEmpty else { return false }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND deviceID != %@ AND loggedBy != nil AND createdAt >= %@",
+                                        baby, Prefs.deviceID, now.addingTimeInterval(-14 * 86_400) as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
+        request.fetchLimit = 200
+        var latest: [String: String] = [:]
+        for entry in (try? context.fetch(request)) ?? [] {
+            guard let phone = entry.deviceID, latest[phone] == nil else { continue }
+            latest[phone] = entry.loggedBy?.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        return latest.values.contains(name)
+    }
+
+    /// It can be the same parent's iPad, which is meant to ring too.
+    static func takenNotice(_ typed: String) -> String {
+        "Another phone also logs as “\(typed.trimmingCharacters(in: .whitespaces))”. If it's your partner's, one of you needs a different name, or both phones ring in either one's shift. If it's your own, that's fine."
+    }
+}
