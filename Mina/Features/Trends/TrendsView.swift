@@ -31,7 +31,8 @@ struct TrendsView: View {
 
     init(baby: Baby) {
         _baby = ObservedObject(wrappedValue: baby)
-        let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        // As far back as Ask and the Sunday digest read: whether the first day back after a week off is a full one goes by it.
+        let start = AskContext.start()
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
         let measurements = LogEntry.request()
         measurements.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.growth.rawValue)
