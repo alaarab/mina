@@ -19,7 +19,7 @@ private struct AskMessage: Identifiable {
     /// Research notes, as written. Under a model's answer, how sure they are
     /// doesn't then depend on how it put them.
     var notes: [Development.Note] = []
-    /// The whole reply came from the guide, not the model.
+    /// None of the reply came from the model: it's the guide's, or says why there is none.
     var fromGuide = false
     var streaming = false
     var error: String?
@@ -45,6 +45,7 @@ struct AskView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StoredVolumeUnit private var unit
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var question = ""
     /// What was in the composer when dictation began; the spoken words follow it.
     @State private var typed = ""
@@ -70,7 +71,7 @@ struct AskView: View {
                 composer
             }
             .background(MinaTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Ask")
+            .navigationTitle(babies.count > 1 ? "Ask about \(baby.displayName)" : "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { checkAvailability(); AskPatterns.prepare() }
@@ -312,15 +313,23 @@ struct AskView: View {
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
-        let development = AskDevelopment.find(for: trimmed, birthDate: baby.birthDate)
-        guard unavailable == nil, development?.asWritten != true else {
-            let found = AskSafety.guideReply(for: trimmed, stage: baby.guideStage(), development: development)
+        let other = AskOtherChild.named(in: trimmed, among: Array(babies), shown: baby), stage = (other ?? baby).guideStage()
+        let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate)
+        guard unavailable == nil, development?.asWritten != true, other == nil || development == nil else {
+            let found = AskSafety.guideReply(for: trimmed, stage: stage, development: development)
             let reply = AskMessage(role: .mina, text: found.text, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: AskSafety.aboveTheAnswer(to: trimmed, stage: baby.guideStage()), notes: development?.notes ?? [], streaming: true)
+        let help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage)
+        if let other {
+            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), help: help, fromGuide: true)
+            messages.append(reply)
+            if speaks { speaker.speak(reply.aloud) }
+            return
+        }
+        let reply = AskMessage(role: .mina, text: "", help: help, notes: development?.notes ?? [], streaming: true)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)

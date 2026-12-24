@@ -171,6 +171,8 @@ Intelligence. For each question it reads the log afresh: her age, the stage
 guidance, your targets, two weeks of totals (today marked as unfinished, days
 nobody logged marked as such) and the latest entries, temperatures, medicine and
 notes. Nothing leaves the phone. Follow-up questions keep the last few turns.
+It answers for the baby on screen: a question that names another one is not
+answered from this log, and gets the Guide's lines for that child's age.
 
 A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
