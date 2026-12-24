@@ -480,6 +480,22 @@ struct StepButton: View {
 
 // MARK: Editor
 
+/// The entry a sheet has open. An entry that is deleted loses its own id, and
+/// SwiftUI takes another id for another entry: when the partner deleted it, the
+/// sheet closed with what was typed, and an empty one opened in its place.
+struct EditedEntry: Identifiable {
+    let entry: LogEntry
+    var id: NSManagedObjectID { entry.objectID }
+}
+
+extension View {
+    func entryEditor(_ entry: Binding<LogEntry?>) -> some View {
+        sheet(item: Binding<EditedEntry?>(get: { entry.wrappedValue.map { EditedEntry(entry: $0) } }, set: { entry.wrappedValue = $0?.entry })) { edited in
+            EntryEditor(entry: edited.entry).minaSheet()
+        }
+    }
+}
+
 /// Edits any entry. Works on a local draft so Cancel really cancels.
 struct EntryEditor: View {
     @ObservedObject var entry: LogEntry

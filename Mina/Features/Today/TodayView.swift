@@ -36,7 +36,7 @@ struct TodayView: View {
             case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             }
         }
-        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .entryEditor($editing)
         .sensoryFeedback(.success, trigger: saved)
     }
 

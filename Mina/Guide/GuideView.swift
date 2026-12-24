@@ -74,7 +74,7 @@ struct GuideView: View {
             }
             .minaCanvas()
             .navigationTitle("Guide")
-            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+            .entryEditor($editing)
             .errorAlert($error)
         }
     }

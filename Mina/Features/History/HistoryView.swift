@@ -134,7 +134,7 @@ private struct HistoryList: View {
     var body: some View {
         // Left open overnight, yesterday would still be under "Today".
         TimelineView(.everyMinute) { timeline in list(now: timeline.date) }
-            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+            .entryEditor($editing)
     }
 
     private func list(now: Date) -> some View {

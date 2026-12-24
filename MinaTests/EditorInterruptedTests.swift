@@ -88,7 +88,16 @@ final class EditorInterruptedTests: XCTestCase {
         }
     }
 
-    // MARK: Deleted by both
+    // MARK: Deleted by the partner
+
+    /// A sheet stays open as long as its item keeps its id.
+    func testTheEditorStaysOpenWhenThePartnerDeletesTheEntry() throws {
+        let entry = try logbook.add(EntryDraft(kind: .note, startedAt: start), to: baby, in: context)
+        let id = EditedEntry(entry: entry).id
+        context.delete(entry)
+        try context.save()
+        XCTAssertEqual(EditedEntry(entry: entry).id, id)
+    }
 
     /// Both parents see the bottle that is there twice, and both delete it.
     func testAnEntryThePartnerDeletedIsNotDeletedAgain() throws {
