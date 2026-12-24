@@ -119,7 +119,7 @@ enum FeedAlerts {
             need.quietThen = Quiet.isQuiet(at: need.onDutyThen ? due : due.addingTimeInterval(FeedAlarmPlan.backupDelay))
             need.isAttended = loggedHere && now.timeIntervalSince(loggedAt) < FeedAlarmPlan.stillUp
             guard !need.onDutyThen else { return }
-            need.partner = Shifts.onDutyLabel(for: baby, at: due) ?? ""
+            need.partner = Shifts.onDutyName(for: baby, at: due) ?? ""
             need.backup = backup
         }
         outlook.reminderNeed = outlook.alarm
