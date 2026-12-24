@@ -164,7 +164,7 @@ struct RootView: View {
             Button("Merge into the shared log") { merge(offer) }
             Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
         } message: { offer in
-            let count = Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count
+            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
             Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
         }
         .errorAlert($mergeResult, title: "Merged")
@@ -276,7 +276,7 @@ struct MainTabs: View {
                 .tag("settings")
         }
         .task(id: baby.birthDate) { CareSchedule.scheduleReminders(for: baby, in: context) }
-        .onAppear { if !DebugLaunch.isDemo { PartnerAlerts.shared.requestPermission() } }
+        .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
     }
 }
