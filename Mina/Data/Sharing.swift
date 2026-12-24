@@ -73,6 +73,10 @@ final class ShareManager: ObservableObject {
     /// so this reads the persistence controller from its own static rather than
     /// through the main-actor-isolated `persistence` property.
     nonisolated func accept(_ metadata: CKShare.Metadata) {
+        guard metadata.participantRole != .owner else {
+            Task { @MainActor in self.error = Invite.ownWords }
+            return
+        }
         let persistence = PersistenceController.shared
         if persistence.sharedStore == nil { persistence.openMissingStores() }
         guard let store = persistence.sharedStore else {
@@ -189,14 +193,51 @@ enum ICloudAnswer {
     }
 }
 
+// MARK: Who still has the log
+
+extension SharingEnded.Others {
+    init(_ share: CKShare?) {
+        let people = (share?.participants ?? []).filter { $0.role != .owner && $0.acceptanceStatus != .removed }
+        self = people.contains { $0.acceptanceStatus == .accepted } ? .accepted : people.isEmpty ? .nobody : .invited
+    }
+}
+
+extension SharingEnded {
+    /// Each log this parent shares, or shared. `isHere` is `OwnLog.isHere()`: on
+    /// a new phone the shifts can arrive before the share does. `known` is what
+    /// the sharing sheet has just done.
+    static func check(in context: NSManagedObjectContext, persistence: PersistenceController = .shared, isHere: Bool, known: (log: NSManagedObjectID, others: Others)? = nil) {
+        for baby in (try? context.fetch(Baby.request())) ?? [] where !persistence.isShared(baby) {
+            /// The Apple Account a phone logs with.
+            func account(of phone: String) -> String? {
+                let request = LogEntry.request()
+                request.predicate = NSPredicate(format: "baby == %@ AND deviceID == %@", baby, phone)
+                request.fetchLimit = 5
+                return ((try? context.fetch(request)) ?? []).lazy.compactMap { persistence.container.record(for: $0.objectID)?.creatorUserRecordID?.recordName }.first
+            }
+            do {
+                try check(baby, in: context, others: {
+                    if let known, known.log == baby.objectID { return known.others }
+                    guard isHere, let shares = try? persistence.container.fetchShares(matching: [baby.objectID]) else { return nil }
+                    return Others(shares[baby.objectID])
+                }, isOnThisAccount: { phone in
+                    guard let ours = account(of: Prefs.deviceID), let theirs = account(of: phone) else { return nil }
+                    return ours == theirs
+                })
+            } catch { NSLog("shifts after sharing: \(error)") }
+        }
+    }
+}
+
 // MARK: Share sheet
 
 struct CloudSharingView: UIViewControllerRepresentable {
     let share: CKShare
     let container: CKContainer
     let title: String
+    let log: NSManagedObjectID
 
-    func makeCoordinator() -> Coordinator { Coordinator(title: title) }
+    func makeCoordinator() -> Coordinator { Coordinator(title: title, log: log) }
 
     func makeUIViewController(context: Context) -> UICloudSharingController {
         let controller = UICloudSharingController(share: share, container: container)
@@ -209,11 +250,26 @@ struct CloudSharingView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UICloudSharingControllerDelegate {
         let title: String
-        init(title: String) { self.title = title }
+        let log: NSManagedObjectID
+        init(title: String, log: NSManagedObjectID) { (self.title, self.log) = (title, log) }
 
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
             Task { @MainActor in ShareManager.shared.error = error.localizedDescription }
         }
+        func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController) { shareChanged(to: .init(csc.share)) }
+        func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) {
+            shareChanged(to: .nobody)
+            // Whoever isn't its owner has just left the log.
+            let persistence = PersistenceController.shared
+            if let baby = try? persistence.container.viewContext.existingObject(with: log) as? Baby, persistence.isShared(baby), let id = baby.id { SharedLogs.leave(id) }
+        }
+
+        /// Core Data hears of it by itself. The alarm shouldn't wait for that.
+        private func shareChanged(to others: SharingEnded.Others) {
+            let context = PersistenceController.shared.newBackgroundContext()
+            context.perform { [log] in SharingEnded.check(in: context, isHere: false, known: (log, others)) }
+        }
+
         func itemTitle(for csc: UICloudSharingController) -> String? { title }
         func itemType(for csc: UICloudSharingController) -> String? { "com.alaarab.mina.log" }
     }

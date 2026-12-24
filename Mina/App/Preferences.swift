@@ -67,6 +67,8 @@ enum Prefs {
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
     static let lastBottleKey = "lastBottleML"
+    /// That amount, while it is Mina's own: no bottle was logged on this phone yet.
+    static let guessedBottleKey = "lastBottleML.guessed"
     static let partnerAlertsKey = "partnerAlerts"
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
@@ -116,6 +118,7 @@ enum Prefs {
     }
     static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
+        if defaults.object(forKey: guessedBottleKey) != nil { defaults.removeObject(forKey: guessedBottleKey) }
     }
     /// The side she finished on last time, so the next feed can start on the other.
     static var lastNursingSide: NursingSide? {
