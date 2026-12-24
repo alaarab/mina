@@ -119,7 +119,10 @@ struct SettingsView: View {
 
     // MARK: Sections, in order
 
+    @ViewBuilder
     private var babySection: some View {
+        // Taken here, iCloud would turn it down later: her age right on this phone only.
+        let isViewOnly = persistence.isViewOnly(baby)
         Section("Baby") {
             if babies.count > 1 {
                 Picker("Showing", selection: showing) {
@@ -129,6 +132,7 @@ struct SettingsView: View {
                 }
             }
             TextField("Name", text: $name)
+                .disabled(isViewOnly)
                 .onChange(of: name) { _, value in
                     let trimmed = value.trimmingCharacters(in: .whitespaces)
                     guard !trimmed.isEmpty, trimmed != baby.name else { return }
@@ -140,6 +144,7 @@ struct SettingsView: View {
                     if let value, value != name.trimmingCharacters(in: .whitespaces) { name = value }
                 }
             DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                .disabled(isViewOnly)
                 .onChange(of: birthDate) { _, value in
                     guard value != baby.birthDate else { return }
                     baby.birthDate = value
@@ -149,8 +154,12 @@ struct SettingsView: View {
                 .onChange(of: baby.birthDate) { _, value in
                     if let value, value != birthDate { birthDate = value }
                 }
+            if isViewOnly {
+                Text("You can only view this log. To add to it, ask your partner to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
             if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
-                Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.local.displayName)", systemImage: "arrow.triangle.merge") }
+                Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.shared.displayName)", systemImage: "arrow.triangle.merge") }
             }
             Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
         }
