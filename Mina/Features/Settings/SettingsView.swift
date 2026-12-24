@@ -34,6 +34,7 @@ struct SettingsView: View {
     @AppStorage(WeeklyDigest.onKey, store: Prefs.defaults) private var weeklyDigest = true
     @AppStorage(CareSchedule.remindersKey, store: Prefs.defaults) private var careReminders = false
     @AppStorage(NightMode.key, store: Prefs.defaults) private var threeAMDimMode = true
+    @AppStorage(DailyIdea.onKey, store: Prefs.defaults) private var dailyIdea = true
     @AppStorage(Quiet.hoursOnKey, store: Prefs.defaults) private var quietHours = false
     @AppStorage(Quiet.hoursStartKey, store: Prefs.defaults) private var quietStart = 22 * 60
     @AppStorage(Quiet.hoursEndKey, store: Prefs.defaults) private var quietEnd = Quiet.morningHour * 60
@@ -240,6 +241,7 @@ struct SettingsView: View {
                     NavigationLink { GoalsSettingsView(baby: baby) } label: {
                         LabeledContent("Daily goals", value: Goals.custom().isEmpty ? "From her age" : "Custom")
                     }
+                    Toggle("Idea of the day on Today", isOn: $dailyIdea)
                 } header: {
                     Text("Goals")
                 } footer: {

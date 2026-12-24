@@ -131,8 +131,8 @@ struct LoggedEntry {
 /// other phone left open as well as the one on screen, so this takes them all.
 struct StoppedTimers {
     fileprivate let timers: [(entry: LogEntry, side: NursingSide?, label: String?)]
-    /// Where the tap ended them, once it has.
-    fileprivate var ends: [Date?]?
+    /// How the tap left them, once it has: end, side and split.
+    fileprivate var stops: [(Date?, NursingSide?, String?)]?
 
     init(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) {
         let request = LogEntry.request()
@@ -140,8 +140,8 @@ struct StoppedTimers {
         timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.side, $0.label) }
     }
 
-    /// Call after the stop, so that an end corrected later isn't undone with it.
-    mutating func noteEnds() { ends = timers.map { $0.entry.endedAt } }
+    /// Call after the stop, so that what is corrected later isn't undone with it.
+    mutating func noteEnds() { stops = timers.map { ($0.entry.endedAt, $0.entry.side, $0.entry.label) } }
 }
 
 extension Logbook {
@@ -173,8 +173,11 @@ extension Logbook {
     func resume(_ stopped: StoppedTimers, for baby: Baby, in context: NSManagedObjectContext) throws {
         let timers = stopped.timers.filter { $0.entry.managedObjectContext != nil && $0.entry.endedAt != nil }
         guard let newest = timers.compactMap({ $0.entry.startedAt }).max(), let kind = timers.first?.entry.kind else { return }
-        if let ends = stopped.ends, zip(stopped.timers, ends).contains(where: { $0.entry.managedObjectContext != nil && $0.entry.endedAt != $1 }) {
-            throw UndoRefusal.changedSince
+        if let stops = stopped.stops {
+            for (timer, stop) in zip(stopped.timers, stops) where timer.entry.managedObjectContext != nil {
+                let entry = timer.entry
+                if entry.endedAt != stop.0 || entry.side != stop.1 || entry.label != stop.2 { throw UndoRefusal.changedSince }
+            }
         }
         let stoppedEntries = stopped.timers.map { $0.entry }
         if entries(for: baby, from: newest, in: context).contains(where: { $0.kind == kind && !stoppedEntries.contains($0) }) {
@@ -196,8 +199,11 @@ extension Logbook {
     func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let current = EntryDraft(entry: entry), opened = opened ?? current
+        // The editor names an end for any session it shows as over. If the
+        // partner has set that one running again, only a new length stops it.
+        let end = opened.endedAt == nil ? end : nil
         var draft = edited.changes(since: opened, on: current)
-        if let end, draft.kind == .nursing, opened.endedAt == nil, current.endedAt != nil {
+        if let end, draft.kind == .nursing, current.endedAt != nil {
             // Both phones stopped it. This end is the one being saved, and the
             // split was for the other.
             draft.endedAt = max(end, draft.startedAt)
