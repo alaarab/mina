@@ -10,17 +10,18 @@ enum AskSafety {
     private static let topics: [(asked: String, guide: String)] = [
         (fever + #"|\btemps?\b|\btemperature|thermometer|degrees|\b(is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
         (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
-        (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
-        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "wake|rouse"),
+        (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|(?<!\b(poop|poo|stools?|diapers?)\b.{0,12})\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
+        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "won't wake|rouse"),
         (notEating, "refuses|dehydration"),
         (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bspit\w*\b.{0,15}\bgreen\b|\bgreen\b.{0,5}\bspit|\bkeep(ing)? (\w+ ){0,2}down\b"#, "vomiting|blood"),
         (#"dehydrat|\bdry (mouth|diaper)|\b(mouth|diapers?)\b.{0,15}\bdry\b|\bdark (urine|pee)|\b(urine|pee)\b.{0,12}\bdark\b|\b(one|two|three|four|five|[1-5]) wet\b|\b(no|few|fewer|enough|less|not|only|just|hasn't|hasnt|isn't|isnt|doesn't|doesnt|didn't|didnt)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
         (#"\bsunken\b"#, "sunken"),
         // Only the older list has these: a newborn cries without them.
         (#"\b(no|without|fewer|any) (\w+ )?tears\b"#, "tears"),
-        (#"jaundice|\byellow\w*\b.{0,10}\b(skin|eyes?|face)\b|\b(skin|eyes?|face|she|she's)\b.{0,15}\byellow"#, "yellow"),
-        (#"\b(white|red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|red|black)\b|\b(pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?)\b.{0,20}\b(pale|chalk\w*|clay|tar|tarry)\b"#, "stool"),
-        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
+        (#"jaundice|\bbilirubin\b|\byellow\w*\b.{0,10}\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|whites)\b|\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|she|she's|he|he's)\b.{0,15}\byellow"#, "yellow"),
+        (#"\b(white|gr[ae]y|pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|gr[ae]y|pale|chalk\w*|clay)\b"#, "meconium|about fever"),
+        (#"\b(red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(red|black|tar|tarry)\b"#, "stool"),
+        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies|ied)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
     ]
 
     static let fever = #"\bfever|burning up|\bfeels? (hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#

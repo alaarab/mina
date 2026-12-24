@@ -122,15 +122,29 @@ enum AskContext {
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
-            "When to get help: " + brief(region.whenToGetHelp(stage)),
+            "When to get help: " + help(stage, in: region),
         ]
     }
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
-    private static func brief(_ help: [String]) -> String {
-        [("go to an emergency department", "ER"), ("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency")]
-            .reduce(help.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    private static func help(_ stage: GuideStage?, in region: HelpRegion) -> String {
+        let lines = stage?.startMonth == nil ? inBrief.map(region.text) : region.whenToGetHelp(stage)
+        return [("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency"), ("emergency services", "emergency")]
+            .reduce(lines.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
+
+    /// `Guidance.callTheDoctor`, line by line. The model's window has no room for it in full.
+    static let inBrief = [
+        "Rectal 100.4°F (38°C) or higher under 3 months: call right away, day or night, before any fever medicine.",
+        "After day 5, under 6 wet diapers a day or no urine in over 8 hours; at any age, dark urine, a dry mouth or sunken soft spot: pediatrician now. Sunken eyes or lethargy too: 911.",
+        "Won't wake for feeds, or refuses two in a row: pediatrician now. Hard to wake: ER now. Can't be woken: 911.",
+        "Breathing fast: pediatrician now. Trouble breathing, grunting, flaring nostrils or ribs pulling in: 911.",
+        "Blue or grey lips, tongue or face: 911.",
+        "Forceful vomiting or blood in the stool: pediatrician now. Green vomit: ER now. Vomiting blood, or a lot in the stool: 911.",
+        "Yellow skin that deepens or spreads, yellow eyes, or any yellow in the first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
+        "White, light gray, red or black stool after meconium: pediatrician now.",
+        "Nonstop crying for over 2 hours, or an unusual cry: pediatrician now.",
+    ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
     private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, unit: VolumeUnit, now: Date) -> [String] {
