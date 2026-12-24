@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rules for this phone's one feed alarm: ring it, leave it, or drop it.
+/// The rules for one baby's feed alarm on this phone: ring it, leave it, or drop it.
 /// Plain values in and out, with no AlarmKit or Core Data in sight, so every
 /// case that would wake a parent wrongly, or not at all, is tested directly.
 enum FeedAlarmPlan {

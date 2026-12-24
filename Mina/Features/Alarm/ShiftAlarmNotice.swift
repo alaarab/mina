@@ -37,6 +37,39 @@ enum ShiftAlarmGap: Equatable {
     }
 }
 
+/// An alarm that was stopped for the twin Today isn't showing. Today asks about
+/// the one it shows, and "Log it" there would log for the wrong baby.
+private struct OtherBabyAlarmPrompt: View {
+    let shown: Baby
+    let now: Date
+    @FetchRequest(fetchRequest: Baby.request()) private var babies: FetchedResults<Baby>
+    @State private var waved: Set<UUID> = []
+
+    var body: some View {
+        ForEach(babies.filter { $0 != shown }) { baby in
+            if let id = baby.id, !waved.contains(id), let stopped = FeedAlarmSlot(babyID: id.uuidString).dismissedAt {
+                StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(baby.displayName)'s feed alarm went off \(Format.ago(from: stopped, to: now))").font(.mina(.headline))
+                        Text("Nothing logged for \(baby.displayName) since. Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                } trailing: {
+                    Button("Open") { Prefs.selectedBabyID = id }.buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
+                        .accessibilityLabel("Open \(baby.displayName)'s log")
+                    Button {
+                        FeedAlarmSlot(babyID: id.uuidString).dismissedAt = nil
+                        waved.insert(id)
+                    } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Dismiss, she didn't eat")
+                }
+            }
+        }
+    }
+}
+
 /// Under "You're on" on Today, until it is fixed or waved away.
 struct ShiftAlarmNotice: View {
     @ObservedObject var baby: Baby
@@ -49,6 +82,7 @@ struct ShiftAlarmNotice: View {
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
 
     var body: some View {
+        OtherBabyAlarmPrompt(shown: baby, now: now)
         if !dismissed, let turn = Shifts.nextTurn(for: baby, from: now), turn.timeIntervalSince(now) < ShiftAlarmGap.notice,
            let gap = ShiftAlarmGap.find(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isQuiet: Quiet.isQuiet(at: turn)) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
