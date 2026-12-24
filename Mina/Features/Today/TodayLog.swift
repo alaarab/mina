@@ -11,10 +11,12 @@ enum TodayLog {
         let dayBefore = calendar.date(byAdding: .day, value: -1, to: yesterday) ?? yesterday
         let shown = NSPredicate(format: "startedAt >= %@", yesterday as NSDate)
         let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt > %@", EntryKind.sleep.rawValue, dayBefore as NSDate, yesterday as NSDate)
+        // One nobody ended still counts up to the next, as in every other total.
+        let leftover = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt == nil", EntryKind.sleep.rawValue, dayBefore as NSDate)
         let request = LogEntry.request()
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "baby == %@", baby),
-            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight]),
+            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight, leftover]),
         ])
         return request
     }
@@ -33,16 +35,12 @@ enum TodayLog {
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today
     }
 
-    /// The timer of this kind going right now, from entries newest first. The
-    /// widgets, the Watch and Siri ask `Logbook`, and Today has to agree with
-    /// them: an open sleep behind a newer one is a leftover from the other
-    /// phone, and nursing without a side log was never a timer.
-    static func running(_ kind: EntryKind, in entries: [LogEntry]) -> LogEntry? {
-        guard let newest = entries.first(where: { $0.kind == kind }) else { return nil }
-        // Same start on both phones: the one that has ended wins.
-        let twins = entries.filter { $0.kind == kind && $0.startedAt == newest.startedAt }
-        guard twins.allSatisfy({ $0.endedAt == nil }) else { return nil }
-        return kind == .nursing && !(newest.label ?? "").contains(":") ? nil : newest
+    /// The timer of this kind going right now. One nobody has stopped for a day
+    /// was forgotten: the widgets, the Watch and Siri don't call that asleep,
+    /// and Today shouldn't either.
+    static func running(_ kind: EntryKind, in entries: [LogEntry], now: Date) -> LogEntry? {
+        guard let timer = OpenTimers.running(kind, in: entries), let start = timer.startedAt else { return nil }
+        return now.timeIntervalSince(start) > OpenTimers.forgottenAfter ? nil : timer
     }
 }
 

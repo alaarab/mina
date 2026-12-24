@@ -55,29 +55,46 @@ final class TodayLogTests: XCTestCase {
         XCTAssertEqual(days[1].summary.sleepSeconds, 10 * 3600)
     }
 
+    /// Nobody ended the night before last; the morning nap shows when it was over.
+    func testALeftoverFromTheEveningBeforeCountsUpToTheNextSleep() throws {
+        let today = Calendar.current.startOfDay(for: start)
+        func at(_ hours: Double) -> Date { today.addingTimeInterval(hours * 3600) }
+        try log(.sleep, from: at(-27))
+        try log(.sleep, from: at(-16), to: at(-15))
+        let days = TodayLog.days(try context.fetch(TodayLog.request(for: baby, now: at(9))), now: at(9))
+        XCTAssertEqual(days.map(\.entries.count), [1])
+        XCTAssertEqual(days[0].summary.sleepSeconds, 9 * 3600)
+    }
+
     // MARK: Running timers
 
     func testTodayAgreesWithTheWidgetsOnWhoIsAsleep() throws {
-        XCTAssertNil(TodayLog.running(.sleep, in: shown))
+        XCTAssertNil(TodayLog.running(.sleep, in: shown, now: after(70)))
         let mom = try log(.sleep, from: start)
-        XCTAssertEqual(TodayLog.running(.sleep, in: shown), mom)
+        XCTAssertEqual(TodayLog.running(.sleep, in: shown, now: after(70)), mom)
 
         // Dad's phone timed the same nap and has already ended it.
         let dad = try log(.sleep, from: after(5), to: after(60))
-        XCTAssertNil(TodayLog.running(.sleep, in: shown))
+        XCTAssertNil(TodayLog.running(.sleep, in: shown, now: after(70)))
         XCTAssertNil(logbook.ongoingSleep(for: baby, in: context))
         dad.startedAt = start
         try context.save()
-        XCTAssertNil(TodayLog.running(.sleep, in: shown), "the same start on both phones")
+        XCTAssertNil(TodayLog.running(.sleep, in: shown, now: after(70)), "the same start on both phones")
         XCTAssertNil(logbook.ongoingSleep(for: baby, in: context))
+    }
+
+    func testASleepNobodyEndedIsNotShownForDays() throws {
+        let sleep = try log(.sleep, from: start)
+        XCTAssertEqual(TodayLog.running(.sleep, in: shown, now: after(23 * 60)), sleep)
+        XCTAssertNil(TodayLog.running(.sleep, in: shown, now: after(25 * 60)))
     }
 
     func testNursingWithoutASideLogIsNotATimer() throws {
         let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
-        XCTAssertEqual(TodayLog.running(.nursing, in: shown), entry)
+        XCTAssertEqual(TodayLog.running(.nursing, in: shown, now: after(70)), entry)
         entry.label = nil       // "Mina nursed on the left", from a phone on 1.1.1
         try context.save()
-        XCTAssertNil(TodayLog.running(.nursing, in: shown))
+        XCTAssertNil(TodayLog.running(.nursing, in: shown, now: after(70)))
         XCTAssertNil(logbook.ongoingNursing(for: baby, in: context))
     }
 

@@ -115,8 +115,8 @@ private struct TodayContent: View {
                     break
                 }
             }
-            sleeping = TodayLog.running(.sleep, in: all)
-            nursing = TodayLog.running(.nursing, in: all)
+            sleeping = TodayLog.running(.sleep, in: all, now: now)
+            nursing = TodayLog.running(.nursing, in: all, now: now)
             let ageDays = baby.ageDays(on: now)
             summary = DaySummary(entries: all, day: now, now: now)
             stage = baby.guideStage(on: now)
