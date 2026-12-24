@@ -1,114 +1,238 @@
 // Compiled only by scripts/test-age-core.py, in place of the Apple frameworks
-// that Mina's log touches in passing (a row's colour, a widget to reload). Just
-// enough for the real sources to type-check: nothing here schedules or draws, so
-// a test that needs that belongs in the simulator run. Storing and fetching are
-// in coredata-standin.swift.
+// that Mina's logic touches in passing (a notification to schedule, a widget to
+// reload). Just enough for the real sources to type-check: nothing here draws,
+// rings or reaches a network, so a test that needs that belongs in the simulator
+// run. Storing and fetching are in coredata-standin.swift.
+//
+// Whatever in the app needs more than this is left out by itself. Add to this
+// file only when a test needs that code, which the script then says.
 import Foundation
 
-// MARK: SwiftUI
+// MARK: The app's own
 
-struct Color: Equatable {}
+// Where the app has a type of the same name, what is written here replaces it
+// member by member, and the rest of the type still comes from the app.
 
-enum MinaTheme {
-    static let accent = Color(), bottle = Color(), nursing = Color(), diaper = Color(), diaperDirty = Color()
-    static let sleep = Color(), note = Color(), warning = Color(), danger = Color()
+/// Its setup is all store files and CloudKit.
+final class PersistenceController {
+    static let shared = PersistenceController(inMemory: true)
+    static let isExtension = false
+    let container = NSPersistentCloudKitContainer()
+    var loadError: Error?
+    var sharedStore: NSPersistentStore?
+    var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
+    let inMemory = true
+    init(inMemory: Bool, cloud: Bool = true) {}
+    func newBackgroundContext() -> NSManagedObjectContext { container.newBackgroundContext() }
+    func openMissingStores() {}
 }
 
-protocol DynamicProperty {}
+/// The alarm follows the log in the background, where it would change what a
+/// later test finds. The rules it follows are tested directly.
+enum FeedAlerts {
+    static func start() {}
+    static func refresh(settingsChanged: Bool = false) {}
+    static func settle() async {}
+}
+
+enum EntryIndex { static func refresh() {} }
+
+/// Takes any bytes for a picture. The simulator draws and strips real ones.
+enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { data.count > 1 ? EntryPhoto(full: data, thumb: data.prefix(1)) : nil } }
+
+enum Keychain {
+    static func get(_ key: String) -> Data? { nil }
+    static func set(_ data: Data, for key: String) {}
+    static func delete(_ key: String) {}
+}
+
+// MARK: Foundation, where Linux has less of it
 
 #if !canImport(ObjectiveC)
 func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
 #endif
 
-@propertyWrapper
-struct AppStorage<Value> {
+struct LocalizedStringResource: ExpressibleByStringInterpolation, CustomStringConvertible, Hashable {
+    let key: String
+    init(stringLiteral value: String) { key = value }
+    var description: String { key }
+}
+extension String { init(localized resource: LocalizedStringResource) { self = resource.key } }
+protocol CustomLocalizedStringResourceConvertible { var localizedStringResource: LocalizedStringResource { get } }
+
+// MARK: SwiftUI, Combine and UIKit
+
+struct Color: Hashable {
+    enum RGBColorSpace { case sRGB }
+    var red = 0.0, green = 0.0, blue = 0.0, opacity = 1.0
+    init(_ space: RGBColorSpace, red: Double, green: Double, blue: Double, opacity: Double = 1) {
+        (self.red, self.green, self.blue, self.opacity) = (red, green, blue, opacity)
+    }
+    init(uiColor: UIColor) { self.init(.sRGB, red: 0, green: 0, blue: 0) }
+}
+final class UIColor {
+    init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
+    init(dynamicProvider: (UITraitCollection) -> UIColor) {}
+}
+enum UIUserInterfaceStyle { case unspecified, light, dark }
+struct UITraitCollection { let userInterfaceStyle = UIUserInterfaceStyle.light }
+
+protocol DynamicProperty {}
+@propertyWrapper struct AppStorage<Value> {
     var wrappedValue: Value
     init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) { self.wrappedValue = wrappedValue }
 }
 
-// MARK: The app's own, as far as the log's code calls it
+final class ObservableObjectPublisher { func send() {} }
+protocol ObservableObject: AnyObject {}
+extension ObservableObject { var objectWillChange: ObservableObjectPublisher { ObservableObjectPublisher() } }
+@propertyWrapper struct Published<Value> { var wrappedValue: Value }
 
-/// Its setup is all store files and CloudKit; the script adds the methods that aren't.
-final class PersistenceController {
-    static let shared = PersistenceController(inMemory: true)
-    static let isExtension = false
-    let container = NSPersistentCloudKitContainer()
-    let loadError: Error? = nil
-    let sharedStore: NSPersistentStore? = nil
-    var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
-    init(inMemory: Bool) {}
-    func newBackgroundContext() -> NSManagedObjectContext { container.newBackgroundContext() }
-    func isViewOnly(_ baby: Baby) -> Bool { false }
+@MainActor final class UIApplication {
+    enum State { case active, inactive, background }
+    static let shared = UIApplication()
+    var applicationState = State.active
+    nonisolated static let didBecomeActiveNotification = Notification.Name("UIApplicationDidBecomeActive")
+    nonisolated static let significantTimeChangeNotification = Notification.Name("UIApplicationSignificantTimeChange")
 }
 
-enum EntryIndex { static func refresh() {} }
-enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { fatalError("photos need the simulator") } }
+// MARK: CloudKit, with nothing shared
 
-// MARK: WidgetKit and App Intents
+final class CKShare {
+    enum ParticipantPermission { case unknown, none, readOnly, readWrite }
+    struct Participant { var permission = ParticipantPermission.readWrite }
+    var currentUserParticipant: Participant?
+}
 
-enum EndSleepIntent {}
-enum LogNursingIntent {}
-enum UndoLastEntryIntent {}
+// MARK: WidgetKit and ActivityKit
 
-final class WidgetCenter { static let shared = WidgetCenter(); func reloadAllTimelines() {} }
-final class ControlCenter { static let shared = ControlCenter(); func reloadAllControls() {} }
+final class WidgetCenter { static let shared = WidgetCenter(); func reloadAllTimelines() {}; func reloadTimelines(ofKind: String) {} }
+final class ControlCenter { static let shared = ControlCenter(); func reloadAllControls() {}; func reloadControls(ofKind: String) {} }
 
-struct LocalizedStringResource: ExpressibleByStringInterpolation { init(stringLiteral: String) {} }
-protocol CustomLocalizedStringResourceConvertible { var localizedStringResource: LocalizedStringResource { get } }
+protocol ActivityAttributes: Codable, Hashable { associatedtype ContentState: Codable, Hashable }
 
-protocol AppEnum: CaseIterable, Hashable {}
-protocol AppEntity {}
-protocol EntityQuery {}
+// MARK: App Intents
+
+struct IntentDialog: ExpressibleByStringInterpolation, CustomStringConvertible {
+    let description: String
+    init(stringLiteral value: String) { description = value }
+    init(_ value: String) { description = value }
+}
+struct IntentDescription: ExpressibleByStringLiteral {
+    init(stringLiteral: String) {}
+    init(_ text: LocalizedStringResource, categoryName: LocalizedStringResource? = nil) {}
+}
 struct TypeDisplayRepresentation: ExpressibleByStringLiteral {
+    init(stringLiteral: String) {}
     init(name: LocalizedStringResource) {}
-    init(stringLiteral: String) {}
 }
-struct DisplayRepresentation: ExpressibleByStringLiteral {
-    init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, synonyms: [LocalizedStringResource] = []) {}
-    init(stringLiteral: String) {}
+struct DisplayRepresentation: ExpressibleByStringInterpolation {
+    struct Image { init(systemName: String) {}; init(data: Data) {} }
+    let title: LocalizedStringResource
+    init(stringLiteral value: String) { title = LocalizedStringResource(stringLiteral: value) }
+    init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, image: Image? = nil, synonyms: [LocalizedStringResource] = []) { self.title = title }
 }
-@propertyWrapper
-struct Property<Value> {
-    private var value: Value?
-    var wrappedValue: Value { get { value! } set { value = newValue } }
+protocol TypeDisplayRepresentable { static var typeDisplayRepresentation: TypeDisplayRepresentation { get } }
+protocol AppEnum: TypeDisplayRepresentable, CaseIterable, Hashable { static var caseDisplayRepresentations: [Self: DisplayRepresentation] { get } }
+protocol AppEntity: TypeDisplayRepresentable { associatedtype ID: Hashable; var id: ID { get }; var displayRepresentation: DisplayRepresentation { get } }
+protocol EntityQuery { init() }
+protocol EntityStringQuery: EntityQuery {}
+@propertyWrapper final class EntityProperty<Value> {
+    private var stored: Value?
+    var wrappedValue: Value { get { stored! } set { stored = newValue } }
     init(title: LocalizedStringResource) {}
+}
+extension AppEntity { typealias Property = EntityProperty }
+
+protocol IntentResult {}
+protocol ProvidesDialog {}
+protocol ReturnsValue<Value> { associatedtype Value }
+struct IntentAnswer<Value>: IntentResult, ProvidesDialog, ReturnsValue { var value: Value; var dialog: IntentDialog? }
+extension IntentResult {
+    static func result<Value>(value: Value, dialog: IntentDialog? = nil) -> Self where Self == IntentAnswer<Value> { IntentAnswer(value: value, dialog: dialog) }
+    static func result(dialog: IntentDialog? = nil) -> Self where Self == IntentAnswer<Never?> { IntentAnswer(value: nil, dialog: dialog) }
+}
+protocol ParameterSummary {}
+struct IntentSummary<Intent>: ParameterSummary, ExpressibleByStringInterpolation {
+    struct StringInterpolation: StringInterpolationProtocol {
+        init(literalCapacity: Int, interpolationCount: Int) {}
+        mutating func appendLiteral(_ text: String) {}
+        mutating func appendInterpolation<Value>(_ parameter: KeyPath<Intent, IntentParameter<Value>>) {}
+    }
+    init(stringLiteral: String) {}
+    init(stringInterpolation: StringInterpolation) {}
+    init(_ summary: Self) {}
+}
+protocol AppIntent {
+    associatedtype Answer: IntentResult
+    init()
+    static var title: LocalizedStringResource { get }
+    func perform() async throws -> Answer
+}
+extension AppIntent { typealias Summary = IntentSummary<Self>; typealias Parameter = IntentParameter }
+protocol LiveActivityIntent: AppIntent {}
+protocol SetValueIntent: AppIntent {}
+@propertyWrapper final class IntentParameter<Value> {
+    enum DateKind { case date, time, dateTime }
+    private var stored: Value?
+    var wrappedValue: Value { get { stored! } set { stored = newValue } }
+    var projectedValue: IntentParameter<Value> { self }
+    init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, requestValueDialog: IntentDialog? = nil) {}
+    init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, default value: Value, requestValueDialog: IntentDialog? = nil) { stored = value }
+    init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, default value: Value, inclusiveRange: (Value, Value), requestValueDialog: IntentDialog? = nil) { stored = value }
+    init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, inclusiveRange: (Value, Value), requestValueDialog: IntentDialog? = nil) {}
+    init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, kind: DateKind, requestValueDialog: IntentDialog? = nil) where Value == Date {}
+    init<Wrapped>(title: LocalizedStringResource, description: LocalizedStringResource? = nil, requestValueDialog: IntentDialog? = nil) where Value == Wrapped? { stored = .some(nil) }
+}
+
+// MARK: Notifications, which are never shown
+
+class UNNotificationTrigger {}
+final class UNTimeIntervalNotificationTrigger: UNNotificationTrigger {
+    let timeInterval: TimeInterval, repeats: Bool
+    init(timeInterval: TimeInterval, repeats: Bool) { (self.timeInterval, self.repeats) = (timeInterval, repeats) }
+}
+final class UNCalendarNotificationTrigger: UNNotificationTrigger {
+    let dateComponents: DateComponents, repeats: Bool
+    init(dateMatching: DateComponents, repeats: Bool) { (dateComponents, self.repeats) = (dateMatching, repeats) }
+}
+struct UNNotificationSound { static let `default` = UNNotificationSound() }
+enum UNNotificationInterruptionLevel { case passive, active, timeSensitive, critical }
+class UNNotificationContent {
+    var title = "", subtitle = "", body = "", threadIdentifier = "", categoryIdentifier = "", relevanceScore = 0.0
+    var userInfo: [AnyHashable: Any] = [:], sound: UNNotificationSound?, interruptionLevel = UNNotificationInterruptionLevel.active
+}
+final class UNMutableNotificationContent: UNNotificationContent {}
+struct UNNotificationRequest { let identifier: String; let content: UNNotificationContent; let trigger: UNNotificationTrigger? }
+struct UNAuthorizationOptions: OptionSet {
+    let rawValue: Int
+    static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4)
+}
+enum UNAuthorizationStatus { case notDetermined, denied, authorized, provisional, ephemeral }
+struct UNNotificationSettings { var authorizationStatus = UNAuthorizationStatus.authorized }
+final class UNUserNotificationCenter {
+    static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
+    func add(_ request: UNNotificationRequest, withCompletionHandler done: ((Error?) -> Void)? = nil) { done?(nil) }
+    func removePendingNotificationRequests(withIdentifiers: [String]) {}
+    func removeDeliveredNotifications(withIdentifiers: [String]) {}
+    func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void) { completionHandler([]) }
+    func requestAuthorization(options: UNAuthorizationOptions, completionHandler: @escaping (Bool, Error?) -> Void) { completionHandler(true, nil) }
+    func notificationSettings() async -> UNNotificationSettings { UNNotificationSettings() }
 }
 
 // MARK: The watch, never paired from here
 
-enum WCSessionActivationState { case activated, inactive, notActivated }
+enum WCSessionActivationState { case notActivated, inactive, activated }
+final class WCSessionUserInfoTransfer { var userInfo: [String: Any] = [:] }
 protocol WCSessionDelegate: AnyObject {}
 final class WCSession {
     static let `default` = WCSession()
     static func isSupported() -> Bool { false }
     weak var delegate: WCSessionDelegate?
     let activationState = WCSessionActivationState.notActivated
-    let isPaired = false, isWatchAppInstalled = false
+    let isPaired = false, isWatchAppInstalled = false, isReachable = false
+    let outstandingUserInfoTransfers: [WCSessionUserInfoTransfer] = []
     func activate() {}
     func updateApplicationContext(_ payload: [String: Any]) throws {}
+    @discardableResult func transferUserInfo(_ payload: [String: Any]) -> WCSessionUserInfoTransfer { WCSessionUserInfoTransfer() }
 }
-enum UIApplication { static let didBecomeActiveNotification = Notification.Name("didBecomeActive") }
-
-// MARK: Alerts, which never fire from here
-
-struct UNNotificationSound { static let `default` = UNNotificationSound() }
-final class UNMutableNotificationContent { var title = "", body = "", threadIdentifier = ""; var sound: UNNotificationSound? }
-class UNNotificationTrigger {}
-final class UNTimeIntervalNotificationTrigger: UNNotificationTrigger {
-    let timeInterval: TimeInterval
-    init(timeInterval: TimeInterval, repeats: Bool) { self.timeInterval = timeInterval }
-}
-struct UNNotificationRequest { let identifier: String; let content: UNMutableNotificationContent; let trigger: UNNotificationTrigger? }
-final class UNUserNotificationCenter {
-    static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
-    func removePendingNotificationRequests(withIdentifiers: [String]) {}
-    func add(_ request: UNNotificationRequest) {}
-}
-
-enum FeedAlerts {
-    static func refresh(settingsChanged: Bool = false) {}
-    static func settle() async {}
-}
-enum FeedAlarm {}
-enum PartnerAlerts {}
-enum NanitSync {}

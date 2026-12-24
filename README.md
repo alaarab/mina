@@ -30,9 +30,10 @@ xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'generic/platform=i
 `~/Projects/deploy-ios-apps.sh Mina` builds and installs it alongside the other apps.
 
 Tests: `xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test`.
-Most also run in a minute or two with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed:
-totals, goals, predictions, the guide and Ask, and, on an in-memory stand-in for Core Data, timers, failed saves, merging and backups.
-It finds new tests by itself, lists the few it leaves to the simulator, and fails if any other didn't run.
+Most also run in a few minutes with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed.
+It compiles the app's code against small stand-ins for Apple's frameworks and leaves out by itself what needs more, such as screens.
+It finds new code and tests by itself, lists the few tests it leaves to the simulator, and fails if any other didn't run.
+When a test needs something the stand-ins lack, it says what and where to add it; `--left-out` lists what it left out of the app.
 
 The Python icon and App Store Connect tools need Python 3.11+ and the locked
 dependencies below. The iOS app uses only Apple frameworks; there are no Swift
@@ -201,7 +202,7 @@ merge your entries into the shared log so nothing is typed twice.
 
 ## Backup
 
-Settings → Backup exports every entry as a JSON file (AirDrop it, keep it in
+Settings → Backups of the log exports every entry as a JSON file (AirDrop it, keep it in
 Files) and imports one back, adding only entries that aren't already there, so
 importing twice or importing a partner's file never duplicates. Do this before
 switching between a development build and a TestFlight build: they use
