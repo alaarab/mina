@@ -12,7 +12,7 @@ import WidgetKit
 // MARK: Values
 
 /// What a new or edited entry looks like before it touches Core Data.
-struct EntryDraft {
+struct EntryDraft: Equatable {
     var kind: EntryKind
     var startedAt: Date = .now
     var endedAt: Date? = nil

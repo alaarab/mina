@@ -603,11 +603,8 @@ private struct TodayContent: View {
 
     private func log(_ draft: EntryDraft, as message: String) {
         attempt {
-            let entry = try Logbook.shared.add(draft, to: baby, in: context)
-            offerUndo(message) {
-                // Already gone if the partner deleted it first.
-                if entry.managedObjectContext != nil { try Logbook.shared.delete(entry, in: context) }
-            }
+            let logged = LoggedEntry(try Logbook.shared.add(draft, to: baby, in: context))
+            offerUndo(message) { try Logbook.shared.takeBack(logged, in: context) }
         }
     }
 
@@ -622,20 +619,22 @@ private struct TodayContent: View {
     }
 
     private func endNursing(_ entry: LogEntry) {
-        let stopped = StoppedTimers(.nursing, for: baby, in: context)
+        var stopped = StoppedTimers(.nursing, for: baby, in: context)
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
-            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
+            stopped.noteEnds()
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
     }
 
     private func endSleep(_ shown: LogEntry) {
-        let stopped = StoppedTimers(.sleep, for: baby, in: context)
+        var stopped = StoppedTimers(.sleep, for: baby, in: context)
         attempt {
             let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
-            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
+            stopped.noteEnds()
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
