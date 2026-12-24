@@ -17,6 +17,7 @@ final class OldNumbersTests: XCTestCase {
         baby = try logbook.createBaby(name: "Olivia", birthDate: now, in: context)
     }
     override func tearDown() {
+        ViewOnlyLog.remember(nil)
         (logbook, baby) = (nil, nil)
     }
 
@@ -28,5 +29,28 @@ final class OldNumbersTests: XCTestCase {
         XCTAssertEqual(ControlState.named("Awake", "Anne Marie Jo"), "Anne Marie… · Awake", "no space before the dots")
         for name in ["Olivia", "Maximilianus"] { XCTAssertEqual(ControlState.named("Awake", name), "\(name) · Awake") }
         XCTAssertEqual(ControlState.named("Awake", nil), "Awake")
+    }
+
+    // MARK: A parent who may only look
+
+    func testControlsDoNotOfferWhatCannotBeSaved() throws {
+        ViewOnlyLog.remember(baby)
+        var state = ControlState.load(logbook: logbook, context: context, now: now)
+        XCTAssertEqual(state.bottleValue, "View only")
+        XCTAssertEqual(state.nursingValue, "View only")
+        XCTAssertEqual(state.sleepValue, "Awake", "that is something to look at")
+        try logbook.startNursing(side: .left, for: baby, in: context)
+        state = ControlState.load(logbook: logbook, context: context)
+        XCTAssertTrue(state.nursingValue.contains("since"), state.nursingValue)
+
+        ViewOnlyLog.remember(nil)
+        XCTAssertNotEqual(ControlState.load(logbook: logbook, context: context, now: now).bottleValue, "View only", "her partner let everyone make changes")
+    }
+
+    func testOneLogToLookAtSaysNothingAboutTheOther() throws {
+        let other = try logbook.createBaby(name: "Emma", birthDate: now, in: context)
+        ViewOnlyLog.remember(other)
+        XCTAssertFalse(ViewOnlyLog.isShown(baby))
+        XCTAssertTrue(ViewOnlyLog.isShown(other))
     }
 }

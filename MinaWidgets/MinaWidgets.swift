@@ -32,6 +32,7 @@ struct MinaSnapshot {
     var unit = Prefs.unit
     var hasBaby = false
     var goalLine = ""          // "5/8 feeds · 4/6 wet · 9h/15h"
+    var viewOnly = false       // see `ViewOnlyLog`
 
     /// The log read once, then summed up for each date, so an entry drawn after
     /// midnight counts the new day and a running nap keeps adding up.
@@ -60,6 +61,7 @@ struct MinaSnapshot {
                 snapshot.babyName = baby.displayName
                 snapshot.name = name
                 snapshot.tapBaby = tapBaby
+                snapshot.viewOnly = ViewOnlyLog.isShown(baby)
                 snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
                 snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
@@ -255,7 +257,9 @@ struct QuickLogWidgetView: View {
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
                 }
             }
-            if snap.hasBaby {
+            if snap.viewOnly {
+                Text("You can only view this log.").font(.mina(.caption)).foregroundStyle(MinaTheme.textSecondary)
+            } else if snap.hasBaby {
                 HStack(spacing: 8) {
                     WidgetButton(intent: WidgetLogBottleIntent(baby: snap.tapBaby, milliliters: snap.lastBottleML), title: snap.unit.format(ml: snap.lastBottleML), spoken: "Log a bottle", symbol: "waterbottle.fill", color: MinaTheme.bottle)
                     WidgetButton(intent: WidgetLogPeeIntent(baby: snap.tapBaby), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
