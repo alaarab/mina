@@ -33,6 +33,8 @@ struct MinaSnapshot {
     var hasBaby = false
     var goalLine = ""          // "5/8 feeds · 4/6 wet · 9h/15h"
     var viewOnly = false       // see `ViewOnlyLog`
+    /// In place of the totals, on a widget iOS hasn't redrawn for hours: they can be yesterday's.
+    var notSince: String?
 
     /// The log read once, then summed up for each date, so an entry drawn after
     /// midnight counts the new day and a running nap keeps adding up.
@@ -62,6 +64,7 @@ struct MinaSnapshot {
                 snapshot.name = name
                 snapshot.tapBaby = tapBaby
                 snapshot.viewOnly = ViewOnlyLog.isShown(baby)
+                snapshot.notSince = WidgetTimeline.notSince(first, at: date)
                 snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
                 snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
@@ -112,9 +115,9 @@ struct MinaProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MinaEntry>) -> Void) {
         let now = Date.now
-        let entries = MinaSnapshot.load(at: WidgetTimeline.dates(from: now, also: WidgetTap.problem(at: now)?.until))
+        let entries = MinaSnapshot.load(at: WidgetTimeline.dates(from: now, also: WidgetTap.problem(at: now)?.until) + [WidgetTimeline.late(from: now)])
         let hasLog = entries.contains { $0.snapshot.hasBaby }
-        completion(Timeline(entries: entries, policy: hasLog ? .atEnd : .after(now.addingTimeInterval(WidgetTimeline.retryAfter))))
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(hasLog ? WidgetTimeline.length : WidgetTimeline.retryAfter))))
     }
 }
 
@@ -141,7 +144,8 @@ private extension MinaSnapshot {
     }
 
     var totals: String {
-        goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
+        if let notSince { return notSince }
+        return goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
@@ -225,7 +229,9 @@ struct StatusWidgetView: View {
                 }
                 if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 Spacer(minLength: 0)
-                if snap.hasBaby {
+                if let notSince = snap.notSince {
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
+                } else if snap.hasBaby {
                     Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                     Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
@@ -249,7 +255,10 @@ struct QuickLogWidgetView: View {
                     if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
                 Spacer()
-                if snap.hasBaby {
+                if let notSince = snap.notSince {
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
+                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
+                } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
                         Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()

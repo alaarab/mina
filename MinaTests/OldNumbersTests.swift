@@ -21,6 +21,18 @@ final class OldNumbersTests: XCTestCase {
         (logbook, baby) = (nil, nil)
     }
 
+    // MARK: A widget that wasn't redrawn
+
+    /// Drawn at 6 PM, seen at 7 the next morning: yesterday's "8 feeds" stood there as today's.
+    func testAWidgetThatIsBehindSaysSinceWhen() {
+        let dates = WidgetTimeline.dates(from: now) + [WidgetTimeline.late(from: now)]
+        XCTAssertEqual(dates, dates.sorted())
+        XCTAssertGreaterThan(WidgetTimeline.late(from: now), now.addingTimeInterval(WidgetTimeline.length), "iOS gets some time to redraw it")
+        for date in dates.dropLast() { XCTAssertNil(WidgetTimeline.notSince(now, at: date)) }
+        // Not "yesterday": this stands there until it's redrawn, however long that takes.
+        XCTAssertEqual(WidgetTimeline.notSince(now, at: dates.last!), "Not updated since Wed \(Format.time(now))")
+    }
+
     // MARK: Names
 
     /// One line, cut off at the end, and the end is what a parent looks for.

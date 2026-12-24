@@ -298,9 +298,20 @@ enum WidgetTap {
 /// When a widget redraws without being told to: every half hour, because a
 /// running nap moves the totals, and at midnight, when they start again.
 enum WidgetTimeline {
+    /// How long a timeline lasts before the widget asks for the next.
+    static let length: TimeInterval = 4 * 3600
+
+    /// iOS decides when a widget is redrawn, and the last entry stands there until
+    /// then. One from 6 PM still had yesterday's totals up at breakfast, as today's.
+    static func late(from drawn: Date) -> Date { drawn.addingTimeInterval(length + 3600) }
+
+    /// "Not updated since Tue 6:15 PM", in place of the totals from `late` on.
+    static func notSince(_ drawn: Date, at date: Date) -> String? {
+        date < late(from: drawn) ? nil : "Not updated since \(drawn.formatted(.dateTime.weekday(.abbreviated))) \(Format.time(drawn))"
+    }
+
     /// `also` is when something else shown runs out.
     static func dates(from now: Date, also: Date? = nil, calendar: Calendar = .current) -> [Date] {
-        let length: TimeInterval = 4 * 3600
         let dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         let extra = [midnight, also].compactMap { $0 }.filter { $0 > now && $0 < now.addingTimeInterval(length) }
