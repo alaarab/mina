@@ -125,4 +125,55 @@ final class AskTests: XCTestCase {
         XCTAssertEqual(text, "Parent: q3\nYou: a3\nParent: q4\nYou: a4\nParent: q5\nYou: a5")
         XCTAssertEqual(AskContext.history([]), "")
     }
+
+    // MARK: Questions that can't wait for a model
+
+    private let newborn = Guidance.stage(forAgeDays: 20)
+    private let toddler = Guidance.stage(forAgeDays: 600)
+
+    func testFeverInANewbornGetsTheGuidesOwnWords() {
+        let rule = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night."
+        for question in ["She has a fever, what do I do?", "her temp is 101", "Temperature 38.2 is that ok", "she feels hot", "is 100.6 degrees bad"] {
+            XCTAssertEqual(AskSafety.help(for: question, stage: newborn), [rule], question)
+        }
+        XCTAssertEqual(AskSafety.help(for: "She has a fever", stage: toddler), [Guidance.olderCallTheDoctor[1]], "the three-month rule isn't a toddler's")
+    }
+
+    func testEachWarningSignFindsItsLine() {
+        let expected = [
+            "she isn't breathing right": "Breathing fast",
+            "why are her lips blue": "Blue or grey lips",
+            "she's turning a bit gray": "Blue or grey lips",
+            "she won\u{2019}t wake up to eat": "Won't wake for feeds",
+            "She seems floppy": "Won't wake for feeds",
+            "she threw up green stuff": "Forceful or green vomiting",
+            "has she had enough wet diapers": "Fewer than 6 wet diapers",
+            "her eyes look yellow": "Yellow skin or eyes",
+            "Her poop is white": "White, red, or black stool",
+            "she won't stop crying": "Crying that can't be settled",
+        ]
+        for (question, line) in expected {
+            XCTAssertTrue(AskSafety.help(for: question, stage: newborn).contains { $0.hasPrefix(line) }, question)
+        }
+        XCTAssertEqual(AskSafety.help(for: "trouble breathing", stage: toddler), [Guidance.olderCallTheDoctor[0]])
+        XCTAssertFalse(AskSafety.help(for: "She has a fever", stage: nil).isEmpty, "no birthday yet still gets the newborn lines")
+    }
+
+    /// Shown for everything, the card would stop being read.
+    func testOrdinaryQuestionsGetNoWarning() {
+        for question in ["How is her sleep trending?", "Is she eating enough for her age?", "Anything I should mention to the pediatrician?",
+                         "What was her longest stretch this week?", "How much breast milk did she have?", "when did she last poop", "is yellow poop normal",
+                         "did she sleep in the blue bassinet"] {
+            XCTAssertEqual(AskSafety.help(for: question, stage: newborn), [], question)
+        }
+    }
+
+    /// Reworded lines in the guide must not quietly stop matching.
+    func testEveryGuideLineCanBeReached() {
+        let questions = ["fever", "breathing", "blue lips", "won't wake", "vomiting", "not peeing", "yellow skin", "black poop", "won't stop crying"]
+        for stage in [newborn, toddler] {
+            let lines = stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
+            XCTAssertEqual(Set(questions.flatMap { AskSafety.help(for: $0, stage: stage) }), Set(lines))
+        }
+    }
 }

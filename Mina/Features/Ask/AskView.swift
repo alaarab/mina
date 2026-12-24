@@ -9,8 +9,13 @@ private struct AskMessage: Identifiable {
     let id = UUID()
     let role: Role
     var text: String
+    /// The guide's own lines when the question was about a warning sign.
+    var help: [String] = []
     var streaming = false
     var error: String?
+
+    /// What the speaker reads: the guide first, then the answer.
+    var aloud: String { (help + [text]).joined(separator: " ") }
 }
 
 struct AskView: View {
@@ -71,7 +76,7 @@ struct AskView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if messages.isEmpty { emptyState }
-                    if let unavailable { notice(unavailable) }
+                    if let unavailable { notice(unavailable + " What's typical at her age and when to get help are in the Guide tab.") }
                     ForEach(messages) { message in
                         AskMessageRow(message: message).id(message.id)
                     }
@@ -161,7 +166,7 @@ struct AskView: View {
                 Button {
                     speaks.toggle()
                     if !speaks { speaker.stop() }
-                    else if let last = messages.last(where: { $0.role == .mina && !$0.text.isEmpty }), !streaming { speaker.speak(last.text) }
+                    else if let last = messages.last(where: { $0.role == .mina && !$0.text.isEmpty }), !streaming { speaker.speak(last.aloud) }
                 } label: {
                     Image(systemName: speaks ? "speaker.wave.2.fill" : "speaker.slash")
                         .font(.callout.weight(.medium))
@@ -282,7 +287,7 @@ struct AskView: View {
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
-        let reply = AskMessage(role: .mina, text: "", streaming: true)
+        let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), streaming: true)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
@@ -307,14 +312,15 @@ struct AskView: View {
         }
     }
 
-    /// Ends a reply, and reads it aloud if it got to its end. `stop()` may have
+    /// Ends a reply and reads it aloud: the guide's lines even if the model
+    /// failed or refused, which it can for a medical question. `stop()` may have
     /// settled the reply already, or a new chat cleared it: then this does
     /// nothing, so a cancelled answer winding down can't cut off or speak over
     /// the one that replaced it, or talk after Ask has closed.
     private func finish(_ id: UUID, error: String? = nil) {
         guard let reply = messages.first(where: { $0.id == id }), reply.streaming else { return }
         update(id) { $0.streaming = false; $0.error = error }
-        if speaks, error == nil { speaker.speak(reply.text) }
+        if speaks, error == nil || !reply.help.isEmpty { speaker.speak(reply.aloud) }
     }
 
     /// Stops the answer and keeps whatever arrived.
@@ -357,6 +363,7 @@ private struct AskMessageRow: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
+                    if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
                     if message.streaming { AskCaret() }
                     if let error = message.error {
@@ -373,6 +380,31 @@ private struct AskMessageRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(message.role == .you ? "Your question" : "Answer")
+    }
+}
+
+/// The guide's "when to get help" lines, above whatever the model has to say.
+private struct AskHelpCard: View {
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("When to get help", systemImage: "phone.fill")
+                .font(.mina(.headline))
+                .foregroundStyle(MinaTheme.danger)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.mina(.body))
+                    .foregroundStyle(MinaTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("From the Guide")
+                .font(.mina(.caption))
+                .foregroundStyle(MinaTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard(padding: 14)
+        .accessibilityElement(children: .combine)
     }
 }
 

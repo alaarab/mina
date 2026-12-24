@@ -51,6 +51,7 @@ enum AskContext {
     Quote the averages and times given; do not work out your own. Today is not over, so never judge today's totals against a whole day. \
     A day with nothing logged means nobody wrote it down, not that nothing happened. \
     Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
+    If the question touches anything under "When to get help", say that first. \
     Never diagnose, never give a medicine dose, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so.
     """
 

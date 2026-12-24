@@ -32,6 +32,7 @@ SOURCES = [
     'Mina/Data/Summary.swift',
     'Mina/Design/Accessibility.swift',
     'Mina/Features/Ask/AskContext.swift',
+    'Mina/Features/Ask/AskSafety.swift',
     'Mina/Guide/Guidance.swift',
 ]
 # Logic that shares a file with a view, a store or a notification.
