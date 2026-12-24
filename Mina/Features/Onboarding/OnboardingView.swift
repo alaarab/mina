@@ -18,6 +18,9 @@ struct OnboardingView: View {
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
     @State private var error: String?
     @State private var created = false
+    /// Logs that are gone while their backup is here. None on a first install.
+    @State private var lost: [LostLog] = []
+    @State private var isPuttingBack = false
     @ScaledMetric(relativeTo: .largeTitle) private var hero = 72.0
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
@@ -43,9 +46,14 @@ struct OnboardingView: View {
                     if waiting || isJoining {
                         inviteSteps
                     } else {
-                        invitePrompt
-                        usedBefore
-                        newLog
+                        if !lost.isEmpty { LostLogCard(logs: lost, isWorking: $isPuttingBack) }
+                        Group {
+                            invitePrompt
+                            // The card says the same of a log it has a backup of.
+                            if lost.isEmpty { usedBefore }
+                            newLog
+                        }
+                        .disabled(isPuttingBack)
                     }
                 }
                 .padding(20)
@@ -63,6 +71,7 @@ struct OnboardingView: View {
             VisitReminders.refresh(in: context)
             WeeklyDigest.schedule(in: context)
         }
+        .task { lost = await LostLog.find() }
         // Signing in to iCloud happens in Settings; notice it on the way back.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await sync.refreshAccount() } }
@@ -111,6 +120,7 @@ struct OnboardingView: View {
                 Text("2. On this phone: open the invite in Messages.")
                 Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
             }
+            if !lost.isEmpty { Text(LostLogWords.whileJoining) }
             Divider()
             if sync.accountStatus == .noAccount {
                 Label("This phone isn't signed in to iCloud, so the shared log can't arrive. Sign in at the top of the phone's own Settings app, then open the invite again.", systemImage: "exclamationmark.icloud")

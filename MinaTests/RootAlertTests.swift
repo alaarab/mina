@@ -24,6 +24,7 @@ final class RootAlertTests: XCTestCase {
         var error: String? = "Offline", result: String? = "3 entries moved into the shared log."
         func next() -> RootAlert? { RootAlert.next(sharingError: error, mergeError: nil, mergeResult: result, offer: offer) }
         XCTAssertEqual(next(), .sharing("Offline"))
+        XCTAssertEqual(RootAlert.next(sharingError: nil, mergeError: nil, mergeResult: result, offer: offer, backup: "2 of 3"), .backup("2 of 3"))
         error = nil
         XCTAssertEqual(next(), .merged("3 entries moved into the shared log."))
         result = nil
