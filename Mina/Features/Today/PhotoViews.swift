@@ -14,18 +14,22 @@ import UIKit
 /// an x to remove it; tapping the picture opens the viewer.
 struct PhotoAttachment: View {
     @Binding var photo: EntryPhoto?
+    /// True while a picture is being fetched and shrunk, which can take a while
+    /// from iCloud Photos; saving has to wait for it or the picture is lost.
+    @Binding var preparing: Bool
     var tint: Color = MinaTheme.accent
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var choosing = false
     @State private var takingPhoto = false
     @State private var viewing = false
-    @State private var preparing = false
+    @State private var failed = false
+    @State private var job: Task<Void, Never>?
 
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
             if let photo, let image = UIImage(data: photo.full) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(uiImage: image)
@@ -56,8 +60,9 @@ struct PhotoAttachment: View {
                         Text("Photo attached").font(.mina(.subheadline, weight: .medium)).foregroundStyle(MinaTheme.text)
                         Text("Location and camera details are removed before it syncs.")
                             .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
-                        Button { choosing = true } label: { Text("Replace").frame(minHeight: 44) }
+                        Button { choosing = true } label: { Text(preparing ? "Replacing…" : "Replace").frame(minHeight: 44) }
                             .font(.mina(.subheadline, weight: .semibold)).tint(tint)
+                            .disabled(preparing)
                             .accessibilityLabel("Replace photo")
                     }
                     Spacer(minLength: 0)
@@ -77,11 +82,22 @@ struct PhotoAttachment: View {
                 .disabled(preparing)
                 .accessibilityIdentifier("add-photo")
             }
+            if preparing {
+                // A picture still in iCloud can hang on a bad connection; the note mustn't hang with it.
+                Button { job?.cancel(); preparing = false } label: { Text("Skip this photo").frame(minHeight: 44) }
+                    .buttonStyle(.borderless)
+                    .font(.mina(.subheadline, weight: .semibold)).tint(tint)
+            }
+            if failed {
+                Text("That photo couldn't be added. Try again, or choose another.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.danger)
+            }
         }
         .photosPicker(isPresented: $choosing, selection: $pickerItem, matching: .images, photoLibrary: .shared())
         .fullScreenCover(isPresented: $takingPhoto) {
             CameraPicker { image in
-                if let image { prepare { PhotoStore.prepare(image) } }
+                // The resize runs off the main thread; a 12 MP frame takes a moment.
+                if let image { add { await Task.detached(priority: .userInitiated) { PhotoStore.prepare(image) }.value } }
             }
             .ignoresSafeArea()
         }
@@ -91,22 +107,22 @@ struct PhotoAttachment: View {
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             pickerItem = nil
-            preparing = true
-            Task {
+            add {
                 let data = try? await item.loadTransferable(type: Data.self)
-                let prepared = await Task.detached(priority: .userInitiated) { data.flatMap(PhotoStore.prepare(data:)) }.value
-                withAnimation(.snappy) { photo = prepared ?? photo }
-                preparing = false
+                return await Task.detached(priority: .userInitiated) { data.flatMap(PhotoStore.prepare(data:)) }.value
             }
         }
     }
 
-    /// Runs the resize off the main thread; a 12 MP camera frame takes a moment.
-    private func prepare(_ work: @escaping @Sendable () -> EntryPhoto?) {
+    /// Keeps the picture there was when the new one can't be read, and says so.
+    private func add(_ prepare: @escaping () async -> EntryPhoto?) {
         preparing = true
-        Task {
-            let prepared = await Task.detached(priority: .userInitiated, operation: work).value
+        failed = false
+        job = Task {
+            let prepared = await prepare()
+            guard !Task.isCancelled else { return }
             withAnimation(.snappy) { photo = prepared ?? photo }
+            failed = prepared == nil
             preparing = false
         }
     }

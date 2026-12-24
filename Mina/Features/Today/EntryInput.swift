@@ -1,0 +1,124 @@
+import Foundation
+
+/// The rules behind the logging sheets and the editor, kept free of SwiftUI
+/// and Core Data so they can be tested on their own.
+enum EntryInput {
+    // MARK: Numbers
+
+    /// Reads what the decimal pad types in any region: "4.5", "4,5", "٤٫٥".
+    /// Nil when it isn't one plain number, zero for a lone separator on the
+    /// way to ".5".
+    static func number(_ text: String) -> Double? {
+        var plain = ""
+        for character in text.trimmingCharacters(in: .whitespaces) {
+            if let digit = character.wholeNumberValue, (0...9).contains(digit) {
+                plain += String(digit)
+            } else if ".,٫".contains(character), !plain.contains(".") {
+                plain += "."
+            } else {
+                return nil
+            }
+        }
+        return plain == "." ? 0 : Double(plain)
+    }
+
+    /// How a number field shows a value; zero is left to the placeholder.
+    static func text(_ value: Double) -> String { value == 0 ? "" : VolumeUnit.trim(value) }
+
+    /// One keystroke in a number field: what it should show, and the value it
+    /// now stands for. An emptied field is zero, not the number that was there
+    /// before; a keystroke that makes no number is taken back.
+    static func typed(_ text: String, replacing old: String, maximum: Double) -> (text: String, value: Double) {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { return ("", 0) }
+        guard let value = number(text) else {
+            return number(old).map { (old, min($0, maximum)) } ?? ("", 0)
+        }
+        return value > maximum ? (VolumeUnit.trim(maximum), maximum) : (text, value)
+    }
+
+    // MARK: Temperature
+
+    /// The tenth of a degree on screen. Stepping by 0.1 drifts, so 98.6 stepped
+    /// up to "100.4" is really 100.3999….
+    static func tenths(_ value: Double) -> Double { (value * 10).rounded() / 10 }
+
+    /// A stored temperature the way a thermometer showed it; zero when there is none.
+    static func reading(celsius: Double, imperial: Bool) -> Double {
+        celsius > 0 ? tenths(imperial ? celsius * 9 / 5 + 32 : celsius) : 0
+    }
+
+    /// Whether the reading on screen is at the guide's line for a call to the
+    /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
+    static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
+        tenths(displayed) >= (imperial ? 100.4 : 38)
+    }
+
+    // MARK: Times
+
+    /// When a session of this length started, given that it is already over.
+    /// No chosen start means "she just finished", so it counts back from now.
+    static func finishedStart(_ chosen: Date?, length: TimeInterval, now: Date) -> Date {
+        let latest = now.addingTimeInterval(-length)
+        return min(chosen ?? latest, latest)
+    }
+
+    /// A running nursing timer's side log ("left:1000|right:1600") after its
+    /// start, or the side it started on, was corrected. The first stamp has to
+    /// follow the start, or the split at the end wouldn't add up.
+    static func sideLog(_ log: String, start: Date, side: String?) -> String {
+        var segments = log.split(separator: "|").map(String.init)
+        guard let first = segments.first?.split(separator: ":").first else { return log }
+        segments[0] = "\(side ?? String(first)):\(Int(start.timeIntervalSince1970))"
+        return segments.joined(separator: "|")
+    }
+}
+
+/// Weight, length and head in the family's units, as the fields show them. A
+/// measurement nobody touched gives back exactly what was stored, so opening an
+/// entry to fix one never rounds the others.
+struct GrowthInput: Equatable {
+    struct Fields: Equatable {
+        var pounds = 0.0
+        var ounces = 0.0
+        var kilograms = 0.0
+        var length = 0.0
+        var head = 0.0
+    }
+
+    let unit: BodyUnit
+    var fields: Fields
+    private let shown: Fields
+    private let stored: (grams: Double, length: Double, head: Double)
+
+    init(grams: Double = 0, lengthCM: Double = 0, headCM: Double = 0, unit: BodyUnit) {
+        var fields = Fields()
+        if unit.isImperial {
+            // Round before splitting, or 15.96 oz would show as "7 lb 16 oz".
+            let ounces = EntryInput.tenths(grams / Measure.gramsPerOunce)
+            fields.pounds = (ounces / 16).rounded(.down)
+            fields.ounces = EntryInput.tenths(ounces - fields.pounds * 16)
+            fields.length = (lengthCM / Measure.cmPerInch * 4).rounded() / 4
+            fields.head = (headCM / Measure.cmPerInch * 4).rounded() / 4
+        } else {
+            fields.kilograms = (grams / 10).rounded() / 100
+            fields.length = EntryInput.tenths(lengthCM)
+            fields.head = EntryInput.tenths(headCM)
+        }
+        self.unit = unit
+        self.fields = fields
+        shown = fields
+        stored = (grams, lengthCM, headCM)
+    }
+
+    var grams: Double {
+        if fields.pounds == shown.pounds, fields.ounces == shown.ounces, fields.kilograms == shown.kilograms { return stored.grams }
+        return unit.isImperial ? (fields.pounds * 16 + fields.ounces) * Measure.gramsPerOunce : fields.kilograms * 1000
+    }
+    var lengthCM: Double { fields.length == shown.length ? stored.length : Measure.cm(fromDisplay: fields.length, unit: unit) }
+    var headCM: Double { fields.head == shown.head ? stored.head : Measure.cm(fromDisplay: fields.head, unit: unit) }
+
+    /// Nothing measured: not an entry yet.
+    var isEmpty: Bool { grams <= 0 && lengthCM <= 0 && headCM <= 0 }
+
+    static func == (a: GrowthInput, b: GrowthInput) -> Bool { a.unit == b.unit && a.fields == b.fields && a.stored == b.stored }
+}
