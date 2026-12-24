@@ -24,6 +24,10 @@ struct ReportContent: Equatable {
     /// fill the lists; `growth` and `milestones` are every one so far. All are
     /// newest first.
     init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], milestones: [LogEntry], unit: VolumeUnit, calendar: Calendar = .current) {
+        // The first visit is at three to five days: no blank days from before she was
+        // born. One with something logged stays, or nobody sees that the birthday is wrong.
+        let birth = birthDate.map { calendar.startOfDay(for: $0) } ?? .distantPast
+        let stats = birth > stats.last?.day ?? .distantPast ? stats : Array(stats.drop { $0.day < birth && Self.isBlank($0) })
         func date(_ date: Date?) -> String { (date ?? .now).formatted(date: .abbreviated, time: .omitted) }
         func moment(_ entry: LogEntry) -> String { (entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened) }
 
@@ -41,7 +45,7 @@ struct ReportContent: Equatable {
             let s = stat.summary
             let day = stat.day.formatted(.dateTime.weekday(.abbreviated).day()) + (stat.isFull ? "" : "*")
             // A day nobody logged is blank, not a day without a feed.
-            guard s.feeds + s.foods + s.diapers > 0 || s.sleepSeconds > 0 else { return [day] + Array(repeating: Self.blank, count: Self.columns.count - 1) }
+            if Self.isBlank(stat) { return [day] + Array(repeating: Self.blank, count: Self.columns.count - 1) }
             return [day, "\(s.feeds)", "\(s.foods)", s.bottleML > 0 ? unit.format(ml: s.bottleML) : Self.blank, Self.duration(s.nursingSeconds),
                     "\(s.wet)", "\(s.dirty)", Self.duration(s.sleepSeconds), Self.duration(stat.longestSleep)]
         }
@@ -152,6 +156,10 @@ struct ReportContent: Equatable {
             }
         }
         return (Section(title: "Development: the CDC's list for \(list.age)", lines: lines, footnote: Development.aboutMilestones), ticked)
+    }
+
+    private static func isBlank(_ stat: DayStat) -> Bool {
+        stat.summary.feeds + stat.summary.foods + stat.summary.diapers == 0 && stat.summary.sleepSeconds <= 0
     }
 
     /// `Format.duration` calls nothing "<1m", which on paper reads as a baby who didn't sleep.

@@ -10,10 +10,11 @@ final class GermanPhoneUITests: XCTestCase {
         // On a log of its own, or the units would be the ones the last test left.
         app.launchArguments = ["-fresh-install", "-seed-demo", "-seed-days", "20", "-appearance", "light", "-AppleLanguages", "(de-DE)", "-AppleLocale", "de_DE"]
         app.launch()
-        let bottle = app.buttons["quick-log-bottle"]
-        XCTAssertTrue(bottle.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.navigationBars["Mina"].waitForExistence(timeout: 30))
         keep(app.screenshot(), "Germany, Today")
 
+        // Below the screen, where the list has nothing yet until it is scrolled.
+        let bottle = app.buttons["quick-log-bottle"]
         scroll(to: bottle, in: app)
         type("87,5", in: "Amount in milliliters", openedBy: bottle, saveWith: "Save bottle")
         for (kind, field, number) in [("Temperature", "Reading in degrees Celsius", "37,4"), ("Growth", "Weight in kilograms", "4,35")] {

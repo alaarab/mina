@@ -37,7 +37,7 @@ enum Shifts {
         deviceID == Prefs.deviceID || !isUnnamed(name) && isMyName(name)
     }
 
-    private static func isMine(_ block: ShiftBlock) -> Bool { isMe(block.deviceID, block.name) }
+    static func isMine(_ block: ShiftBlock) -> Bool { isMe(block.deviceID, block.name) }
 
     /// This parent tapped "I'm on", here or on another phone of theirs. By name
     /// too, like the blocks: tapped on a phone since replaced, it rang nowhere.
@@ -103,6 +103,7 @@ enum Shifts {
         request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND deviceID != %@ AND startedAt >= %@",
                                         baby, Prefs.deviceID, now.addingTimeInterval(-partnerSpan) as NSDate)
         request.fetchLimit = 50
-        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") }
+        let gone = SharingEnded.phones(without: baby)
+        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") && !gone.contains($0.deviceID ?? "") }
     }
 }
