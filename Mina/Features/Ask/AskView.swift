@@ -202,7 +202,7 @@ struct AskView: View {
                 Button { streaming ? stop() : ask(question) } label: {
                     Image(systemName: streaming ? "stop.fill" : "arrow.up")
                         .font((streaming ? Font.footnote : .body).weight(.semibold))
-                        .foregroundStyle(sendEnabled ? Color.white : MinaTheme.textMuted)
+                        .foregroundStyle(sendEnabled ? MinaTheme.onFill : MinaTheme.textMuted)
                         .frame(width: 36, height: 36)
                         .background(sendEnabled ? MinaTheme.accent : MinaTheme.border, in: Circle())
                         .frame(width: 44, height: 44)

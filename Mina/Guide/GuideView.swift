@@ -254,7 +254,7 @@ struct GuidePill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if isCurrent { Circle().fill(isSelected ? .white : MinaTheme.accent).frame(width: 6, height: 6).accessibilityHidden(true) }
+                if isCurrent { Circle().fill(isSelected ? MinaTheme.onFill : MinaTheme.accent).frame(width: 6, height: 6).accessibilityHidden(true) }
                 Text(title)
             }
             .font(.mina(.subheadline, weight: .semibold))
@@ -262,7 +262,7 @@ struct GuidePill: View {
             .padding(.vertical, 8)
             .background(isSelected ? MinaTheme.accent : MinaTheme.card, in: Capsule())
             .overlay(Capsule().strokeBorder(isSelected ? .clear : MinaTheme.border, lineWidth: 1))
-            .foregroundStyle(isSelected ? .white : MinaTheme.text)
+            .foregroundStyle(isSelected ? MinaTheme.onFill : MinaTheme.text)
             .padding(.vertical, 4)
             .frame(minHeight: 44)
             .contentShape(Rectangle())

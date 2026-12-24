@@ -132,6 +132,7 @@ struct OnboardingView: View {
             Text("Start \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "the" : name + "'s") log")
                 .font(.mina(.headline))
                 .frame(maxWidth: .infinity)
+                .fillLabel()
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)

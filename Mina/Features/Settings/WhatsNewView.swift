@@ -72,7 +72,7 @@ struct WhatsNewView: View {
                     }
                     if onlyNewest {
                         Button { Changelog.markSeen(); dismiss() } label: {
-                            Text("Got it").font(.mina(.headline)).frame(maxWidth: .infinity)
+                            Text("Got it").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                         }
                         .buttonStyle(.borderedProminent).controlSize(.large)
                     }
