@@ -29,4 +29,19 @@ final class WatchStatusTests: XCTestCase {
         XCTAssertEqual(status["lastFeedTitle"] as? String, "No feeds yet")
         XCTAssertNil(logbook.watchStatus(for: baby, in: context, now: start.addingTimeInterval(25 * 3600))["sleepingSince"])
     }
+
+    func testTheWatchIsToldItMayOnlyLook() throws {
+        let baby = try logbook.createBaby(name: "Olivia", birthDate: .now, in: context)
+        let other = UUID()
+        func tap(_ id: UUID?) -> [String: Any] {
+            ["action": "pee", "babyID": id?.uuidString ?? "", "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970]
+        }
+        XCTAssertNil(logbook.watchStatus(for: baby, in: context)["viewOnly"], "her own log")
+        XCTAssertNil(logbook.watchStatus(for: baby, in: context, kept: [tap(baby.id)])["notSaved"], "this one is tried again")
+
+        let looking = logbook.watchStatus(for: baby, in: context, viewOnly: true, kept: [tap(other)])
+        XCTAssertEqual(looking["viewOnly"] as? Bool, true)
+        XCTAssertNil(looking["notSaved"], "that tap was for another log")
+        XCTAssertEqual(logbook.watchStatus(for: baby, in: context, viewOnly: true, kept: [tap(baby.id)])["notSaved"] as? Bool, true)
+    }
 }

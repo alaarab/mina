@@ -42,14 +42,15 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         let context = suppliedContext ?? PersistenceController.shared.container.viewContext
         let babyID = baby?.objectID
-        context.perform {
+        context.perform { [kept] in
             let requestedBaby: Baby? = babyID.flatMap { id in
                 (try? context.existingObject(with: id)) as? Baby
             }
             let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context)
             // A log that can't be opened yet still has its baby.
             guard baby != nil || PersistenceController.shared.loadError == nil else { return }
-            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context))
+            let waiting = kept.isEmpty ? [] : kept.update(handled: Self.handled)
+            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context, kept: waiting))
         }
     }
 
