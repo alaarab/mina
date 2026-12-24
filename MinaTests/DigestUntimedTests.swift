@@ -59,6 +59,17 @@ final class DigestUntimedTests: XCTestCase {
         XCTAssertTrue(text.contains("longest stretch 40m"), text)
     }
 
+    /// Back to nursing after a week of bottles: she isn't drinking less.
+    func testFewerBottlesAreNotLessMilk() throws {
+        try bottles(5...12)
+        for day in 13...19 {
+            var draft = EntryDraft(kind: .nursing, startedAt: try at(day, 9))
+            draft.endedAt = draft.startedAt.addingTimeInterval(900)
+            try logbook.add(draft, to: baby, in: context, save: false)
+        }
+        XCTAssertEqual(try digest(), "Mina this week: 7 feeds. Versus last week: down 720 ml a day by bottle.")
+    }
+
     /// Nor is there then a daily number to explain.
     func testANursedWeekWithOneNap() throws {
         for day in 14...19 { try logbook.add(EntryDraft(kind: .diaper, startedAt: try at(day, 9)), to: baby, in: context, save: false) }

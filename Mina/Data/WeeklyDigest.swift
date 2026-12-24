@@ -50,7 +50,7 @@ enum WeeklyDigest {
     /// Fewer full days than this say more about the logging than about her week.
     private static let comparableNights = 3
 
-    /// "Mina this week: 52 feeds, 17 oz a day by bottle, 41 wet and 12 dirty diapers, 14h 20m of sleep a day, longest stretch 5h 10m. Versus last week: up 2 oz a day."
+    /// "Mina this week: 52 feeds, 17 oz a day by bottle, 41 wet and 12 dirty diapers, 14h 20m of sleep a day, longest stretch 5h 10m. Versus last week: up 2 oz a day by bottle."
     ///
     /// What wasn't logged is left out, not counted as zero.
     static func text(this: Summary, last: Summary?, unit: VolumeUnit, babyName: String) -> String {
@@ -71,7 +71,7 @@ enum WeeklyDigest {
         if let last, min(this.nights, last.nights) >= comparableNights {
             var deltas: [String] = []
             let mlDelta = this.bottleMLPerDay - last.bottleMLPerDay
-            if abs(mlDelta) >= 15 { deltas.append("\(mlDelta > 0 ? "up" : "down") \(unit.format(ml: abs(mlDelta))) a day") }
+            if abs(mlDelta) >= 15 { deltas.append("\(mlDelta > 0 ? "up" : "down") \(unit.format(ml: abs(mlDelta))) a day by bottle") }
             let sleepDelta = this.sleepPerDay - last.sleepPerDay
             // The longest of a week needs those nights as much as the average does.
             let isComparable = min(this.sleepNights, last.sleepNights) >= comparableNights
