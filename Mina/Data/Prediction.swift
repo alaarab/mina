@@ -24,9 +24,18 @@ enum Predictor {
     /// the alarm, the way it did when she was a newborn.
     private static let rhythmSpan: TimeInterval = 3 * 86_400
 
+    /// Nil once the guess is spent. When a whole further interval has gone by
+    /// the feed after it was due too, so the likelier story is one nobody
+    /// logged. The time since her last feed, which is a fact, says it better.
+    ///
     /// Feed start times, newest first.
     static func nextFeed(feedTimes: [Date], stage: GuideStage?, now: Date = .now) -> FeedPrediction? {
-        guard let last = feedTimes.first else { return nil }
+        guard let last = feedTimes.first, let (interval, basis) = rhythm(feedTimes: feedTimes, last: last, stage: stage),
+              now < last.addingTimeInterval(2 * interval) else { return nil }
+        return FeedPrediction(expectedAt: last.addingTimeInterval(interval), interval: interval, basis: basis)
+    }
+
+    private static func rhythm(feedTimes: [Date], last: Date, stage: GuideStage?) -> (interval: TimeInterval, basis: String)? {
         let recent = Array(feedTimes.prefix(9).filter { last.timeIntervalSince($0) <= rhythmSpan })
         var intervals: [TimeInterval] = []
         for index in 0..<(recent.count - 1) {
@@ -38,12 +47,11 @@ enum Predictor {
             let median = sorted.count % 2 == 0
                 ? (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
                 : sorted[sorted.count / 2]
-            return FeedPrediction(expectedAt: last.addingTimeInterval(median), interval: median, basis: "her last \(intervals.count + 1) feeds")
+            return (median, "her last \(intervals.count + 1) feeds")
         }
         guard let stage, let feeds = stage.expectation.feedsPerDay else { return nil }
         let perDay = Double(feeds.lowerBound + feeds.upperBound) / 2
-        let interval = 86_400 / perDay
-        return FeedPrediction(expectedAt: last.addingTimeInterval(interval), interval: interval, basis: "typical for \(stage.title.lowercased())")
+        return (86_400 / perDay, "typical for \(stage.title.lowercased())")
     }
 
     /// How long she can comfortably stay awake at this age.
@@ -56,18 +64,21 @@ enum Predictor {
         }
     }
 
+    /// Nil once the guess is spent. Plenty of babies outstay one wake window;
+    /// by the end of a third, she has slept and nobody logged it.
     static func nextNap(lastWake: Date?, ageDays: Int?, now: Date = .now, stage: GuideStage? = nil) -> NapPrediction? {
         guard let lastWake, let ageDays, ageDays >= 0 else { return nil }
         if let stage { guard stage.startMonth == nil else { return nil } }
         else { guard ageDays < 183 else { return nil } }
         let window = wakeWindow(ageDays: ageDays)
+        guard now < lastWake.addingTimeInterval(3 * window) else { return nil }
         return NapPrediction(expectedAt: lastWake.addingTimeInterval(window), wakeWindow: window)
     }
 
-    /// "in 35m", "now", or "20m ago".
+    /// What follows "Next feed": "in 35m", "about now", or "was expected 20m ago".
     static func phrase(for date: Date, now: Date = .now) -> String {
         let delta = date.timeIntervalSince(now)
         if abs(delta) < 5 * 60 { return "about now" }
-        return delta > 0 ? "in \(Format.duration(delta))" : "\(Format.duration(-delta)) ago"
+        return delta > 0 ? "in \(Format.duration(delta))" : "was expected \(Format.duration(-delta)) ago"
     }
 }

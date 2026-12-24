@@ -45,6 +45,8 @@ struct SettingsView: View {
     @State private var csvURL: URL?
     @State private var importing = false
     @State private var backupMessage: String?
+    /// What the file buttons are busy with.
+    @State private var working: String?
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
@@ -76,11 +78,19 @@ struct SettingsView: View {
                             baby.name = trimmed
                             saveBaby()
                         }
+                        // Renamed on the other phone while this screen was open.
+                        .onChange(of: baby.name) { _, value in
+                            if let value, value != name.trimmingCharacters(in: .whitespaces) { name = value }
+                        }
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                         .onChange(of: birthDate) { _, value in
+                            guard value != baby.birthDate else { return }
                             baby.birthDate = value
-                            saveBaby()
-                            CareSchedule.scheduleReminders(for: baby, in: context)
+                            // A date that didn't save goes back, or picking it again would do nothing.
+                            if !saveBaby() { birthDate = baby.birthDate ?? value }
+                        }
+                        .onChange(of: baby.birthDate) { _, value in
+                            if let value, value != birthDate { birthDate = value }
                         }
                     Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
                 }
@@ -179,7 +189,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, moves itself every time a feed is logged, and its Log feed button records a bottle at the last amount.")
+                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
                 }
 
                 Section {
@@ -292,11 +302,15 @@ struct SettingsView: View {
                         ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share JSON backup", systemImage: "square.and.arrow.up") }
                     }
                     Button { export() } label: { Label("Export everything to a file", systemImage: "arrow.up.doc") }
+                        .disabled(working != nil)
                     if let csvURL {
                         ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share CSV", systemImage: "tablecells") }
                     }
                     Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
+                        .disabled(working != nil)
                     Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
+                        .disabled(working != nil)
+                    if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
                     if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
                 } header: {
                     Text("Backup")
@@ -319,13 +333,10 @@ struct SettingsView: View {
             .sheet(isPresented: $linkingNanit) { NanitLinkSheet().minaSheet() }
             .sheet(isPresented: $addingBaby) { AddBabySheet().minaSheet() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-                do {
-                    guard let url = try result.get().first else { return }
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let added = try Backup.importData(try Data(contentsOf: url), into: baby, in: context)
-                    backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
-                } catch { backupMessage = "Import failed: \(error.localizedDescription)" }
+                switch result {
+                case .success(let urls): if let url = urls.first { importFile(url) }
+                case .failure(let error): backupMessage = "Import failed: \(error.localizedDescription)"
+                }
             }
             .sheet(item: $sharing.item) { item in
                 CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
@@ -348,33 +359,72 @@ struct SettingsView: View {
         Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
     }
 
-    private func saveBaby() {
-        do { try context.save() } catch {
-            context.refresh(baby, mergeChanges: false)
+    /// The name is saved at every keystroke; what follows a save can wait for a pause.
+    private static let edits = Throttle(interval: 1)
+
+    @discardableResult
+    private func saveBaby() -> Bool {
+        do { try Logbook.commit(context) } catch {
             saveError = error.localizedDescription
+            return false
         }
+        // Widgets, the Watch, the digest and the visit reminders all show her name or go by her age.
+        Self.edits.call { [baby, context] in
+            Logbook.shared.didChangeEntries(for: baby, in: context)
+            CareSchedule.scheduleReminders(for: baby, in: context)
+        }
+        return true
     }
 
     // MARK: Subviews
 
     private func export() {
-        do {
-            let data = try Backup.exportData(baby: baby, in: context)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-log.json")
-            try data.write(to: url, options: .atomic)
-            exportURL = url
-            backupMessage = "Ready to share: \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))."
-        } catch { backupMessage = "Export failed: \(error.localizedDescription)" }
+        inBackground("Exporting…", failure: "Export failed") { context, baby in
+            try Self.write(try Backup.exportData(baby: baby, in: context), for: baby, as: "json")
+        } then: { file in
+            exportURL = file.url
+            backupMessage = "Ready to share: \(file.size)."
+        }
     }
 
     private func exportCSV() {
-        do {
-            let data = try Backup.csvData(baby: baby, in: context)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-log.csv")
-            try data.write(to: url, options: .atomic)
-            csvURL = url
-            backupMessage = "CSV ready: \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)). Photos remain in the JSON backup."
-        } catch { backupMessage = "CSV export failed: \(error.localizedDescription)" }
+        inBackground("Exporting…", failure: "CSV export failed") { context, baby in
+            try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
+        } then: { file in
+            csvURL = file.url
+            backupMessage = "CSV ready: \(file.size). Photos remain in the JSON backup."
+        }
+    }
+
+    private func importFile(_ url: URL) {
+        inBackground("Importing…", failure: "Import failed") { context, baby in
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            return try Backup.importData(try Data(contentsOf: url), into: baby, in: context)
+        } then: { added in
+            backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
+        }
+    }
+
+    /// With a year of photos a backup is tens of megabytes, so files are read
+    /// and written away from the main thread, one at a time.
+    private func inBackground<Output>(_ title: String, failure: String, _ work: @escaping @Sendable (NSManagedObjectContext, Baby) throws -> Output,
+                                      then finish: @escaping (Output) -> Void) {
+        guard working == nil else { return }
+        working = title
+        backupMessage = nil
+        Task { @MainActor in
+            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = "\(failure): \(error.localizedDescription)" }
+            working = nil
+        }
+    }
+
+    private nonisolated static func write(_ data: Data, for baby: Baby, as type: String) throws -> (url: URL, size: String) {
+        // A slash in her name would be a folder that doesn't exist.
+        let name = baby.displayName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-log.\(type)")
+        try data.write(to: url, options: .atomic)
+        return (url, ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
     }
 
     private func siriPhrase(_ text: String) -> some View {
@@ -419,10 +469,7 @@ struct AddBabySheet: View {
                             added = true
                             Prefs.selectedBabyID = baby.id
                             dismiss()
-                        } catch {
-                            context.rollback()
-                            self.error = error.localizedDescription
-                        }
+                        } catch { self.error = error.localizedDescription }
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -485,6 +532,8 @@ struct ShiftsView: View {
         .minaCanvas()
         .onAppear { blocks = Shifts.blocks(for: baby) }
         .onChange(of: blocks) { _, value in
+            // Showing the schedule isn't changing it; a save here would sync to the other phone.
+            guard value != Shifts.blocks(for: baby) else { return }
             do { try Shifts.save(value, to: baby, in: context) } catch { self.error = error.localizedDescription }
         }
         .errorAlert($error)
@@ -555,7 +604,7 @@ struct GoalsSettingsView: View {
         .minaCanvas()
         .onAppear {
             let c = Goals.custom(); useCustom = !c.isEmpty
-            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 3
+            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 1
             volume = unit.display(ml: c[.volume] ?? defaults[.volume] ?? 600).rounded()
             sleep = c[.sleep] ?? defaults[.sleep] ?? 15; gap = c[.feedGap] ?? defaults[.feedGap] ?? 4
         }

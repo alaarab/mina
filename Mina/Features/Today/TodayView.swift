@@ -40,15 +40,14 @@ struct TodayView: View {
         .sensoryFeedback(.success, trigger: saved)
     }
 
-    /// Throws back to the sheet, which stays open to try again. The rollback
-    /// drops the entry that didn't save, so the retry can't log it twice.
+    /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
-        do { try Logbook.shared.add(draft, to: baby, in: context) } catch { context.rollback(); throw error }
+        try Logbook.shared.add(draft, to: baby, in: context)
         saved &+= 1
     }
 
     private func startNursing(_ side: NursingSide) throws {
-        do { try Logbook.shared.startNursing(side: side, for: baby, in: context) } catch { context.rollback(); throw error }
+        try Logbook.shared.startNursing(side: side, for: baby, in: context)
         saved &+= 1
     }
 }
@@ -83,9 +82,7 @@ private struct TodayContent: View {
         self.now = now
         _sheet = sheet
         _editing = editing
-        let today = Calendar.current.startOfDay(for: now)
-        let start = Calendar.current.date(byAdding: .day, value: -1, to: today) ?? today
-        _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
+        _entries = FetchRequest(fetchRequest: TodayLog.request(for: baby, now: now), animation: .default)
     }
 
     /// One pass over the fetch: everything the screen shows about today,
@@ -99,7 +96,7 @@ private struct TodayContent: View {
         var feedPrediction: FeedPrediction?
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
-        var sections: [(day: Date, entries: [LogEntry])] = []
+        var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
 
         init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, now: Date) {
             let all = Array(entries)
@@ -110,26 +107,23 @@ private struct TodayContent: View {
             for entry in all {
                 switch entry.kind {
                 case .sleep:
-                    if entry.endedAt == nil {
-                        if sleeping == nil { sleeping = entry }
-                    } else if let ended = entry.endedAt, ended > lastWake ?? .distantPast {
-                        lastWake = ended
-                    }
+                    if let ended = entry.endedAt, ended > lastWake ?? .distantPast { lastWake = ended }
                 case .bottle, .nursing:
-                    if entry.kind == .nursing, entry.endedAt == nil, nursing == nil { nursing = entry }
                     if lastFeed == nil { lastFeed = entry }
                     if let at = entry.startedAt { feedTimes.append(at) }
                 default:
                     break
                 }
             }
+            sleeping = TodayLog.running(.sleep, in: all, now: now)
+            nursing = TodayLog.running(.nursing, in: all, now: now)
             let ageDays = baby.ageDays(on: now)
             summary = DaySummary(entries: all, day: now, now: now)
             stage = baby.guideStage(on: now)
             feedPrediction = Predictor.nextFeed(feedTimes: feedTimes, stage: stage, now: now)
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: all.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams ?? weightGrams, now: now)
-            sections = DayGrouping.days(all, missing: now)
+            sections = TodayLog.days(all, now: now)
         }
     }
 
@@ -533,11 +527,11 @@ private struct TodayContent: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
             }
-            ForEach(groups, id: \.day) { date, dayEntries in
+            ForEach(groups, id: \.day) { date, dayEntries, summary in
                 VStack(alignment: .leading, spacing: 8) {
                     // The recap sits beside the day; once text is large it goes underneath.
                     let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline))
-                    let recap = Text(dayLine(dayEntries, day: date)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 2) { title; recap }.padding(.horizontal, 4)
                     } else {
@@ -566,8 +560,7 @@ private struct TodayContent: View {
     }
 
     /// The one-line recap beside a day header in the timeline.
-    private func dayLine(_ dayEntries: [LogEntry], day: Date) -> String {
-        let summary = DaySummary(entries: dayEntries, day: day, now: now)
+    private func dayLine(_ summary: DaySummary) -> String {
         var parts: [String] = []
         if summary.feeds > 0 {
             parts.append(Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
@@ -628,23 +621,22 @@ private struct TodayContent: View {
     }
 
     private func endNursing(_ entry: LogEntry) {
-        let before = EntryDraft(entry: entry), lastSide = Prefs.lastNursingSide
+        let stopped = StoppedTimers(.nursing, for: baby, in: context), lastSide = Prefs.lastNursingSide
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
-                try Logbook.shared.revert(entry, to: before, in: context)
+                try Logbook.shared.resume(stopped, for: baby, in: context)
                 Prefs.lastNursingSide = lastSide
             }
         }
     }
 
     private func endSleep(_ shown: LogEntry) {
-        let sleep = Logbook.shared.ongoingSleep(for: baby, in: context) ?? shown
-        let before = EntryDraft(entry: sleep)
+        let stopped = StoppedTimers(.sleep, for: baby, in: context)
         attempt {
-            try Logbook.shared.endSleep(for: baby, in: context)
+            let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
             offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
-                try Logbook.shared.revert(sleep, to: before, in: context)
+                try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
     }
@@ -657,16 +649,12 @@ private struct TodayContent: View {
         }
     }
 
-    /// Runs a change that can fail. The rollback keeps a failed one from
-    /// lingering on screen as if it had been saved.
+    /// Runs a change that can fail; `Logbook` takes a failed one back out.
     private func attempt(_ work: () throws -> Void) {
         do {
             try work()
             tapped &+= 1
-        } catch {
-            context.rollback()
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
 
     // MARK: Undo

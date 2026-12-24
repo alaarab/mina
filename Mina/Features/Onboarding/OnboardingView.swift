@@ -146,9 +146,6 @@ struct OnboardingView: View {
             try Logbook.shared.createBaby(name: trimmed.isEmpty ? "Baby" : trimmed, birthDate: birthDate, in: context)
             created = true
             Changelog.markSeen()
-        } catch {
-            context.rollback()
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
 }

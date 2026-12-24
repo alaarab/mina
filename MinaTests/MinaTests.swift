@@ -48,7 +48,7 @@ final class UnitTests: XCTestCase {
     func testWHOStandardsReturnThePublishedMedian() {
         XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 3.2322, ageMonths: 0, kind: .weight)), 50, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 49.148, ageMonths: 0, kind: .length)), 50, accuracy: 0.01)
-        XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 33.879, ageMonths: 0, kind: .head)), 50, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 33.8787, ageMonths: 0, kind: .head)), 50, accuracy: 0.01)
         XCTAssertNil(GrowthStandards.percentile(value: 90, ageMonths: 25, kind: .length), "WHO recumbent-length table ends at 24 months")
         XCTAssertEqual(GrowthStandards.ordinal(12), "12th")
         XCTAssertEqual(GrowthStandards.ordinal(23), "23rd")
@@ -297,7 +297,7 @@ final class PredictorTests: XCTestCase {
         XCTAssertEqual(Predictor.nextNap(lastWake: wake, ageDays: 40, now: wake)?.expectedAt, wake.addingTimeInterval(75 * 60))
         XCTAssertNil(Predictor.nextNap(lastWake: nil, ageDays: 40))
         XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(35 * 60), now: wake), "in 35m")
-        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "20m ago")
+        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "was expected 20m ago")
     }
 }
 
