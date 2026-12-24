@@ -493,7 +493,7 @@ struct SettingsView: View {
         inBackground("Importing…", failure: "Import failed") { context, baby -> (added: Int, question: ImportQuestion?) in
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let file = try Backup.decode(try Data(contentsOf: url))
+            let file = try Backup.read(url)
             if let question = try ImportQuestion(file, into: baby, in: context) { return (added: 0, question: question) }
             return (added: try Backup.add(file, to: baby, in: context), question: nil)
         } then: { result in

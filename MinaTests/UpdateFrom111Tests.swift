@@ -215,7 +215,7 @@ final class UpdateFrom111Tests: XCTestCase {
 
 // MARK: - What 1.1.1 stored
 
-private extension UpdateFrom111Tests {
+extension UpdateFrom111Tests {
     static let shifts111 = #"[{"id":"00B2CAE2-5F83-4A6E-9BD8-19CBC5899BA7","endMinute":120,"deviceID":"ALA-PHONE","name":"Ala","startMinute":1260},{"id":"86E8C92A-0659-48DA-A84A-C622B826F273","endMinute":420,"deviceID":"KILEY-PHONE","name":"Kiley","startMinute":120}]"#
 
     /// One entry to a line, every column. Kiley's phone logged them all.
