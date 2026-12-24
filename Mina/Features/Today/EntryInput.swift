@@ -27,13 +27,14 @@ enum EntryInput {
 
     /// One keystroke in a number field: what it should show, and the value it
     /// now stands for. An emptied field is zero, not the number that was there
-    /// before; a keystroke that makes no number is taken back.
-    static func typed(_ text: String, replacing old: String, maximum: Double) -> (text: String, value: Double) {
+    /// before; a keystroke that makes no number, or one no field could mean, is
+    /// taken back. Whether the number can be saved is for `Quantity` to say.
+    static func typed(_ text: String, replacing old: String) -> (text: String, value: Double) {
         if text.trimmingCharacters(in: .whitespaces).isEmpty { return ("", 0) }
-        guard let value = number(text) else {
-            return number(old).map { (old, min($0, maximum)) } ?? ("", 0)
+        guard let value = number(text), value < 100_000 else {
+            return number(old).map { (old, $0) } ?? ("", 0)
         }
-        return value > maximum ? (VolumeUnit.trim(maximum), maximum) : (text, value)
+        return (text, value)
     }
 
     // MARK: Temperature
@@ -53,26 +54,10 @@ enum EntryInput {
         tenths(displayed) >= (imperial ? 100.4 : 38)
     }
 
-    /// What a thermometer can show for a baby. No reading is on both scales.
-    static func temperatures(imperial: Bool) -> ClosedRange<Double> { imperial ? 90...110 : 32...43 }
-
-    /// Room for whatever is typed. Cut off at the top of the scale, 98.6 typed
-    /// into a Mina set to °C became 43 °C, and 3250 g became 30 kg. Both could
-    /// be saved.
-    static let anyMeasurement = 99_999.0
-
     /// Whether what was typed is a fever on the scale it was read from. 38.5
     /// typed into a Mina set to °F is one as well.
     static func isFever(typed displayed: Double) -> Bool {
-        [true, false].contains { temperatures(imperial: $0).contains(tenths(displayed)) && isFever(displayed, imperial: $0) }
-    }
-
-    /// Why Save is off, once it is clear that this can't become a reading.
-    static func temperatureProblem(_ displayed: Double, imperial: Bool) -> String? {
-        if temperatures(imperial: !imperial).contains(tenths(displayed)) {
-            return "That looks like \(imperial ? "°C" : "°F"), and Mina is set to \(imperial ? "°F" : "°C"). Change it in Settings, under Units, then log it again."
-        }
-        return tenths(displayed) > temperatures(imperial: imperial).upperBound ? "That is too high. Is the decimal point missing?" : nil
+        BodyUnit.allCases.contains { Quantity.temperature($0).takes(displayed) && isFever(displayed, imperial: $0.isImperial) }
     }
 
     // MARK: Times
@@ -177,7 +162,8 @@ struct GrowthInput: Equatable {
 
     let unit: BodyUnit
     var fields: Fields
-    private let shown: Fields
+    /// The fields when the sheet opened.
+    let shown: Fields
     private let stored: (grams: Double, length: Double, head: Double)
 
     init(grams: Double = 0, lengthCM: Double = 0, headCM: Double = 0, unit: BodyUnit) {
@@ -207,13 +193,20 @@ struct GrowthInput: Equatable {
     var lengthCM: Double { fields.length == shown.length ? stored.length : Measure.cm(fromDisplay: fields.length, unit: unit) }
     var headCM: Double { fields.head == shown.head ? stored.head : Measure.cm(fromDisplay: fields.head, unit: unit) }
 
-    static let mostKilograms = 30.0
+    var ounces: Quantity { .ounces(alone: fields.pounds == 0) }
 
-    /// Why Save is off for a weight typed in grams, as birth weights are given.
-    var problem: String? {
-        guard !unit.isImperial, fields.kilograms > Self.mostKilograms else { return nil }
-        return fields.kilograms < 300 ? "That is too high. Is the decimal point missing?"
-            : "That looks like grams. In kilograms it is \(VolumeUnit.trim(fields.kilograms / 1000))."
+    /// Whether every field can be saved: each is within its limit, or as it was.
+    var isWithinLimits: Bool {
+        let weight = unit.isImperial
+            ? Quantity.pounds.takes(fields.pounds, opened: shown.pounds) && ounces.takes(fields.ounces, opened: shown.ounces)
+            : Quantity.kilograms.takes(fields.kilograms, opened: shown.kilograms)
+        return weight && Quantity.length(unit).takes(fields.length, opened: shown.length) && Quantity.head(unit).takes(fields.head, opened: shown.head)
+    }
+
+    /// A weight typed in ounces only, the way the log will show it: "118 oz is 7 lb 6 oz."
+    var ouncesInPounds: String? {
+        guard unit.isImperial, fields.pounds == 0, fields.ounces >= 16, ounces.takes(fields.ounces) else { return nil }
+        return Measure.weight(grams: grams, unit: unit).map { "\(VolumeUnit.trim(fields.ounces)) oz is \($0)." }
     }
 
     /// Nothing measured: not an entry yet.
