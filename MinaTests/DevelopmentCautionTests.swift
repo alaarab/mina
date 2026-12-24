@@ -22,6 +22,13 @@ final class DevelopmentCautionTests: XCTestCase {
         }
     }
 
+    /// At 3 months and a day the screen shows what she does by 4 months.
+    func testAMilestoneIsOnlyLateOnceSheReachesTheAge() {
+        XCTAssertTrue(Development.ifNotYet.hasPrefix("If she reaches this age without"))
+        XCTAssertTrue(Development.ifNotYet.contains("stops doing something she could"))
+        XCTAssertTrue(Development.aboutMilestones.contains("born early, count from her due date"))
+    }
+
     func testANewFoodComesWithWhatToWatchFor() throws {
         let advice = try note("allergens").tryThis
         for caution in ["one new food at a time", "rash, vomiting or diarrhea", "stop that food", "Trouble breathing needs urgent medical help"] {

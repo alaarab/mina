@@ -81,8 +81,10 @@ enum Development {
 
     // MARK: Words around the lists
 
-    static let aboutMilestones = "At least three in four children do these by this age. It's a way to start a conversation, not a test."
-    static let ifNotYet = "Not doing one of these yet, or stopped doing something she could? Tell her clinician now rather than waiting, and ask about developmental screening."
+    static let aboutMilestones = "At least three in four children do these by this age. It's a way to start a conversation, not a test. If she was born early, count from her due date until she's 2."
+    /// The list for 4 months opens at 3 months, so this can't say "not yet":
+    /// she may have weeks to go.
+    static let ifNotYet = "If she reaches this age without doing one of these, or stops doing something she could, tell her clinician now rather than waiting, and ask about developmental screening."
     static let milestoneSource = (title: "CDC: milestones by age", url: "https://www.cdc.gov/act-early/milestones/index.html")
     static let milestonePaper = (title: "How the CDC's milestones were chosen (2022)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9680195/")
 

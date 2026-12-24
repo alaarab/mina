@@ -92,7 +92,7 @@ struct DevelopmentView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text("What most babies do by \(checklist.age)").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                Text("What most children do by \(checklist.age)").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             }
             Text("\(Development.aboutMilestones) Tap one when she does it.")
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
