@@ -18,8 +18,8 @@ private struct AskMessage: Identifiable {
     var streaming = false
     var error: String?
 
-    /// What the speaker reads: the guide first, then the answer.
-    var aloud: String { (help + [text]).joined(separator: " ") }
+    /// What the speaker reads, in the order it's shown.
+    var aloud: String { (help + [text] + list).joined(separator: " ") }
 }
 
 struct AskView: View {
