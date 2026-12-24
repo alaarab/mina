@@ -270,7 +270,9 @@ Phrases:
 - "Mina just peed" / "Mina just pooped" / "Mina had a wet and dirty diaper"
 - "I pumped 4 ounces for Mina"
 - "Mina is asleep" / "Mina woke up"
-- "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz)
+- "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz), or
+  "Mina weighs 4.25 kilos" ("4 kilos 250" and "4250 grams" too; every 50 g from
+  2.3 to 7.2 kg). Anything in between or beyond goes in under more → growth
 - "When did Mina last eat?" / "When did Mina last poop?"
 
 Phrases live in `Mina/Intents/Intents.swift`. Spoken amounts are an enum so

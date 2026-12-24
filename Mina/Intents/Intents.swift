@@ -438,10 +438,11 @@ struct MinaShortcuts: AppShortcutsProvider {
             "\(\.$baby) woke up in \(.applicationName)",
         ], shortTitle: "End sleep", systemImageName: "sun.max.fill")
 
+        // Every weight counts once per phrase, and Apple allows 1,000 in all.
+        // "Weighed" is close enough to "weighs" for Siri to match by itself.
         AppShortcut(intent: LogWeightIntent(), phrases: [
             "\(.applicationName) weighs \(\.$weight)",
             "\(.applicationName) is \(\.$weight)",
-            "\(.applicationName) weighed \(\.$weight)",
             "\(.applicationName) weighs",
             "Log \(.applicationName)'s weight",
         ], shortTitle: "Log weight", systemImageName: "scalemass.fill")
