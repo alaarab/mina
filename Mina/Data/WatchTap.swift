@@ -1,5 +1,36 @@
 import Foundation
 
+/// Taps from the watch's queue that couldn't be saved yet. watchOS hands each
+/// one over once, so this phone then has the only copy. Safe on any thread: a
+/// tap is stored before the delegate call that brought it returns, because iOS
+/// may suspend Mina right after.
+final class KeptTaps: @unchecked Sendable {
+    private static let key = "watch.keptTaps"
+    private let lock = NSLock()
+    private var inMemory: [[String: Any]] = []
+
+    var isEmpty: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return inMemory.isEmpty && Prefs.defaults.object(forKey: Self.key) == nil
+    }
+
+    /// Adds a tap, if there is one, and returns those still to log.
+    ///
+    /// Before the first unlock after a restart nothing can be written, so what
+    /// is stored and what is in memory can each hold a tap the other lacks.
+    @discardableResult
+    func update(adding message: [String: Any]? = nil, handled: [String]) -> [[String: Any]] {
+        lock.lock(); defer { lock.unlock() }
+        let stored = Prefs.defaults.array(forKey: Self.key) as? [[String: Any]] ?? []
+        let waiting = WatchTap.waiting(stored + inMemory + [message].compactMap { $0 }, handled: handled)
+        inMemory = waiting
+        // Every write wakes the observer that retries; writing the same taps
+        // back would have it retry without end.
+        if !NSArray(array: stored).isEqual(to: waiting) { Prefs.defaults.set(waiting.isEmpty ? nil : waiting, forKey: Self.key) }
+        return waiting
+    }
+}
+
 /// One tap on the watch, as the phone receives it: at once when the phone is in
 /// reach, or minutes later from the watch's queue.
 struct WatchTap: Equatable {

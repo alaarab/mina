@@ -123,6 +123,15 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(entries(baby).count, 2, "five minutes apart is one nap on two phones")
     }
 
+    /// iOS may suspend Mina as soon as the delegate call returns.
+    func testATapIsStoredBeforeTheHandoverReturns() async throws {
+        WatchBridge.shared.session(.default, didReceiveUserInfo: message("bottle"))
+        XCTAssertEqual(Prefs.defaults.array(forKey: "watch.keptTaps")?.count, 1)
+        let baby = try babyArrives()
+        await WatchBridge.shared.logKept(logbook: logbook)
+        XCTAssertEqual(entries(baby).count, 1)
+    }
+
     func testOnlyTapsStillWorthLoggingWait() {
         let first = UUID(), second = UUID(), done = UUID()
         let messages = [message("awake", minutes: 5, id: second), message("asleep", id: first), message("asleep", id: first), message("pee", id: done),
