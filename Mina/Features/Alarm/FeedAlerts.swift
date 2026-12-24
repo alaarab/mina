@@ -71,7 +71,11 @@ enum FeedAlerts {
         outlook.babyName = baby.displayName
         outlook.alarm.feed = feeds.first
         outlook.alarm.quietNow = Quiet.isQuiet(at: now)
-        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: prediction) {
+        // Once a guess is spent Today stops making it, but an alarm already set
+        // by it still has to ring: late beats never. So this asks for the guess
+        // as it stood at the feed.
+        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: $0) }
+        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
             outlook.alarm.due = due
             outlook.alarm.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
             outlook.alarm.onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
