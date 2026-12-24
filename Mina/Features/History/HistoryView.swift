@@ -41,6 +41,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
+            if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
             parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
         }
         return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
