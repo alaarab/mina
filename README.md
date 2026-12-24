@@ -204,6 +204,11 @@ different iCloud environments and don't see each other's data. Photos go in the
 file too, as base64 JPEGs, so a log with pictures makes a file of megabytes
 rather than kilobytes; the file's `photoCount` and `photoBytes` say how much.
 
+Mina also copies your own log by itself, once a day when something changed:
+the last seven copies and one a week for four more weeks. Settings → Automatic
+backups shows what a copy has that the log doesn't, and puts it back. The copies
+are only on that phone, and a log somebody shared with you is not copied.
+
 ## Predictions, trends, milestones
 
 - **Next feed**: median gap of her last feeds (age norm until there are enough), shown on

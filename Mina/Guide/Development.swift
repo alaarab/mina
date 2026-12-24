@@ -61,6 +61,8 @@ enum Development {
         let howSure: String
         let tryThis: String
         let sources: [(title: String, url: String)]
+        /// Phone numbers in `tryThis`, to tap.
+        var calls: [(title: String, url: String)] = []
     }
 
     // MARK: Lookup
@@ -81,8 +83,10 @@ enum Development {
 
     // MARK: Words around the lists
 
-    static let aboutMilestones = "At least three in four children do these by this age. It's a way to start a conversation, not a test."
-    static let ifNotYet = "Not doing one of these yet, or stopped doing something she could? Tell her clinician now rather than waiting, and ask about developmental screening."
+    static let aboutMilestones = "At least three in four children do these by this age. It's a way to start a conversation, not a test. If she was born early, count from her due date until she's 2."
+    /// The list for 4 months opens at 3 months, so this can't say "not yet":
+    /// she may have weeks to go.
+    static let ifNotYet = "If she reaches this age without doing one of these, or stops doing something she could, tell her clinician now rather than waiting, and ask about developmental screening."
     static let milestoneSource = (title: "CDC: milestones by age", url: "https://www.cdc.gov/act-early/milestones/index.html")
     static let milestonePaper = (title: "How the CDC's milestones were chosen (2022)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9680195/")
 
@@ -101,7 +105,7 @@ enum Development {
                 "Answer her looks, sounds and cries with your face, your voice or a cuddle. Then wait: the next turn is hers.",
                 "Smile back when she smiles. It teaches her that she can get your attention.",
                 "Start tummy time the day she comes home: 3–5 minutes, two or three times a day, awake and watched. Work up to 15–30 minutes a day by 7 weeks.",
-                "If she dislikes her tummy, lie back and put her on your chest so she lifts her head to see you.",
+                "If she dislikes her tummy, lean back while you're wide awake and lay her on your chest, so she lifts her head to see you. If you feel sleepy, put her down on her back in her crib.",
                 "Read aloud with her in your arms. The AAP suggests starting at birth.",
             ]
         ),
@@ -134,7 +138,7 @@ enum Development {
                 "Let her drop a toy and watch it fall. She's learning that what she does makes things happen.",
                 "At tummy time, sit or put a toy just out of reach so she stretches for it.",
                 "Say the name of what she's looking at, then wait for her to answer in her own way.",
-                "Keep each stretch in a seat, swing or stroller under an hour while she's awake, and give her the floor instead.",
+                "Keep each stretch in a seat, swing or stroller under an hour, then give her the floor.",
             ]
         ),
         Checklist(
@@ -252,17 +256,27 @@ enum Development {
 
     static let notes: [Note] = [
         Note(
+            id: "parents", title: "Looking after you helps her", months: 0...12, evidence: .advice,
+            found: "The AAP calls a parent's health essential to a baby's health, growth and development. About 1 in 8 people who give birth develop postpartum depression, and so do 7–9% of new fathers. It rarely goes away on its own.",
+            howSure: "Estimates vary from study to study, but it's common in both parents.",
+            tryThis: "If low mood or worry won't lift, tell your doctor or her pediatrician. In the US, the National Maternal Mental Health Hotline is free and open day and night, for new parents and their loved ones: call or text 1-833-852-6262. If you might hurt yourself or her, call 911, or call or text 988, right away.",
+            sources: [("National Maternal Mental Health Hotline", "https://mchb.hrsa.gov/programs-impact/national-maternal-mental-health-hotline"),
+                      ("AAP: depression during and after pregnancy", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/Understanding-Motherhood-and-Mood-Baby-Blues-and-Beyond.aspx"),
+                      ("AAP: depression in partners", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/dads-can-get-postpartum-depression-too.aspx")],
+            calls: [("Call the hotline: 1-833-852-6262", "tel:18338526262"), ("Text the hotline", "sms:18338526262"), ("In a crisis, call 988", "tel:988")]
+        ),
+        Note(
             id: "talk", title: "Talk in turns", months: 0...36, evidence: .linked,
             found: "When she babbles, points or cries and you answer, that exchange helps build connections in her brain, according to Harvard's Center on the Developing Child. In one study, toddlers who had more back-and-forth talk at 18–24 months scored higher on language and thinking tests at ages 9–14.",
-            howSure: "Not very. That link came from 44 children, and the study found no clear link at younger or older ages. It watched families without changing anything, so it can't show that talking caused the higher scores. All of them spoke only English.",
+            howSure: "Not very. That link came from 44 children, and the study found no clear link at younger or older ages. It watched families without changing anything, so it can't show that talking caused the higher scores. All of them spoke only English. It was paid for by the foundation that makes the recorder it used, and three of its authors work there.",
             tryThis: "Notice what has her attention, name it, and wait. A sound, a look or a wave counts as her turn.",
             sources: [("Harvard: serve and return", "https://developingchild.harvard.edu/key-concept/serve-and-return/"),
                       ("Gilkerson et al., Pediatrics 2018", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6192025/")]
         ),
         Note(
-            id: "parentese", title: "That sing-song voice helps", months: 0...18, evidence: .trial,
-            found: "Speaking slowly, in a higher voice with stretched-out sounds, is called parentese. In a trial with 71 families, some parents were coached on using it when their babies were 6, 10 and 14 months old. They took more turns talking with their babies, whose language was further along at 18 months.",
-            howSure: "It was a small trial, in homes where only English was spoken. The coaching may have changed other things parents did too.",
+            id: "parentese", title: "Use a sing-song voice", months: 0...18, evidence: .trial,
+            found: "Speaking slowly, in a higher voice with stretched-out sounds, is called parentese. In a trial with 71 families, some parents were coached on using it and on taking turns, when their babies were 6, 10 and 14 months old. They did more of both, and their babies were saying more words at 18 months.",
+            howSure: "It was a small trial, in homes where only English was spoken. The coaching covered more than the voice, so the voice alone may not be what helped.",
             tryThis: "Slow down, let your voice rise and fall, and pause so she can answer.",
             sources: [("Ferjan Ramírez et al., PNAS 2020", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7035517/")]
         ),
@@ -274,13 +288,13 @@ enum Development {
             sources: [("AAP: shared reading from infancy", "https://www.healthychildren.org/English/news/Pages/beyond-literacy-shared-reading-starting-in-infancy-offers-lifelong-benefits.aspx")]
         ),
         Note(
-            id: "tummy", title: "Tummy time builds strength", months: 0...6, evidence: .linked,
-            found: "The AAP suggests working up to 15–30 minutes a day by 7 weeks. The World Health Organization suggests at least 30 minutes, spread over the day, until she can move around. A 2020 review of 16 studies linked tummy time with rolling, crawling and better movement overall. For sitting and walking, the results were unclear.",
-            howSure: "Most of those studies watched families rather than testing tummy time, and relied on parents' own reports.",
-            tryThis: "After a diaper change or a nap is a good moment. She should always be awake, with someone watching. For sleep, she goes on her back.",
+            id: "tummy", title: "Tummy time builds strength", months: 0...6, evidence: .advice,
+            found: "Time on her tummy helps her build the muscles she needs to roll, scoot and crawl, says the AAP, and lets her see the world at eye level. It suggests working up to 15–30 minutes a day by 7 weeks. The World Health Organization suggests at least 30 minutes, spread over the day, until she can move around.",
+            howSure: "This is advice from child health experts. The two groups give different amounts, so treat them as something to work toward, not a dose.",
+            tryThis: "After a diaper change or a nap is a good moment. She should always be awake, with someone watching. For sleep, she goes on her back. If she was born early, or has reflux disease or other health needs, ask her clinician about tummy time first.",
             sources: [("AAP: back to sleep, tummy to play", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/back-to-sleep-tummy-to-play.aspx"),
-                      ("WHO: activity, sitting and sleep under 5", "https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more"),
-                      ("Hewitt et al., Pediatrics 2020", "https://doi.org/10.1542/peds.2019-2168")]
+                      ("AAP: tummy time activities", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/The-Importance-of-Tummy-Time.aspx"),
+                      ("WHO: activity, sitting and sleep under 5", "https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more")]
         ),
         Note(
             id: "movement", title: "Give her room to move", months: 6...36, evidence: .advice,
@@ -306,9 +320,9 @@ enum Development {
         ),
         Note(
             id: "allergens", title: "Don't put off peanut and egg", months: 4...12, evidence: .trial,
-            found: "A trial followed 640 babies with severe eczema, egg allergy or both. Among those with a negative skin test, 1.9% of the babies who ate peanut regularly were allergic at age 5, against 13.7% of those who avoided it. The AAP says waiting longer can raise the chance of an allergy.",
+            found: "A trial followed 640 babies with severe eczema, egg allergy or both. Among those with a negative skin test, 1.9% of those assigned to eat peanut regularly were allergic at age 5, against 13.7% of those assigned to avoid it. The AAP says waiting longer can raise the chance of an allergy.",
             howSure: "The trial was large, but only included babies at high risk. For other babies, this is expert advice.",
-            tryThis: "Wait until she's ready for solids, usually around 6 months, and has managed a few first foods. Then thin a little smooth peanut butter into cereal, fruit or yogurt. Never give whole nuts. If she has severe eczema or has ever reacted to a food, ask her clinician first, ideally by the 4-month visit.",
+            tryThis: "Wait until she's ready for solids, usually around 6 months, and has managed a few first foods. Then thin a little smooth peanut butter into cereal, fruit or yogurt. Never give whole nuts. Offer one new food at a time, at least a day apart. If she gets a rash, vomiting or diarrhea, stop that food and call her clinician. Trouble breathing needs urgent medical help. If she has severe eczema or has ever reacted to a food, ask her clinician first, ideally by the 4-month visit.",
             sources: [("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
                       ("Du Toit et al., NEJM 2015", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4416404/")]
         ),
@@ -325,15 +339,6 @@ enum Development {
             howSure: "This is AAP guidance. Her clinician can tell you which age to use.",
             tryThis: "Mina counts from her birthday. Pick the age above that matches her due date instead.",
             sources: [("AAP: corrected age for preemies", "https://www.healthychildren.org/English/ages-stages/baby/preemie/Pages/Corrected-Age-For-Preemies.aspx")]
-        ),
-        Note(
-            id: "parents", title: "Looking after you helps her", months: 0...12, evidence: .advice,
-            found: "The AAP calls a parent's health essential to a baby's health, growth and development. About 1 in 8 people who give birth develop postpartum depression, and so do 7–9% of new fathers. It rarely goes away on its own.",
-            howSure: "Estimates vary from study to study, but it's common in both parents.",
-            tryThis: "If low mood or worry won't lift, tell your doctor or her pediatrician. In the US, the National Maternal Mental Health Hotline is free and open day and night, for partners too: call or text 1-833-852-6262. If you might hurt yourself or her, call 911, or call or text 988, right away.",
-            sources: [("National Maternal Mental Health Hotline", "https://mchb.hrsa.gov/national-maternal-mental-health-hotline"),
-                      ("AAP: depression during and after pregnancy", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/Understanding-Motherhood-and-Mood-Baby-Blues-and-Beyond.aspx"),
-                      ("AAP: depression in partners", "https://www.healthychildren.org/English/ages-stages/prenatal/delivery-beyond/Pages/dads-can-get-postpartum-depression-too.aspx")]
         ),
     ]
 }

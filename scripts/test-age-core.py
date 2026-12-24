@@ -58,7 +58,7 @@ DECLARATIONS = {
     'Mina/Design/NightMode.swift': ['enum NightMode'],
     'Mina/Features/Alarm/ShiftAlarmNotice.swift': ['enum ShiftAlarmGap'],
     'Mina/Features/Calendar/CalendarView.swift': ['enum MonthGrid'],
-    'Mina/Features/Today/Undo.swift': ['struct DeletedEntry', 'struct StoppedTimers', 'extension Logbook'],
+    'Mina/Features/Today/Undo.swift': ['struct UndoOffer', 'enum UndoRefusal', 'struct DeletedEntry', 'struct LoggedEntry', 'struct StoppedTimers', 'extension Logbook'],
     'Mina/Nanit/NanitClient.swift': ['struct NanitMessage', 'extension NanitMessage'],
     'Mina/Nanit/NanitSync.swift': ['struct NanitSleepEvent', 'enum NanitEventMapper'],
 }

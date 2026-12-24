@@ -310,7 +310,7 @@ private struct DayCell: View {
                 .font(.mina(.callout, weight: isSelected || isToday ? .bold : .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(isSelected ? .white : (isFuture ? MinaTheme.textMuted : MinaTheme.text))
+                .foregroundStyle(isSelected ? MinaTheme.onFill : (isFuture ? MinaTheme.textMuted : MinaTheme.text))
                 .frame(width: circle, height: circle)
                 .background(isSelected ? MinaTheme.accent : .clear, in: Circle())
                 .overlay(Circle().strokeBorder(isToday && !isSelected ? MinaTheme.accent : .clear, lineWidth: 1.5))

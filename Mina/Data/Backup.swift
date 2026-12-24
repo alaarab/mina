@@ -54,7 +54,8 @@ enum Backup {
         }
     }
 
-    static func makeFile(baby: Baby, in context: NSManagedObjectContext) throws -> File {
+    /// Without `pictures`, an entry that has one gets empty data in its place.
+    static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true) throws -> File {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
         let entries = try context.fetch(request).map { entry in
@@ -62,7 +63,7 @@ enum Backup {
             Entry(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
                   amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
                   weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
-                  photo: entry.photo, photoThumb: entry.photoThumb, createdAt: entry.createdAt)
+                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil, createdAt: entry.createdAt)
         }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
@@ -70,10 +71,21 @@ enum Backup {
     }
 
     static func exportData(baby: Baby, in context: NSManagedObjectContext) throws -> Data {
+        try encode(try makeFile(baby: baby, in: context), as: [.prettyPrinted, .sortedKeys])
+    }
+
+    static func encode(_ file: File, as format: JSONEncoder.OutputFormatting) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(try makeFile(baby: baby, in: context))
+        encoder.outputFormatting = format
+        return try encoder.encode(file)
+    }
+
+    static func decode(_ data: Data) throws -> File {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let file = try? decoder.decode(File.self, from: data) else { throw ImportError.notABackup }
+        return file
     }
 
     /// Spreadsheet-friendly export. Photos stay in the JSON backup; CSV marks
@@ -122,9 +134,11 @@ enum Backup {
     /// together can't be told apart again.
     @discardableResult
     static func importData(_ data: Data, into baby: Baby, in context: NSManagedObjectContext) throws -> Int {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let file = try? decoder.decode(File.self, from: data) else { throw ImportError.notABackup }
+        try add(try decode(data), to: baby, in: context)
+    }
+
+    @discardableResult
+    static func add(_ file: File, to baby: Baby, in context: NSManagedObjectContext) throws -> Int {
         try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
@@ -153,7 +167,7 @@ enum Backup {
             entry.label = item.label
             // Nursing without a side log is over; see `Logbook.add`.
             if entry.isOngoingNursing, (item.label ?? "").isEmpty { entry.endedAt = entry.startedAt }
-            if let photo = item.photo {
+            if let photo = item.photo, !photo.isEmpty {
                 entry.photo = photo
                 entry.photoThumb = item.photoThumb ?? PhotoStore.prepare(data: photo)?.thumb
             }

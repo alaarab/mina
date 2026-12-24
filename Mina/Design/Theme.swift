@@ -76,8 +76,9 @@ struct MinaCard: ViewModifier {
 }
 
 /// iOS writes white on a filled button: 2.1:1 on `bottle`, 2.5:1 on `diaper`,
-/// 2.7:1 on `nursing`. The dark text is 7.2, 6.2 and 5.6:1. A disabled button
-/// loses its fill, so its label goes quiet instead.
+/// 2.7:1 on `nursing` and `accent`, 3:1 on `sleep` and `note`. The dark text is
+/// 5:1 or better on all of them, but not on `danger`. A disabled button loses
+/// its fill, so its label goes quiet instead.
 struct FillLabel: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
 

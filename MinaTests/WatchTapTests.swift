@@ -35,6 +35,7 @@ final class WatchTapTests: XCTestCase {
     func testALateAsleepTapKnowsTheNapThePartnerLogged() {
         let after = { (minutes: Double) in self.now.addingTimeInterval(minutes * 60) }
         XCTAssertTrue(WatchTap.isSameNap(tappedAt: now, napStart: after(3), napEnd: nil), "still running")
+        XCTAssertFalse(WatchTap.isSameNap(tappedAt: now, napStart: after(90), napEnd: nil), "the nap after, still running")
         XCTAssertTrue(WatchTap.isSameNap(tappedAt: now, napStart: after(3), napEnd: after(90)), "logged a little later, already over")
         XCTAssertTrue(WatchTap.isSameNap(tappedAt: now, napStart: after(-10), napEnd: after(60)))
         XCTAssertFalse(WatchTap.isSameNap(tappedAt: now, napStart: after(-90), napEnd: after(-5)), "the nap before")

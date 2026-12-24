@@ -12,7 +12,7 @@ import WidgetKit
 // MARK: Values
 
 /// What a new or edited entry looks like before it touches Core Data.
-struct EntryDraft {
+struct EntryDraft: Equatable {
     var kind: EntryKind
     var startedAt: Date = .now
     var endedAt: Date? = nil
@@ -48,7 +48,9 @@ struct EntryDraft {
         headCM = entry.headCM
         temperatureC = entry.temperatureC
         label = entry.label ?? ""
-        if let full = entry.photo, let thumb = entry.photoThumb { photo = EntryPhoto(full: full, thumb: thumb) }
+        // Without its full picture an entry still has the small one. Read as no
+        // photo, saving any other change would take that away too.
+        if let thumb = entry.photoThumb { photo = EntryPhoto(full: entry.photo ?? thumb, thumb: thumb) }
     }
 }
 
@@ -197,29 +199,33 @@ final class Logbook: @unchecked Sendable {
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try Self.commit(context)
-        if draft.kind == .nursing, entry.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
         return entry
     }
 
-    /// The after-save work: re-arm the feed alarm, refresh the digest, reload
-    /// the widgets. `add` runs it once per entry; bulk paths (import, merge,
+    /// The after-save work: re-arm the feed alarm, work out the side to start on,
+    /// refresh the digest, reload the widgets. `add` runs it once per entry; bulk paths (import, merge,
     /// the demo seed, a Nanit sync) save with `save: false` and call this once
     /// at the end, so a hundred entries don't schedule a hundred alarms.
     func didChangeEntries(for baby: Baby, in context: NSManagedObjectContext, feedChanged: Bool = true) {
         if feedChanged { rearmFeedAlarm(for: baby, in: context) }
+        refreshNursingSide(in: context)
         Self.anyEntryLogged?(baby, context)
         Self.widgetsChanged()
     }
 
     func apply(_ draft: EntryDraft, to entry: LogEntry) {
-        entry.kind = draft.kind
+        // A kind, side or diaper only a newer version knows reads as a note, or
+        // as nothing. Writing that back would make it one on both phones, so
+        // these are written only when the draft says something else.
+        let changesKind = entry.kindRaw == nil || entry.kind != draft.kind
+        if changesKind { entry.kind = draft.kind }
         entry.startedAt = draft.startedAt
         entry.endedAt = draft.endedAt
         entry.amountML = draft.amountML
-        entry.side = draft.kind == .nursing || draft.kind == .pumping ? draft.side : nil
-        entry.diaper = draft.kind == .diaper ? draft.diaper : nil
+        if changesKind || entry.side != draft.side { entry.side = draft.kind == .nursing || draft.kind == .pumping ? draft.side : nil }
+        if changesKind || entry.diaper != draft.diaper { entry.diaper = draft.kind == .diaper ? draft.diaper : nil }
         entry.weightGrams = draft.weightGrams
         entry.lengthCM = draft.lengthCM
         entry.headCM = draft.headCM
@@ -396,8 +402,8 @@ final class Logbook: @unchecked Sendable {
     func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
+        refreshNursingSide(in: context) // Settles the side for the sessions before this one.
         let start = entry.startedAt ?? date
-        let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
         let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
         var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
         if let baby = entry.baby {
@@ -408,25 +414,69 @@ final class Logbook: @unchecked Sendable {
         let timers = ends.compactMap { TimerSnapshot($0.0) }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
-        Prefs.lastNursingSide = lastSide
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
         else { Self.widgetsChanged() }
         for timer in timers { Self.timerChanged?(timer, true) }
         return entry
     }
 
-    /// Sets the end and turns the raw side log into "left 8m · right 6m".
+    /// Sets the end and turns the raw side log into "left 8m · right 6m". The
+    /// side she finished on goes last: `lastSide(of:)` has nothing else to go by.
     private func finishNursing(_ entry: LogEntry, at date: Date) {
-        let log = Self.sideLog(of: entry)
-        let end = max(date, entry.startedAt ?? date)
-        var totals: [NursingSide: TimeInterval] = [:]
+        var log = Self.sideLog(of: entry)
+        let start = entry.startedAt ?? date, end = max(date, start)
+        if !log.isEmpty { log[0].since = start }
+        var totals: [NursingSide: TimeInterval] = [:], last: NursingSide?
         for (index, segment) in log.enumerated() {
-            let until = index + 1 < log.count ? log[index + 1].since : end
-            totals[segment.side, default: 0] += max(0, until.timeIntervalSince(segment.since))
+            let next = index + 1 < log.count ? log[index + 1].since : nil
+            // An end set by hand can come before the last switch, and a corrected
+            // start after the first. She was never on that side in this session.
+            guard segment.since <= end, next.map({ $0 > start }) ?? true else { continue }
+            totals[segment.side, default: 0] += min(next ?? end, end).timeIntervalSince(max(segment.since, start))
+            last = segment.side
         }
         entry.endedAt = end
-        entry.label = end == entry.startedAt || log.isEmpty ? nil
-            : [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
+        if entry.side == .both, totals.count == 1 { entry.side = last }
+        let order: [NursingSide] = last == .left ? [.right, .left] : [.left, .right]
+        entry.label = end == start || log.isEmpty ? nil
+            : order.compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
+    }
+
+    /// Whose side `Prefs.lastNursingSide` is, for the sessions that can't say.
+    private static let lastNursingSessionKey = "lastNursingSession"
+
+    /// `Prefs.lastNursingSide` is where the newest session finished, and the next
+    /// one starts on the other. This works it out again after every change, so a
+    /// feed added late, a corrected side, a deleted mistake and the partner's
+    /// entries all count. The widget button starts on that side without asking.
+    private func refreshNursingSide(in context: NSManagedObjectContext, now: Date = .now) {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "kindRaw == %@", EntryKind.nursing.rawValue)
+        request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: false), NSSortDescriptor(key: "endedAt", ascending: false)]
+        request.fetchLimit = 20
+        guard let newest = try? context.fetch(request) else { return }
+        // The one going on now hasn't finished on either side.
+        let sessions = newest.filter { $0.endedAt != nil || Self.sideLog(of: $0).isEmpty || Self.isForgotten($0.startedAt, at: now) }
+        let remembered = Prefs.defaults.string(forKey: Self.lastNursingSessionKey)
+        var side: NursingSide?, session: String?
+        for entry in sessions {
+            session = entry.id?.uuidString
+            // 1.1.1 kept the side but not whose it was: the newest session's.
+            if remembered == nil, entry == sessions.first, entry.side == .both { side = Prefs.lastNursingSide }
+            side = side ?? Self.lastSide(of: entry) ?? (remembered == session ? Prefs.lastNursingSide : nil)
+            if side != nil { break }
+        }
+        // Only a change is written: every write wakes whoever watches the settings.
+        if Prefs.lastNursingSide != side { Prefs.lastNursingSide = side }
+        if side != nil, remembered != session { Prefs.defaults.set(session, forKey: Self.lastNursingSessionKey) }
+    }
+
+    /// The side a session finished on. Nil for one logged by hand as both sides,
+    /// and for one whose split was dropped when its length was corrected.
+    private static func lastSide(of entry: LogEntry) -> NursingSide? {
+        if entry.endedAt == nil, let side = sideLog(of: entry).last?.side { return side }
+        guard entry.side == .both else { return entry.side }
+        return (entry.label ?? "").components(separatedBy: " · ").last.flatMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
     }
 
     func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {

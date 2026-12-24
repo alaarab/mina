@@ -253,7 +253,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Who's on")
                 } footer: {
-                    Text("Only the phone that's on rings the feed alarm and gets partner alerts. Tap “I'm on” on Today to take over any time, or set a nightly schedule here. With nothing set, both phones get everything.")
+                    Text("The phone that's on rings the feed alarm and gets partner alerts. Tap “I'm on” on Today to take over any time, or set a nightly schedule here. If a feed comes due after a scheduled handover and nothing is logged, the other phone rings too, 30 minutes later. With nothing set, both phones get everything.")
                 }
 
                 Section {
@@ -310,6 +310,7 @@ struct SettingsView: View {
                         .disabled(working != nil)
                     Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
                         .disabled(working != nil)
+                    NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
                     if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
                     if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
                 } header: {
