@@ -672,7 +672,8 @@ struct EntryEditor: View {
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    do { try Logbook.shared.delete(entry, in: context); dismiss() } catch { self.error = error.localizedDescription }
+                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = error.localizedDescription; return }
+                    dismiss()
                 }
             }
             .sensoryFeedback(.success, trigger: saved)
@@ -736,10 +737,6 @@ struct EntryEditor: View {
     private var temperatureChanged: Bool { EntryInput.tenths(temperature) != openedTemperature }
 
     private func save() {
-        guard entry.managedObjectContext != nil else {
-            error = "This entry was deleted on another phone."
-            return
-        }
         do {
             try Logbook.shared.update(entry, from: opened, to: edited, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1

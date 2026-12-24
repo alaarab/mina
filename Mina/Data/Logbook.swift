@@ -111,6 +111,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     case ambiguous
     case viewOnly
     case logGone
+    case entryGone
 
     var errorDescription: String? {
         switch self {
@@ -118,6 +119,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
+        case .entryGone: return "This entry was deleted on another phone."
         }
     }
     var localizedStringResource: LocalizedStringResource {
@@ -126,6 +128,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
+        case .entryGone: return "This entry was deleted on another phone."
         }
     }
 }
@@ -247,7 +250,14 @@ final class Logbook: @unchecked Sendable {
         }
     }
 
+    /// The partner can delete an entry while it is open here. Core Data raises
+    /// an exception when it is deleted again, and nothing in Mina catches those.
+    func requireEntry(_ entry: LogEntry) throws {
+        if entry.isDeleted || entry.managedObjectContext == nil { throw LogbookError.entryGone }
+    }
+
     func delete(_ entry: LogEntry, in context: NSManagedObjectContext) throws {
+        try requireEntry(entry)
         let baby = entry.baby
         if let baby { try requireWriteAccess(to: baby) }
         let kind = entry.kind

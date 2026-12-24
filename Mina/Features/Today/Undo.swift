@@ -197,6 +197,7 @@ extension Logbook {
     /// the edit began, so that only what changed since is written. `end` is for a
     /// nursing timer the edit stops, which turns its side log into the split.
     func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+        try requireEntry(entry)
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let current = EntryDraft(entry: entry), opened = opened ?? current
         // The editor names an end for any session it shows as over. If the
