@@ -17,6 +17,15 @@ enum Reminders {
         set { Prefs.defaults.set(newValue, forKey: feedKey) }
     }
 
+    /// iOS has notifications turned off for Mina, as of the last look.
+    static let refusedKey = "notificationsRefused"
+    static var areRefused: Bool { Prefs.defaults.bool(forKey: refusedKey) }
+
+    static func noteWhetherRefused() async {
+        let refused = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        if refused != areRefused { Prefs.defaults.set(refused, forKey: refusedKey) }
+    }
+
     static func scheduleFeeds(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], now: Date = .now) {
         let identifiers = (babies.map(\.babyID) + gone).map { "\(feedIdentifier).\($0)" }
         let center = UNUserNotificationCenter.current()
