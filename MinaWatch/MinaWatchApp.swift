@@ -118,9 +118,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         viewOnly = value["viewOnly"] as? Bool ?? false
         notSaved = value["notSaved"] as? Bool ?? false
         guard WCSession.default.activationState == .activated else { return }
-        let queued = WCSession.default.outstandingUserInfoTransfers
+        let queued = WCSession.default.outstandingUserInfoTransfers.map(\.userInfo)
         waiting = !queued.isEmpty
-        for transfer in queued { applyPending(transfer.userInfo) }
+        // The last tap the phone took, and any before it, are in its status
+        // already. Shown again on top, they would hide what happened since.
+        let taken = queued.first { $0["id"] as? String == value["lastTap"] as? String }?["at"] as? Double ?? 0
+        for tap in queued where tap["at"] as? Double ?? 0 > taken { applyPending(tap) }
     }
 
     /// The phone's rule for a nap nobody ended, `Logbook.forgottenAfter`.
