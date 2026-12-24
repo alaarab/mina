@@ -1,5 +1,4 @@
 import CoreData
-import UserNotifications
 import XCTest
 @testable import Mina
 
@@ -12,179 +11,24 @@ import XCTest
 /// Ala is on from 9 PM to 2 AM and Kiley until 7, or there is no schedule.
 @MainActor
 final class BothPhonesAlarmTests: XCTestCase {
-    @MainActor
-    private final class Phone {
-        /// Some phones have only the reminder: no iOS 26, or the alarm is off.
-        enum Kind { case alarm, reminder }
-
-        let name: String
-        let kind: Kind
-        var deviceID: String
-        let logbook = Logbook(persistence: PersistenceController(inMemory: true))
-        let baby: Baby
-        var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
-        /// What iOS holds, and what has rung.
-        var alarms: [UUID: Date] = [:]
-        var rang: [Date] = []
-        /// The reminder iOS holds. One that has come is no longer there.
-        var reminder: Date?
-        /// When who's on last changed, as far as this phone knows.
-        var shiftsChanged = Date.distantPast
-        /// Mina's own record of them, while the other phone is in use.
-        private var stored: [String: Any] = [:]
-
-        init(_ name: String, _ kind: Kind = .alarm) throws {
-            self.name = name
-            self.kind = kind
-            deviceID = "\(name)s-phone"
-            baby = try logbook.createBaby(name: "Mina", birthDate: Date(timeIntervalSince1970: 1_779_000_000), in: logbook.persistence.container.viewContext)
-        }
-
-        private static func isRecord(_ key: String) -> Bool { key.hasPrefix("feedAlarm") || key.hasPrefix("feedReminder") }
-        private static var keys: [String] {
-            Prefs.defaults.dictionaryRepresentation().keys.filter(isRecord) + [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey, Reminders.feedKey]
-        }
-
-        /// Everything Mina does on this phone happens in here.
-        func use<Result>(_ work: () async throws -> Result) async rethrows -> Result {
-            Self.keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
-            for (key, value) in stored { Prefs.defaults.set(value, forKey: key) }
-            Prefs.defaults.set(name, forKey: Prefs.nameKey)
-            Prefs.defaults.set(deviceID, forKey: Prefs.deviceIDKey)
-            FeedAlarm.isOn = kind == .alarm
-            FeedAlarm.gapMinutes = 180
-            Reminders.feedRemindersOn = kind == .reminder
-            defer {
-                stored = Prefs.defaults.dictionaryRepresentation().filter { Self.isRecord($0.key) }
-                Self.keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
-            }
-            return try await work()
-        }
-
-        /// Mina runs: something was saved here, or iOS woke it, or it was opened.
-        func refresh(_ now: Date, onScreen: Bool = false) async throws {
-            pass(now)
-            try await use {
-                var babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now))
-                if onScreen {
-                    for index in babies.indices {
-                        babies[index].alarm.isAttended = true
-                        babies[index].reminderNeed.isAttended = true
-                    }
-                }
-                if kind == .reminder {
-                    let trigger = Reminders.feedRequest(for: babies[0], alarmRings: false, now: now)?.trigger as? UNTimeIntervalNotificationTrigger
-                    reminder = trigger.map { now.addingTimeInterval($0.timeInterval) }
-                } else {
-                    await FeedAlarmSlot.sync(babies, forgetting: [], with: system, settingsChanged: false, now: now)
-                }
-                FeedAlarmSlot.known = babies.map(\.babyID)
-            }
-        }
-
-        var system: AlarmSystem {
-            AlarmSystem(held: { Array(self.alarms.keys) }, cancel: { self.alarms[$0] = nil }, schedule: { id, date, _ in
-                self.alarms[id] = date
-                return true
-            })
-        }
-
-        /// Time goes by. An alarm that goes off is held until it is stopped.
-        func pass(_ now: Date) {
-            for date in alarms.values where date <= now && !rang.contains(date) { rang.append(date) }
-            if let date = reminder, date <= now {
-                rang.append(date)
-                reminder = nil
-            }
-        }
-
-        @discardableResult
-        func bottle(_ fed: Date, at now: Date) async throws -> UUID {
-            let id: UUID = try await use {
-                let entry = try logbook.add(EntryDraft(kind: .bottle, startedAt: fed), to: baby, in: context)
-                entry.createdAt = now
-                try context.save()
-                return try XCTUnwrap(entry.id)
-            }
-            try await refresh(now, onScreen: true)
-            return id
-        }
-
-        func correct(_ id: UUID, to fed: Date, at now: Date) async throws {
-            try context.fetch(LogEntry.request()).first { $0.id == id }?.startedAt = fed
-            try context.save()
-            try await refresh(now, onScreen: true)
-        }
-
-        func stop(_ now: Date) async throws {
-            pass(now)
-            if kind == .alarm { await use { FeedAlarmSlot(babyID: baby.id!.uuidString).stop(with: system, now: now) } }
-        }
-
-        func takeOver(_ now: Date) async throws {
-            try await use {
-                try Shifts.takeOver(baby, in: context)
-                baby.onDutySince = now
-                try context.save()
-            }
-            shiftsChanged = now
-            try await refresh(now, onScreen: true)
-        }
-
-        func handOff(_ now: Date) async throws {
-            try await use { try Shifts.handOff(baby, in: context) }
-            shiftsChanged = now
-            try await refresh(now, onScreen: true)
-        }
-
-        /// iCloud brings what `other` has, and wakes Mina for it.
-        func hears(from other: Phone, at now: Date) async throws {
-            let mine = try context.fetch(LogEntry.request())
-            for entry in try other.context.fetch(LogEntry.request()) {
-                let copy = try mine.first { $0.id == entry.id } ?? logbook.add(EntryDraft(kind: .bottle, startedAt: entry.startedAt ?? now), to: baby, in: context)
-                (copy.id, copy.startedAt, copy.createdAt, copy.deviceID, copy.loggedBy) = (entry.id, entry.startedAt, entry.createdAt, entry.deviceID, entry.loggedBy)
-            }
-            if other.shiftsChanged > shiftsChanged {
-                baby.onDutyDeviceID = other.baby.onDutyDeviceID
-                baby.onDutyName = other.baby.onDutyName
-                baby.onDutySince = other.baby.onDutySince
-                shiftsChanged = other.shiftsChanged
-            }
-            try context.save()
-            try await refresh(now)
-        }
-    }
+    private typealias Phone = SimulatedPhone
 
     private var alas: Phone!
     private var kileys: Phone!
     private var before: [String: Any] = [:]
 
     override func setUp() async throws {
-        for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { before[key] = Prefs.defaults.object(forKey: key) }
+        before = Phone.settings()
         try startTheNight()
     }
 
     private func startTheNight(_ kind: Phone.Kind = .alarm, scheduled: Bool = true) throws {
-        alas = try Phone("Ala", kind)
-        kileys = try Phone("Kiley", kind)
-        let shifts = String(data: try JSONEncoder().encode([
-            ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60),
-            ShiftBlock(name: "Kiley", deviceID: kileys.deviceID, startMinute: 2 * 60, endMinute: 7 * 60),
-        ]), encoding: .utf8)
-        // A steady three hours, which both phones know of.
-        let evening = (1...4).map { (id: UUID(), fed: at(0, 30).addingTimeInterval(Double(-3 * $0) * 3600)) }
-        for phone in [alas!, kileys!] {
-            if scheduled { phone.baby.shiftsJSON = shifts }
-            for (index, feed) in evening.enumerated() {
-                let entry = try phone.logbook.add(EntryDraft(kind: .bottle, startedAt: feed.fed), to: phone.baby, in: phone.context)
-                (entry.id, entry.createdAt, entry.deviceID) = (feed.id, feed.fed, index % 2 == 0 ? alas.deviceID : kileys.deviceID)
-            }
-            try phone.context.save()
-        }
+        (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+        try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: scheduled, evening: yesterday(21, 30))
     }
 
     override func tearDown() async throws {
-        for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { Prefs.defaults.set(before[key], forKey: key) }
+        Phone.restore(before)
         alas = nil
         kileys = nil
     }
@@ -192,6 +36,8 @@ final class BothPhonesAlarmTests: XCTestCase {
     private func at(_ hour: Int, _ minute: Int) -> Date {
         Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
     }
+
+    private func yesterday(_ hour: Int, _ minute: Int) -> Date { at(hour, minute).addingTimeInterval(-86_400) }
 
     private func assertRings(for due: Date, _ message: String, line: UInt = #line) {
         let latest = due.addingTimeInterval(FeedAlarmPlan.backupDelay)
