@@ -77,6 +77,7 @@ enum Guidance {
 
     static let sources: [(title: String, url: String)] = [
         ("CDC: food and feeding routines", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/how-much-and-how-often-to-feed.html"),
+        ("AAP: how much formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/amount-and-schedule-of-formula-feedings.aspx"),
         ("CDC: developmental checklists", "https://www.cdc.gov/act-early/milestones/index.html"),
         ("AASM: sleep duration", "https://aasm.org/recharge-with-sleep-pediatric-sleep-recommendations-promoting-optimal-health/"),
         ("AAP: well-child visits", "https://www.aap.org/periodicityschedule"),
@@ -287,6 +288,7 @@ enum Guidance {
             expectation: Expectation(feedsPerDay: 5...6, mlPerFeed: 150...210, wetDiapersPerDay: 5, sleepHours: 12...16),
             feeding: [
                 "5–6 feeds a day, 5–7 oz (150–210 ml). Still milk only; solids usually wait until about 6 months.",
+                "Bigger bottles usually mean fewer of them. More than 32 oz of formula a day is worth mentioning to the doctor.",
             ],
             diapers: ["5+ wet a day."],
             sleep: ["12–16 hours. Wake windows 1.5–2 hours. The '4-month sleep regression' is a real shift in how she sleeps; more night waking for a few weeks is common."],
