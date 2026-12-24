@@ -610,9 +610,13 @@ struct EntryEditor: View {
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit)
                 case .milestone:
-                    Section("Milestone") { TextField("What she did", text: $draft.label) }
+                    Section("Milestone") {
+                        if opened.isTick { Text(opened.label) } else { TextField("What she did", text: $draft.label) }
+                    }
                 case .vaccine, .checkup:
-                    Section(draft.kind.title) { TextField("Name", text: $draft.label) }
+                    Section(draft.kind.title) {
+                        if opened.isTick { Text(opened.label) } else { TextField("Name", text: $draft.label) }
+                    }
                 case .note, .bath:
                     EmptyView()
                 }

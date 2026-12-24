@@ -7,7 +7,7 @@ import WidgetKit
 /// way the widgets do and reloads when the app or a widget logs something.
 /// Control Center opens on a locked phone, so amounts and times are redacted
 /// there like the widgets'. On and off stay visible: a toggle that hides which
-/// way it is set can't be used in the dark.
+/// way it is set can't be used in the dark. So does a tap that wasn't saved.
 
 @available(iOS 18.0, *)
 struct ControlProvider: ControlValueProvider {
@@ -35,7 +35,7 @@ struct LogBottleControl: ControlWidget {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
             ControlWidgetButton(action: WidgetLogBottleIntent()) {
                 Label("Log bottle", systemImage: "waterbottle.fill")
-                Text(state.bottleValue).privacySensitive()
+                Text(state.bottleValue).privacySensitive(state.problem == nil)
             }
             .tint(MinaTheme.bottle)
         }
@@ -52,7 +52,7 @@ struct NursingControl: ControlWidget {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
             ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent()) { isOn in
                 Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart")
-                    .privacySensitive()
+                    .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Stop nursing" : "Start nursing")
             }
             .tint(MinaTheme.nursing)
@@ -70,7 +70,7 @@ struct SleepControl: ControlWidget {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
             ControlWidgetToggle("Sleep", isOn: state.isSleeping, action: WidgetSetSleepIntent()) { isOn in
                 Label(state.sleepValue, systemImage: isOn ? "moon.zzz.fill" : "sun.max.fill")
-                    .privacySensitive()
+                    .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Log that she woke up" : "Start a sleep")
             }
             .tint(MinaTheme.sleep)

@@ -85,24 +85,28 @@ struct DevelopmentView: View {
             GuideSectionContent(title: "Ways to help", symbol: "sparkles", color: MinaTheme.accent, items: checklist.ideas)
             if checklist.month == current.month, Development.showsTummyTime(month: checklist.month) {
                 Divider()
-                StatusRow(symbol: EntryKind.tummyTime.symbol, color: EntryKind.tummyTime.color) {
-                    Text(tummyTimeToday)
-                        .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
-                        .accessibilityLabel("Tummy time logged: \(Spoken.text(tummyTimeToday))")
-                } trailing: {
-                    Button { loggingTummyTime = true } label: {
-                        Text("Log tummy time").font(.mina(.subheadline, weight: .semibold)).fillLabel()
-                            .frame(minHeight: 30)
+                // Left open overnight, yesterday's minutes would still be today's.
+                TimelineView(.everyMinute) { timeline in
+                    let logged = tummyTime(on: timeline.date)
+                    StatusRow(symbol: EntryKind.tummyTime.symbol, color: EntryKind.tummyTime.color) {
+                        Text(logged)
+                            .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+                            .accessibilityLabel("Tummy time logged: \(Spoken.text(logged))")
+                    } trailing: {
+                        Button { loggingTummyTime = true } label: {
+                            Text("Log tummy time").font(.mina(.subheadline, weight: .semibold)).fillLabel()
+                                .frame(minHeight: 30)
+                        }
+                        .buttonStyle(.borderedProminent).tint(EntryKind.tummyTime.color)
                     }
-                    .buttonStyle(.borderedProminent).tint(EntryKind.tummyTime.color)
                 }
             }
         }
         .minaCard()
     }
 
-    private var tummyTimeToday: String {
-        let today = entries.filter { $0.kind == .tummyTime && $0.startedAt.map(Calendar.current.isDateInToday) == true }
+    private func tummyTime(on now: Date) -> String {
+        let today = entries.filter { entry in entry.kind == .tummyTime && entry.startedAt.map { Calendar.current.isDate($0, inSameDayAs: now) } == true }
         guard !today.isEmpty else { return "None yet today" }
         return "\(Format.duration(today.reduce(0) { $0 + ($1.duration() ?? 0) })) today"
     }

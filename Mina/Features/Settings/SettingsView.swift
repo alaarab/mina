@@ -247,7 +247,7 @@ struct SettingsView: View {
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
             Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
-                .onChange(of: careReminders) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
+                .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
             Toggle("Sunday evening digest", isOn: $weeklyDigest)
                 .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(in: context) }
         } header: {
@@ -424,7 +424,7 @@ struct SettingsView: View {
         // Widgets, the Watch, the digest and the visit reminders all show her name or go by her age.
         Self.edits.call { [baby, context] in
             Logbook.shared.didChangeEntries(for: baby, in: context)
-            CareSchedule.scheduleReminders(for: baby, in: context)
+            VisitReminders.refresh(in: context)
         }
         return true
     }
