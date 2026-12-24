@@ -194,6 +194,8 @@ struct RootView: View {
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
+        // Siri knows the names it was last told: at launch, before she was added or renamed.
+        .onChange(of: babies.map(\.displayName)) { _, _ in MinaShortcuts.updateAppShortcutParameters() }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
         // Here, not in Settings: an invite can fail on any screen, and a tab
