@@ -46,12 +46,14 @@ struct CalendarView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                MonthSection(baby: baby, month: month, selected: $selected, sideBySide: sizeClass == .regular) { monthHeader }
-                    .id(month)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-                    .readableWidth(1100)
+            UndoableDeletes(baby: baby) { delete in
+                ScrollView {
+                    MonthSection(baby: baby, month: month, selected: $selected, sideBySide: sizeClass == .regular, onDelete: delete) { monthHeader }
+                        .id(month)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 24)
+                        .readableWidth(1100)
+                }
             }
             .minaCanvas()
             .navigationTitle("Calendar")
@@ -145,22 +147,22 @@ private struct MonthSection<Header: View>: View {
     @Binding var selected: Date
     /// iPad: the month grid on the left and the selected day beside it.
     let sideBySide: Bool
+    let onDelete: (LogEntry) -> Void
     let header: Header
 
-    @Environment(\.managedObjectContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
     @State private var editing: LogEntry?
-    @State private var error: String?
 
     private var calendar: Calendar { .current }
 
-    init(baby: Baby, month: Date, selected: Binding<Date>, sideBySide: Bool, @ViewBuilder header: () -> Header) {
+    init(baby: Baby, month: Date, selected: Binding<Date>, sideBySide: Bool, onDelete: @escaping (LogEntry) -> Void, @ViewBuilder header: () -> Header) {
         _baby = ObservedObject(wrappedValue: baby)
         self.month = month
         _selected = selected
         self.sideBySide = sideBySide
+        self.onDelete = onDelete
         self.header = header()
         let calendar = Calendar.current
         let start = calendar.date(byAdding: .day, value: -1, to: month) ?? month
@@ -193,7 +195,6 @@ private struct MonthSection<Header: View>: View {
             }
         }
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
-        .errorAlert($error, title: "Couldn't delete")
     }
 
     private func grid(byDay: [Date: [LogEntry]], now: Date) -> some View {
@@ -271,9 +272,7 @@ private struct MonthSection<Header: View>: View {
                     .padding(.vertical, 20)
                     .minaCard()
             } else {
-                EntryList(entries: sorted, unit: unit, now: now, onEdit: { editing = $0 }) { entry in
-                    do { try Logbook.shared.delete(entry, in: context) } catch { self.error = error.localizedDescription }
-                }
+                EntryList(entries: sorted, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: onDelete)
             }
         }
     }
