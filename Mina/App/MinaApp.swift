@@ -113,6 +113,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 /// Receives the partner's tap on the share link.
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    /// The link launched the app. This is the usual first run on the second
+    /// phone, and iOS puts the invite here instead of calling the method below,
+    /// which only fires when a scene already exists.
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata { ShareManager.shared.accept(metadata) }
+    }
+
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         ShareManager.shared.accept(metadata)
     }
@@ -124,6 +131,7 @@ struct RootView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
+    @ObservedObject private var sharing = ShareManager.shared
     @State private var mergeCandidate: Baby?
     @State private var mergeResult: String?
 
@@ -137,7 +145,10 @@ struct RootView: View {
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
             } else {
+                // Settings shows sharing errors, and there is no Settings yet:
+                // a failed invite must not look like an empty app.
                 OnboardingView()
+                    .errorAlert($sharing.error, title: "Couldn't open the shared log")
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
