@@ -67,6 +67,36 @@ enum ShiftAlarmGap: Equatable {
     }
 }
 
+/// What is logged here doesn't reach the other parent's phone.
+struct FullICloudNotice: View {
+    let inPartnersLog: Bool
+
+    @EnvironmentObject private var sync: SyncMonitor
+    @AppStorage private var dismissed: Bool
+
+    init(inPartnersLog: Bool) {
+        self.inPartnersLog = inPartnersLog
+        _dismissed = AppStorage(wrappedValue: false, SyncTroubles.dismissedKey(inPartnersLog ? SyncTroubles.sharedExport : SyncTroubles.ownExport), store: Prefs.defaults)
+    }
+
+    var body: some View {
+        if !dismissed, let notice = sync.troubles.notSent(inPartnersLog: inPartnersLog) {
+            StatusRow(symbol: "exclamationmark.icloud", color: MinaTheme.warning) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(notice.title).font(.mina(.headline))
+                    Text(notice.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            } trailing: {
+                Button { dismissed = true } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Dismiss")
+            }
+        }
+    }
+}
+
 /// An alarm that was stopped for the twin Today isn't showing. Today asks about
 /// the one it shows, and "Log it" there would log for the wrong baby.
 private struct OtherBabyAlarmPrompt: View {

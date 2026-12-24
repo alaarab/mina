@@ -320,7 +320,10 @@ private struct TodayContent: View {
             }
             // Not only about shifts: it also says when a twin's alarm went off.
             ShiftAlarmNotice(baby: baby, now: now)
-            if showsWhoIsOn { Divider() }
+            if showsWhoIsOn {
+                if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
+                Divider()
+            }
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
