@@ -132,11 +132,16 @@ private struct HistoryList: View {
     }
 
     var body: some View {
-        let now = Date.now
+        // Left open overnight, yesterday would still be under "Today".
+        TimelineView(.everyMinute) { timeline in list(now: timeline.date) }
+            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+    }
+
+    private func list(now: Date) -> some View {
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
-        List {
+        return List {
             if entries.isEmpty {
                 Text(emptyText)
                     .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
@@ -160,7 +165,7 @@ private struct HistoryList: View {
                             }
                     }
                 } header: {
-                    Text(Format.dayTitle(group.day, now: now) + (Calendar.current.isDate(group.day, equalTo: now, toGranularity: .year) ? "" : " " + group.day.formatted(.dateTime.year())))
+                    Text(MonthGrid.title(of: group.day, now: now))
                         .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).textCase(nil)
                 }
             }
@@ -179,7 +184,6 @@ private struct HistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
-        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
     }
 
     /// One friendly line with the obvious next step.
