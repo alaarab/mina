@@ -116,6 +116,12 @@ final class NanitSync: ObservableObject {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
     }
 
+    /// Where the feature is off there is no Disconnect to tap, so what an earlier
+    /// build left of a camera goes when Mina starts.
+    func forgetWhereOff() {
+        if !isOn, baby != nil || tokens != nil { unlink() }
+    }
+
     private func validToken() async throws -> String {
         guard var current = tokens else { throw NanitError.sessionExpired }
         if Date.now.timeIntervalSince(current.issuedAt) > 50 * 60 {

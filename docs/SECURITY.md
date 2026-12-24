@@ -32,8 +32,8 @@ It is also why the store is not inside the app's own sandbox directory.
   the point of the app.
 - **Apple**, to the extent that iCloud holds the records. Mina uses the private
   and shared CloudKit databases, not the public one.
-- **Nanit**, for the account the user connects, and only the camera event list
-  Mina reads back.
+- **Nanit**, for the account the user connects: the sign-in, and requests for the
+  account's babies and the camera's event list. Nothing from the log.
 - **Nobody else.** Nothing is sent to the developer or to any third party.
 
 Settings shows a participant's email or phone number only when iCloud has no
@@ -101,7 +101,8 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
 - Disconnecting Nanit deletes the Keychain token (both the synchronisable and
   non-synchronisable forms, for items written by older builds), the camera, the
   processed message ids, the seen type list and the scheduled background
-  refresh.
+  refresh. A build with the feature off does the same at launch, for a camera
+  connected in an earlier one.
 - Photos are re-rendered before they are stored: at most 1600 px on the long
   side, written from a bare bitmap, so the GPS, Exif and TIFF blocks a camera
   embeds (where and when it was taken, on which phone) never reach the store or

@@ -271,7 +271,7 @@ Calendar arrows can reach older months beyond the 24-month quick-jump menu.
 ## Nanit (off in App Store builds)
 
 Set `FeatureFlags.nanit = true` in `Mina/App/Preferences.swift` to show it. Settings → Connect Nanit: email and password, the code Nanit emails, then pick the
-camera. Only the sign-in token is kept (Keychain). Sleep and wake events from the
+camera. The sign-in token is kept in the Keychain, the camera and the ids of the events read in the app's settings; the password nowhere. A build with the flag off deletes them at launch. Sleep and wake events from the
 camera's message feed become sleep entries logged as "Nanit", synced when the app
 comes to the foreground and by background app refresh roughly every 30 minutes.
 

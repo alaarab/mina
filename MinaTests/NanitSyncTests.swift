@@ -112,6 +112,19 @@ final class NanitSyncTests: XCTestCase {
 
     // MARK: Disconnecting
 
+    /// There is no Disconnect to tap there, and the Keychain outlives the app.
+    func testWhatAnEarlierBuildKeptGoesWhereTheFeatureIsOff() async throws {
+        await link(camera())
+        let personal = camera()
+        personal.forgetWhereOff()
+        XCTAssertTrue(personal.isLinked, "it is in use here")
+        camera(isOn: false).forgetWhereOff()
+        let next = camera()
+        XCTAssertNil(next.tokens)
+        XCTAssertNil(next.baby)
+        XCTAssertEqual(Prefs.defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("nanit.") }, [])
+    }
+
     /// Nanit takes its time, and the parent taps Disconnect meanwhile.
     func testDisconnectingDuringASyncLeavesNothingBehind() async throws {
         for path in ["/tokens/refresh", "/babies/crib/messages"] {
