@@ -53,16 +53,53 @@ final class AskTests: XCTestCase {
         XCTAssertNil(line("Mina's estimate of the next nap", in: text), "she's asleep")
     }
 
+    /// Ask sits on top of Trends: two numbers for one week, and neither is believed.
+    func testAveragesAreTheOnesTrendsShows() throws {
+        // Installed one evening, then four whole days with an odd number of feeds.
+        var entries = [bottle(ago(days: 5, hour: 20), ounces: 2), looseEntry(.diaper, at: ago(days: 5, hour: 21)), bottle(ago(days: 0, hour: 1), ounces: 4)]
+        for (day, feeds) in [(4, 7), (3, 8), (2, 7), (1, 7)] {
+            for index in 0..<feeds { entries.append(bottle(ago(days: day, hour: 1 + index * 3), ounces: 3)) }
+            entries.append(looseEntry(.diaper, at: ago(days: day, hour: 9)) { $0.diaper = .both })
+            entries.append(looseEntry(.diaper, at: ago(days: day, hour: 15)) { $0.diaper = .wet })
+        }
+        entries.append(looseEntry(.sleep, at: ago(days: 3, hour: 1), until: ago(days: 3, hour: 6)))
+
+        let trends = DayAverages(Array(TrendMath.stats(entries: entries, days: 14, now: now).dropLast().suffix(7)))
+        XCTAssertEqual(trends.days, 4)
+        let text = build(entries), week = try XCTUnwrap(line("This week", in: text))
+        XCTAssertTrue(week.contains("average a day \(String(format: "%.1f", trends.feeds)) milk feeds, \(VolumeUnit.ounces.format(ml: trends.bottleML)) by bottle"), week)
+        XCTAssertTrue(week.contains("2 diapers (2 wet, 1 dirty), 5h of sleep over the 1 day with sleep logged, from 4 fully logged days."), week)
+        XCTAssertTrue(text.contains("1 milk feed, 2 oz by bottle, 1 diaper (1 wet, 0 dirty), no sleep logged (partly logged)\n"), text)
+        XCTAssertNil(line("Last week", in: text))
+    }
+
+    func testTheFirstWeeksWetDiapersClimbDaily() {
+        for (days, wet) in [(0, 1), (3, 4), (4, 6), (6, 6)] {
+            XCTAssertTrue(build([], bornDaysAgo: days).contains("wet diapers: \(wet)+ wet;"), "day \(days)")
+            XCTAssertTrue(build([], bornDaysAgo: days).contains(", \(wet) wet,"), "the target agrees on day \(days)")
+        }
+    }
+
+    /// Left running since Monday, a timer is not a three-day nap.
+    func testAForgottenTimerIsNotALength() throws {
+        let text = build([looseEntry(.sleep, at: ago(days: 3, hour: 13)), looseEntry(.nursing, at: ago(days: 2, hour: 1)) { $0.label = "left:1" }])
+        XCTAssertNil(line("Asleep now", in: text), text)
+        XCTAssertTrue(try XCTUnwrap(line("Her sleep timer was started", in: text)).contains("never stopped"))
+        XCTAssertTrue(text.contains("Sleep timer, never stopped") && text.contains("Nursing timer, never stopped"), text)
+        XCTAssertFalse(text.contains("Sleeping ·") || text.contains("Nursing ·"), text)
+    }
+
     /// A day nobody logged is a gap in the log, not a day without a feed.
     func testUnloggedDaysAreNotZeros() throws {
         let text = build([bottle(ago(days: 5, hour: 9), ounces: 4), bottle(ago(days: 5, hour: 15), ounces: 4), bottle(ago(days: 2, hour: 9), ounces: 4), bottle(ago(days: 2, hour: 12), ounces: 4)])
         XCTAssertEqual(text.components(separatedBy: ": nothing logged\n").count - 1, 3, "days 4, 3 and 1; the days before the log began aren't listed")
         XCTAssertTrue(try XCTUnwrap(line("Today so far", in: text)).hasSuffix("nothing logged yet"), text)
         let week = try XCTUnwrap(line("This week", in: text))
-        XCTAssertTrue(week.contains("2 milk feeds, 8 oz by bottle") && week.contains("(2 of 7 days have entries)"), week)
+        XCTAssertTrue(week.contains("2 milk feeds, 8 oz by bottle") && week.contains("from 1 fully logged day."), week)
         XCTAssertNil(line("Last week", in: text))
         XCTAssertTrue(text.contains("no sleep logged"), "not 'slept <1m'")
         XCTAssertTrue(build([]).contains("Nothing has been logged in the last 14 days."))
+        XCTAssertTrue(build([bottle(ago(days: 0, hour: 1), ounces: 4)]).contains("no fully logged day, so no average"))
     }
 
     func testLongestStretchCoversTheNightThatStartedIt() throws {

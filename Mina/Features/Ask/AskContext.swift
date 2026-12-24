@@ -25,7 +25,7 @@ enum AskContext {
         let ageDays = birthDate.map { ChildAge.days(birthDate: $0, on: now) }
 
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
-        if let stage { lines += guide(stage, unit: unit) }
+        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
         lines += targets(stage: stage, ageDays: ageDays, weightGrams: log.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams, unit: unit)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
@@ -49,7 +49,7 @@ enum AskContext {
     You are a calm, practical helper inside a family infant and toddler tracking app, answering a parent's questions about their own baby's log. \
     Use only the data provided and the stage notes. Be concrete: cite the numbers and days you used. Keep answers under 120 words. \
     Quote the averages and times given; do not work out your own. Today is not over, so never judge today's totals against a whole day. \
-    A day with nothing logged means nobody wrote it down, not that nothing happened. \
+    A day with nothing logged means nobody wrote it down, not that nothing happened; one marked partly logged can't be compared either. \
     Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
     If the question touches anything under "When to get help", say that first. \
     Never diagnose, never give a medicine dose, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so.
@@ -65,10 +65,12 @@ enum AskContext {
 
     // MARK: Sections
 
-    private static func guide(_ stage: GuideStage, unit: VolumeUnit) -> [String] {
+    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit) -> [String] {
         let help = stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
+        // Today's number, as Today and the goals have it: in the first week it climbs daily.
+        let wet = stage.wetDiapers(ageDays: ageDays).map { "\($0)+ wet" } ?? stage.expectation.wetText()
         return [
-            "Stage: \(stage.title). Milk feeds: \(stage.expectation.feedsText()); bottle amount: \(stage.expectation.perFeedText(unit: unit)); wet diapers: \(stage.expectation.wetText()); sleep: \(stage.expectation.sleepText()).",
+            "Stage: \(stage.title). Milk feeds: \(stage.expectation.feedsText()); bottle amount: \(stage.expectation.perFeedText(unit: unit)); wet diapers: \(wet); sleep: \(stage.expectation.sleepText()).",
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
@@ -107,6 +109,8 @@ enum AskContext {
         if let sleep = log.first(where: { $0.kind == .sleep }), let started = sleep.startedAt {
             if let ended = sleep.endedAt {
                 lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
+            } else if now.timeIntervalSince(started) > Logbook.forgottenAfter {
+                lines.append("Her sleep timer was started \(stamp(started)) and never stopped, so nobody logged when she woke.")
             } else {
                 lines.append("Asleep now, since \(stamp(started)) (\(Format.duration(now.timeIntervalSince(started)))).")
             }
@@ -123,7 +127,8 @@ enum AskContext {
         if let feed = Predictor.nextFeed(feedTimes: recent.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, now: now) {
             lines.append("Mina's estimate of the next feed: \(stamp(feed.expectedAt)), going by \(feed.basis).")
         }
-        if !recent.contains(where: \.isOngoingSleep),
+        // The newest sleep says whether she's asleep; an open one behind it was left by the other phone.
+        if recent.first(where: { $0.kind == .sleep })?.isOngoingSleep != true,
            let nap = Predictor.nextNap(lastWake: recent.filter { $0.kind == .sleep }.compactMap(\.endedAt).max(), ageDays: ageDays, now: now, stage: stage) {
             lines.append("Mina's estimate of the next nap: \(stamp(nap.expectedAt)), a guess from her age.")
         }
@@ -135,12 +140,14 @@ enum AskContext {
         guard let today = stats.last, let first = stats.firstIndex(where: hasEntries) else {
             return ["Nothing has been logged in the last \(days) days."]
         }
-        let full = stats.dropLast()
+        let before = Array(stats.dropLast())
         var lines = ["Daily totals, oldest first:"]
-        lines += stats[first...].dropLast().map { "\(day($0.day)): \(hasEntries($0) ? row($0, unit: unit) : "nothing logged")" }
+        lines += stats[first...].dropLast().map { stat in
+            "\(day(stat.day)): " + (hasEntries(stat) ? row(stat, unit: unit) + (stat.isFull ? "" : " (partly logged)") : "nothing logged")
+        }
         lines.append("Today so far, \(day(today.day)): \(hasEntries(today) ? row(today, unit: unit) : "nothing logged yet")")
-        if let average = average(full.suffix(7), unit: unit) { lines.append("This week, the 7 full days before today: \(average)") }
-        if let average = average(full.dropLast(7), unit: unit) { lines.append("Last week, the 7 days before those: \(average)") }
+        lines.append("This week, the 7 days before today: \(average(before.suffix(7), unit: unit) ?? "no fully logged day, so no average").")
+        if let average = average(before.dropLast(7), unit: unit) { lines.append("Last week, the 7 days before those: \(average).") }
         if let longest = stats.suffix(8).filter({ $0.longestSleep > 0 }).max(by: { $0.longestSleep < $1.longestSleep }) {
             lines.append("Longest single sleep in that week and today: \(Format.duration(longest.longestSleep)), starting \(day(longest.day)).")
         }
@@ -159,38 +166,44 @@ enum AskContext {
 
     private static func row(_ stat: DayStat, unit: VolumeUnit) -> String {
         let s = stat.summary
-        var parts = [Format.count(s.feeds, "milk feed")]
+        var parts = [s.feeds > 0 ? Format.count(s.feeds, "milk feed") : "no milk feeds logged"]
         if s.bottleML > 0 { parts.append("\(unit.format(ml: s.bottleML)) by bottle") }
-        if s.nursingCount > 0 { parts.append("nursed \(Format.duration(s.nursingSeconds))") }
+        if s.nursingSeconds >= 60 { parts.append("nursed \(Format.duration(s.nursingSeconds))") }
         if s.foods > 0 { parts.append(Format.count(s.foods, "food entry", "food entries")) }
-        parts.append("\(s.wet) wet, \(s.dirty) dirty")
+        // A wet and dirty diaper is one diaper, so the two don't add up to the count.
+        parts.append(s.diapers > 0 ? "\(Format.count(s.diapers, "diaper")) (\(s.wet) wet, \(s.dirty) dirty)" : "no diapers logged")
         if s.sleepSeconds > 0 { parts.append("slept \(Format.duration(s.sleepSeconds))" + (stat.longestSleep > 0 ? " (longest \(Format.duration(stat.longestSleep)))" : "")) }
         else { parts.append("no sleep logged") }
         return parts.joined(separator: ", ")
     }
 
-    /// Only days with entries count, and only days with sleep count for sleep:
-    /// a skipped day would otherwise read as a day she didn't eat.
+    /// The numbers Trends, the report and the digest show, rounded the way
+    /// Trends rounds them, so a parent never gets two answers for one week.
     private static func average(_ stats: ArraySlice<DayStat>, unit: VolumeUnit) -> String? {
-        let logged = stats.filter(hasEntries).map(\.summary)
-        guard !logged.isEmpty else { return nil }
-        func mean(_ value: (DaySummary) -> Double) -> Double { TrendMath.average(logged.map(value)) }
-        func number(_ value: Double) -> String { VolumeUnit.trim((value * 10).rounded() / 10) }
-        var parts = ["\(number(mean { Double($0.feeds) })) milk feeds"]
-        let bottle = mean(\.bottleML)
-        if bottle > 0 { parts.append("\(unit.format(ml: bottle)) by bottle") }
-        parts.append("\(number(mean { Double($0.wet) })) wet, \(number(mean { Double($0.dirty) })) dirty")
-        let slept = logged.filter { $0.sleepSeconds > 0 }
-        if !slept.isEmpty {
-            let over = slept.count < logged.count ? " over the \(Format.count(slept.count, "day")) with sleep logged" : ""
-            parts.append("\(Format.duration(TrendMath.average(slept.map(\.sleepSeconds)))) of sleep\(over)")
+        let typical = DayAverages(Array(stats))
+        guard typical.days > 0 else { return nil }
+        func number(_ value: Double) -> String {
+            let text = String(format: "%.1f", value)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         }
-        return "average a day \(parts.joined(separator: ", ")) (\(logged.count) of \(stats.count) days have entries)."
+        var parts = ["\(number(typical.feeds)) milk feeds"]
+        if typical.bottleML > 0 { parts.append("\(unit.format(ml: typical.bottleML)) by bottle") }
+        if typical.nursingSeconds >= 60 { parts.append("nursed \(Format.duration(typical.nursingSeconds))") }
+        if typical.foods > 0 { parts.append("\(number(typical.foods)) food entries") }
+        parts.append("\(number(typical.diapers)) diapers (\(number(typical.wet)) wet, \(number(typical.dirty)) dirty)")
+        if typical.sleepSeconds > 0 {
+            let slept = stats.filter { $0.isFull && $0.summary.sleepSeconds > 0 }.count
+            parts.append("\(Format.duration(typical.sleepSeconds)) of sleep" + (slept < typical.days ? " over the \(Format.count(slept, "day")) with sleep logged" : ""))
+        }
+        return "average a day \(parts.joined(separator: ", ")), from \(Format.count(typical.days, "fully logged day"))"
     }
 
     /// An entry as Today titles it, with the allergens or the note under it.
     private static func text(_ entry: LogEntry, unit: VolumeUnit, now: Date, length: Int) -> String {
-        var parts = [entry.title(unit: unit, now: now)]
+        // Nobody stopped this timer, so there is no length to quote: "Sleeping · 74h" isn't one.
+        let forgotten = entry.endedAt == nil && (entry.kind == .sleep || entry.kind == .nursing)
+            && now.timeIntervalSince(entry.startedAt ?? now) > Logbook.forgottenAfter
+        var parts = [forgotten ? "\(entry.kind.title) timer, never stopped" : entry.title(unit: unit, now: now)]
         let allergens = entry.kind == .solid ? SolidMetadata.decode(entry.label).allergens : []
         if !allergens.isEmpty { parts.append("allergens: " + allergens.joined(separator: ", ")) }
         if entry.kind != .note, let note = entry.note, !note.isEmpty { parts.append(note) }
