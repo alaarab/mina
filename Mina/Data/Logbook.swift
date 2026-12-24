@@ -637,15 +637,6 @@ final class Logbook: @unchecked Sendable {
         return ((try? context.fetch(request)) ?? []).compactMap(\.startedAt)
     }
 
-    /// When she last woke from a finished sleep.
-    func lastWake(for baby: Baby, in context: NSManagedObjectContext) -> Date? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt != nil", baby, EntryKind.sleep.rawValue)
-        request.sortDescriptors = [NSSortDescriptor(key: "endedAt", ascending: false)]
-        request.fetchLimit = 1
-        return (try? context.fetch(request).first)?.endedAt
-    }
-
     /// Moves every entry of `local` into `target` (a shared baby) and deletes
     /// `local`. Used when someone accepts a share after starting their own log.
     /// Returns how many moved; one the target already has (from a backup

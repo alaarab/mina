@@ -1,13 +1,9 @@
 import Foundation
 import UserNotifications
 
-/// The scheduled notification the app keeps for each baby: "a feed is probably
-/// due". `FeedAlerts` tears them down and re-makes them from the current
-/// predictions every time the log changes, on whichever phone that happened, so
-/// there's never more than one pending for a baby and it's never stale.
-
-/// One pending "feed is due" notification per baby, replaced every time the log
-/// changes.
+/// One pending "feed is due" notification per baby. `FeedAlerts` remakes them
+/// from the current predictions every time the log changes, on whichever phone
+/// that happened, so there's never more than one for a baby and it's never stale.
 enum Reminders {
     static let feedKey = "feedReminders"
     private static let feedIdentifier = "next-feed"   // on its own, from before each baby had one
