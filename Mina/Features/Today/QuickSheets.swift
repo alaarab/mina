@@ -474,6 +474,7 @@ struct EntryEditor: View {
     @State private var original: (side: NursingSide?, minutes: Int, length: TimeInterval, running: Bool)
     /// Nothing can be moved past this: now, or where the entry already was.
     private let latest: Date
+    private let canStillBeAsleep: Bool
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
@@ -483,6 +484,7 @@ struct EntryEditor: View {
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
         latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
         let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
@@ -556,7 +558,7 @@ struct EntryEditor: View {
                     }
                 case .sleep:
                     Section("Sleep") {
-                        Toggle("Still asleep", isOn: $ongoing)
+                        if canStillBeAsleep { Toggle("Still asleep", isOn: $ongoing) }
                         if !ongoing {
                             DatePicker("Woke up", selection: $endedAt, in: start...latest, displayedComponents: [.date, .hourAndMinute])
                         }

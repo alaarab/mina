@@ -109,19 +109,16 @@ private struct TodayContent: View {
             for entry in all {
                 switch entry.kind {
                 case .sleep:
-                    if entry.endedAt == nil {
-                        if sleeping == nil { sleeping = entry }
-                    } else if let ended = entry.endedAt, ended > lastWake ?? .distantPast {
-                        lastWake = ended
-                    }
+                    if let ended = entry.endedAt, ended > lastWake ?? .distantPast { lastWake = ended }
                 case .bottle, .nursing:
-                    if entry.kind == .nursing, entry.endedAt == nil, nursing == nil { nursing = entry }
                     if lastFeed == nil { lastFeed = entry }
                     if let at = entry.startedAt { feedTimes.append(at) }
                 default:
                     break
                 }
             }
+            sleeping = TodayLog.running(.sleep, in: all)
+            nursing = TodayLog.running(.nursing, in: all)
             let ageDays = baby.ageDays(on: now)
             summary = DaySummary(entries: all, day: now, now: now)
             stage = baby.guideStage(on: now)
@@ -626,23 +623,22 @@ private struct TodayContent: View {
     }
 
     private func endNursing(_ entry: LogEntry) {
-        let before = EntryDraft(entry: entry), lastSide = Prefs.lastNursingSide
+        let stopped = StoppedTimers(.nursing, for: baby, in: context), lastSide = Prefs.lastNursingSide
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
-                try Logbook.shared.revert(entry, to: before, in: context)
+                try Logbook.shared.resume(stopped, for: baby, in: context)
                 Prefs.lastNursingSide = lastSide
             }
         }
     }
 
     private func endSleep(_ shown: LogEntry) {
-        let sleep = Logbook.shared.ongoingSleep(for: baby, in: context) ?? shown
-        let before = EntryDraft(entry: sleep)
+        let stopped = StoppedTimers(.sleep, for: baby, in: context)
         attempt {
-            try Logbook.shared.endSleep(for: baby, in: context)
+            let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
             offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
-                try Logbook.shared.revert(sleep, to: before, in: context)
+                try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
     }

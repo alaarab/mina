@@ -71,6 +71,18 @@ struct DeletedEntry {
     }
 }
 
+/// The timers a "Woke up" or "Done" is about to stop. It ends whatever the
+/// other phone left open as well as the one on screen, so this takes them all.
+struct StoppedTimers {
+    fileprivate let timers: [(entry: LogEntry, label: String?)]
+
+    init(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, kind.rawValue)
+        timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.label) }
+    }
+}
+
 extension Logbook {
     @discardableResult
     func restore(_ deleted: DeletedEntry, to baby: Baby, in context: NSManagedObjectContext) throws -> LogEntry {
@@ -83,10 +95,19 @@ extension Logbook {
         return entry
     }
 
-    /// Puts an entry back to how it was, such as a timer that was stopped by mistake.
-    func revert(_ entry: LogEntry, to draft: EntryDraft, in context: NSManagedObjectContext) throws {
-        guard entry.managedObjectContext != nil else { return }
-        try update(entry, to: draft, in: context)
+    /// Sets timers that were stopped by mistake running again, as if they never
+    /// stopped. Only the end and the side log go back: a note the partner has
+    /// added since stays.
+    func resume(_ stopped: StoppedTimers, for baby: Baby, in context: NSManagedObjectContext) throws {
+        let timers = stopped.timers.filter { $0.entry.managedObjectContext != nil && $0.entry.endedAt != nil }
+        guard !timers.isEmpty else { return }
+        for (entry, label) in timers {
+            entry.endedAt = nil
+            entry.label = label
+        }
+        try Self.commit(context)
+        didChangeEntries(for: baby, in: context, feedChanged: false)
+        for timer in timers.compactMap({ TimerSnapshot($0.entry) }) { Self.timerChanged?(timer, false) }
     }
 
     /// Saves an edit, or leaves the entry as it was. `end` is for a nursing

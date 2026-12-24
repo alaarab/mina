@@ -47,11 +47,11 @@ final class UndoTests: XCTestCase {
     func testRevertingAStoppedNursingTimerSetsItRunningAgain() throws {
         let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
         try logbook.switchNursingSide(entry, at: start.addingTimeInterval(480), in: context)
-        let running = EntryDraft(entry: entry)
+        let stopped = StoppedTimers(.nursing, for: baby, in: context)
         try logbook.endNursing(entry, at: start.addingTimeInterval(500), in: context)
         XCTAssertFalse(entry.isOngoingNursing)
 
-        try logbook.revert(entry, to: running, in: context)
+        try logbook.resume(stopped, for: baby, in: context)
         XCTAssertTrue(entry.isOngoingNursing)
         XCTAssertEqual(logbook.ongoingNursing(for: baby, in: context), entry)
         try logbook.endNursing(entry, at: start.addingTimeInterval(840), in: context)
@@ -61,11 +61,48 @@ final class UndoTests: XCTestCase {
     func testRevertingWokeUpPutsHerBackToSleep() throws {
         try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: baby, in: context)
         let sleep = try XCTUnwrap(logbook.ongoingSleep(for: baby, in: context))
-        let asleep = EntryDraft(entry: sleep)
+        let stopped = StoppedTimers(.sleep, for: baby, in: context)
         try logbook.endSleep(for: baby, at: start.addingTimeInterval(60), in: context)
-        try logbook.revert(sleep, to: asleep, in: context)
+        try logbook.resume(stopped, for: baby, in: context)
         XCTAssertEqual(logbook.ongoingSleep(for: baby, in: context), sleep)
         XCTAssertEqual(sleep.startedAt, start)
+    }
+
+    /// "Woke up" also ends the sleep the other phone started. Undo gives both
+    /// back: if the second was the mistake, deleting it must leave the first.
+    func testRevertingWokeUpReopensTheOtherPhonesSleepToo() throws {
+        let mom = try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: baby, in: context)
+        let dad = try logbook.add(EntryDraft(kind: .sleep, startedAt: start.addingTimeInterval(300)), to: baby, in: context)
+        let stopped = StoppedTimers(.sleep, for: baby, in: context)
+        try logbook.endSleep(for: baby, at: start.addingTimeInterval(600), in: context)
+        mom.note = "In the car"
+        try context.save()
+
+        try logbook.resume(stopped, for: baby, in: context)
+        XCTAssertEqual([mom, dad].map(\.endedAt), [nil, nil])
+        XCTAssertEqual(mom.note, "In the car", "written since, so not undone")
+        try logbook.delete(dad, in: context)
+        XCTAssertEqual(logbook.ongoingSleep(for: baby, in: context), mom)
+    }
+
+    /// The Lock Screen timer, the Watch and the digest hear about it as they
+    /// would about a timer that was just started.
+    func testAResumedTimerRunsTheAfterSaveHooks() throws {
+        let previous = (Logbook.timerChanged, Logbook.anyEntryLogged)
+        defer { (Logbook.timerChanged, Logbook.anyEntryLogged) = previous }
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        let stopped = StoppedTimers(.nursing, for: baby, in: context)
+        try logbook.endNursing(entry, at: start.addingTimeInterval(500), in: context)
+        var timers: [(id: UUID, ended: Bool)] = [], refreshes = 0
+        Logbook.timerChanged = { timers.append(($0.id, $1)) }
+        Logbook.anyEntryLogged = { _, _ in refreshes += 1 }
+
+        try logbook.resume(stopped, for: baby, in: context)
+        XCTAssertEqual(timers.map(\.id), [entry.id])
+        XCTAssertEqual(timers.map(\.ended), [false])
+        XCTAssertEqual(refreshes, 1)
+        try logbook.resume(stopped, for: baby, in: context)
+        XCTAssertEqual(refreshes, 1, "already running, so there is nothing to do")
     }
 
     // MARK: When the save fails
