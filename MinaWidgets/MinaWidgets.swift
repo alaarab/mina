@@ -40,7 +40,7 @@ struct MinaSnapshot {
                 snapshot.hasBaby = true
                 snapshot.babyName = baby.displayName
                 snapshot.lastFeedAt = feed?.startedAt
-                snapshot.lastFeedTitle = feed?.title(unit: snapshot.unit, now: date) ?? ""
+                snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date) ?? ""
                 let summary = DaySummary(entries: entries, day: date, now: date)
                 snapshot.feeds = summary.feeds
                 snapshot.bottleML = summary.bottleML
@@ -48,7 +48,7 @@ struct MinaSnapshot {
                 snapshot.dirty = summary.dirty
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
-                snapshot.sleepingSince = sleepingSince
+                snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
                 let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight, now: date)
                 snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
                     switch g.kind {

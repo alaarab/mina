@@ -17,23 +17,6 @@ private func logFromWidget(_ draft: EntryDraft) {
     }
 }
 
-/// Asking for the state she is already in changes nothing: her partner ended
-/// the nap before this widget heard of it, and one tap must not start another.
-func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
-    let context = logbook.persistence.container.viewContext
-    context.performAndWait {
-        guard let baby = logbook.currentBaby(in: context) else { return }
-        let isAsleep = logbook.ongoingSleep(for: baby, in: context) != nil
-        if asleep == isAsleep {
-            Logbook.widgetsChanged()   // the button was out of date
-        } else if isAsleep {
-            _ = try? logbook.endSleep(for: baby, in: context)
-        } else {
-            _ = try? logbook.add(EntryDraft(kind: .sleep), to: baby, in: context)
-        }
-    }
-}
-
 struct WidgetLogBottleIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log last bottle amount"
     static var isDiscoverable = false
