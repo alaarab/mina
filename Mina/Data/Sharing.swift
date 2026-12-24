@@ -45,20 +45,8 @@ final class ShareManager: ObservableObject {
                 throw ShareError.noAccount(status)
             }
             let container = persistence.container
-            let share = try await withThrowingTaskGroup(of: CKShare.self) { group in
-                group.addTask {
-                    let (_, share, _) = try await container.share([baby], to: nil)
-                    return share
-                }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(30))
-                    throw ShareError.timedOut
-                }
-                // The group has two tasks and neither returns nil, so the
-                // first result always exists; a throw comes back as a throw.
-                let first = try await group.next()!
-                group.cancelAll()
-                return first
+            let share = try await ICloudAnswer.wait(.seconds(30), else: ShareError.timedOut) {
+                try await container.share([baby], to: nil).1
             }
             share[CKShare.SystemFieldKey.title] = "\(baby.displayName)'s log" as CKRecordValue
             item = Item(share: share)
@@ -171,6 +159,25 @@ final class ShareManager: ObservableObject {
         // The share is made before the invite is: closing the sheet leaves one with nobody on it.
         if others.isEmpty { return share.participants.count > 1 ? "Invite sent, waiting for your partner" : "Nobody invited yet" }
         return "Shared with \(others.joined(separator: ", "))"
+    }
+}
+
+/// Waits for iCloud, but not forever. A task group can't: before it throws it
+/// waits for every task in it, and the call that never answers is one of them.
+enum ICloudAnswer {
+    static func wait<Answer: Sendable>(_ limit: Duration, else late: Error, for work: @escaping @Sendable () async throws -> Answer) async throws -> Answer {
+        // Whoever is first finishes the stream; what comes after that is ignored.
+        let answers = AsyncThrowingStream<Answer, Error> { stream in
+            Task {
+                do { stream.yield(try await work()); stream.finish() } catch { stream.finish(throwing: error) }
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                stream.finish(throwing: late)
+            }
+        }
+        for try await answer in answers { return answer }
+        throw late
     }
 }
 

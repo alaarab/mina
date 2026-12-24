@@ -610,9 +610,13 @@ struct EntryEditor: View {
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit)
                 case .milestone:
-                    Section("Milestone") { TextField("What she did", text: $draft.label) }
+                    Section("Milestone") {
+                        if opened.isTick { Text(opened.label) } else { TextField("What she did", text: $draft.label) }
+                    }
                 case .vaccine, .checkup:
-                    Section(draft.kind.title) { TextField("Name", text: $draft.label) }
+                    Section(draft.kind.title) {
+                        if opened.isTick { Text(opened.label) } else { TextField("Name", text: $draft.label) }
+                    }
                 case .note, .bath:
                     EmptyView()
                 }
@@ -680,7 +684,7 @@ struct EntryEditor: View {
         switch draft.kind {
         case .bottle: return amountDisplay > 0 || draft.amountML <= 0
         case .stash: return amountDisplay > 0 || draft.amountML == 0
-        case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
+        case .growth: return growth.problem == nil && (!growth.isEmpty || growth == GrowthInput(unit: growth.unit))
         case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
         default: return true
         }

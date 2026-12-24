@@ -93,8 +93,8 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let context = PersistenceController.shared.container.viewContext
         context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
             WidgetTap.save {
+                guard let baby = Logbook.shared.currentBaby(in: context) else { throw LogbookError.notSetUp }
                 if value {
                     try Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
                 } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {

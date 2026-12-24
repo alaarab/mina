@@ -7,6 +7,8 @@ import Foundation
 /// can check it without a widget process.
 struct ControlState: Equatable {
     var hasBaby = false
+    /// "Not saved…", right after a tap that wasn't.
+    var problem: String?
     /// Her name when there is more than one baby on this phone, else nil.
     var name: String?
     var nursingSince: Date?
@@ -25,6 +27,9 @@ struct ControlState: Equatable {
 
     static func load(logbook: Logbook = .shared, context: NSManagedObjectContext = PersistenceController.shared.container.viewContext, now: Date = .now) -> ControlState {
         var state = ControlState()
+        // Nothing redraws a control when the words run out, so only the reload
+        // that comes with the tap says them; the next one shows the log again.
+        state.problem = WidgetTap.problem(at: now, for: 60)?.text
         context.performAndWait {
             context.refreshAllObjects()
             guard let baby = logbook.currentBaby(in: context) else { return }
@@ -58,6 +63,7 @@ struct ControlState: Equatable {
 
     /// "4 oz": what the bottle button logs.
     var bottleValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         return Self.named(unit.format(ml: lastBottleML), name)
     }
@@ -65,6 +71,7 @@ struct ControlState: Equatable {
     /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
     /// or "Start nursing" when there is no side to suggest.
     var nursingValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         if let since = nursingSideSince ?? nursingSince {
             return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
@@ -74,6 +81,7 @@ struct ControlState: Equatable {
 
     /// "Asleep since 2:15 PM" or "Awake".
     var sleepValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         return Self.named(sleepingSince.map { "Asleep since \(Format.time($0))" } ?? "Awake", name)
     }
@@ -165,12 +173,12 @@ extension LogEntry {
 func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
     let context = logbook.persistence.container.viewContext
     context.performAndWait {
-        guard let baby = logbook.currentBaby(in: context) else { return }
-        let isAsleep = logbook.currentSleep(for: baby, in: context) != nil
-        if asleep == isAsleep {
-            Logbook.widgetsChanged()   // the button was out of date
-        } else {
-            WidgetTap.save {
+        WidgetTap.save {
+            guard let baby = logbook.currentBaby(in: context) else { throw LogbookError.notSetUp }
+            let isAsleep = logbook.currentSleep(for: baby, in: context) != nil
+            if asleep == isAsleep {
+                Logbook.widgetsChanged()   // the button was out of date
+            } else {
                 if isAsleep { _ = try logbook.endSleep(for: baby, in: context) } else { _ = try logbook.startSleep(for: baby, in: context) }
             }
         }
@@ -211,9 +219,9 @@ enum WidgetTap {
     }
 
     /// What to say about the last tap at `date`, and until when.
-    static func problem(at date: Date) -> (text: String, until: Date)? {
+    static func problem(at date: Date, for length: TimeInterval = WidgetTap.shownFor) -> (text: String, until: Date)? {
         guard let stored = Prefs.defaults.dictionary(forKey: key), let at = stored["at"] as? Date else { return nil }
-        let until = at.addingTimeInterval(shownFor)
+        let until = at.addingTimeInterval(length)
         guard date >= at, date < until else { return nil }
         return (stored["viewOnly"] as? Bool == true ? "Not saved. You can only view this log." : "Not saved. Open Mina.", until)
     }
