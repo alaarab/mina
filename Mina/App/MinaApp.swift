@@ -276,7 +276,7 @@ struct MainTabs: View {
                 .tag("settings")
         }
         .task(id: baby.birthDate) { CareSchedule.scheduleReminders(for: baby, in: context) }
-        .onAppear { if !DebugLaunch.isDemo { PartnerAlerts.shared.requestPermission() } }
+        .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
     }
 }
