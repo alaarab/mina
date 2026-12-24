@@ -4,7 +4,9 @@ import UIKit
 
 /// The sheets behind the Today buttons: a bottle, a nursing session or timer, a
 /// note, and the editor that any logged entry opens into. Each one builds an
-/// `EntryDraft` and hands it back, so nothing here writes to the store itself.
+/// `EntryDraft` and hands it back, so only the editor writes to the store
+/// itself. A sheet closes once its entry is saved: a failure keeps it open with
+/// everything typed, and a second tap on the way out does nothing.
 
 // MARK: Which sheet
 
@@ -25,15 +27,17 @@ enum QuickSheet: Identifiable {
 
 struct BottleSheet: View {
     let unit: VolumeUnit
-    let onSave: (EntryDraft) -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var amount: Double
     @State private var when = Date.now
     @State private var note = ""
+    @State private var saved = false
+    @State private var error: String?
 
-    init(unit: VolumeUnit, onSave: @escaping (EntryDraft) -> Void) {
+    init(unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.onSave = onSave
         let last = unit.display(ml: Prefs.lastBottleML)
@@ -97,24 +101,29 @@ struct BottleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
+            .errorAlert($error)
         }
     }
 
     private func save() {
+        guard !saved else { return }
         var draft = EntryDraft(kind: .bottle, startedAt: when)
         draft.amountML = unit.milliliters(fromDisplay: amount)
         draft.note = note
-        Prefs.rememberBottle(ml: draft.amountML)
-        onSave(draft)
-        dismiss()
+        do {
+            try onSave(draft)
+            saved = true
+            Prefs.rememberBottle(ml: draft.amountML)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
 // MARK: Nursing
 
 struct NursingSheet: View {
-    let onStart: (NursingSide) -> Void
-    let onSave: (EntryDraft) -> Void
+    let onStart: (NursingSide) throws -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -127,6 +136,8 @@ struct NursingSheet: View {
     /// Nil until a time is picked: "already done" means she just finished.
     @State private var chosenStart: Date?
     @State private var note = ""
+    @State private var saved = false
+    @State private var error: String?
 
     private var length: TimeInterval { Double(minutes) * 60 }
     private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
@@ -198,10 +209,7 @@ struct NursingSheet: View {
                     .padding(.top, 8)
 
                     let sides = ForEach([NursingSide.left, .right]) { candidate in
-                            Button {
-                                onStart(candidate)
-                                dismiss()
-                            } label: {
+                            Button { finish { try onStart(candidate) } } label: {
                                 VStack(spacing: 6) {
                                     Image(systemName: candidate == .left ? "arrow.left.circle.fill" : "arrow.right.circle.fill")
                                         .font(.largeTitle)
@@ -238,6 +246,7 @@ struct NursingSheet: View {
             .navigationTitle("Nursing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .errorAlert($error)
         }
     }
 
@@ -246,20 +255,31 @@ struct NursingSheet: View {
         draft.side = side
         draft.endedAt = start.addingTimeInterval(length)
         draft.note = note
-        onSave(draft)
-        dismiss()
+        finish { try onSave(draft) }
+    }
+
+    private func finish(_ work: () throws -> Void) {
+        guard !saved else { return }
+        do {
+            try work()
+            saved = true
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
 // MARK: Note
 
 struct NoteSheet: View {
-    let onSave: (EntryDraft) -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var when = Date.now
     @State private var photo: EntryPhoto?
+    @State private var preparingPhoto = false
+    @State private var saved = false
+    @State private var error: String?
 
     var body: some View {
         NavigationStack {
@@ -270,7 +290,7 @@ struct NoteSheet: View {
                     .font(.mina(.body))
                     .minaCard()
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
-                PhotoAttachment(photo: $photo, tint: MinaTheme.note)
+                PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.note)
                     .minaCard()
                 DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
                     .font(.mina(.body))
@@ -280,19 +300,13 @@ struct NoteSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    var draft = EntryDraft(kind: .note, startedAt: when)
-                    draft.note = text
-                    draft.photo = photo
-                    onSave(draft)
-                    dismiss()
-                } label: {
-                    Text("Save note").font(.mina(.headline)).frame(maxWidth: .infinity)
+                Button { save() } label: {
+                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.note)
                 .controlSize(.large)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil)
+                .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .background(MinaTheme.canvas)
@@ -301,7 +315,22 @@ struct NoteSheet: View {
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .errorAlert($error)
         }
+        // Reaching for the top of the screen shouldn't throw a written note away.
+        .interactiveDismissDisabled(!text.isEmpty || photo != nil || preparingPhoto)
+    }
+
+    private func save() {
+        guard !saved else { return }
+        var draft = EntryDraft(kind: .note, startedAt: when)
+        draft.note = text
+        draft.photo = photo
+        do {
+            try onSave(draft)
+            saved = true
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -400,6 +429,7 @@ struct EntryEditor: View {
     @State private var endedAt: Date
     @State private var confirmDelete = false
     @State private var error: String?
+    @State private var preparingPhoto = false
     @State private var saved = 0
     @State private var stashAdding: Bool
     @State private var solidFood: String
@@ -545,7 +575,7 @@ struct EntryEditor: View {
                 }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
-                        PhotoAttachment(photo: $draft.photo, tint: draft.kind.color)
+                        PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind.color)
                     }
                 }
                 Section {
@@ -558,7 +588,7 @@ struct EntryEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(draft.kind == .bottle && amountDisplay <= 0 && draft.amountML > 0)
+                        .disabled(preparingPhoto || (draft.kind == .bottle && amountDisplay <= 0 && draft.amountML > 0))
                 }
             }
             .keyboardDoneButton()
@@ -570,6 +600,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(preparingPhoto || draft.note != (entry.note ?? ""))
     }
 
     // MARK: Times

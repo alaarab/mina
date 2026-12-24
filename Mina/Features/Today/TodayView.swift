@@ -12,12 +12,44 @@ import SwiftUI
 struct TodayView: View {
     @ObservedObject var baby: Baby
 
+    @Environment(\.managedObjectContext) private var context
+    @StoredVolumeUnit private var unit
+    // The sheets hang here, not on `TodayContent`: that is rebuilt at midnight,
+    // which would close a sheet with a half-entered feed in it.
+    @State private var sheet: QuickSheet? = DebugLaunch.argument("-open") == "bottle" ? .bottle : nil
+    @State private var editing: LogEntry?
+    @State private var saved = 0
+
+    init(baby: Baby) { _baby = ObservedObject(wrappedValue: baby) }
+
     var body: some View {
         // Re-render every minute so "1h 20m ago" stays honest; a new day gets a fresh fetch.
         TimelineView(.everyMinute) { timeline in
-            TodayContent(baby: baby, now: timeline.date)
+            TodayContent(baby: baby, now: timeline.date, sheet: $sheet, editing: $editing)
                 .id(Calendar.current.startOfDay(for: timeline.date))
         }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .bottle: BottleSheet(unit: unit) { try save($0) }.minaSheet()
+            case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
+            case .note: NoteSheet { try save($0) }.minaSheet()
+            case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { try save($0) }.minaSheet()
+            }
+        }
+        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .sensoryFeedback(.success, trigger: saved)
+    }
+
+    /// Throws back to the sheet, which stays open to try again. The rollback
+    /// drops the entry that didn't save, so the retry can't log it twice.
+    private func save(_ draft: EntryDraft) throws {
+        do { try Logbook.shared.add(draft, to: baby, in: context) } catch { context.rollback(); throw error }
+        saved &+= 1
+    }
+
+    private func startNursing(_ side: NursingSide) throws {
+        do { try Logbook.shared.startNursing(side: side, for: baby, in: context) } catch { context.rollback(); throw error }
+        saved &+= 1
     }
 }
 
@@ -33,26 +65,21 @@ private struct TodayContent: View {
     /// "Last 4 oz" follows a feed logged by a widget or by Siri.
     @AppStorage(Prefs.lastBottleKey, store: Prefs.defaults) private var lastBottleML = 0.0
     @FetchRequest private var entries: FetchedResults<LogEntry>
-    @State private var sheet: QuickSheet? = DebugLaunch.argument("-open") == "bottle" ? .bottle : nil
-    @State private var editing: LogEntry?
+    @Binding private var sheet: QuickSheet?
+    @Binding private var editing: LogEntry?
     @State private var error: String?
     @State private var asking = DebugLaunch.argument("-open") == "ask"
     @State private var dismissedPromptTick = 0
     @State private var promptShown = 0
-    /// A light tap for a one-tap log, a success tap for a saved sheet.
-    @State private var haptic = Haptic()
-
-    private struct Haptic: Equatable {
-        enum Kind { case tap, success }
-        var kind = Kind.tap
-        var tick = 0
-        mutating func play(_ kind: Kind) { self.kind = kind; tick &+= 1 }
-    }
+    /// A light tap for a one-tap log.
+    @State private var tapped = 0
     @State private var quietTick = 0
 
-    init(baby: Baby, now: Date) {
+    init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
         self.now = now
+        _sheet = sheet
+        _editing = editing
         let today = Calendar.current.startOfDay(for: now)
         let start = Calendar.current.date(byAdding: .day, value: -1, to: today) ?? today
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
@@ -178,16 +205,7 @@ private struct TodayContent: View {
             .sheet(isPresented: $asking) {
                 AskView(baby: baby, stats: TrendMath.stats(entries: Array(entries), days: 2, now: now), recent: entries.prefix(12).map { "\(($0.startedAt ?? now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit, now: now))" }, unit: unit)
             }
-            .sheet(item: $sheet) { sheet in
-                switch sheet {
-                case .bottle: BottleSheet(unit: unit) { log($0, feel: .success) }.minaSheet()
-                case .nursing: NursingSheet(onStart: startNursing) { log($0, feel: .success) }.minaSheet()
-                case .note: NoteSheet { log($0, feel: .success) }.minaSheet()
-                case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { log($0, feel: .success) }.minaSheet()
-                }
-            }
-            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
-            .sensoryFeedback(trigger: haptic) { _, new in new.kind == .success ? .success : .impact(weight: .light) }
+            .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error)
             .onAppear { scheduleFeedAlerts(day) }
             .onChange(of: entries.count) { _, _ in scheduleFeedAlerts(day) }
@@ -592,11 +610,12 @@ private struct TodayContent: View {
         if let dismissed = FeedAlarm.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed { FeedAlarm.pendingDismissal = nil }
     }
 
-    private func log(_ draft: EntryDraft, feel: Haptic.Kind = .tap) {
+    private func log(_ draft: EntryDraft) {
         do {
             try Logbook.shared.add(draft, to: baby, in: context)
-            haptic.play(feel)
+            tapped &+= 1
         } catch {
+            context.rollback()
             self.error = error.localizedDescription
         }
     }
@@ -607,13 +626,6 @@ private struct TodayContent: View {
         log(draft)
     }
 
-    private func startNursing(_ side: NursingSide) {
-        do {
-            try Logbook.shared.startNursing(side: side, for: baby, at: now, in: context)
-            haptic.play(.tap)
-        } catch { self.error = error.localizedDescription }
-    }
-
     private func switchSide(_ entry: LogEntry) {
         do { try Logbook.shared.switchNursingSide(entry, at: now, in: context) } catch { self.error = error.localizedDescription }
     }
@@ -621,14 +633,14 @@ private struct TodayContent: View {
     private func endNursing(_ entry: LogEntry) {
         do {
             try Logbook.shared.endNursing(entry, at: now, in: context)
-            haptic.play(.tap)
+            tapped &+= 1
         } catch { self.error = error.localizedDescription }
     }
 
     private func endSleep(_ entry: LogEntry) {
         do {
             _ = try Logbook.shared.endSleep(for: baby, at: now, in: context)
-            haptic.play(.tap)
+            tapped &+= 1
         } catch { self.error = error.localizedDescription }
     }
 

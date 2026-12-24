@@ -5,7 +5,7 @@ import SwiftUI
 struct ExtraSheet: View {
     let kind: EntryKind
     let unit: VolumeUnit
-    let onSave: (EntryDraft) -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var opened = Date.now
@@ -26,12 +26,14 @@ struct ExtraSheet: View {
     @State private var stashAdding = true
     @State private var food = ""
     @State private var allergens: Set<String> = []
+    @State private var saved = false
+    @State private var error: String?
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
     private let bodyUnit = Prefs.bodyUnit
 
-    init(kind: EntryKind, unit: VolumeUnit, onSave: @escaping (EntryDraft) -> Void) {
+    init(kind: EntryKind, unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
         self.kind = kind
         self.unit = unit
         self.onSave = onSave
@@ -123,7 +125,9 @@ struct ExtraSheet: View {
                         .disabled(kind == .solid && food.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .errorAlert($error)
         }
+        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty)
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
@@ -134,6 +138,7 @@ struct ExtraSheet: View {
     private var isFever: Bool { EntryInput.isFever(temperature, imperial: bodyUnit.isImperial) }
 
     private func save() {
+        guard !saved else { return }
         var draft = EntryDraft(kind: kind, startedAt: start)
         draft.note = note
         switch kind {
@@ -157,7 +162,10 @@ struct ExtraSheet: View {
         default:
             break
         }
-        onSave(draft)
-        dismiss()
+        do {
+            try onSave(draft)
+            saved = true
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
