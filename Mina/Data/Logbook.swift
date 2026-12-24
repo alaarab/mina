@@ -165,14 +165,18 @@ final class Logbook: @unchecked Sendable {
         entry.createdAt = .now
         entry.deviceID = Prefs.deviceID
         apply(draft, to: entry)
+        // Only `startNursing` starts a timer, and it always writes a side log.
+        // "Mina nursed on the left" has no end because nobody said how long it
+        // took; left open it would count up as a session that never stops.
+        if entry.isOngoingNursing, Self.sideLog(of: entry).isEmpty { entry.endedAt = entry.startedAt }
         entry.baby = baby
         // A shared baby lives in the shared store; its entries must too.
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try context.save()
-        if draft.kind == .nursing, draft.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
+        if draft.kind == .nursing, entry.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
-        if draft.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
+        if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
         return entry
     }
 
@@ -252,37 +256,94 @@ final class Logbook: @unchecked Sendable {
         (try? context.fetch(LogEntry.request(for: baby, from: start, to: end))) ?? []
     }
 
-    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    // MARK: Running timers
+
+    /// A timer still open after this long was forgotten, not running.
+    static let forgottenAfter: TimeInterval = 24 * 3600
+
+    /// The timer going right now: the newest entry of its kind, if nobody has
+    /// ended it. Two phones that were offline can each have started one, so an
+    /// open entry behind a newer one is a leftover and doesn't mean she's asleep.
+    private func running(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, EntryKind.sleep.rawValue)
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, kind.rawValue)
+        // Same start on both phones: the one that has ended wins.
+        request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: false), NSSortDescriptor(key: "endedAt", ascending: false)]
         request.fetchLimit = 1
-        return try? context.fetch(request).first
+        guard let newest = try? context.fetch(request).first, newest.endedAt == nil else { return nil }
+        return newest
     }
 
+    private func openTimers(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) throws -> [LogEntry] {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, kind.rawValue)
+        return try context.fetch(request)
+    }
+
+    /// When a leftover timer ended, as far as anyone can tell: by the time the
+    /// next one of its kind started. Two phones timing one nap then add up to
+    /// that nap. When the next one is too far off to go by, the length is
+    /// unknown and the entry keeps only what was recorded.
+    private func leftoverEnd(of entry: LogEntry, for baby: Baby, by date: Date, in context: NSManagedObjectContext) throws -> Date {
+        let start = entry.startedAt ?? date
+        let log = Self.sideLog(of: entry)
+        // Nursing with no side log was never a timer; see `add`.
+        if entry.kind == .nursing, log.isEmpty { return start }
+        let recorded = max(start, log.last?.since ?? start)
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, entry.kind.rawValue, start as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
+        request.fetchLimit = 2
+        guard let next = try context.fetch(request).first(where: { $0 != entry })?.startedAt else { return recorded }
+        let longest: TimeInterval = entry.kind == .sleep ? 16 * 3600 : 2 * 3600
+        return next.timeIntervalSince(start) <= longest ? max(recorded, min(next, date)) : recorded
+    }
+
+    // MARK: Sleep timer
+
+    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+        running(.sleep, for: baby, in: context)
+    }
+
+    /// She's awake: ends the running sleep and any leftover behind it, or the
+    /// leftover would come straight back as "asleep". Returns the running one.
     @discardableResult
     func endSleep(for baby: Baby, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry? {
-        guard let sleep = ongoingSleep(for: baby, in: context) else { return nil }
-        let timer = TimerSnapshot(sleep)
-        sleep.endedAt = max(date, sleep.startedAt ?? date)
+        let sleep = ongoingSleep(for: baby, in: context)
+        let open = try openTimers(.sleep, for: baby, in: context)
+        guard !open.isEmpty else { return nil }
+        let timers = open.compactMap(TimerSnapshot.init)
+        for entry in open {
+            let start = entry.startedAt ?? date
+            if entry == sleep {
+                entry.endedAt = date.timeIntervalSince(start) > Self.forgottenAfter ? start : max(date, start)
+            } else {
+                entry.endedAt = try leftoverEnd(of: entry, for: baby, by: date, in: context)
+            }
+        }
         try context.save()
-        Self.widgetsChanged()
-        if let timer { Self.timerChanged?(timer, true) }
+        // Every after-save hook, not just the widgets: a Watch still showing
+        // her asleep would start a new sleep on the next "Woke up".
+        didChangeEntries(for: baby, in: context, feedChanged: false)
+        for timer in timers { Self.timerChanged?(timer, true) }
         return sleep
     }
 
     // MARK: Nursing timer
 
     func ongoingNursing(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, EntryKind.nursing.rawValue)
-        request.fetchLimit = 1
-        return try? context.fetch(request).first
+        running(.nursing, for: baby, in: context).flatMap { Self.sideLog(of: $0).isEmpty ? nil : $0 }
     }
 
     /// Starts the timer on one side. `label` accumulates the per-side split.
     @discardableResult
     func startNursing(side: NursingSide, for baby: Baby, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
-        if let running = ongoingNursing(for: baby, in: context) { return running }
+        if let running = ongoingNursing(for: baby, in: context) {
+            // Today stops showing a timer from days ago, so handing that one
+            // back would leave the Nurse button doing nothing at all.
+            guard date.timeIntervalSince(running.startedAt ?? date) > Self.forgottenAfter else { return running }
+            finishNursing(running, at: try leftoverEnd(of: running, for: baby, by: date, in: context))
+        }
         var draft = EntryDraft(kind: .nursing, startedAt: date)
         draft.side = side
         draft.label = "\(side.rawValue):\(Int(date.timeIntervalSince1970))"
@@ -310,29 +371,41 @@ final class Logbook: @unchecked Sendable {
         if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
     }
 
+    /// Ends this timer now, and any leftover that started before it.
     @discardableResult
     func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
-        let timer = TimerSnapshot(entry)
-        entry.endedAt = max(date, entry.startedAt ?? date)
-        // Turn the raw side log into "left 8m · right 6m" and remember the last side.
-        let segments = Self.sideLog(of: entry)
-        if !segments.isEmpty {
-            var totals: [NursingSide: TimeInterval] = [:]
-            for (index, segment) in segments.enumerated() {
-                let end = index + 1 < segments.count ? segments[index + 1].since : entry.endedAt ?? date
-                totals[segment.side, default: 0] += max(0, end.timeIntervalSince(segment.since))
+        let start = entry.startedAt ?? date
+        let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
+        var timers = [TimerSnapshot(entry)]
+        if let baby = entry.baby {
+            for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
+                timers.append(TimerSnapshot(leftover))
+                finishNursing(leftover, at: try leftoverEnd(of: leftover, for: baby, by: date, in: context))
             }
-            entry.label = [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
-            Prefs.lastNursingSide = segments.last?.side
-        } else {
-            entry.label = nil
-            Prefs.lastNursingSide = entry.side == .both ? nil : entry.side
         }
+        let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
+        finishNursing(entry, at: forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)
+        Prefs.lastNursingSide = lastSide
         try context.save()
-        Self.widgetsChanged()
-        if let timer { Self.timerChanged?(timer, true) }
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        else { Self.widgetsChanged() }
+        for timer in timers.compactMap({ $0 }) { Self.timerChanged?(timer, true) }
         return entry
+    }
+
+    /// Sets the end and turns the raw side log into "left 8m · right 6m".
+    private func finishNursing(_ entry: LogEntry, at date: Date) {
+        let log = Self.sideLog(of: entry)
+        let end = max(date, entry.startedAt ?? date)
+        var totals: [NursingSide: TimeInterval] = [:]
+        for (index, segment) in log.enumerated() {
+            let until = index + 1 < log.count ? log[index + 1].since : end
+            totals[segment.side, default: 0] += max(0, until.timeIntervalSince(segment.since))
+        }
+        entry.endedAt = end
+        entry.label = end == entry.startedAt || log.isEmpty ? nil
+            : [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
     }
 
     func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
