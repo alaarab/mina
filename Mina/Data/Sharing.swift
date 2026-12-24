@@ -83,7 +83,9 @@ final class ShareManager: ObservableObject {
             return
         }
         // The log takes a while to arrive; until then the first screen says it is coming.
-        Invite.opened()
+        let context = persistence.container.viewContext
+        let sharedBefore = context.performAndWait { ((try? context.fetch(Baby.request())) ?? []).filter(persistence.isShared).compactMap(\.id) }
+        Invite.opened(sharedBefore: sharedBefore)
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
             guard let error else { return }
             Invite.failed()

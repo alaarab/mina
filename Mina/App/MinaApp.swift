@@ -182,6 +182,7 @@ struct RootView: View {
         Group {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
                 MainTabs(baby: baby).id(baby.objectID)
+                    .onChange(of: baby.id, initial: true) { _, id in Prefs.shownBabyID = id }
                     .task { LogUnits.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
                     .task { WeeklyDigest.schedule(in: context) }
@@ -193,7 +194,10 @@ struct RootView: View {
                 OnboardingView()
             }
         }
-        .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
+        .onChange(of: babies.count, initial: true) { _, _ in
+            Invite.arrived(Array(babies), isShared: PersistenceController.shared.isShared)
+            offerMergeIfNeeded()
+        }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
         // Here, not in Settings: an invite can fail on any screen, and a tab
