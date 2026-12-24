@@ -42,6 +42,13 @@ enum TodayLog {
         guard let timer = OpenTimers.running(kind, in: entries), let start = timer.startedAt else { return nil }
         return now.timeIntervalSince(start) > OpenTimers.forgottenAfter ? nil : timer
     }
+
+    /// Whether to say who's on. With one phone there is nobody to hand off to.
+    /// A second one doesn't need a share: both can use the same iCloud account.
+    /// Somebody on, or on the plan, always shows, or nobody could change it.
+    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool) -> Bool {
+        isShared || baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || entries.contains(where: \.isFromPartner)
+    }
 }
 
 extension Logbook {
@@ -50,8 +57,24 @@ extension Logbook {
     /// back to sleep, only lose how long that sleep was.
     func canStillBeAsleep(_ entry: LogEntry, now: Date = .now) -> Bool {
         guard entry.kind == .sleep, let start = entry.startedAt, let baby = entry.baby, let context = entry.managedObjectContext else { return false }
-        guard entry.endedAt != nil else { return true }
+        guard entry.endedAt != nil else { return entry.isRunning(at: now) }
         guard now.timeIntervalSince(start) < Self.forgottenAfter else { return false }
         return !entries(for: baby, from: start, in: context).contains { $0.kind == .sleep && $0 != entry }
+    }
+}
+
+extension EntryDraft {
+    /// What the editor shows, and whether it is the timer going right now. No
+    /// end alone doesn't make it one: "Mina nursed" said to 1.1.1 has none, nor
+    /// does a timer the other phone left open. Those get the end their row and
+    /// the totals go by. Save writes what differs from this draft, so a note
+    /// leaves the entry's own end as it was.
+    static func opening(_ entry: LogEntry, now: Date = .now) -> (draft: EntryDraft, isRunning: Bool) {
+        var draft = EntryDraft(entry: entry)
+        let isRunning = entry.isRunning(at: now)
+        if draft.endedAt == nil, !isRunning, draft.kind == .sleep || draft.kind == .nursing {
+            draft.endedAt = draft.startedAt.addingTimeInterval(entry.duration(now: now) ?? 0)
+        }
+        return (draft, isRunning)
     }
 }
