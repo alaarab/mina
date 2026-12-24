@@ -87,11 +87,6 @@ struct NotificationAsking: ViewModifier {
         babies.contains { PersistenceController.shared.isShared($0) || (sharing.existingShare(for: $0)?.participants.count ?? 1) > 1 }
     }
 
-    /// iOS shows one sheet or alert at a time and drops the second.
-    private var isCovered: Bool {
-        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil }
-    }
-
     private func isUnanswered() async -> Bool {
         guard !DebugLaunch.isDemo else { return false }
         return await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
@@ -103,7 +98,7 @@ struct NotificationAsking: ViewModifier {
         if due == .reminder { return await ask() }
         // Once the screen has settled, or the sharing sheet has gone.
         try? await Task.sleep(for: .seconds(1))
-        guard !Task.isCancelled, !isCovered else { return }
+        guard !Task.isCancelled, !Screen.isCovered else { return }
         reason = due
         isExplaining = true
     }

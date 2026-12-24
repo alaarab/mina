@@ -169,6 +169,10 @@ struct RootView: View {
     @State private var mergeError: String?
     /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
     @State private var unmerged: Set<NSManagedObjectID> = []
+    /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
+    @State private var shown = RootAlert.merged("")
+    @State private var shownText = ""
+    @State private var isAlerting = false
 
     var body: some View {
         let persistence = PersistenceController.shared
@@ -189,19 +193,54 @@ struct RootView: View {
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
-        .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
-            Button("Merge into the shared log") { merge(offer) }
-            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
-        } message: { offer in
-            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
-            Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
-        }
         // Here, not in Settings: an invite can fail on any screen, and a tab
         // that isn't showing presents nothing.
-        .errorAlert($sharing.error, title: babies.isEmpty ? "Couldn't open the shared log" : "Sharing problem")
-        .errorAlert($mergeResult, title: "Merged")
-        .errorAlert($mergeError, title: "Couldn't merge")
+        .task(id: waiting) { await showWaiting() }
+        .alert(shown.title(hasLog: !babies.isEmpty), isPresented: $isAlerting) {
+            if case .offer(let offer) = shown {
+                Button("Merge into the shared log") { merge(offer) }
+                Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
+            } else {
+                Button("OK") {}
+            }
+        } message: {
+            Text(shownText)
+        }
+        .onChange(of: isAlerting) { _, isOpen in if !isOpen { settle(shown) } }
     }
+
+    // MARK: One alert at a time
+
+    private var waiting: RootAlert? {
+        RootAlert.next(sharingError: sharing.error, mergeError: mergeError, mergeResult: mergeResult, offer: mergeOffer)
+    }
+
+    private func showWaiting() async {
+        guard let next = waiting else { return }
+        do { try await Screen.uncovered() } catch { return }
+        switch next {
+        case .sharing(let text), .notMerged(let text), .merged(let text): shownText = text
+        case .offer(let offer):
+            // Merged or declined in Settings by now, or no longer shared.
+            guard offer.stands else { mergeOffer = nil; return }
+            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
+            shownText = offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local))
+        }
+        shown = next
+        isAlerting = true
+    }
+
+    /// Read, so the next in line can come. Something newer of the same kind stays.
+    private func settle(_ alert: RootAlert) {
+        switch alert {
+        case .sharing(let text): if sharing.error == text { sharing.error = nil }
+        case .notMerged(let text): if mergeError == text { mergeError = nil }
+        case .merged(let text): if mergeResult == text { mergeResult = nil }
+        case .offer(let offer): if mergeOffer == offer { mergeOffer = nil }
+        }
+    }
+
+    // MARK: Two logs for one baby
 
     private var mergeSettled: Bool { mergeOffer == nil && mergeResult == nil && mergeError == nil }
 
@@ -268,9 +307,14 @@ private struct LogUnavailable: View {
 /// After accepting a share: a log started on this phone for a baby with the
 /// same name as a shared one is almost certainly about the same child. So is
 /// one started without a name, which is called "Baby", when the birthdays match.
-struct MergeOffer {
+struct MergeOffer: Equatable {
     let local: Baby
     let shared: Baby
+
+    /// Both logs are still here, and nobody has answered since.
+    var stands: Bool {
+        [local, shared].allSatisfy { !$0.isDeleted && $0.managedObjectContext != nil } && !Prefs.defaults.bool(forKey: Self.declinedKey(local))
+    }
 
     /// The first pair not to be skipped. Every shared baby is looked at: twins come as two.
     static func find(in babies: [Baby], isShared: (Baby) -> Bool, skipping: (Baby) -> Bool) -> MergeOffer? {
@@ -298,7 +342,7 @@ struct MainTabs: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var baby: Baby
     @State private var tab = DebugLaunch.initialTab ?? "today"
-    @State private var showingWhatsNew = Changelog.shouldShow && !DebugLaunch.isDemo
+    @State private var showingWhatsNew = DebugLaunch.isDemo ? DebugLaunch.argument("-open") == "whats-new" : Changelog.shouldShow
 
     var body: some View {
         TabView(selection: $tab) {

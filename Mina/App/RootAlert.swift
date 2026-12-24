@@ -1,0 +1,41 @@
+import SwiftUI
+import UIKit
+
+/// iOS shows one sheet or alert at a time. A second one asked for meanwhile is
+/// dropped, and SwiftUI goes on as if it were on screen.
+@MainActor
+enum Screen {
+    static var isCovered: Bool {
+        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil }
+    }
+
+    /// Returns once the screen has settled and nothing covers it. Throws when
+    /// the task is cancelled, because there is nothing left to show.
+    static func uncovered() async throws {
+        repeat { try await Task.sleep(for: .milliseconds(500)) } while isCovered
+    }
+}
+
+/// What can come up on any screen at any moment: an invite fails, or the
+/// partner's log arrives, while a bottle is being typed in or "What's new" is
+/// open. The first in line is shown once the screen is free, then the next.
+enum RootAlert: Equatable {
+    /// First: iOS hands an invite over once, and this says to open it again.
+    case sharing(String)
+    case notMerged(String)
+    case merged(String)
+    case offer(MergeOffer)
+
+    static func next(sharingError: String?, mergeError: String?, mergeResult: String?, offer: MergeOffer?) -> RootAlert? {
+        sharingError.map(sharing) ?? mergeError.map(notMerged) ?? mergeResult.map(merged) ?? offer.map(RootAlert.offer)
+    }
+
+    func title(hasLog: Bool) -> String {
+        switch self {
+        case .sharing: return hasLog ? "Sharing problem" : "Couldn't open the shared log"
+        case .notMerged: return "Couldn't merge"
+        case .merged: return "Merged"
+        case .offer: return "Merge your log?"
+        }
+    }
+}
