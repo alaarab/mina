@@ -140,7 +140,7 @@ private struct HistoryList: View {
     let name: String?
     let filter: HistoryFilter
     let query: String
-    let onDelete: (LogEntry) -> Void
+    let onDelete: ((LogEntry) -> Void)?
 
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
@@ -150,7 +150,7 @@ private struct HistoryList: View {
     @State private var shown = Self.page
     private static let page = 300
 
-    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
+    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: ((LogEntry) -> Void)?) {
         _baby = ObservedObject(wrappedValue: baby)
         self.name = name
         self.filter = filter
@@ -193,8 +193,10 @@ private struct HistoryList: View {
                             .onTapGesture { editing = entry }
                             .accessibilityAction { editing = entry }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
-                                Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                if let onDelete {
+                                    Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
+                                    Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                }
                             }
                     }
                 } header: {

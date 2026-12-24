@@ -563,7 +563,8 @@ private struct TodayContent: View {
                     } else {
                         HStack(alignment: .firstTextBaseline) { title; Spacer(); recap.multilineTextAlignment(.trailing) }.padding(.horizontal, 4)
                     }
-                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: delete,
+                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 },
+                              onDelete: PersistenceController.shared.isViewOnly(baby) ? nil : delete,
                               questions: day.questions, onAsk: { asked = $0 })
                 }
             }

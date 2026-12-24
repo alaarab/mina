@@ -527,6 +527,8 @@ struct EntryEditor: View {
     /// When the editor opened, or the latest time in the entry if that is later.
     private let openedLatest: Date
     private let canStillBeAsleep: Bool
+    /// This parent may look at the entry, and nothing done to it here can be saved.
+    private let isViewOnly: Bool
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
@@ -542,6 +544,7 @@ struct EntryEditor: View {
         _amountDisplay = State(initialValue: amount)
         openedLatest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
+        isViewOnly = entry.baby.map(PersistenceController.shared.isViewOnly) ?? false
         let session = EntryInput.session(from: draft.startedAt, to: draft.endedAt ?? (running ? now : draft.startedAt))
         _minutes = State(initialValue: session.minutes)
         _original = State(initialValue: (minutes: session.minutes, length: session.length, running: running, amount: amount))
@@ -558,6 +561,7 @@ struct EntryEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if isViewOnly { Text("You can only view this log, so changes here can't be saved.").foregroundStyle(MinaTheme.textSecondary) }
                 Section {
                     DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
                     ChipRow {
@@ -674,8 +678,10 @@ struct EntryEditor: View {
                         PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind == .milestone ? MinaTheme.warningText : MinaTheme.noteText)
                     }
                 }
-                Section {
-                    Button("Delete entry", role: .destructive) { confirmDelete = true }
+                if !isViewOnly {
+                    Section {
+                        Button("Delete entry", role: .destructive) { confirmDelete = true }
+                    }
                 }
             }
             .navigationTitle("Edit \(draft.kind.title.lowercased())")
@@ -684,7 +690,7 @@ struct EntryEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(preparingPhoto || !hasValue)
+                        .disabled(preparingPhoto || !hasValue || isViewOnly)
                 }
             }
             .keyboardDoneButton()
