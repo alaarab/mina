@@ -7,17 +7,17 @@ struct EmergenciesView: View {
     let ageDays: Int?
 
     var body: some View {
-        let region = HelpRegion.current
+        let region = HelpRegion.current, numbers = region.numbers(poison: true)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                EmergencyCalls(numbers: region.numbers(poison: true), text: region.text(Emergencies.ifInDanger))
+                EmergencyCalls(numbers: numbers, text: region.text(Emergencies.ifInDanger))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minaCard()
                 ForEach(Emergencies.topics(ageDays: ageDays, in: region)) { topic in
                     VStack(alignment: .leading, spacing: 8) {
                         EmergencyLines(topic: topic)
-                        // Emergency services are at the top of the screen; whom to call for a poison is for these alone.
-                        if topic.callsPoisonControl { EmergencyCalls(numbers: region.numbers(poison: true)) }
+                        // Its number to tap is for these alone. Where there is none, the lines say whom to call.
+                        if topic.callsPoisonControl, numbers.poison == nil { EmergencyCalls(numbers: numbers) }
                     }
                     .minaCard()
                 }
