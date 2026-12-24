@@ -40,6 +40,15 @@ struct GuideStage: Identifiable {
     let checkups: [String]
     let watchFor: [String]
     var startMonth: Int? = nil
+
+    /// Wet diapers to expect in a day. In the first week that climbs daily,
+    /// faster than a stage does; the numbers are the ones the stages' own
+    /// `diapers` notes give: 1, 2, 3, 4, then 6 or more from day 5.
+    func wetDiapers(ageDays: Int?) -> Int? {
+        guard let usual = expectation.wetDiapersPerDay else { return nil }
+        guard let ageDays, (0...6).contains(ageDays) else { return usual }
+        return ageDays < 4 ? ageDays + 1 : 6
+    }
 }
 
 // MARK: The content

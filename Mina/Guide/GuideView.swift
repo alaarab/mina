@@ -199,7 +199,7 @@ struct GuideView: View {
                 var values: [(String, String, Color)] = []
                 if stage.expectation.feedsPerDay != nil { values.append(("Feeds", stage.expectation.feedsText(), MinaTheme.bottle)) }
                 if stage.expectation.mlPerFeed != nil { values.append(("Per feed", stage.expectation.perFeedText(unit: unit), MinaTheme.bottle)) }
-                if stage.expectation.wetDiapersPerDay != nil { values.append(("Wet", stage.expectation.wetText() + " a day", MinaTheme.diaper)) }
+                if let wet = stage.wetDiapers(ageDays: stage.id == currentStage.id ? baby.ageDays() : nil) { values.append(("Wet", "\(wet)+ wet a day", MinaTheme.diaper)) }
                 if stage.expectation.sleepHours != nil { values.append(("Sleep", stage.expectation.sleepText() + " a day", MinaTheme.sleep)) }
                 return values
             }()
