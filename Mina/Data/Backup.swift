@@ -90,13 +90,18 @@ enum Backup {
 
     /// Spreadsheet-friendly export. Photos stay in the JSON backup; CSV marks
     /// their presence without turning each image into megabytes of base64.
-    static func csvData(baby: Baby, in context: NSManagedObjectContext) throws -> Data {
+    /// Times are the phone's own, with the offset: in UTC an 11 PM feed was on
+    /// the next day, and a birthday east of London on the day before.
+    static func csvData(baby: Baby, in context: NSManagedObjectContext, timeZone: TimeZone = .current) throws -> Data {
         let file = try makeFile(baby: baby, in: context)
-        let formatter = ISO8601DateFormatter()
+        let formatter = ISO8601DateFormatter(), day = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.timeZone = timeZone
+        day.formatOptions = .withFullDate
+        day.timeZone = timeZone
         var rows = [["baby", "birth_date", "id", "kind", "started_at", "ended_at", "amount_ml", "side", "diaper", "label", "note", "logged_by", "weight_g", "length_cm", "head_cm", "temperature_c", "has_photo"]]
         rows += file.entries.map { entry in
-            [typed(file.babyName), file.birthDate.map { formatter.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
+            [typed(file.babyName), file.birthDate.map { day.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
              formatter.string(from: entry.startedAt), entry.endedAt.map { formatter.string(from: $0) } ?? "", number(entry.amountML),
              entry.side ?? "", entry.diaper ?? "", typed(label(of: entry)), typed(entry.note ?? ""), typed(entry.loggedBy ?? ""),
              number(entry.weightGrams), number(entry.lengthCM), number(entry.headCM), number(entry.temperatureC), entry.photo == nil ? "false" : "true"]

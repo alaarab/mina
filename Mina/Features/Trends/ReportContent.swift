@@ -48,7 +48,19 @@ struct ReportContent: Equatable {
         } else {
             average = nil
         }
-        footnote = stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil
+        let remarks = [
+            stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil,
+            // A night from 9 PM is three hours of the first day's sleep and nine of its longest.
+            stats.contains { $0.longestSleep > $0.summary.sleepSeconds } ? "Sleep is what fell on that day. Longest is a whole stretch, on the day it began, so it can be more." : nil,
+        ].compactMap { $0 }
+        footnote = remarks.isEmpty ? nil : remarks.joined(separator: " ")
+
+        func hasNote(_ entry: LogEntry) -> Bool { !(entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        /// With what a parent wrote next to it, often the reason for the visit.
+        func text(_ entry: LogEntry, _ details: [String] = []) -> String {
+            let note = entry.kind != .note && hasNote(entry) ? [(entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)] : []
+            return ([entry.title(unit: unit)] + details + note).joined(separator: " · ")
+        }
 
         /// Newest first, and honest about what didn't fit.
         func section(_ title: String, _ matching: [LogEntry], limit: Int, footnote: String? = nil, line: (LogEntry) -> String) -> Section? {
@@ -63,19 +75,25 @@ struct ReportContent: Equatable {
         // The milestones on her checklist have their dates there.
         let ticked = development?.ticked ?? []
         let notes = entries.filter { $0.kind == .note || ($0.kind == .milestone && !ticked.contains($0.label ?? "")) }
+        // On a diaper, say: the table has only how many. A note on pumping is
+        // about whoever pumped, not about her, so it stays in Mina.
+        let elsewhere: Set<EntryKind> = [.note, .solid, .medicine, .temperature, .growth, .checkup, .vaccine, .pumping, .stash]
+        let asides = entries.filter { hasNote($0) && !elsewhere.contains($0.kind) && ($0.kind != .milestone || ticked.contains($0.label ?? "")) }
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
             section("Growth", growth, limit: 10, footnote: "Percentiles use WHO girls' standards and are not a diagnosis.") { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)
-                return "\(date(entry.startedAt)): \(([entry.title(unit: unit)] + percentiles).joined(separator: " · "))"
+                return "\(date(entry.startedAt)): \(text(entry, percentiles))"
             },
             development?.section,
             section("Foods and allergens\(since)", entries.filter { $0.kind == .solid }, limit: 20) { entry in
                 let allergens = SolidMetadata.decode(entry.label).allergens
-                return "\(moment(entry)): \(entry.title(unit: unit))\(allergens.isEmpty ? "" : " · \(allergens.joined(separator: ", "))")"
+                return "\(moment(entry)): \(text(entry, allergens.isEmpty ? [] : [allergens.joined(separator: ", ")]))"
             },
-            section("Medicine and temperature\(since)", entries.filter { $0.kind == .medicine || $0.kind == .temperature }, limit: 20) { "\(moment($0)): \($0.title(unit: unit))" },
-            section("Notes and milestones\(since)", notes, limit: 15) { "\(date($0.startedAt)): \($0.title(unit: unit))" },
+            section("Medicine and temperature\(since)", entries.filter { $0.kind == .medicine || $0.kind == .temperature }, limit: 20) { "\(moment($0)): \(text($0))" },
+            section("Checkups and vaccines\(since)", entries.filter { $0.kind == .checkup || $0.kind == .vaccine }, limit: 20) { "\(date($0.startedAt)): \(text($0))" },
+            section("Notes and milestones\(since)", notes, limit: 15) { "\(date($0.startedAt)): \(text($0))" },
+            section("Notes on feeds, diapers, sleep and the rest\(since)", asides, limit: 15) { "\(moment($0)): \(text($0))" },
         ].compactMap { $0 }
     }
 

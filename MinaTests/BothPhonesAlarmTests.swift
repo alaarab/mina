@@ -1,5 +1,4 @@
 import CoreData
-import UserNotifications
 import XCTest
 @testable import Mina
 
@@ -12,179 +11,30 @@ import XCTest
 /// Ala is on from 9 PM to 2 AM and Kiley until 7, or there is no schedule.
 @MainActor
 final class BothPhonesAlarmTests: XCTestCase {
-    @MainActor
-    private final class Phone {
-        /// Some phones have only the reminder: no iOS 26, or the alarm is off.
-        enum Kind { case alarm, reminder }
-
-        let name: String
-        let kind: Kind
-        var deviceID: String
-        let logbook = Logbook(persistence: PersistenceController(inMemory: true))
-        let baby: Baby
-        var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
-        /// What iOS holds, and what has rung.
-        var alarms: [UUID: Date] = [:]
-        var rang: [Date] = []
-        /// The reminder iOS holds. One that has come is no longer there.
-        var reminder: Date?
-        /// When who's on last changed, as far as this phone knows.
-        var shiftsChanged = Date.distantPast
-        /// Mina's own record of them, while the other phone is in use.
-        private var stored: [String: Any] = [:]
-
-        init(_ name: String, _ kind: Kind = .alarm) throws {
-            self.name = name
-            self.kind = kind
-            deviceID = "\(name)s-phone"
-            baby = try logbook.createBaby(name: "Mina", birthDate: Date(timeIntervalSince1970: 1_779_000_000), in: logbook.persistence.container.viewContext)
-        }
-
-        private nonisolated static func isRecord(_ key: String) -> Bool { key.hasPrefix("feedAlarm") || key.hasPrefix("feedReminder") }
-        private static var keys: [String] {
-            Prefs.defaults.dictionaryRepresentation().keys.filter(isRecord) + [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey, Reminders.feedKey]
-        }
-
-        /// Everything Mina does on this phone happens in here.
-        func use<Result>(_ work: () async throws -> Result) async rethrows -> Result {
-            Self.keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
-            for (key, value) in stored { Prefs.defaults.set(value, forKey: key) }
-            Prefs.defaults.set(name, forKey: Prefs.nameKey)
-            Prefs.defaults.set(deviceID, forKey: Prefs.deviceIDKey)
-            FeedAlarm.isOn = kind == .alarm
-            FeedAlarm.gapMinutes = 180
-            Reminders.feedRemindersOn = kind == .reminder
-            defer {
-                stored = Prefs.defaults.dictionaryRepresentation().filter { Self.isRecord($0.key) }
-                Self.keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
-            }
-            return try await work()
-        }
-
-        /// Mina runs: something was saved here, or iOS woke it, or it was opened.
-        func refresh(_ now: Date, onScreen: Bool = false) async throws {
-            pass(now)
-            try await use {
-                var babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now))
-                if onScreen {
-                    for index in babies.indices {
-                        babies[index].alarm.isAttended = true
-                        babies[index].reminderNeed.isAttended = true
-                    }
-                }
-                if kind == .reminder {
-                    let trigger = Reminders.feedRequest(for: babies[0], alarmRings: false, now: now)?.trigger as? UNTimeIntervalNotificationTrigger
-                    reminder = trigger.map { now.addingTimeInterval($0.timeInterval) }
-                } else {
-                    await FeedAlarmSlot.sync(babies, forgetting: [], with: system, settingsChanged: false, now: now)
-                }
-                FeedAlarmSlot.known = babies.map(\.babyID)
-            }
-        }
-
-        var system: AlarmSystem {
-            AlarmSystem(held: { Array(self.alarms.keys) }, cancel: { self.alarms[$0] = nil }, schedule: { id, date, _ in
-                self.alarms[id] = date
-                return true
-            })
-        }
-
-        /// Time goes by. An alarm that goes off is held until it is stopped.
-        func pass(_ now: Date) {
-            for date in alarms.values where date <= now && !rang.contains(date) { rang.append(date) }
-            if let date = reminder, date <= now {
-                rang.append(date)
-                reminder = nil
-            }
-        }
-
-        @discardableResult
-        func bottle(_ fed: Date, at now: Date) async throws -> UUID {
-            let id: UUID = try await use {
-                let entry = try logbook.add(EntryDraft(kind: .bottle, startedAt: fed), to: baby, in: context)
-                entry.createdAt = now
-                try context.save()
-                return try XCTUnwrap(entry.id)
-            }
-            try await refresh(now, onScreen: true)
-            return id
-        }
-
-        func correct(_ id: UUID, to fed: Date, at now: Date) async throws {
-            try context.fetch(LogEntry.request()).first { $0.id == id }?.startedAt = fed
-            try context.save()
-            try await refresh(now, onScreen: true)
-        }
-
-        func stop(_ now: Date) async throws {
-            pass(now)
-            if kind == .alarm { await use { FeedAlarmSlot(babyID: baby.id!.uuidString).stop(with: system, now: now) } }
-        }
-
-        func takeOver(_ now: Date) async throws {
-            try await use {
-                try Shifts.takeOver(baby, in: context)
-                baby.onDutySince = now
-                try context.save()
-            }
-            shiftsChanged = now
-            try await refresh(now, onScreen: true)
-        }
-
-        func handOff(_ now: Date) async throws {
-            try await use { try Shifts.handOff(baby, in: context) }
-            shiftsChanged = now
-            try await refresh(now, onScreen: true)
-        }
-
-        /// iCloud brings what `other` has, and wakes Mina for it.
-        func hears(from other: Phone, at now: Date) async throws {
-            let mine = try context.fetch(LogEntry.request())
-            for entry in try other.context.fetch(LogEntry.request()) {
-                let copy = try mine.first { $0.id == entry.id } ?? logbook.add(EntryDraft(kind: .bottle, startedAt: entry.startedAt ?? now), to: baby, in: context)
-                (copy.id, copy.startedAt, copy.createdAt, copy.deviceID, copy.loggedBy) = (entry.id, entry.startedAt, entry.createdAt, entry.deviceID, entry.loggedBy)
-            }
-            if other.shiftsChanged > shiftsChanged {
-                baby.onDutyDeviceID = other.baby.onDutyDeviceID
-                baby.onDutyName = other.baby.onDutyName
-                baby.onDutySince = other.baby.onDutySince
-                shiftsChanged = other.shiftsChanged
-            }
-            try context.save()
-            try await refresh(now)
-        }
-    }
+    private typealias Phone = SimulatedPhone
 
     private var alas: Phone!
     private var kileys: Phone!
     private var before: [String: Any] = [:]
 
     override func setUp() async throws {
-        for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { before[key] = Prefs.defaults.object(forKey: key) }
+        before = Phone.settings()
         try startTheNight()
     }
 
     private func startTheNight(_ kind: Phone.Kind = .alarm, scheduled: Bool = true) throws {
-        alas = try Phone("Ala", kind)
-        kileys = try Phone("Kiley", kind)
-        let shifts = String(data: try JSONEncoder().encode([
-            ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60),
-            ShiftBlock(name: "Kiley", deviceID: kileys.deviceID, startMinute: 2 * 60, endMinute: 7 * 60),
-        ]), encoding: .utf8)
-        // A steady three hours, which both phones know of.
-        let evening = (1...4).map { (id: UUID(), fed: at(0, 30).addingTimeInterval(Double(-3 * $0) * 3600)) }
-        for phone in [alas!, kileys!] {
-            if scheduled { phone.baby.shiftsJSON = shifts }
-            for (index, feed) in evening.enumerated() {
-                let entry = try phone.logbook.add(EntryDraft(kind: .bottle, startedAt: feed.fed), to: phone.baby, in: phone.context)
-                (entry.id, entry.createdAt, entry.deviceID) = (feed.id, feed.fed, index % 2 == 0 ? alas.deviceID : kileys.deviceID)
-            }
-            try phone.context.save()
-        }
+        (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+        try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: scheduled, evening: yesterday(21, 30))
+    }
+
+    /// Nobody has claimed the time after 2 AM.
+    private func onlyAlasShift() throws {
+        let block = ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)
+        for phone in [alas!, kileys!] { phone.baby.shiftsJSON = String(data: try JSONEncoder().encode([block]), encoding: .utf8) }
     }
 
     override func tearDown() async throws {
-        for key in [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey] { Prefs.defaults.set(before[key], forKey: key) }
+        Phone.restore(before)
         alas = nil
         kileys = nil
     }
@@ -192,6 +42,8 @@ final class BothPhonesAlarmTests: XCTestCase {
     private func at(_ hour: Int, _ minute: Int) -> Date {
         Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
     }
+
+    private func yesterday(_ hour: Int, _ minute: Int) -> Date { at(hour, minute).addingTimeInterval(-86_400) }
 
     private func assertRings(for due: Date, _ message: String, line: UInt = #line) {
         let latest = due.addingTimeInterval(FeedAlarmPlan.backupDelay)
@@ -287,6 +139,58 @@ final class BothPhonesAlarmTests: XCTestCase {
         }
     }
 
+    /// She came due in Ala's own block, which was over by the time Ala handed off.
+    func testHandingOffAfterOnesOwnShiftLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for (off, backup, isKileysShift) in [(10, at(2, 20), true), (24, at(2, 54), true), (10, at(2, 20), false)] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(19, 50))
+                if !isKileysShift { try onlyAlasShift() }
+                try await alas.bottle(yesterday(22, 50), at: yesterday(23, 0))
+                try await alas.takeOver(at(1, 6))
+                try await alas.stop(at(1, 51))
+                try await alas.handOff(at(2, off))
+                alas.pass(at(4, 0))
+                XCTAssertEqual(alas.rang, [at(1, 50), backup], "\(kind), handed off at 2:\(off), \(isKileysShift ? "Kiley" : "nobody") on")
+            }
+        }
+    }
+
+    /// Kiley's feed in Kiley's shift, which Ala took for a while. Kiley's phone
+    /// hasn't heard that it is over.
+    func testHandingBackThePartnersOwnFeedLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for (off, backup) in [(10, at(5, 35)), (43, at(6, 13))] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(23, 5))
+                try await kileys.bottle(at(2, 5), at: at(2, 15))
+                try await alas.hears(from: kileys, at: at(2, 16))
+                try await alas.takeOver(at(3, 56))
+                try await alas.stop(at(5, 6))
+                try await alas.handOff(at(5, off))
+                try await alas.refresh(at(5, off + 5))
+                alas.pass(at(8, 0))
+                XCTAssertEqual(alas.rang, [at(5, 5), backup], "\(kind), handed off at 5:\(off)")
+            }
+        }
+    }
+
+    /// It rang at 3:30, and by the corrected time she is due at 3:36: that is still
+    /// ahead when Ala hands off, but this phone won't ring for it a second time.
+    func testHandingOffJustBeforeTheCorrectedTimeLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for scheduled in [true, false] {
+                try startTheNight(kind, scheduled: scheduled)
+                let id = try await alas.bottle(at(0, 30), at: at(0, 40))
+                try await alas.takeOver(at(1, 0))
+                try await alas.stop(at(3, 31))
+                try await alas.correct(id, to: at(0, 36), at: at(3, 32))
+                try await alas.handOff(at(3, 33))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((3, 30), (4, 6)), "\(kind), \(scheduled)")
+            }
+        }
+    }
+
     func testHandingOffASnoozedAlarmTakesTheSnoozeAway() async throws {
         try startTheNight(scheduled: false)
         try await alas.bottle(at(0, 30), at: at(0, 40))
@@ -353,6 +257,77 @@ final class BothPhonesAlarmTests: XCTestCase {
                 XCTAssertEqual(minutes(kileys, until: at(5, 30)), rings((3, 30)) + again.map { Format.time(at($0.0, $0.1)) }, "\(kind): fed at \(Format.time(corrected))")
             }
         }
+    }
+
+    /// A few minutes either way can make it a feed of the other's shift. Nobody
+    /// handed anything over, and the parent it woke is still the one it woke.
+    func testATimeCorrectedAcrossTheHandoverDoesNotRingAgain() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            // Fed at 10:55 PM it comes due in Ala's shift, and at 11:03 in Kiley's.
+            for (logged, corrected, isKileysShift) in [((22, 55), (23, 3), true), ((22, 55), (23, 3), false), ((23, 3), (22, 55), true)] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(19, 55))
+                if !isKileysShift { try onlyAlasShift() }
+                let first = yesterday(logged.0, logged.1), second = yesterday(corrected.0, corrected.1)
+                let (woken, other): (Phone, Phone) = first < second ? (alas, kileys) : (kileys, alas)
+                let id = try await alas.bottle(first, at: yesterday(23, 5))
+                try await kileys.hears(from: alas, at: yesterday(23, 6))
+                try await woken.stop(first.addingTimeInterval(3 * 3600 + 60))
+                for (minute, fed) in [(10, second), (20, first), (30, second)] {
+                    try await other.correct(id, to: fed, at: at(2, minute))
+                    try await woken.hears(from: other, at: at(2, minute + 1))
+                }
+                woken.pass(at(4, 0))
+                XCTAssertEqual(woken.rang.map(Format.time), [Format.time(first.addingTimeInterval(3 * 3600))], "\(kind), \(woken.name)'s, \(isKileysShift ? "Kiley" : "nobody") on after 2")
+            }
+        }
+    }
+
+    /// Fed earlier than was logged, or later but still due by the time it rang:
+    /// the parent it woke has seen to that already.
+    func testAStoppedAlarmRingsAgainOnlyIfSheWasNotDueYet() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for scheduled in [true, false] {
+                try startTheNight(kind, scheduled: scheduled)
+                var id = try await alas.bottle(at(0, 30), at: at(0, 40))
+                try await kileys.hears(from: alas, at: at(0, 41))
+                try await kileys.stop(at(3, 31))
+                try await alas.correct(id, to: at(0, 5), at: at(3, 50))
+                try await kileys.hears(from: alas, at: at(3, 51))
+                try await alas.bottle(at(0, 33), at: at(4, 0))
+                try await kileys.hears(from: alas, at: at(4, 1))
+                XCTAssertEqual(minutes(kileys, until: at(6, 0)), rings((3, 30)), "\(kind), \(scheduled): fed earlier")
+
+                // The backup comes at 4:35, when she has been due since 4:26.
+                try startTheNight(kind, scheduled: scheduled)
+                try await alas.takeOver(at(3, 23))
+                id = try await alas.bottle(at(0, 30), at: at(3, 35))
+                try await alas.handOff(at(4, 5))
+                try await alas.stop(at(4, 36))
+                try await alas.correct(id, to: at(1, 26), at: at(4, 49))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((4, 35)), "\(kind), \(scheduled): fed later")
+
+                // Kiley fed her as well, and iCloud only says so now. A feed that
+                // comes due after that rings.
+                try await kileys.bottle(at(1, 30), at: at(1, 40))
+                try await alas.hears(from: kileys, at: at(5, 0))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((4, 35)), "\(kind), \(scheduled): fed by Kiley")
+                try await alas.bottle(at(5, 10), at: at(5, 20))
+                XCTAssertEqual(minutes(alas, until: at(9, 0)).count, 2, "\(kind), \(scheduled): fed again")
+            }
+        }
+    }
+
+    func testATimeCorrectedAcrossTheHandoverLeavesTheSnooze() async throws {
+        let id = try await alas.bottle(yesterday(22, 55), at: yesterday(23, 0))
+        try await kileys.hears(from: alas, at: yesterday(23, 1))
+        alas.pass(at(1, 55))
+        alas.snooze(at(1, 56))
+        try await kileys.correct(id, to: yesterday(23, 3), at: at(1, 58))
+        try await alas.hears(from: kileys, at: at(1, 59))
+        alas.pass(at(4, 0))
+        XCTAssertEqual(alas.rang, [at(1, 55)])
+        XCTAssertEqual(alas.rangAfterSnooze, [at(2, 6)])
     }
 
     /// Corrected before it rang, to a time that has already gone by.

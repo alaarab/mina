@@ -37,15 +37,17 @@ enum Reminders {
         let came = date.map { $0 <= now } ?? false
         // One that has come is like an alarm that was stopped: once is enough.
         return .init(feed: stored["feed"] as? Date, entry: stored["entry"] as? String, ringsAt: date, isScheduled: date != nil && !came, isBackup: stored["isBackup"] as? Bool ?? false,
-                     turn: (stored["turn"] as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)), isDismissed: came)
+                     turn: (stored["turn"] as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)), hands: stored["hands"] as? String, isDismissed: came)
     }
 
-    private static func remember(_ baby: FeedAlerts.Outlook, date: Date?, isBackup: Bool, turn: FeedAlarmPlan.Turn?) {
+    /// `kept` is the one that stays, for the feed as it was logged then.
+    private static func remember(_ baby: FeedAlerts.Outlook, kept: FeedAlarmPlan.Armed? = nil, date: Date?, isBackup: Bool, turn: FeedAlarmPlan.Turn?) {
         var stored: [String: Any] = ["isBackup": isBackup]
-        stored["feed"] = baby.reminderNeed.feed
-        stored["entry"] = baby.reminderNeed.entry
+        stored["feed"] = kept?.feed ?? baby.reminderNeed.feed
+        stored["entry"] = kept?.entry ?? baby.reminderNeed.entry
         stored["date"] = date
         stored["turn"] = turn?.rawValue
+        stored["hands"] = baby.reminderNeed.hands
         let key = "\(lastKey).\(baby.babyID)"
         if !NSDictionary(dictionary: Prefs.defaults.dictionary(forKey: key) ?? [:]).isEqual(to: stored) { Prefs.defaults.set(stored, forKey: key) }
     }
@@ -61,7 +63,7 @@ enum Reminders {
         let isBackup = turn?.isBackup ?? false
         let isWanted = feedRemindersOn && baby.reminder != nil && !(isBackup && alarmRings)
         switch isWanted ? FeedAlarmPlan.step(for: baby.reminderNeed, armed: last, now: now) : .clear {
-        case .keep: remember(baby, date: last.ringsAt, isBackup: last.isBackup, turn: turn)
+        case .keep: remember(baby, kept: last, date: last.ringsAt, isBackup: last.isBackup, turn: turn)
         case .clear: remember(baby, date: nil, isBackup: isBackup, turn: turn)
         case .arm(let date): remember(baby, date: date, isBackup: isBackup, turn: turn)
         }
