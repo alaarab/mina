@@ -46,7 +46,7 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
-        lines += targets(stage: stage, ageDays: ageDays, weightGrams: log.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams, unit: unit)
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
@@ -123,8 +123,8 @@ enum AskContext {
     }
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weightGrams: Double?, unit: VolumeUnit) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weightGrams), custom = Goals.custom()
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, now: now), custom = Goals.custom()
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String
