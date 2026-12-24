@@ -1,4 +1,5 @@
 import AppIntents
+import CoreData
 import Foundation
 
 /// Everything Siri and Shortcuts can do: one intent per thing a parent says out
@@ -15,6 +16,9 @@ extension NursingSide: AppEnum {
     static var caseDisplayRepresentations: [NursingSide: DisplayRepresentation] = [
         .left: "left", .right: "right", .both: "both",
     ]
+
+    /// "on the left", "on both sides".
+    var spoken: String { self == .both ? "on both sides" : "on the \(title.lowercased())" }
 }
 
 extension DiaperKind: AppEnum {
@@ -59,9 +63,10 @@ struct LogBottleIntent: AppIntent {
         let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
             var draft = EntryDraft(kind: .bottle)
             draft.amountML = milliliters
+            // Before the save: that is what redraws the widgets' "4 oz" button.
+            Prefs.rememberBottle(ml: milliliters)
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
-        Prefs.rememberBottle(ml: milliliters)
         await FeedAlerts.settle()
         let amountText = Prefs.unit.format(ml: milliliters)
         return .result(dialog: "Logged \(amountText) for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
@@ -86,18 +91,32 @@ struct LogNursingIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let side = side
-        let minutes = minutes
-        let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            let now = Date.now
-            var draft = EntryDraft(kind: .nursing, startedAt: minutes.map { now.addingTimeInterval(-Double($0) * 60) } ?? now)
-            draft.side = side
-            draft.endedAt = minutes == nil ? nil : now
-            return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
+        let minutes = minutes.map { max(0, $0) }
+        let (snapshot, stoppedTimer) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+            try Self.record(side: side, minutes: minutes, for: baby, in: context)
         }
         await FeedAlerts.settle()
-        var text = "Logged nursing on the \(side.title.lowercased())"
-        if let minutes { text += " for \(minutes) minutes" }
+        if stoppedTimer {
+            let length = Format.spokenDuration((snapshot.endedAt ?? .now).timeIntervalSince(snapshot.startedAt))
+            return .result(dialog: "Stopped \(snapshot.babyName)'s nursing timer at \(length).")
+        }
+        var text = "Logged nursing \(side.spoken)"
+        if let minutes { text += " for \(Format.count(minutes, "minute"))" }
         return .result(dialog: "\(text) for \(snapshot.babyName).")
+    }
+
+    /// "She nursed" is over by the time it's said, so the entry is always
+    /// closed; an open one is a running timer. A timer already running is that
+    /// same feed: finish it instead of counting the feed twice.
+    static func record(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> (EntrySnapshot, stoppedTimer: Bool) {
+        if minutes == nil, let running = logbook.ongoingNursing(for: baby, in: context),
+           let started = running.startedAt, now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
+            return (EntrySnapshot(entry: try logbook.endNursing(running, at: now, in: context)), true)
+        }
+        var draft = EntryDraft(kind: .nursing, startedAt: now.addingTimeInterval(-Double(minutes ?? 0) * 60))
+        draft.side = side
+        draft.endedAt = now
+        return (EntrySnapshot(entry: try logbook.add(draft, to: baby, in: context)), false)
     }
 }
 
@@ -260,7 +279,7 @@ struct FeedStatusIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if let day, day == .yesterday {
-            let entity = try await DaySummaryEntity.load(day: day.date())
+            let entity = try await DaySummaryEntity.load(day: day.date(), babyID: BabyChoice.resolve(self.baby))
             return .result(dialog: "Yesterday, \(entity.spoken)")
         }
         let now = Date.now
@@ -276,7 +295,7 @@ struct FeedStatusIntent: AppIntent {
         if let last {
             text = "\(name) last ate \(Format.spokenAgo(from: last.startedAt, to: now))"
             if last.kind == .bottle, last.amountML > 0 { text += ", a \(unit.format(ml: last.amountML)) bottle" }
-            else if last.kind == .nursing { text += ", nursing" + (last.side.map { " on the \($0.title.lowercased())" } ?? "") }
+            else if last.kind == .nursing { text += ", nursing" + (last.side.map { " \($0.spoken)" } ?? "") }
             text += " at \(Format.time(last.startedAt))."
         } else {
             text = "No feeds logged for \(name) yet."
@@ -304,7 +323,13 @@ struct UndoLastEntryIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let result = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+        var babyID = baby?.id
+        if babyID == nil {
+            let context = PersistenceController.shared.newBackgroundContext()
+            babyID = await context.perform { Self.lastLoggedBabyID(in: context) }
+        }
+        if babyID == nil { babyID = try await BabyChoice.resolve(nil) }
+        let result = try await Logbook.shared.perform(babyID: babyID) { context, baby in
             try Logbook.shared.undoLastEntry(for: baby, in: context)
         }
         await FeedAlerts.settle()
@@ -312,6 +337,16 @@ struct UndoLastEntryIntent: AppIntent {
             return .result(dialog: "There isn't a recent entry from this phone to undo.")
         }
         return .result(dialog: "Removed \(result.title) for \(result.babyName).")
+    }
+
+    /// The baby this phone last logged for. Right after "log a bottle for
+    /// Olivia", undo means Olivia's bottle, not the selected baby's last one.
+    static func lastLoggedBabyID(in context: NSManagedObjectContext) -> UUID? {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "deviceID == %@ AND baby != nil", Prefs.deviceID)
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.first?.baby?.id
     }
 }
 
