@@ -112,7 +112,7 @@ struct DevelopmentView: View {
     }
 
     private var milestones: some View {
-        let done = Dictionary(entries.compactMap { entry in entry.kind == .milestone ? entry.label.map { ($0, entry) } : nil }, uniquingKeysWith: { first, _ in first })
+        let done = Tick.all(.milestone, among: Array(entries))
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
@@ -124,9 +124,9 @@ struct DevelopmentView: View {
                 AreaTitle(area: group.area).padding(.top, 4)
                 ForEach(group.items, id: \.self) { item in
                     let label = checklist.label(item)
-                    let entry = done[label]
-                    MilestoneRow(title: item.prefix(1).uppercased() + item.dropFirst(), entry: entry) {
-                        if let entry { editing = entry; return }
+                    let tick = done[label]
+                    MilestoneRow(title: item.prefix(1).uppercased() + item.dropFirst(), tick: tick) {
+                        if let tick { editing = tick.entry; return }
                         do { try Logbook.shared.tickMilestone(label, for: baby, in: context) } catch { self.error = error.localizedDescription }
                     }
                 }

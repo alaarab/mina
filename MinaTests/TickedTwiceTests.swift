@@ -72,6 +72,44 @@ final class TickedTwiceTests: XCTestCase {
         XCTAssertEqual(try visits().count, 2)
     }
 
+    // MARK: Milestones
+
+    /// Both ticked it the evening she rolled over, and one set the day it was: the
+    /// row and the report went on showing the other's.
+    func testAMilestoneShowsTheDayOneOfThemWasPutRight() throws {
+        let list = Development.checklist(birthDate: baby.birthDate, on: try at(20, 12), calendar: calendar)
+        let item = try XCTUnwrap(list.milestones.first?.items.first), label = list.label(item)
+        let one = try log(.milestone, label, at(19, 9)), other = try log(.milestone, label, at(19, 10))
+        func shown() -> Tick? { Tick.all(.milestone, among: logbook.entries(for: baby, from: .distantPast, in: context))[label] }
+        XCTAssertEqual(shown()?.text, "\(try day(19)) · logged twice")
+        other.startedAt = try at(12, 10)
+        XCTAssertEqual(shown()?.entry, other)
+        XCTAssertEqual(shown()?.text, "\(try day(12)) · logged twice")
+        XCTAssertEqual(try development().filter { $0.hasPrefix("Ticked") }, ["Ticked \(try day(12)): \(item)"])
+
+        context.delete(other)
+        try context.save()
+        XCTAssertEqual(shown()?.entry, one)
+        XCTAssertEqual(shown()?.text, try day(19))
+        context.delete(one)
+        try context.save()
+        XCTAssertNil(shown())
+    }
+
+    func testTheReportListsTheNewestFirst() throws {
+        let list = Development.checklist(birthDate: baby.birthDate, on: try at(20, 12), calendar: calendar)
+        let items = Array(try XCTUnwrap(list.milestones.first?.items).prefix(3))
+        for (item, on) in zip(items, [15, 18, 12]) { try log(.milestone, list.label(item), at(on, 10)) }
+        XCTAssertEqual(try development().filter { $0.hasPrefix("Ticked") }, ["Ticked \(try day(18)): \(items[1])", "Ticked \(try day(15)): \(items[0])", "Ticked \(try day(12)): \(items[2])"])
+    }
+
+    private func development() throws -> [String] {
+        let now = try at(20, 12), entries = logbook.entries(for: baby, from: .distantPast, in: context)
+        return ReportContent(babyName: "Mina", birthDate: baby.birthDate, age: "", stats: Array(TrendMath.stats(entries: entries, days: 14, now: now, calendar: calendar).suffix(8)),
+                             entries: entries, growth: [], milestones: entries.filter { $0.kind == .milestone }, unit: .milliliters, calendar: calendar)
+            .sections.first { $0.title.hasPrefix("Development") }?.lines ?? []
+    }
+
     // MARK: Visits & vaccines
 
     private func done(_ id: String) throws -> (entry: LogEntry, text: String)? {
