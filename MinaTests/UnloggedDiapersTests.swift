@@ -60,17 +60,17 @@ final class UnloggedDiapersTests: XCTestCase {
         XCTAssertEqual(try row(.wet, 20)?.detail, "none logged yet · goal of 6")
         XCTAssertEqual(try row(.dirty, 20)?.detail, "none logged yet · goal of 1")
         XCTAssertEqual(try row(.dirty, 20)?.status, .onTrack)
-        XCTAssertEqual(try row(.wet, 90)?.detail, "none logged yet · goal of 5")
+        XCTAssertEqual(try row(.wet, 90)?.detail, "none logged yet · goal of 6")
     }
 
     /// One of any kind in the last seven days, today included, and none today is worth saying.
     func testAFamilyThatDoesIsWarned() throws {
-        let known = "No wet diapers logged today. Fewer than 5 after day 5 is worth a call to the pediatrician."
+        let known = "No wet diapers logged today. Fewer than 6 after day 5 is worth a call to the pediatrician."
         try log(.diaper, at(-7, 23))
         XCTAssertNil(try warning(90), "eight days ago")
         try log(.diaper, at(-6, 1), .dirty)
         XCTAssertEqual(try warning(90), known)
-        XCTAssertEqual(try row(.wet, 90)?.detail, "0 of 5 · short today")
+        XCTAssertEqual(try row(.wet, 90)?.detail, "0 of 6 · short today")
         XCTAssertEqual(try row(.dirty, 20)?.detail, "0 of 1 · short today")
     }
 

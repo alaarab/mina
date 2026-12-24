@@ -163,8 +163,9 @@ enum Goals {
             let gap = lastFeed.map { now.timeIntervalSince($0) / 3600 } ?? 0
             let s: Goal.Status = lastFeed == nil ? .onTrack : (gap >= limit ? .short : (gap >= limit - 0.5 ? .behind : .onTrack))
             let detail = lastFeed == nil ? "no feed yet" : (gap >= limit ? "\(Format.duration(gap * 3600)) since the last feed · check her feeding plan" : "\(Format.duration(gap * 3600)) since the last feed · limit \(VolumeUnit.trim(limit))h")
-            // A longer gap a parent set on purpose stands. A shorter one doesn't move the guide's.
-            let isOverdue = lastFeed != nil && gap >= max(limit, guide[.feedGap] ?? limit)
+            // A gap a parent set doesn't move the guide's, shorter or longer: goals are
+            // this phone's, so a toddler's eight hours would hold for a newborn sister.
+            let isOverdue = lastFeed != nil && guide[.feedGap].map { gap >= $0 } ?? false
             goals.append(Goal(kind: .feedGap, title: "Since last feed", value: min(gap, limit), target: limit, unit: "h", status: s, detail: detail, guideShortOf: isOverdue ? guide[.feedGap] : nil))
         }
         return goals

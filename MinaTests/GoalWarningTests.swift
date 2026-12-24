@@ -41,7 +41,7 @@ final class GoalWarningTests: XCTestCase {
         XCTAssertNil(warning(10, wet: 7))
         XCTAssertEqual(try XCTUnwrap(goals(10, wet: 7).first { $0.kind == .wet }).status, .short)
         XCTAssertEqual(warning(10, wet: 5), sixWet, "not 9")
-        XCTAssertEqual(warning(100, wet: 4), "Fewer than 5 wet diapers after day 5 is worth a call to the pediatrician.")
+        XCTAssertEqual(warning(100, wet: 5), sixWet, "the number in When to get help, at every age it is for")
     }
 
     /// Not before nine in the evening, nor outside the ages it is meant for.
@@ -60,13 +60,15 @@ final class GoalWarningTests: XCTestCase {
         XCTAssertNil(Goals.concern(firstDay, ageDays: 10), "an hour after Mina was installed")
     }
 
-    /// It read "every 6 hours", in the guide's name.
-    func testALongerFeedGapIsRespectedAndTheGuideKeepsItsFour() {
+    /// It read "every 6 hours", in the guide's name, and came that late. Goals are the
+    /// phone's: eight hours set for a toddler held for the newborn as well.
+    func testALongerFeedGapDoesNotHoldTheWarningBack() throws {
         XCTAssertNil(warning(5, hoursSinceFeed: 3.9))
         XCTAssertEqual(warning(5, hoursSinceFeed: 4), everyFourHours)
-        Goals.setCustom([.feedGap: 6])
-        XCTAssertNil(warning(5, hoursSinceFeed: 5.9))
-        XCTAssertEqual(warning(5, hoursSinceFeed: 6), everyFourHours)
+        Goals.setCustom([.feedGap: 8])
+        XCTAssertNil(warning(5, hoursSinceFeed: 3.9))
+        XCTAssertEqual(warning(5, hoursSinceFeed: 4), everyFourHours)
+        XCTAssertEqual(try XCTUnwrap(goals(5, hoursSinceFeed: 4).first { $0.kind == .feedGap }).status, .onTrack, "their own limit, on the row")
         XCTAssertNil(warning(14, hoursSinceFeed: 6))
     }
 
