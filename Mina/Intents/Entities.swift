@@ -132,7 +132,8 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: day)
             let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start
-            let to = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+            // The day after too: a timer nobody stopped ends where the next one starts.
+            let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
             let entries = Logbook.shared.entries(for: baby, from: from, to: to, in: context)
             return DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName)
         }

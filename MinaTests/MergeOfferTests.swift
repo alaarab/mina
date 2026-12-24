@@ -33,6 +33,18 @@ final class MergeOfferTests: XCTestCase {
         XCTAssertNil(offer(among: [mina, ada], skipping: [ada, mina]))
     }
 
+    /// Started without a name while waiting for the invite, then the shared log
+    /// took its place on screen and nothing said where the first feeds were.
+    func testALogStartedWithoutANameIsOffered() throws {
+        let mina = try baby("Mina"), ada = try baby("Ada"), unnamed = try baby("Baby")
+        func offer(_ babies: [Baby], shared: [Baby]) -> MergeOffer? { MergeOffer.find(in: babies, isShared: shared.contains, skipping: { _ in false }) }
+        XCTAssertEqual(offer([mina, unnamed], shared: [mina])?.local, unnamed)
+        XCTAssertEqual(offer([mina, unnamed], shared: [unnamed])?.local, mina, "the partner left the name out")
+        XCTAssertNil(offer([mina, ada, unnamed], shared: [mina, ada]), "either of the twins")
+        unnamed.birthDate = mina.birthDate?.addingTimeInterval(-700 * 86_400)
+        XCTAssertNil(offer([mina, unnamed], shared: [mina]), "an older child's log")
+    }
+
     func testOtherBabiesAreLeftAlone() throws {
         let shared = try baby("Mina"), local = try baby("Olivia")
         XCTAssertNil(MergeOffer.find(in: [shared, local], isShared: { $0 == shared }, skipping: { _ in false }))

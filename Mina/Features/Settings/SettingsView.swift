@@ -99,13 +99,13 @@ struct SettingsView: View {
                 CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
                     .ignoresSafeArea()
             }
-            .errorAlert($sharing.error, title: "Sharing problem")
             .errorAlert($saveError)
             .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
                 Button("Merge into the shared log") { merge(offer) }
                 Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
             } message: { offer in
-                Text(offer.question(entries: Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
+                let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
+                Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
             .errorAlert($mergeMessage, title: mergeTitle)
             // Again on the way back from iOS Settings, where both of these get fixed.
