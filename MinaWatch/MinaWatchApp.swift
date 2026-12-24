@@ -33,6 +33,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var bottleTitle = ""
     private var bottleML: Double?
     private var babyID: String?
+    private var phone = WatchPhone(status: [:])
     private var clearing: Task<Void, Never>?
     static let queuedMessage = "Saved. Logs when your iPhone is near."
 
@@ -52,7 +53,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         guard let babyID, UUID(uuidString: babyID) != nil else { return show("Choose your baby in Mina on iPhone", .failure) }
         let session = WCSession.default
         guard session.activationState == .activated else { return show("Still connecting. Try again.", .failure) }
-        var tap: [String: Any] = ["action": action, "babyID": babyID, "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970]
+        var tap: [String: Any] = ["action": phone.action(action), "babyID": babyID, "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970]
         if action == "bottle", let bottleML { tap["ml"] = bottleML }
         // Behind taps that are still queued, this one has to queue as well: sent
         // at once, "awake" would reach the phone before its "asleep".
@@ -66,12 +67,17 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         }, errorHandler: { _ in
             // The phone may have logged it and only the reply got lost. The same
             // id goes again, and the phone skips a tap it already has.
-            Task { @MainActor in self.queue(tap) }
+            Task { @MainActor in
+                if self.phone.takesQueuedTaps { return self.queue(tap) }
+                self.working = false
+                self.show("No answer. Check Mina on your iPhone.", .failure)
+            }
         })
     }
 
     /// watchOS keeps the tap, even past a restart, until the phone is back.
     private func queue(_ tap: [String: Any]) {
+        guard phone.takesQueuedTaps else { return show("Not saved. Open Mina on your iPhone.", .failure) }
         WCSession.default.transferUserInfo(tap)
         applyPending(tap)
         waiting = true
@@ -108,6 +114,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     private func apply(_ value: [String: Any]) {
+        phone = WatchPhone(status: value)
         babyID = value["babyID"] as? String
         babyName = value["babyName"] as? String ?? babyName
         lastFeedTitle = value["lastFeedTitle"] as? String ?? lastFeedTitle
@@ -118,9 +125,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         viewOnly = value["viewOnly"] as? Bool ?? false
         notSaved = value["notSaved"] as? Bool ?? false
         guard WCSession.default.activationState == .activated else { return }
-        let queued = WCSession.default.outstandingUserInfoTransfers
+        let queued = WCSession.default.outstandingUserInfoTransfers.map(\.userInfo)
         waiting = !queued.isEmpty
-        for transfer in queued { applyPending(transfer.userInfo) }
+        // The last tap the phone took, and any before it, are in its status
+        // already. Shown again on top, they would hide what happened since.
+        let taken = queued.first { $0["id"] as? String == value["lastTap"] as? String }?["at"] as? Double ?? 0
+        for tap in queued where tap["at"] as? Double ?? 0 > taken { applyPending(tap) }
     }
 
     /// The phone's rule for a nap nobody ended, `Logbook.forgottenAfter`.

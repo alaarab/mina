@@ -64,7 +64,7 @@ struct CareScheduleView: View {
             .minaCanvas()
             .navigationTitle("Visits & vaccines")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+            .entryEditor($editing)
             // Ticked here, deleted in the editor or synced from the other phone: each changes what's left to remind about.
             .onChange(of: completed.count) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
             .errorAlert($error)
