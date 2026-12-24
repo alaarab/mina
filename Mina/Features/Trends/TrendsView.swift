@@ -42,6 +42,14 @@ struct TrendsView: View {
     }
 
     var body: some View {
+        // Left open overnight, yesterday would still be drawn as today. Each hour from
+        // midnight, not each minute: a running nap would then remake the report every
+        // minute, also under whoever is reading it.
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 3600)) { _ in screen }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
         // The week before today, and today so far.
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),
