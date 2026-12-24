@@ -77,6 +77,7 @@ struct DayAverages {
     let dirty: Double
     /// Over the days that have any sleep: a day without is one nobody timed.
     let sleepSeconds: Double
+    let sleepDays: Int
 
     init(_ stats: [DayStat]) {
         let full = stats.filter(\.isFull).map(\.summary)
@@ -88,6 +89,13 @@ struct DayAverages {
         diapers = TrendMath.average(full.map { Double($0.diapers) })
         wet = TrendMath.average(full.map { Double($0.wet) })
         dirty = TrendMath.average(full.map { Double($0.dirty) })
-        sleepSeconds = TrendMath.average(full.map(\.sleepSeconds).filter { $0 > 0 })
+        let slept = full.map(\.sleepSeconds).filter { $0 > 0 }
+        sleepSeconds = TrendMath.average(slept)
+        sleepDays = slept.count
+    }
+
+    /// For a page that says how many days its averages are over, when that isn't true of sleep.
+    var sleepNote: String? {
+        sleepDays > 0 && sleepDays < days ? "Sleep is averaged over the \(Format.count(sleepDays, "day")) with any logged." : nil
     }
 }

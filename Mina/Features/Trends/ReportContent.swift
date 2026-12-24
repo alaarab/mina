@@ -50,6 +50,7 @@ struct ReportContent: Equatable {
         }
         let remarks = [
             stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil,
+            typical.sleepNote,
             // A night from 9 PM is three hours of the first day's sleep and nine of its longest.
             stats.contains { $0.longestSleep > $0.summary.sleepSeconds } ? "Sleep is what fell on that day. Longest is a whole stretch, on the day it began, so it can be more." : nil,
         ].compactMap { $0 }
