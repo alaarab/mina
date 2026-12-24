@@ -25,10 +25,15 @@ extension MergeOffer {
         return mine.uuidString < theirs.uuidString
     }
 
+    /// Whether somebody else may be in a log this phone shared. An invite is
+    /// enough: iCloud can take a while to say that it was accepted.
+    static func partnerMayBeOn(_ people: [ShareManager.Participant]) -> Bool { people.contains { !$0.isOwner } }
+
     func question(entries: Int, partnerIsOnMine: Bool) -> String {
         "You already had a log for \(local.displayName) with \(Format.count(entries, "entry", "entries")) on this phone. Move them into the log your partner shared? "
             + "Your own log is removed afterwards\(partnerIsOnMine ? ", on your partner's phone too" : ""), and the two can't be separated again."
+            + (partnerIsOnMine ? " First open Mina on your partner's phone, and check that its latest entry is here: what hasn't arrived would be lost. If it asks to merge there too, choose Keep both." : "")
     }
 
-    static let partnersTurn = "Each of you has shared a log with the other. If you both merged, both logs would be removed, so only one phone can do it, and here that is your partner's: in Mina's Settings, under Baby."
+    static let partnersTurn = "Each of you has shared a log with the other. If you both merged, both logs would be removed, so only one phone can do it, and here that is your partner's: in Mina's Settings, under Baby. If it isn't there, update Mina on that phone. If your partner never joined your log, stop sharing it, and you can merge here."
 }

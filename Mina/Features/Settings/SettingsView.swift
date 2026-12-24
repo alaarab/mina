@@ -500,9 +500,9 @@ struct SettingsView: View {
 }
 
 extension ShareManager {
-    /// Whether somebody else has joined the log this phone shared.
+    /// Whether somebody else is in the log this phone shared, as far as it knows.
     func partnerIsOn(_ log: Baby) -> Bool {
-        participants(of: existingShare(for: log)).contains { !$0.isOwner && $0.accepted }
+        MergeOffer.partnerMayBeOn(participants(of: existingShare(for: log)))
     }
 }
 
