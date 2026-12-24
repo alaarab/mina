@@ -41,7 +41,8 @@ struct BottleSheet: View {
         self.unit = unit
         self.onSave = onSave
         let last = unit.display(ml: Prefs.lastBottleML)
-        _amount = State(initialValue: (last / unit.step).rounded() * unit.step)
+        // 600 ml is a little over 20 oz, once the units were changed.
+        _amount = State(initialValue: min((last / unit.step).rounded() * unit.step, unit.maximum))
     }
 
     var body: some View {
@@ -49,18 +50,20 @@ struct BottleSheet: View {
             ScrollView {
             VStack(spacing: 28) {
                 HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 28) {
-                    StepButton(symbol: "minus", value: spokenAmount) { amount = max(0, amount - unit.step) }
+                    StepButton(symbol: "minus", value: spokenAmount) { amount = milk.stepped(amount, by: -1) }
                     VStack(spacing: 0) {
-                        AmountField(value: $amount, unit: unit)
+                        AmountField(value: $amount, quantity: milk)
                         Text("\(unit.symbol) · tap to type")
                             .font(.mina(.footnote, weight: .medium))
                             .foregroundStyle(MinaTheme.textMuted)
                             .multilineTextAlignment(.center)
                     }
                     .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 100 : 150)
-                    StepButton(symbol: "plus", value: spokenAmount) { amount = min(unit.maximum, amount + unit.step) }
+                    StepButton(symbol: "plus", value: spokenAmount) { amount = milk.stepped(amount, by: 1) }
                 }
                 .padding(.top, 12)
+
+                LimitNotice(text: milk.problem(amount)).multilineTextAlignment(.center)
 
                 ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
@@ -92,7 +95,7 @@ struct BottleSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
                 .controlSize(.large)
-                .disabled(amount <= 0)
+                .disabled(amount <= 0 || !milk.takes(amount))
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .background(MinaTheme.canvas)
@@ -107,6 +110,7 @@ struct BottleSheet: View {
         .interactiveDismissDisabled(!note.isEmpty)
     }
 
+    private var milk: Quantity { .milk(unit) }
     private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
 
     private func save() {
@@ -343,7 +347,6 @@ struct NoteSheet: View {
 struct NumberField: View {
     let title: String
     @Binding var value: Double
-    let maximum: Double
     @State private var text = ""
 
     var body: some View {
@@ -356,10 +359,26 @@ struct NumberField: View {
             .onChange(of: text) { old, new in
                 // Showing a value rounds it ("4.06" for 120 ml); only typing changes it.
                 guard new != EntryInput.text(value) else { return }
-                let typed = EntryInput.typed(new, replacing: old, maximum: maximum)
+                let typed = EntryInput.typed(new, replacing: old)
                 if typed.text != new { text = typed.text }
                 value = typed.value
             }
+    }
+}
+
+/// A line under a number: why Save is off, or what the number comes to. Nothing
+/// while there is nothing to say.
+struct LimitNotice: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.mina(.footnote))
+                .foregroundStyle(MinaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Spoken.text(text))
+        }
     }
 }
 
@@ -383,11 +402,11 @@ extension View {
 /// buttons either side to nudge it.
 struct AmountField: View {
     @Binding var value: Double
-    let unit: VolumeUnit
+    let quantity: Quantity
     @ScaledMetric(relativeTo: .largeTitle) private var bigNumber = 64.0
 
     var body: some View {
-        NumberField(title: "Amount in \(unit.title.lowercased())", value: $value, maximum: unit.maximum)
+        NumberField(title: "Amount in \(quantity.unit.name)", value: $value)
             .multilineTextAlignment(.center)
             .font(.system(size: bigNumber, weight: .bold, design: .rounded))
             .minimumScaleFactor(0.5)
@@ -531,11 +550,12 @@ struct EntryEditor: View {
                 case .bottle:
                     Section("Amount") {
                         HStack {
-                            NumberField(title: "Amount in \(unit.title.lowercased())", value: $amountDisplay, maximum: unit.maximum)
+                            NumberField(title: "Amount in \(amount.unit.name)", value: $amountDisplay)
                                 .font(.mina(.title2, weight: .semibold))
                             Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
-                            Stepper("Amount", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
+                            Stepper("Amount", value: $amountDisplay, in: amount.steps(from: amountDisplay), step: amount.step).labelsHidden()
                         }
+                        LimitNotice(text: amount.problem(amountDisplay, opened: original.amount))
                         ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
@@ -577,7 +597,7 @@ struct EntryEditor: View {
                     }
                 case .pumping:
                     Section("Pumping") {
-                        VolumeRow(value: $amountDisplay, unit: unit)
+                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                         Picker("Side", selection: Binding(get: { draft.side ?? .both }, set: { draft.side = $0 })) {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
                         }
@@ -590,7 +610,7 @@ struct EntryEditor: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        VolumeRow(value: $amountDisplay, unit: unit, maximum: unit.maximum * 5)
+                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                     }
                 case .solid:
                     Section("Food") { TextField("Food", text: $solidFood) }
@@ -608,7 +628,7 @@ struct EntryEditor: View {
                 case .growth:
                     GrowthFields(growth: $growth)
                 case .temperature:
-                    TemperatureFields(temperature: $temperature, unit: growth.unit)
+                    TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature)
                 case .milestone:
                     Section("Milestone") {
                         if opened.isTick { Text(opened.label) } else { TextField("What she did", text: $draft.label) }
@@ -682,10 +702,11 @@ struct EntryEditor: View {
     /// amount (an old import) can keep going without one.
     private var hasValue: Bool {
         switch draft.kind {
-        case .bottle: return amountDisplay > 0 || draft.amountML <= 0
-        case .stash: return amountDisplay > 0 || draft.amountML == 0
-        case .growth: return growth.problem == nil && (!growth.isEmpty || growth == GrowthInput(unit: growth.unit))
-        case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
+        case .bottle: return (amountDisplay > 0 || draft.amountML <= 0) && takesAmount
+        case .pumping: return takesAmount
+        case .stash: return (amountDisplay > 0 || draft.amountML == 0) && takesAmount
+        case .growth: return growth.isWithinLimits && (!growth.isEmpty || growth == GrowthInput(unit: growth.unit))
+        case .temperature: return Quantity.temperature(growth.unit).takes(temperature, opened: openedTemperature)
         default: return true
         }
     }
@@ -700,9 +721,11 @@ struct EntryEditor: View {
         }
     }
 
-    private var temperatureChanged: Bool {
-        EntryInput.tenths(temperature) != EntryInput.reading(celsius: draft.temperatureC, imperial: growth.unit.isImperial)
-    }
+    private var amount: Quantity { draft.kind == .stash ? .stash(unit) : .milk(unit) }
+    private var takesAmount: Bool { amount.takes(amountDisplay, opened: original.amount) }
+
+    private var openedTemperature: Double { EntryInput.reading(celsius: draft.temperatureC, imperial: growth.unit.isImperial) }
+    private var temperatureChanged: Bool { EntryInput.tenths(temperature) != openedTemperature }
 
     private func save() {
         guard entry.managedObjectContext != nil else {
