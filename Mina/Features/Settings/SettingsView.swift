@@ -276,16 +276,7 @@ struct SettingsView: View {
                 Section {
                     SiriTipView(intent: LogBottleIntent(), isVisible: $siriTipVisible)
                     VStack(alignment: .leading, spacing: 6) {
-                        siriPhrase("My baby just ate 4 ounces")
-                        siriPhrase("Mina ate 4 ounces")
-                        siriPhrase("\(baby.displayName) nursed on the left")
-                        siriPhrase("\(baby.displayName) just peed")
-                        siriPhrase("\(baby.displayName) just pooped")
-                        siriPhrase("\(baby.displayName) is asleep")
-                        siriPhrase("\(baby.displayName) woke up")
-                        siriPhrase("\(baby.displayName) weighs 7 pounds 4 ounces")
-                        siriPhrase("When did \(baby.displayName) last eat?")
-                        siriPhrase("Undo the last entry in Mina")
+                        ForEach(siriPhrases, id: \.self) { siriPhrase($0) }
                     }
                     .padding(.vertical, 4)
                     ShortcutsLink()
@@ -293,7 +284,7 @@ struct SettingsView: View {
                     Text("Siri")
                 } footer: {
                     Text(babies.count > 1
-                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName)” to name one, or Siri asks which."
+                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName) in Mina” to name one, or Siri asks which."
                          : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger; replies use \(baby.displayName)'s name.")
                 }
 
@@ -316,7 +307,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("A plain JSON file with every entry. Importing adds only entries that aren't already in the log, so it's safe to import the same file twice or a file from another phone.")
+                    Text("Deleted something by mistake? Automatic backups can put it back.\n\nAn exported file is plain JSON with every entry. Importing adds only entries that aren't already in the log, so it's safe to import the same file twice or a file from another phone.")
                 }
 
                 Section("About") {
@@ -428,6 +419,10 @@ struct SettingsView: View {
         return (url, ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
     }
 
+    private var siriPhrases: [String] {
+        SiriExamples.phrases(bottles: VolumeUnit(rawValue: unitRaw) ?? .ounces, body: BodyUnit(rawValue: bodyUnitRaw) ?? .imperial)
+    }
+
     private func siriPhrase(_ text: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "waveform").foregroundStyle(MinaTheme.accent).font(.caption.weight(.semibold)).accessibilityHidden(true)
@@ -529,7 +524,11 @@ struct ShiftsView: View {
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
             guard value != Shifts.blocks(for: baby) else { return }
-            do { try Shifts.save(value, to: baby, in: context) } catch { self.error = error.localizedDescription }
+            do { try Shifts.save(value, to: baby, in: context) } catch {
+                self.error = error.localizedDescription
+                // Back to the plan both phones have, or this one shows shifts nobody else sees.
+                blocks = Shifts.blocks(for: baby)
+            }
         }
         .errorAlert($error)
     }
