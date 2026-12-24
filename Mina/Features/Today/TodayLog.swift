@@ -42,6 +42,13 @@ enum TodayLog {
         guard let timer = OpenTimers.running(kind, in: entries), let start = timer.startedAt else { return nil }
         return now.timeIntervalSince(start) > OpenTimers.forgottenAfter ? nil : timer
     }
+
+    /// Whether to say who's on. With one phone there is nobody to hand off to.
+    /// A second one doesn't need a share: both can use the same iCloud account.
+    /// Somebody on, or on the plan, always shows, or nobody could change it.
+    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool) -> Bool {
+        isShared || baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || entries.contains(where: \.isFromPartner)
+    }
 }
 
 extension Logbook {

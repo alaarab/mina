@@ -79,6 +79,8 @@ private struct TodayContent: View {
     @State private var quietTick = 0
     @AppStorage(DuplicateQuestion.answeredKey, store: Prefs.defaults) private var bothHappened = ""
     @State private var asked: DuplicateQuestion?
+    /// Looked up once a minute: asking for the share reads the store.
+    @State private var isShared = false
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -220,6 +222,9 @@ private struct TodayContent: View {
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error, title: errorTitle)
             .onAppear { FeedAlerts.refresh() }
+            .onChange(of: now, initial: true) { _, _ in
+                isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
+            }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
             // in a row, so the refresh is coalesced.
@@ -282,31 +287,33 @@ private struct TodayContent: View {
                 .sensoryFeedback(.warning, trigger: promptShown)
                 Divider()
             }
-            StatusRow(symbol: Shifts.thisPhoneIsOn(for: baby, at: now) ? "person.fill.checkmark" : "person.fill",
-                      color: Shifts.thisPhoneIsOn(for: baby, at: now) ? MinaTheme.diaper : MinaTheme.textMuted) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let who = Shifts.onDutyLabel(for: baby, at: now) {
-                        Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
-                        Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            if TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared) {
+                StatusRow(symbol: Shifts.thisPhoneIsOn(for: baby, at: now) ? "person.fill.checkmark" : "person.fill",
+                          color: Shifts.thisPhoneIsOn(for: baby, at: now) ? MinaTheme.diaper : MinaTheme.textMuted) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let who = Shifts.onDutyLabel(for: baby, at: now) {
+                            Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
+                            Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        } else {
+                            Text("Nobody's on").font(.mina(.headline))
+                            Text("Alarms and alerts go to both phones").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                } trailing: {
+                    if baby.onDutyDeviceID == Prefs.deviceID {
+                        Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
+                            .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
+                            .accessibilityHint("Alarms and alerts go back to both phones")
                     } else {
-                        Text("Nobody's on").font(.mina(.headline))
-                        Text("Alarms and alerts go to both phones").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        Button { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } label: { Text("I'm on").fillLabel() }
+                            .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
+                            .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
                 }
-                .accessibilityElement(children: .combine)
-            } trailing: {
-                if baby.onDutyDeviceID == Prefs.deviceID {
-                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
-                        .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
-                        .accessibilityHint("Alarms and alerts go back to both phones")
-                } else {
-                    Button { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } label: { Text("I'm on").fillLabel() }
-                        .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
-                        .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
-                }
+                ShiftAlarmNotice(baby: baby, now: now)
+                Divider()
             }
-            ShiftAlarmNotice(baby: baby, now: now)
-            Divider()
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
