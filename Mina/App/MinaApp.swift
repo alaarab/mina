@@ -194,6 +194,8 @@ struct RootView: View {
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
+        // Siri knows the names it was last told: at launch, before she was added or renamed.
+        .onChange(of: babies.map(\.displayName)) { _, _ in MinaShortcuts.updateAppShortcutParameters() }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
         // Here, not in Settings: an invite can fail on any screen, and a tab
@@ -220,7 +222,11 @@ struct RootView: View {
 
     private func showWaiting() async {
         guard let next = waiting else { return }
-        do { try await Screen.uncovered() } catch { return }
+        do {
+            // Said with how many entries there are, and all of them have to move.
+            if case .offer = next { while !OwnLog.isHere() { try await Task.sleep(for: .seconds(1)) } }
+            try await Screen.uncovered()
+        } catch { return }
         switch next {
         case .sharing(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):

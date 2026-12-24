@@ -43,6 +43,7 @@ struct DailyIdeaLine: View {
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var alarmBlocked = false
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
+    @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
 
     var body: some View {
         if isOn, !isShiftNoticeShowing, let idea = DailyIdea.pick(birthDate: baby.birthDate, on: now) {
@@ -80,7 +81,7 @@ struct DailyIdeaLine: View {
     }
 
     private var isShiftNoticeShowing: Bool {
-        guard !noticeDismissed, let turn = Shifts.nextTurn(for: baby, from: now), turn.timeIntervalSince(now) < ShiftAlarmGap.notice else { return false }
-        return ShiftAlarmGap.find(isSupported: FeedAlarm.isSupported, isOn: alarmOn, isBlocked: alarmBlocked, remindersOn: remindersOn, isQuiet: Quiet.isQuiet(at: turn)) != nil
+        ShiftAlarmGap.onToday(turn: Shifts.nextTurn(for: baby, from: now), now: now, isSupported: FeedAlarm.isSupported, isOn: alarmOn, isBlocked: alarmBlocked,
+                              remindersOn: remindersOn, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: noticeDismissed, blockedDismissed: blockedDismissed) != nil
     }
 }
