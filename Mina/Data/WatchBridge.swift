@@ -182,6 +182,14 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 if naps.contains(where: { WatchTap.isSameNap(tappedAt: date, napStart: $0.startedAt ?? .distantPast, napEnd: $0.endedAt) }) {
                     return "Already logged"
                 }
+                // Its "awake" can get here first, sent live while this one was
+                // still in the watch's queue. The nap is over, then.
+                if id != nil, let woke = WatchTap.wake(after: date, for: babyID) {
+                    let next = logbook.entries(for: baby, from: date.addingTimeInterval(1), to: woke, in: context).last { $0.kind == .sleep }?.startedAt
+                    var draft = EntryDraft(kind: .sleep, startedAt: date)
+                    draft.endedAt = next ?? woke
+                    return try add(draft, "Logged sleep")
+                }
                 return try logbook.startSleep(for: baby, at: date, in: context).wasAsleep ? "Already asleep" : "Started sleep"
             case "awake":
                 // A nap that began after the tap isn't the one it ended.
@@ -192,7 +200,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 }
                 // A pair that waited can arrive after a newer nap was logged.
                 // Its "asleep" is then open behind that one; this ends it.
-                guard let earlier = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: latest, in: context).first(where: \.isOngoingSleep) else { return "Already awake" }
+                guard let earlier = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: latest, in: context).first(where: \.isOngoingSleep) else {
+                    if id != nil { WatchTap.rememberWake(at: date, for: babyID) }
+                    return "Already awake"
+                }
                 earlier.endedAt = max(date, earlier.startedAt ?? date)
                 try Logbook.commit(context)
                 logbook.didChangeEntries(for: baby, in: context, feedChanged: false)

@@ -23,7 +23,7 @@ final class WatchKeptTapTests: XCTestCase {
     }
 
     private func clear() {
-        for key in ["watch.keptTaps", "watch.handledTaps"] { Prefs.defaults.removeObject(forKey: key) }
+        for key in ["watch.keptTaps", "watch.handledTaps", "watch.awakeWithoutNap"] { Prefs.defaults.removeObject(forKey: key) }
     }
 
     private func message(_ action: String, minutes: Double = 0, id: UUID = UUID()) -> [String: Any] {
@@ -92,6 +92,19 @@ final class WatchKeptTapTests: XCTestCase {
         try logbook.add(newer, to: baby, in: context)
         await WatchBridge.shared.logKept(logbook: logbook)
         XCTAssertEqual(try entries(baby).map { try XCTUnwrap($0.duration()) / 60 }, [30, 30])
+    }
+
+    /// "asleep" is still in the watch's queue when "awake" goes as a live message.
+    func testALiveAwakeThatOvertakesAQueuedAsleepLeavesNoNapRunning() async throws {
+        let baby = try babyArrives()
+        _ = await WatchBridge.shared.receive(message("awake", minutes: 40), logbook: logbook)
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        let nap = try XCTUnwrap(entries(baby).first)
+        XCTAssertFalse(nap.isOngoingSleep, "she woke up at 40 minutes")
+        XCTAssertEqual(try XCTUnwrap(nap.duration()), 40 * 60, accuracy: 0.001)
+
+        await WatchBridge.shared.take(message("asleep", minutes: 90), logbook: logbook)
+        XCTAssertEqual(entries(baby).filter(\.isOngoingSleep).count, 1, "an old wake says nothing about the next nap")
     }
 
     func testOnlyTapsStillWorthLoggingWait() {

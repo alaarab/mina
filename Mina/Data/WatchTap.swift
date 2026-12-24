@@ -51,6 +51,23 @@ struct WatchTap: Equatable {
             .map(\.message)
     }
 
+    // MARK: Taps out of order
+
+    /// By baby, the last "awake" that found no nap to end.
+    private static let wakesKey = "watch.awakeWithoutNap"
+
+    static func rememberWake(at date: Date, for babyID: UUID) {
+        let wakes = Prefs.defaults.dictionary(forKey: wakesKey) ?? [:]
+        Prefs.defaults.set(wakes.merging([babyID.uuidString: date.timeIntervalSince1970]) { $1 }, forKey: wakesKey)
+    }
+
+    /// When she woke from a nap whose "asleep" is only arriving now.
+    static func wake(after date: Date, for babyID: UUID) -> Date? {
+        guard let stamp = Prefs.defaults.dictionary(forKey: wakesKey)?[babyID.uuidString] as? Double else { return nil }
+        let woke = Date(timeIntervalSince1970: stamp)
+        return woke > date && woke.timeIntervalSince(date) < Logbook.forgottenAfter ? woke : nil
+    }
+
     // MARK: Taps already logged
 
     private static let handledLimit = 50
