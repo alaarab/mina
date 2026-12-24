@@ -14,7 +14,7 @@ struct FeedAlarmActivity: Widget {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(context.attributes.metadata?.babyName ?? "Baby")'s feed").font(.headline)
                     if case .countdown(let countdown) = context.state.mode {
-                        Text(timerInterval: Date.now...countdown.fireDate, countsDown: true).font(.subheadline).monospacedDigit()
+                        Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).font(.subheadline).monospacedDigit()
                     } else {
                         Text("Time to feed").font(.subheadline)
                     }
@@ -29,19 +29,23 @@ struct FeedAlarmActivity: Widget {
                 DynamicIslandExpandedRegion(.center) { Text("\(context.attributes.metadata?.babyName ?? "Baby")'s feed") }
                 DynamicIslandExpandedRegion(.trailing) {
                     if case .countdown(let countdown) = context.state.mode {
-                        Text(timerInterval: Date.now...countdown.fireDate, countsDown: true).monospacedDigit()
+                        Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).monospacedDigit()
                     }
                 }
             } compactLeading: {
                 Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle)
             } compactTrailing: {
                 if case .countdown(let countdown) = context.state.mode {
-                    Text(timerInterval: Date.now...countdown.fireDate, countsDown: true).monospacedDigit().frame(width: 44)
+                    Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).monospacedDigit().frame(width: 44)
                 }
             } minimal: {
                 Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle)
             }
         }
     }
+
+    /// Redrawn just after the snooze ran out, the fire date is in the past, and
+    /// a range that runs backwards stops the widget process.
+    private func remaining(until fireDate: Date) -> ClosedRange<Date> { min(.now, fireDate)...fireDate }
 }
 #endif

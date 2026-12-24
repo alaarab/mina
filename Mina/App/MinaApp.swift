@@ -33,6 +33,7 @@ struct MinaApp: App {
         }
         CareTimerActivities.start()
         FeedAlerts.start()
+        WidgetSettings.start()
         Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 
