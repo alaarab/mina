@@ -109,9 +109,28 @@ extension Logbook {
 
     /// False with more than one baby, when the settings that say which one was
     /// picked can't be read. The first of them is then a guess, and a bottle
-    /// saved on a guess can be the other twin's.
-    func knowsWhichBaby(in context: NSManagedObjectContext) -> Bool {
-        Prefs.selectedBabyID != nil || !Prefs.areMissing || !hasSeveralBabies(in: context)
+    /// saved on a guess can be the other twin's. Nor is it the one whose log
+    /// opened while hers didn't.
+    func knowsWhichBaby(in context: NSManagedObjectContext) -> Bool { knowsWhichBaby(in: context, logOpened: persistence.loadError == nil) }
+
+    func knowsWhichBaby(in context: NSManagedObjectContext, logOpened: Bool) -> Bool {
+        let babies = (try? context.fetch(Baby.request())) ?? []
+        return !isStandIn(among: babies, logOpened: logOpened) && (Prefs.selectedBabyID != nil || !Prefs.areMissing || babies.count <= 1)
+    }
+
+    /// Whether the baby to show is only the one that is left. Part of the log
+    /// couldn't be opened, and the baby this phone was on isn't in the rest.
+    func isStandIn(among babies: [Baby], logOpened: Bool) -> Bool {
+        // Either will do: the one picked may have left this phone since, and
+        // another was on screen from then on.
+        let expected = [Prefs.selectedBabyID, Prefs.shownBabyID].compactMap { $0 }
+        return !logOpened && !expected.isEmpty && expected.allSatisfy { baby($0, among: babies) == nil }
+    }
+
+    /// The baby on screen, for the next time none is picked. Not one standing
+    /// in: once the other log opens, that is the one to go back to.
+    func rememberShown(_ baby: Baby, logOpened: Bool) {
+        if logOpened { Prefs.shownBabyID = baby.id }
     }
 
     private func hasSeveralBabies(in context: NSManagedObjectContext) -> Bool {
