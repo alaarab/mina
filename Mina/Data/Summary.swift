@@ -24,6 +24,10 @@ struct DaySummary {
     var notes = 0
     var pumpedML = 0.0
     var lastFeedAt: Date?
+    /// When the log starts to cover this day, if not from its beginning: the
+    /// first entry on the day Mina was installed, or now while there is none.
+    /// Needs entries from the day before to tell; nil means the whole day.
+    var coveredFrom: Date?
 
     init() {}
 
@@ -33,8 +37,10 @@ struct DaySummary {
         // begin at 1 AM, and adding one lands an hour into the next.
         let end = calendar.dateInterval(of: .day, for: day)?.end ?? start.addingTimeInterval(86_400)
         var asleep: [(from: Date, to: Date)] = []
+        var began = now
         for entry in entries {
             guard let startedAt = entry.startedAt else { continue }
+            if entry.kind.isCounted { began = min(began, startedAt) }
             let inDay = startedAt >= start && startedAt < end
             switch entry.kind {
             case .bottle:
@@ -80,7 +86,13 @@ struct DaySummary {
             sleepSeconds += max(0, nap.to.timeIntervalSince(max(nap.from, countedTo)))
             countedTo = max(countedTo, nap.to)
         }
+        if began >= start { coveredFrom = began }
     }
+}
+
+extension EntryKind {
+    /// The kinds a day's totals are made of. Any one of them shows the log was in use.
+    var isCounted: Bool { isFeed || self == .diaper || self == .sleep || self == .solid }
 }
 
 // MARK: Formatting

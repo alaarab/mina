@@ -27,7 +27,7 @@ enum TrendMath {
     /// `days` days from `start`, oldest first. Pass entries reaching back a day
     /// further, for the sleep that runs into the first one.
     static func stats(entries: [LogEntry], from start: Date, days: Int, now: Date = .now, calendar: Calendar = .current) -> [DayStat] {
-        let counted = entries.filter { [.bottle, .nursing, .diaper, .sleep, .solid].contains($0.kind) }
+        let counted = entries.filter(\.kind.isCounted)
         let began = counted.compactMap(\.startedAt).min() ?? .distantFuture
         return (0..<days).compactMap { offset -> DayStat? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: start),
