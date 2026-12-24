@@ -172,11 +172,11 @@ struct SettingsView: View {
             }
             .disabled(preparingShare || persistence.isShared(baby))
             ForEach(people) { person in
-                HStack {
-                    Text(person.isOwner ? "\(person.name) (owner)" : person.name)
-                    Spacer()
-                    Text(person.isOwner ? "" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
+                LabeledContent {
+                    Text(person.isOwner ? "owner" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
                         .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.dangerText)
+                } label: {
+                    Text(person.name)
                 }
                 .font(.mina(.subheadline))
             }
@@ -626,18 +626,20 @@ private struct ShiftBlockRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Who", text: $block.name)
-            // Two times and a button don't fit side by side once text is large.
+            // Two times and a button don't fit side by side once text is large,
+            // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {
-                from
-                to
-                myPhone
+                stacked
             } else {
-                HStack {
-                    from.labelsHidden()
-                    Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
-                    to.labelsHidden()
-                    Spacer()
-                    myPhone
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        from.labelsHidden()
+                        Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                        to.labelsHidden()
+                        Spacer(minLength: 0)
+                        myPhone
+                    }
+                    stacked
                 }
             }
             if isStandIn {
@@ -646,6 +648,14 @@ private struct ShiftBlockRow: View {
                     .foregroundStyle(MinaTheme.textSecondary)
                     .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
             }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            from
+            to
+            myPhone
         }
     }
 
