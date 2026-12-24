@@ -32,7 +32,14 @@ final class LaunchTests: XCTestCase {
         Prefs.copyDeviceID(id, to: copy)
 
         settings.removeObject(forKey: Prefs.deviceIDKey)
-        XCTAssertEqual(Prefs.deviceID(in: settings, copy: copy), id, "or its own entries become the partner's")
+        XCTAssertFalse(Prefs.areMissing(in: settings, copy: nil), "a new phone has none yet")
+        for waited in [true, true, false] {
+            XCTAssertTrue(Prefs.areMissing(in: settings, copy: copy))
+            XCTAssertEqual(Prefs.deviceID(in: settings, copy: copy), id, "or its own entries become the partner's")
+            Prefs.keepDeviceID(waited: waited, in: settings, copy: copy)
+        }
+        // Started on an unlocked phone and still without them: they are gone.
+        XCTAssertFalse(Prefs.areMissing(in: settings, copy: copy))
         XCTAssertEqual(settings.string(forKey: Prefs.deviceIDKey), id)
     }
 
@@ -46,6 +53,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertNotNil(UUID(uuidString: id))
         XCTAssertEqual(Prefs.deviceID(in: settings, copy: copy), id)
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), id)
+        XCTAssertFalse(Prefs.areMissing(in: settings, copy: copy))
         XCTAssertNotEqual(Prefs.deviceID(in: settings, copy: nil), "")
     }
 

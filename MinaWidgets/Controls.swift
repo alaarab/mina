@@ -33,7 +33,7 @@ struct LogBottleControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetButton(action: WidgetLogBottleIntent()) {
+            ControlWidgetButton(action: WidgetLogBottleIntent(baby: state.tapBaby, milliliters: state.lastBottleML)) {
                 Label("Log bottle", systemImage: "waterbottle.fill")
                 Text(state.bottleValue).privacySensitive(state.problem == nil)
             }
@@ -50,7 +50,7 @@ struct NursingControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent()) { isOn in
+            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby)) { isOn in
                 Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart")
                     .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Stop nursing" : "Start nursing")
@@ -68,7 +68,7 @@ struct SleepControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetToggle("Sleep", isOn: state.isSleeping, action: WidgetSetSleepIntent()) { isOn in
+            ControlWidgetToggle("Sleep", isOn: state.isSleeping, action: WidgetSetSleepIntent(baby: state.tapBaby)) { isOn in
                 Label(state.sleepValue, systemImage: isOn ? "moon.zzz.fill" : "sun.max.fill")
                     .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Log that she woke up" : "Start a sleep")

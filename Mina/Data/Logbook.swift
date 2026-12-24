@@ -716,7 +716,7 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
-    private func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
+    func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
         let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]
         var id = id
         for _ in 0...merged.count {
