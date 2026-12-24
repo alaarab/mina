@@ -77,7 +77,8 @@ cannot be stronger than the Apple Account behind it. Two-factor authentication
 on that account is the real control here.
 
 **Someone is on the network.** CloudKit traffic is Apple's, over TLS. The only
-other traffic is Nanit: HTTPS to `api.nanit.com`, TLS 1.2 minimum, App Transport
+other traffic is Nanit: HTTPS to `api.nanit.com`, with a redirect to any other
+address not followed, TLS 1.2 minimum, App Transport
 Security left at its defaults with no exception domains, and no custom trust
 evaluation anywhere in the app. The Nanit session is an ephemeral `URLSession`
 with no cookie jar, no credential store and no on-disk cache, so nothing about

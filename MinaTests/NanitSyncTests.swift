@@ -204,6 +204,47 @@ final class NanitSyncTests: XCTestCase {
         XCTAssertEqual(naps(ada).map(\.startedAt), [ago(30)])
         XCTAssertNil(naps(ada).first?.endedAt)
     }
+
+    /// The email and password would go along to wherever it points.
+    func testIsNotSentOnToAnotherServer() throws {
+        let session = URLSession(configuration: .ephemeral)
+        let login = URLRequest(url: try XCTUnwrap(URL(string: "https://api.nanit.com/login")))
+        let task = session.dataTask(with: login)
+        defer { task.cancel() }
+        func follows(_ address: String) throws -> Bool {
+            let next = URLRequest(url: try XCTUnwrap(URL(string: address)))
+            let response = try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(login.url), statusCode: 308, httpVersion: nil, headerFields: ["Location": address]))
+            var followed: URLRequest?
+            NanitRedirects().urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: next) { followed = $0 }
+            return followed != nil
+        }
+        XCTAssertTrue(try follows("https://api.nanit.com/v2/login"))
+        for elsewhere in ["https://nanit.example.com/login", "https://api.nanit.com.example.com/login", "http://api.nanit.com/login", "https://api.nanit.com:8443/login"] {
+            XCTAssertFalse(try follows(elsewhere), elsewhere)
+        }
+    }
+
+    func testWhatSigningInSaysHoldsNothingSecret() async throws {
+        let client = NanitServer.client()
+        func answer(_ status: Int, _ body: String, code: String? = nil) async -> String {
+            NanitServer.answers["/login"] = .init(status: status, body: body)
+            do {
+                return "\(try await client.login(email: "mom@example.com", password: "hunter2 and more", mfaToken: code.map { _ in "mfa-1" }, code: code))"
+            } catch { return error.localizedDescription }
+        }
+        var said = await answer(401, "{}")
+        XCTAssertEqual(said, "Nanit didn't accept that email and password.")
+        said = await answer(482, #"{"mfa_token":"mfa-1"}"#)
+        XCTAssertEqual(said, #"needsCode(mfaToken: "mfa-1")"#)
+        said = await answer(401, "{}", code: "0000")
+        XCTAssertEqual(said, "That code wasn't accepted. Check the newest email from Nanit.")
+        for body in ["<html>hunter2</html>", #"{"password":"hunter2 and more","access_token":"abc"}"#, ""] {
+            said = await answer(500, body)
+            XCTAssertTrue(said.hasPrefix("Nanit replied with 500: unrecognised reply"), said)
+            XCTAssertFalse(said.contains("hunter2") || said.contains("abc"), said)
+        }
+        XCTAssertEqual(Set(NanitServer.asked.compactMap { $0.url?.absoluteString }), ["https://api.nanit.com/login"])
+    }
 }
 
 // MARK: - Made-up answers
