@@ -88,4 +88,27 @@ final class SurfacesAgreeTests: XCTestCase {
         }
         XCTAssertGreaterThan(wasRunning, 100, "or this says nothing")
     }
+    /// A nap both phones left open months ago is drawn as two rows in History,
+    /// and neither may read every nap since.
+    func testANapLoggedTwiceLongAgoReadsNoMoreThanTheNextOne() throws {
+        let persistence = PersistenceController(inMemory: true), logbook = Logbook(persistence: persistence)
+        let context = persistence.container.viewContext, now = Date.now
+        let baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-90 * 86_400), in: context)
+        for days in [60, 60] + Array(1...50) {
+            var nap = EntryDraft(kind: .sleep, startedAt: now.addingTimeInterval(-Double(days) * 86_400))
+            nap.endedAt = days == 60 ? nil : nap.startedAt.addingTimeInterval(3600)
+            try logbook.add(nap, to: baby, in: context, save: false)
+        }
+        try context.save()
+        let own = persistence.newBackgroundContext()
+        try own.performAndWait {
+            own.retainsRegisteredObjects = true   // before anything is loaded: Core Data refuses it after
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "kindRaw == %@ AND endedAt == nil", EntryKind.sleep.rawValue)
+            let twice = try own.fetch(request)
+            XCTAssertEqual(twice.count, 2)
+            for nap in twice { XCTAssertEqual(nap.openTimer(now: now)?.isRunning, false) }
+            XCTAssertLessThanOrEqual(own.registeredObjects.filter { $0 is LogEntry }.count, 3)
+        }
+    }
 }

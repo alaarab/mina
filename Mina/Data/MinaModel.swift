@@ -329,16 +329,17 @@ extension LogEntry {
         if kind == .nursing, OpenTimers.sideLog(of: self).isEmpty { return (false, startedAt) }
         var timers = [self]
         if let baby, let context = managedObjectContext {
-            let request = LogEntry.request()
-            request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, kind.rawValue, startedAt as NSDate)
-            request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
-            request.fetchLimit = 2
-            timers = (try? context.fetch(request)) ?? timers
-            // Two that began at the same moment hide whatever came after them.
-            if timers.count == 2, timers.allSatisfy({ $0.startedAt == startedAt }) {
-                request.fetchLimit = 0
-                timers = (try? context.fetch(request)) ?? timers
+            func fetch(_ when: String, limit: Int) -> [LogEntry] {
+                let request = LogEntry.request()
+                request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt \(when) %@", baby, kind.rawValue, startedAt as NSDate)
+                request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
+                request.fetchLimit = limit
+                return (try? context.fetch(request)) ?? []
             }
+            let next = fetch(">=", limit: 2)
+            if !next.isEmpty { timers = next }
+            // Two that began at the same moment hide the one after them.
+            if next.count == 2, next.allSatisfy({ $0.startedAt == startedAt }) { timers = fetch("==", limit: 0) + fetch(">", limit: 1) }
         }
         let isRunning = OpenTimers.running(kind, in: timers) === self && now.timeIntervalSince(startedAt) <= OpenTimers.forgottenAfter
         return (isRunning, OpenTimers.end(of: self, in: timers, now: now))
