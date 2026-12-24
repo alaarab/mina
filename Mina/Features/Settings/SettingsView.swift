@@ -265,8 +265,8 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "")
-                 + "The reminder is a normal notification at her predicted next feed. Partner alerts come while Mina is in the background: “Mom fed Mina: 4 oz bottle at 2:15 PM”. The digest sums up the week next to the one before.")
+            Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "The feed alarm, which rings through silent mode, needs iOS 26. ")
+                 + "The reminder is a normal notification at her predicted next feed, so silent mode or a Focus keeps it quiet. Partner alerts come while Mina is in the background: “Mom fed Mina: 4 oz bottle at 2:15 PM”. The digest sums up the week next to the one before.")
         }
     }
 
@@ -278,7 +278,7 @@ struct SettingsView: View {
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off.")
+            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged or that were during its own shift, and can't tell when your phone is off or its battery is empty. Charge the one that's on.")
         }
     }
 

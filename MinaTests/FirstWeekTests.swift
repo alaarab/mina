@@ -99,4 +99,18 @@ final class FirstWeekTests: XCTestCase {
         XCTAssertEqual(try report(born: nil).rows.count, 8)
         XCTAssertEqual(try report(born: calendar.date(byAdding: .day, value: -2, to: today)).rows.count, 5, "logged before the birthday that was set: shown, or nobody sees that it is wrong")
     }
+
+    /// Both read "Alarms and alerts go to both phones" and went to sleep. The
+    /// alarm and the reminder are off until a parent turns them on.
+    func testNobodyOnPromisesOnlyWhatThisPhoneDoes() {
+        func says(_ isSupported: Bool, on: Bool = false, blocked: Bool = false, reminders: Bool = false, refused: Bool = false) -> String {
+            ShiftAlarmGap.nobodyOn(isSupported: isSupported, isOn: on, isBlocked: blocked, remindersOn: reminders, isRefused: refused)
+        }
+        XCTAssertEqual(says(true, on: true), "Alarms and alerts go to both phones")
+        XCTAssertEqual(says(true, reminders: true), "Reminders and alerts go to both phones")
+        XCTAssertEqual(says(false, reminders: true), "Reminders and alerts go to both phones")
+        for silent in [says(true), says(false), says(true, on: true, blocked: true), says(false, reminders: true, refused: true), says(false, on: true)] {
+            XCTAssertTrue(silent.contains("nothing on this one says when a feed is due"), silent)
+        }
+    }
 }
