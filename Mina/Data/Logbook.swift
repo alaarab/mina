@@ -476,6 +476,7 @@ final class Logbook: @unchecked Sendable {
     /// one starts on the other. This works it out again after every change, so a
     /// feed added late, a corrected side, a deleted mistake and the partner's
     /// entries all count. The widget button starts on that side without asking.
+    /// Whichever child it was: the side is the mother's, not the child's.
     private func refreshNursingSide(in context: NSManagedObjectContext, now: Date = .now) {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "kindRaw == %@", EntryKind.nursing.rawValue)

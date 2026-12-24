@@ -215,7 +215,7 @@ struct NursingSheet: View {
                         Text("Which side is she starting on?")
                             .font(.mina(.title3, weight: .semibold))
                         if let last = Prefs.lastNursingSide {
-                            Text("She finished on the \(last.title.lowercased()) last time.")
+                            Text("The last feed ended on the \(last.title.lowercased()).")
                                 .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
                         }
                     }
