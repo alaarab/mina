@@ -49,7 +49,7 @@ struct DevelopmentView: View {
         .minaCanvas()
         .navigationTitle("Learning & play")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .entryEditor($editing)
         .sheet(isPresented: $loggingTummyTime) {
             ExtraSheet(kind: .tummyTime, unit: unit) { draft in
                 try Logbook.shared.add(draft, to: baby, in: context)

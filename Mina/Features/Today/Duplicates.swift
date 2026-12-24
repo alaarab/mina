@@ -144,6 +144,7 @@ struct DuplicateSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var first: DuplicateSide
     @State private var second: DuplicateSide
+    @State private var answered = false
     @State private var error: String?
 
     init(question: DuplicateQuestion, unit: VolumeUnit, now: Date, onSame: @escaping () throws -> Void, onBoth: @escaping () -> Void) {
@@ -173,8 +174,10 @@ struct DuplicateSheet: View {
                         .foregroundStyle(MinaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
+                        guard !answered else { return }
                         do {
                             try onSame()
+                            answered = true
                             dismiss()
                         } catch { self.error = error.localizedDescription }
                     } label: {
