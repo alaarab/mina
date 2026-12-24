@@ -621,12 +621,11 @@ private struct TodayContent: View {
     }
 
     private func endNursing(_ entry: LogEntry) {
-        let stopped = StoppedTimers(.nursing, for: baby, in: context), lastSide = Prefs.lastNursingSide
+        let stopped = StoppedTimers(.nursing, for: baby, in: context)
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
                 try Logbook.shared.resume(stopped, for: baby, in: context)
-                Prefs.lastNursingSide = lastSide
             }
         }
     }
