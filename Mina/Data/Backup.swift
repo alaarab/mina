@@ -40,6 +40,11 @@ enum Backup {
         var photoCount = 0
         var photoBytes = 0
         var entries: [Entry]
+        /// Set by `read`, whose entries have empty data in place of a picture:
+        /// takes the one at this index from the file again, with its pictures.
+        var whole: (@Sendable (Int) throws -> Entry)?
+
+        private enum CodingKeys: String, CodingKey { case version, app, exportedAt, babyName, birthDate, photoCount, photoBytes, entries }
     }
 
     enum ImportError: LocalizedError {
@@ -131,11 +136,88 @@ enum Backup {
         return encoder
     }
 
-    static func decode(_ data: Data) throws -> File {
+    /// All of it at once, for the copies Mina makes by itself: those have their
+    /// pictures beside them. A file a parent picks goes through `read`.
+    static func decode(_ data: Data) throws -> File { try decode(File.self, from: data) }
+
+    private static func decode<Value: Decodable>(_ type: Value.Type, from data: Data) throws -> Value {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let file = try? decoder.decode(File.self, from: data) else { throw ImportError.notABackup }
+        guard let value = try? decoder.decode(type, from: data) else { throw ImportError.notABackup }
+        return value
+    }
+
+    // MARK: Reading a file that may not fit in memory
+
+    /// The same as `decode`, and refuses the same files, with one picture in
+    /// memory at a time. Every entry is checked here, before any goes in the log.
+    static func read(_ url: URL) throws -> File {
+        let handle = try FileHandle(forReadingFrom: url)
+        return try read(size: Int(try handle.seekToEnd())) { range in
+            try handle.seek(toOffset: UInt64(range.lowerBound))
+            return try handle.read(upToCount: range.count) ?? Data()
+        }
+    }
+
+    static func read(size: Int, bytes: @escaping @Sendable (Range<Int>) throws -> Data) throws -> File {
+        let places = try findEntries(size: size, bytes: bytes)
+        guard let first = places.first, let last = places.last else { return try decode(try bytes(0..<size)) }
+        // Everything but the entries, with a 0 for each: is it one list of just
+        // those, in a file that goes on to its end?
+        struct Outline: Decodable { let entries: [Int] }
+        var outline = Data(), end = 0
+        for place in places {
+            outline += try bytes(end..<place.lowerBound) + Data("0".utf8)
+            end = place.upperBound
+        }
+        outline += try bytes(end..<size)
+        guard try decode(Outline.self, from: outline).entries == places.map({ _ in 0 }) else { throw ImportError.notABackup }
+
+        var file = try decode(try bytes(0..<first.lowerBound) + (try bytes(last.upperBound..<size)))
+        let whole: @Sendable (Int) throws -> Entry = { try decode(Entry.self, from: try bytes(places[$0])) }
+        file.entries = try places.indices.map { index in
+            try autoreleasepool {
+                var entry = try whole(index)
+                if entry.photo != nil { (entry.photo, entry.photoThumb) = (Data(), nil) }
+                return entry
+            }
+        }
+        file.whole = whole
         return file
+    }
+
+    /// Where each entry is. This only counts the brackets outside of text, a
+    /// megabyte at a time; whether they make sense is for `JSONDecoder` to say.
+    private static func findEntries(size: Int, bytes: (Range<Int>) throws -> Data) throws -> [Range<Int>] {
+        var entries: [Range<Int>] = [], entryStart = 0
+        var depth = 0, isText = false, isEscaped = false, isList = false, key: [UInt8] = []
+        let piece = 1 << 20, name = Array("entries".utf8)
+        for start in stride(from: 0, to: size, by: piece) {
+            try autoreleasepool {
+                try bytes(start..<min(size, start + piece)).withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+                    for index in 0..<buffer.count {
+                        switch buffer[index] {
+                        case _ where isEscaped: isEscaped = false
+                        case UInt8(ascii: "\\") where isText: isEscaped = true
+                        case UInt8(ascii: "\""):
+                            isText.toggle()
+                            if isText, depth == 1 { key = [] }
+                        case let letter where isText:
+                            if depth == 1, key.count <= name.count { key.append(letter) }
+                        case UInt8(ascii: "{"), UInt8(ascii: "["):
+                            if depth == 1 { isList = key == name }
+                            if depth == 2 { entryStart = start + index }
+                            depth += 1
+                        case UInt8(ascii: "}"), UInt8(ascii: "]"):
+                            depth -= 1
+                            if depth == 2, isList { entries.append(entryStart..<start + index + 1) }
+                        default: break
+                        }
+                    }
+                }
+            }
+        }
+        return entries
     }
 
     /// Spreadsheet-friendly export. Photos stay in the JSON backup; CSV marks
@@ -189,24 +271,71 @@ enum Backup {
     /// together can't be told apart again.
     @discardableResult
     static func importData(_ data: Data, into baby: Baby, in context: NSManagedObjectContext) throws -> Int {
-        try add(try decode(data), to: baby, in: context)
+        try add(try read(size: data.count) { data.subdata(in: data.startIndex + $0.lowerBound..<data.startIndex + $0.upperBound) }, to: baby, in: context)
     }
 
     /// Part of a file is in the log, saved and whole. Doing it again adds the rest.
-    struct Stopped: Error {
+    struct Stopped: LocalizedError {
         let added: Int
         let cause: Error
+
+        var errorDescription: String? {
+            "\(Format.count(added, "entry is", "entries are")) in the log, then it stopped. Import the same file again to add the rest. \(cause.localizedDescription)"
+        }
     }
 
+    private static let awake = BackgroundTime("Importing a backup")
+
+    /// Saved each time the pictures come to `step` bytes, so they needn't all be
+    /// in memory. Each part is whole: what is in the log already is left out, and
+    /// after one that failed the same file adds only the rest.
     @discardableResult
-    static func add(_ file: File, to baby: Baby, in context: NSManagedObjectContext) throws -> Int {
+    static func add(_ file: File, to baby: Baby, in context: NSManagedObjectContext, step: Int = 10_000_000,
+                    freeSpace: () -> Int = { let backups = AutoBackup(); return backups.freeSpace(backups.root) }) throws -> Int {
         try Logbook.shared.requireLog(baby, in: context)
         try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
-        var added: [LogEntry] = []
-        for item in file.entries where known.insert(item.id).inserted {
+        // Newest first: a timer is over by the time the next one starts, so that
+        // one has to be in the log before it.
+        var rest = file.entries.indices.filter { known.insert(file.entries[$0].id).inserted }.sorted {
+            let (one, other) = (file.entries[$0], file.entries[$1])
+            return (one.startedAt, one.endedAt == nil ? 0 : 1) > (other.startedAt, other.endedAt == nil ? 0 : 1)
+        }[...]
+        // Suspended with the log's file in use, Mina would be ended halfway.
+        awake.begin()
+        awake.claim()
+        defer { awake.end() }
+        var count = 0
+        // One pass of the after-save hooks for the whole file, not one per entry.
+        defer { if count > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) } }
+        do {
+            repeat {
+                try autoreleasepool {
+                    if count > 0 {
+                        // The partner can stop sharing in between.
+                        try Logbook.shared.requireLog(baby, in: context)
+                        // Filled to the last byte, the phone couldn't save the next feed.
+                        if freeSpace() - AutoBackup.roomForTheLog < step { throw CocoaError(.fileWriteOutOfSpace) }
+                    }
+                    count += try addPart(of: file, &rest, to: baby, in: context, step: step)
+                    context.refreshAllObjects()   // lets go of the pictures
+                }
+            } while !rest.isEmpty
+        } catch {
+            context.rollback()
+            throw count > 0 ? Stopped(added: count, cause: error) : error
+        }
+        return count
+    }
+
+    private static func addPart(of file: File, _ rest: inout ArraySlice<Int>, to baby: Baby, in context: NSManagedObjectContext, step: Int) throws -> Int {
+        var added: [LogEntry] = [], bytes = 0
+        while bytes < step, let index = rest.popFirst() {
+            var item = file.entries[index]
+            if item.photo != nil, let whole = file.whole { item = try whole(index) }
+            bytes += item.photo?.count ?? 0
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
             entry.id = item.id
@@ -251,8 +380,6 @@ enum Backup {
         var learnedBirthDate = false
         if baby.birthDate == nil, let birthDate = file.birthDate { baby.birthDate = birthDate; learnedBirthDate = true }
         if !added.isEmpty || learnedBirthDate { try Logbook.commit(context) }
-        // One pass of the after-save hooks for the whole file, not one per entry.
-        if !added.isEmpty { Logbook.shared.didChangeEntries(for: baby, in: context) }
         return added.count
     }
 

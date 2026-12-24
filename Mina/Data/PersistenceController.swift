@@ -44,7 +44,10 @@ final class PersistenceController: ObservableObject {
             files = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
             if folder == nil {
                 Self.moveLegacyStores(into: directory)
-                Prefs.startUnits(newInstall: !FileManager.default.fileExists(atPath: files[0].path))
+                let isNew = !FileManager.default.fileExists(atPath: files[0].path)
+                Prefs.startUnits(newInstall: isNew)
+                // A log this parent has already may come down from iCloud: see `OwnLog`.
+                if isNew { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
             }
         }
         container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
