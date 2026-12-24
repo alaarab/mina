@@ -16,6 +16,7 @@ struct SettingsView: View {
     @ObservedObject var baby: Baby
 
     @Environment(\.managedObjectContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var sync: SyncMonitor
     @ObservedObject private var sharing = ShareManager.shared
     @AppStorage(Prefs.nameKey, store: Prefs.defaults) private var yourName = ""
@@ -47,6 +48,7 @@ struct SettingsView: View {
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
+    @State private var saveError: String?
 
     private let persistence = PersistenceController.shared
 
@@ -61,7 +63,7 @@ struct SettingsView: View {
             Form {
                 Section("Baby") {
                     if babies.count > 1 {
-                        Picker("Showing", selection: $selectedBabyID) {
+                        Picker("Showing", selection: showing) {
                             ForEach(babies) { candidate in
                                 Text(candidate.displayName + (persistence.isShared(candidate) ? " · shared" : "")).tag(candidate.id?.uuidString ?? "")
                             }
@@ -72,12 +74,12 @@ struct SettingsView: View {
                             let trimmed = value.trimmingCharacters(in: .whitespaces)
                             guard !trimmed.isEmpty, trimmed != baby.name else { return }
                             baby.name = trimmed
-                            try? context.save()
+                            saveBaby()
                         }
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                         .onChange(of: birthDate) { _, value in
                             baby.birthDate = value
-                            try? context.save()
+                            saveBaby()
                             CareSchedule.scheduleReminders(for: baby, in: context)
                         }
                     Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
@@ -341,10 +343,26 @@ struct SettingsView: View {
                     .ignoresSafeArea()
             }
             .errorAlert($sharing.error, title: "Sharing problem")
-            .task {
+            .errorAlert($saveError)
+            // Again on the way back from iOS Settings, where both of these get fixed.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
                 await sync.refreshAccount()
                 notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             }
+        }
+    }
+
+    /// The baby on screen. Until one is picked nothing is stored, and a picker
+    /// bound to the stored id would show no name at all.
+    private var showing: Binding<String> {
+        Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
+    }
+
+    private func saveBaby() {
+        do { try context.save() } catch {
+            context.refresh(baby, mergeChanges: false)
+            saveError = error.localizedDescription
         }
     }
 
