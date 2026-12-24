@@ -604,7 +604,7 @@ struct GoalsSettingsView: View {
         .minaCanvas()
         .onAppear {
             let c = Goals.custom(); useCustom = !c.isEmpty
-            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 3
+            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 1
             volume = unit.display(ml: c[.volume] ?? defaults[.volume] ?? 600).rounded()
             sleep = c[.sleep] ?? defaults[.sleep] ?? 15; gap = c[.feedGap] ?? defaults[.feedGap] ?? 4
         }
