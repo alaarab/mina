@@ -57,9 +57,10 @@ enum Goals {
                 }
                 t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
             }
-            // The guide: "3–4+ dirty a day" through week 2, "some breastfed babies
-            // go once a day" in weeks 3 and 4, and no number at all after that.
-            if let ageDays, ageDays < 28 { t[.dirty] = ageDays < 14 ? 3 : 1 }
+            // The AAP for breastfed babies: 1 or 2 on days 1 and 2, at least 2 on days
+            // 3 and 4, then 3 or more. The guide: "some breastfed babies go once a
+            // day" in weeks 3 and 4, and no number at all after that.
+            if let ageDays, ageDays < 28 { t[.dirty] = ageDays < 2 ? 1 : ageDays < 4 ? 2 : ageDays < 14 ? 3 : 1 }
         }
         for (kind, value) in custom() { t[kind] = value }
         return t

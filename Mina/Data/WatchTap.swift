@@ -1,5 +1,36 @@
 import Foundation
 
+/// Taps from the watch's queue that couldn't be saved yet. watchOS hands each
+/// one over once, so this phone then has the only copy. Safe on any thread: a
+/// tap is stored before the delegate call that brought it returns, because iOS
+/// may suspend Mina right after.
+final class KeptTaps: @unchecked Sendable {
+    private static let key = "watch.keptTaps"
+    private let lock = NSLock()
+    private var inMemory: [[String: Any]] = []
+
+    var isEmpty: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return inMemory.isEmpty && Prefs.defaults.object(forKey: Self.key) == nil
+    }
+
+    /// Adds a tap, if there is one, and returns those still to log.
+    ///
+    /// Before the first unlock after a restart nothing can be written, so what
+    /// is stored and what is in memory can each hold a tap the other lacks.
+    @discardableResult
+    func update(adding message: [String: Any]? = nil, handled: [String]) -> [[String: Any]] {
+        lock.lock(); defer { lock.unlock() }
+        let stored = Prefs.defaults.array(forKey: Self.key) as? [[String: Any]] ?? []
+        let waiting = WatchTap.waiting(stored + inMemory + [message].compactMap { $0 }, handled: handled)
+        inMemory = waiting
+        // Every write wakes the observer that retries; writing the same taps
+        // back would have it retry without end.
+        if !NSArray(array: stored).isEqual(to: waiting) { Prefs.defaults.set(waiting.isEmpty ? nil : waiting, forKey: Self.key) }
+        return waiting
+    }
+}
+
 /// One tap on the watch, as the phone receives it: at once when the phone is in
 /// reach, or minutes later from the watch's queue.
 struct WatchTap: Equatable {
@@ -27,8 +58,8 @@ struct WatchTap: Equatable {
     /// land after the partner logged the same nap a few minutes later, and even
     /// after it ended; it must not start a second one.
     static func isSameNap(tappedAt: Date, napStart: Date, napEnd: Date?) -> Bool {
-        guard let napEnd else { return true }
-        return napEnd > tappedAt && napStart <= tappedAt.addingTimeInterval(15 * 60)
+        guard napStart <= tappedAt.addingTimeInterval(15 * 60) else { return false }
+        return napEnd.map { $0 > tappedAt } ?? true
     }
 
     // MARK: Taps that couldn't be saved yet
@@ -49,6 +80,23 @@ struct WatchTap: Equatable {
             }
             .sorted { $0.tap.at < $1.tap.at }
             .map(\.message)
+    }
+
+    // MARK: Taps out of order
+
+    /// By baby, the last "awake" that found no nap to end.
+    private static let wakesKey = "watch.awakeWithoutNap"
+
+    static func rememberWake(at date: Date, for babyID: UUID) {
+        let wakes = Prefs.defaults.dictionary(forKey: wakesKey) ?? [:]
+        Prefs.defaults.set(wakes.merging([babyID.uuidString: date.timeIntervalSince1970]) { $1 }, forKey: wakesKey)
+    }
+
+    /// When she woke from a nap whose "asleep" is only arriving now.
+    static func wake(after date: Date, for babyID: UUID) -> Date? {
+        guard let stamp = Prefs.defaults.dictionary(forKey: wakesKey)?[babyID.uuidString] as? Double else { return nil }
+        let woke = Date(timeIntervalSince1970: stamp)
+        return woke > date && woke.timeIntervalSince(date) < Logbook.forgottenAfter ? woke : nil
     }
 
     // MARK: Taps already logged

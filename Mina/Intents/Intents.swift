@@ -95,6 +95,7 @@ struct LogNursingIntent: AppIntent {
         let (snapshot, stoppedTimer) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
             try Self.record(side: side, minutes: minutes, for: baby, in: context)
         }
+        FeedAlerts.refresh()   // the minutes can move the start of a feed already counted
         await FeedAlerts.settle()
         if stoppedTimer {
             let length = Format.spokenDuration((snapshot.endedAt ?? .now).timeIntervalSince(snapshot.startedAt))
@@ -109,10 +110,18 @@ struct LogNursingIntent: AppIntent {
     /// closed; an open one is a running timer. A timer already running is that
     /// same feed: finish it instead of counting the feed twice. One left on
     /// since last night isn't; it is closed with only the length it recorded.
+    /// Minutes said out loud beat the timer's, which may have been started late
+    /// or left on; its start, and the sides tapped on it, stay.
     static func record(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> (EntrySnapshot, stoppedTimer: Bool) {
-        if minutes == nil, let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
+        if let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
             if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
-                return (EntrySnapshot(entry: try logbook.endNursing(running, at: now, in: context)), true)
+                var end = now
+                if let minutes, minutes > 0 {
+                    let length = Double(minutes) * 60
+                    if now.timeIntervalSince(started) < length { running.startedAt = now.addingTimeInterval(-length) }
+                    else { end = started.addingTimeInterval(length) }
+                }
+                return (EntrySnapshot(entry: try logbook.endNursing(running, at: end, in: context)), true)
             }
             try logbook.endNursing(running, at: ControlState.lastSwitch(of: running) ?? started, in: context)
         }
