@@ -27,14 +27,26 @@ enum TrendMath {
     /// `days` days from `start`, oldest first. Pass entries reaching back a day
     /// further, for the sleep that runs into the first one.
     static func stats(entries: [LogEntry], from start: Date, days: Int, now: Date = .now, calendar: Calendar = .current) -> [DayStat] {
-        let counted = entries.filter(\.kind.isCounted)
-        let began = counted.compactMap(\.startedAt).min() ?? .distantFuture
+        let dated = entries.compactMap { entry in entry.startedAt.map { (at: $0, entry: entry) } }.sorted { $0.at < $1.at }
+        let began = dated.first { $0.entry.kind.isCounted }?.at ?? .distantFuture
+        func index(of date: Date) -> Int {
+            var low = 0, high = dated.count
+            while low < high {
+                let middle = (low + high) / 2
+                if dated[middle].at < date { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
         return (0..<days).compactMap { offset -> DayStat? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: start),
                   let day = calendar.dateInterval(of: .day, for: date) else { return nil }
-            let onDay = counted.filter { $0.startedAt.map { $0 >= day.start && $0 < day.end } ?? false }
+            // A day's own entries and those within a day of it, for the sleep
+            // that crosses midnight. Reading the whole log once per day would
+            // make a longer chart cost its length squared.
+            let nearby = dated[index(of: day.start.addingTimeInterval(-86_400))..<index(of: day.end.addingTimeInterval(86_400))].map(\.entry)
+            let onDay = dated[index(of: day.start)..<index(of: day.end)].map(\.entry).filter(\.kind.isCounted)
             let longest = onDay.filter { $0.kind == .sleep && $0.endedAt != nil }.compactMap { $0.duration(now: now) }.max() ?? 0
-            return DayStat(day: day.start, summary: DaySummary(entries: entries, day: day.start, now: now, calendar: calendar),
+            return DayStat(day: day.start, summary: DaySummary(entries: nearby, day: day.start, now: now, calendar: calendar),
                            longestSleep: longest, isFull: !onDay.isEmpty && began < day.start && day.end <= now)
         }
     }

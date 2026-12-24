@@ -274,7 +274,7 @@ final class Logbook: @unchecked Sendable {
     // MARK: Running timers
 
     /// A timer still open after this long was forgotten, not running.
-    static let forgottenAfter: TimeInterval = 24 * 3600
+    static let forgottenAfter = OpenTimers.forgottenAfter
 
     /// The timer going right now: the newest entry of its kind, if nobody has
     /// ended it. Two phones that were offline can each have started one, so an
@@ -364,13 +364,7 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// The running timer's side log, "left:1780000000|right:1780000480", as values.
-    private static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
-        (entry.label ?? "").split(separator: "|").compactMap { part in
-            let bits = part.split(separator: ":")
-            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
-            return (side, Date(timeIntervalSince1970: stamp))
-        }
-    }
+    static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] { OpenTimers.sideLog(of: entry) }
 
     /// Records the side change; the entry's side becomes `both`.
     func switchNursingSide(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws {
