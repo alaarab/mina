@@ -144,7 +144,7 @@ the gap since the last feed (the wake-to-feed limit in the first two weeks). The
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
 guide does. Targets follow the guide's ranges unless you set your own under
-Settings → Goals (a pediatrician's plan). The lock-screen widget shows the same
+Settings → Daily goals (a pediatrician's plan). The lock-screen widget shows the same
 numbers, and "how is my baby doing today" includes them.
 
 Sunday at 7 PM, one notification: the week's feeds, bottle amount a day, wet
