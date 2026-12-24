@@ -74,11 +74,15 @@ struct ReportContent: Equatable {
             return ([entry.title(unit: unit)] + details + notes).joined(separator: " · ")
         }
 
-        /// Newest first, and honest about what didn't fit.
-        func section(_ title: String, _ matching: [LogEntry], limit: Int, footnote: String? = nil, line: (LogEntry) -> String) -> Section? {
+        /// Newest first, and honest about what didn't fit. The first of what
+        /// `stays` go in before the rest, however old they are.
+        func section(_ title: String, _ matching: [LogEntry], limit: Int, stays: (LogEntry) -> Bool = { _ in false }, footnote: String? = nil, line: (LogEntry) -> String) -> Section? {
             guard !matching.isEmpty else { return nil }
-            var lines = matching.prefix(limit).map(line)
-            if matching.count > limit { lines.append("and \(matching.count - limit) earlier, in Mina") }
+            let places = Array(matching.indices), first = places.filter { stays(matching[$0]) }.prefix(limit)
+            let shown = (first + places.filter { !first.contains($0) }.prefix(limit - first.count)).sorted()
+            var lines = shown.map { line(matching[$0]) }
+            let left = matching.count - shown.count
+            if left > 0 { lines.append("and \(left) \(shown.last == shown.count - 1 ? "earlier" : "more"), in Mina") }
             return Section(title: title, lines: lines, footnote: footnote)
         }
         // A log with nothing in it has no page to talk over.
@@ -100,6 +104,11 @@ struct ReportContent: Equatable {
             let isScheduled = CareSchedule.items.contains { $0.kind == visit.kind && $0.title == label }
             return visits.filter { $0.kind == visit.kind && $0.label == label && (isScheduled || $0.startedAt.map { calendar.isDate($0, inSameDayAs: day) } ?? false) }
         }
+        // A vitamin and a reflux medicine fill the list in a week. A fever stays on
+        // the page, and so does the last dose of each medicine.
+        let doses = entries.filter { $0.kind == .medicine || $0.kind == .temperature }
+        func name(_ dose: LogEntry) -> String { (dose.label ?? "").components(separatedBy: " · ")[0].trimmingCharacters(in: .whitespaces).lowercased() }
+        let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
             section("Growth", growth, limit: 10, footnote: "Percentiles use WHO girls' standards and are not a diagnosis.") { entry in
@@ -111,7 +120,7 @@ struct ReportContent: Equatable {
                 let allergens = SolidMetadata.decode(entry.label).allergens
                 return "\(moment(entry)): \(text(entry, allergens.isEmpty ? [] : [allergens.joined(separator: ", ")]))"
             },
-            section("Medicine and temperature\(since)", entries.filter { $0.kind == .medicine || $0.kind == .temperature }, limit: 20) { "\(moment($0)): \(text($0))" },
+            section("Medicine and temperature\(since)", doses, limit: 20, stays: { $0.kind == .temperature || lastDoses[name($0)] === $0 }) { "\(moment($0)): \(text($0))" },
             section("Checkups and vaccines\(since)", visits.filter { copies($0).last === $0 }, limit: 20) { visit in
                 // Newest first, so the earliest is the last, and its note comes first.
                 let written = copies(visit).reversed().map(note).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
