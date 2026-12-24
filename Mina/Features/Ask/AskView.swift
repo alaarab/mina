@@ -32,7 +32,7 @@ private struct AskMessage: Identifiable {
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
     var aloud: String {
-        var parts = emergencies.flatMap { ["\($0.title)."] + $0.lines.map(\.text) } + help + notYet
+        var parts = emergencies.flatMap(\.aloud) + help + notYet
         parts.append(text)
         parts += list + ideas
         for note in notes {
@@ -296,7 +296,7 @@ struct AskView: View {
     /// Everything the model gets to see, read from the log as it is right now.
     private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
-        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development)
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, in: .current)
         return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency)
     }
 
@@ -317,16 +317,16 @@ struct AskView: View {
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
-        let other = AskOtherChild.named(in: trimmed, among: Array(babies), shown: baby), stage = (other ?? baby).guideStage()
-        let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate)
+        let other = AskOtherChild.named(in: trimmed, among: Array(babies), shown: baby), stage = (other ?? baby).guideStage(), ageDays = (other ?? baby).ageDays(), region = HelpRegion.current
+        let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate, in: region)
         guard unavailable == nil, development?.asWritten != true, other == nil || development == nil else {
-            let found = AskSafety.guideReply(for: trimmed, stage: stage, development: development)
+            let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, in: region)
             let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let emergencies = AskEmergencies.topics(for: trimmed), help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage, emergencies: emergencies)
+        let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region), help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage, emergencies: emergencies, in: region)
         if let other {
             let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), emergencies: emergencies, help: help, fromGuide: true)
             messages.append(reply)
@@ -350,7 +350,7 @@ struct AskView: View {
                     }
                     finish(reply.id)
                 } catch {
-                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)\n\(AskSafety.whoToCall(emergencies))")
+                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)\n\(AskSafety.whoToCall(emergencies, in: region))")
                 }
                 return
             }
@@ -449,10 +449,9 @@ private struct AskEmergencyCard: View {
     let topics: [Emergencies.Topic]
 
     var body: some View {
-        let poison = topics.first(where: \.callsPoisonControl)
         VStack(alignment: .leading, spacing: 12) {
             // Before the lines: they can be longer than the screen in large text.
-            EmergencyCalls(calls: poison?.calls ?? [.emergency], numbers: poison?.numbers ?? Emergencies.emergencyNumber)
+            EmergencyCalls(numbers: HelpRegion.current.numbers(poison: topics.contains(where: \.callsPoisonControl)))
             ForEach(topics) { EmergencyLines(topic: $0) }
             Text("From the Guide, under Emergencies. Source: American Academy of Pediatrics.")
                 .font(.mina(.caption))

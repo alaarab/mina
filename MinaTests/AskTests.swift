@@ -17,7 +17,7 @@ final class AskTests: XCTestCase {
     private func bottle(_ at: Date, ounces: Double) -> LogEntry { looseEntry(.bottle, at: at) { $0.amountML = ounces * self.ounce } }
 
     private func build(_ entries: [LogEntry], bornDaysAgo days: Int = 20, custom: [Goal.Kind: Double] = [:]) -> String {
-        AskContext.build(babyName: "Mina", birthDate: ago(days: days, hour: 0), entries: entries, unit: .ounces, now: now, custom: custom)
+        AskContext.build(babyName: "Mina", birthDate: ago(days: days, hour: 0), entries: entries, unit: .ounces, now: now, custom: custom, in: .unitedStates)
     }
 
     private func line(_ prefix: String, in text: String) -> String? {
