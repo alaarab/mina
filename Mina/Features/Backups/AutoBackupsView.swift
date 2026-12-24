@@ -217,7 +217,10 @@ enum AutoBackupWords {
 
     /// A file that couldn't be imported or exported.
     static func failure(_ what: String, _ error: Error) -> String {
-        "\(what): " + (isOutOfSpace(error) ? "this phone is out of storage. Free up some space, then try again." : error.localizedDescription)
+        if let stopped = error as? Backup.Stopped, isOutOfSpace(stopped.cause) {
+            return "\(what): \(Format.count(stopped.added, "entry is", "entries are")) in the log, then this phone ran out of storage. Free up some space, then import the same file again to add the rest."
+        }
+        return "\(what): " + (isOutOfSpace(error) ? "this phone is out of storage. Free up some space, then try again." : error.localizedDescription)
     }
 
     /// A full phone, whichever layer noticed. Core Data says only "Cocoa error 13".
