@@ -22,6 +22,7 @@ import sys
 import tempfile
 
 SOURCES = [
+    'Mina/App/LogUnits.swift',
     'Mina/App/Preferences.swift',
     'Mina/Data/Backup.swift',
     'Mina/Data/ControlState.swift',
@@ -96,6 +97,7 @@ TESTS = [
     'MinaTests/FeedAlarmPlanTests.swift',
     'MinaTests/FeedAlertsTests.swift',
     'MinaTests/FirstDayGoalsTests.swift',
+    'MinaTests/FirstUnitsTests.swift',
     'MinaTests/GrowthPercentileTests.swift',
     'MinaTests/HistorySearchTests.swift',
     'MinaTests/LogMathTests.swift',

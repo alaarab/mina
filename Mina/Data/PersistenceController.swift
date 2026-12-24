@@ -39,6 +39,7 @@ final class PersistenceController {
         } else {
             let directory = Self.storeDirectory()
             Self.moveLegacyStores(into: directory)
+            Prefs.startUnits(newInstall: !FileManager.default.fileExists(atPath: directory.appendingPathComponent("Mina.sqlite").path))
             privateDescription = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina.sqlite"))
             let shared = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina-shared.sqlite"))
             if self.cloud {

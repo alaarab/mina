@@ -24,6 +24,7 @@ struct MinaApp: App {
         WatchBridge.shared.start()
         EntryIndex.refresh()
         Logbook.anyEntryLogged = { baby, context in
+            LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
             WeeklyDigest.schedule(for: baby, in: context)
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
@@ -137,6 +138,7 @@ struct RootView: View {
         Group {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
                 MainTabs(baby: baby).id(baby.objectID)
+                    .task { LogUnits.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
                     .task { WeeklyDigest.schedule(for: baby, in: context) }
                     .task { CareTimerActivities.refresh() }

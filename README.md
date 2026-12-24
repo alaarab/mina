@@ -87,8 +87,10 @@ side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
 more menu: growth (weight, length, head), medicine (name + dose, defaults to
 vitamin D), tummy time, bath, temperature (with a fever warning under
-3 months). Weight, length and temperature have their own unit setting (pounds and ounces,
-inches and °F by default; or kg, cm and °C), separate from bottle amounts.
+3 months). Weight, length and temperature have their own unit setting (pounds and
+ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
+milliliters). A new install starts in US units in the United States and metric
+elsewhere, or in the units of the log it joins. Updating never changes them.
 
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
