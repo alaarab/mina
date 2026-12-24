@@ -41,9 +41,31 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
+            if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
             parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
         }
         return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
+    }
+
+    /// One friendly line with the obvious next step. After a search it says where
+    /// that looked: History opened from the Feeds tile has no medicine in it, and
+    /// with two babies the dose can be in the other one's log. `name` is whose log
+    /// this is, when there is another.
+    func emptyText(query: String, name: String?) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty {
+            let place = name.map { " in \($0)'s log" } ?? ""
+            return self == .all ? "Nothing\(place) matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it."
+                : "Nothing under \(title)\(place) matches “\(trimmed)”. Tap All to search everything."
+        }
+        switch self {
+        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
+        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
+        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
+        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
+        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
+        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
+        }
     }
 }
 
@@ -52,6 +74,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
 struct HistoryView: View {
     @ObservedObject var baby: Baby
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var filter: HistoryFilter
     @State private var query = DebugLaunch.argument("-history-query") ?? ""
 
@@ -69,13 +92,13 @@ struct HistoryView: View {
             }
             .background(MinaTheme.canvas)
             UndoableDeletes(baby: baby) { delete in
-                HistoryList(baby: baby, filter: filter, query: query, onDelete: delete)
+                HistoryList(baby: baby, name: babies.count > 1 ? baby.displayName : nil, filter: filter, query: query, onDelete: delete)
                     .id("\(filter.rawValue)|\(query)")
                     .readableWidth()
             }
         }
         .minaCanvas()
-        .navigationTitle("History")
+        .navigationTitle(baby.title("History", of: babies.count))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes, medicine, who logged it…")
     }
@@ -108,6 +131,7 @@ struct HistoryView: View {
 
 private struct HistoryList: View {
     @ObservedObject var baby: Baby
+    let name: String?
     let filter: HistoryFilter
     let query: String
     let onDelete: (LogEntry) -> Void
@@ -120,8 +144,9 @@ private struct HistoryList: View {
     @State private var shown = Self.page
     private static let page = 300
 
-    init(baby: Baby, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
+    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
         _baby = ObservedObject(wrappedValue: baby)
+        self.name = name
         self.filter = filter
         self.query = query
         self.onDelete = onDelete
@@ -143,7 +168,7 @@ private struct HistoryList: View {
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
         return List {
             if entries.isEmpty {
-                Text(emptyText)
+                Text(filter.emptyText(query: query, name: name))
                     .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -153,8 +178,9 @@ private struct HistoryList: View {
             }
             ForEach(groups, id: \.day) { group in
                 Section {
-                    ForEach(group.range, id: \.self) { index in
-                        let entry = entries[index]
+                    // By entry, not by its place in the list: when the partner logs
+                    // something, an open photo or swipe would pass to the entry above.
+                    ForEach(entries[group.range], id: \.objectID) { entry in
                         EntryRow(entry: entry, unit: unit, now: now)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
@@ -185,19 +211,5 @@ private struct HistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
-    }
-
-    /// One friendly line with the obvious next step.
-    private var emptyText: String {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty { return "Nothing matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it." }
-        switch filter {
-        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
-        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
-        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
-        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
-        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
-        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
-        }
     }
 }
