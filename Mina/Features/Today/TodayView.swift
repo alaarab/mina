@@ -60,6 +60,7 @@ private struct TodayContent: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
     /// Read back through `Prefs`, but observed here so the Bottle button's
     /// "Last 4 oz" follows a feed logged by a widget or by Siri.
@@ -73,6 +74,8 @@ private struct TodayContent: View {
     @State private var promptShown = 0
     /// A light tap for a one-tap log.
     @State private var tapped = 0
+    @State private var lastTap = Date.distantPast
+    @State private var undoOffer: UndoOffer?
     @State private var quietTick = 0
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
@@ -177,6 +180,11 @@ private struct TodayContent: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
                 .readableWidth(1100)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let offer = undoOffer {
+                    UndoBar(offer: offer, onUndo: { undo(offer) }, onExpire: { show(nil) })
+                }
             }
             .minaCanvas()
             .navigationTitle(baby.displayName)
@@ -337,10 +345,10 @@ private struct TodayContent: View {
                     .accessibilityLabel("Nursing timer")
                     .accessibilityValue(Spoken.sentence(["running", Format.duration(now.timeIntervalSince(since)), nursingSideText(nursing)]))
                 } trailing: {
-                    Button { switchSide(nursing) } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
+                    Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
                         .buttonStyle(.bordered).tint(MinaTheme.nursing)
                         .accessibilityLabel("Switch side")
-                    Button("Done") { endNursing(nursing) }
+                    Button("Done") { once { endNursing(nursing) } }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.nursing)
                         .font(.mina(.subheadline, weight: .semibold))
@@ -389,7 +397,7 @@ private struct TodayContent: View {
                     .accessibilityLabel("Sleep timer")
                     .accessibilityValue(Spoken.sentence(["asleep for \(Format.duration(now.timeIntervalSince(since)))", "since \(Format.time(since))"]))
                 } trailing: {
-                    Button("Woke up") { endSleep(sleeping) }
+                    Button("Woke up") { once { endSleep(sleeping) } }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.sleep)
                         .font(.mina(.subheadline, weight: .semibold))
@@ -471,7 +479,7 @@ private struct TodayContent: View {
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {
                     QuickButton(title: "Done nursing", subtitle: "\(Format.duration(now.timeIntervalSince(since))) so far", symbol: "heart.fill", color: MinaTheme.nursing) {
-                        endNursing(nursing)
+                        once { endNursing(nursing) }
                     }
                 } else {
                     QuickButton(title: "Nurse", subtitle: "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
@@ -488,11 +496,11 @@ private struct TodayContent: View {
                 .accessibilityIdentifier("quick-log-diaper")
                 if let sleeping = day.sleeping, let since = sleeping.startedAt {
                     QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
-                        endSleep(sleeping)
+                        once { endSleep(sleeping) }
                     }
                 } else {
                     QuickButton(title: "Sleep", subtitle: "Start a nap now", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep) {
-                        log(EntryDraft(kind: .sleep, startedAt: now))
+                        once { log(EntryDraft(kind: .sleep), as: "Sleep started") }
                     }
                 }
                 QuickButton(title: "Pump", subtitle: pumpSubtitle(day.summary), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
@@ -505,7 +513,7 @@ private struct TodayContent: View {
             Menu {
                 ForEach(EntryKind.extras.filter { $0 != .pumping }) { kind in
                     Button(kind.title, systemImage: kind.symbol) {
-                        if kind == .bath { log(EntryDraft(kind: .bath, startedAt: now)) } else { sheet = .extra(kind) }
+                        if kind == .bath { log(EntryDraft(kind: .bath), as: "Bath logged") } else { sheet = .extra(kind) }
                     }
                 }
             } label: {
@@ -610,9 +618,73 @@ private struct TodayContent: View {
         if let dismissed = FeedAlarm.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed { FeedAlarm.pendingDismissal = nil }
     }
 
-    private func log(_ draft: EntryDraft) {
+    // Actions stamp the moment of the tap, not `now`: that is the last time the
+    // screen was drawn, up to a minute ago.
+
+    /// Sleep and Woke up (and Nurse and Done) trade places as soon as one is
+    /// tapped, so the second half of a double tap would land on the opposite
+    /// button and stop the timer it just started.
+    private func once(_ action: () -> Void) {
+        guard Date.now.timeIntervalSince(lastTap) > 0.8 else { return }
+        lastTap = .now
+        action()
+    }
+
+    private func log(_ draft: EntryDraft, as message: String) {
+        attempt {
+            let entry = try Logbook.shared.add(draft, to: baby, in: context)
+            offerUndo(message) {
+                // Already gone if the partner deleted it first.
+                if entry.managedObjectContext != nil { try Logbook.shared.delete(entry, in: context) }
+            }
+        }
+    }
+
+    private func logDiaper(_ kind: DiaperKind) {
+        var draft = EntryDraft(kind: .diaper)
+        draft.diaper = kind
+        log(draft, as: "\(kind.title) diaper logged")
+    }
+
+    private func switchSide(_ entry: LogEntry) {
+        attempt { try Logbook.shared.switchNursingSide(entry, in: context) }
+    }
+
+    private func endNursing(_ entry: LogEntry) {
+        let before = EntryDraft(entry: entry), lastSide = Prefs.lastNursingSide
+        attempt {
+            try Logbook.shared.endNursing(entry, in: context)
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
+                try Logbook.shared.revert(entry, to: before, in: context)
+                Prefs.lastNursingSide = lastSide
+            }
+        }
+    }
+
+    private func endSleep(_ shown: LogEntry) {
+        let sleep = Logbook.shared.ongoingSleep(for: baby, in: context) ?? shown
+        let before = EntryDraft(entry: sleep)
+        attempt {
+            try Logbook.shared.endSleep(for: baby, in: context)
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
+                try Logbook.shared.revert(sleep, to: before, in: context)
+            }
+        }
+    }
+
+    private func delete(_ entry: LogEntry) {
+        let deleted = DeletedEntry(entry)
+        attempt {
+            try Logbook.shared.delete(entry, in: context)
+            offerUndo("\(deleted.draft.kind.title) deleted") { try Logbook.shared.restore(deleted, to: baby, in: context) }
+        }
+    }
+
+    /// Runs a change that can fail. The rollback keeps a failed one from
+    /// lingering on screen as if it had been saved.
+    private func attempt(_ work: () throws -> Void) {
         do {
-            try Logbook.shared.add(draft, to: baby, in: context)
+            try work()
             tapped &+= 1
         } catch {
             context.rollback()
@@ -620,32 +692,19 @@ private struct TodayContent: View {
         }
     }
 
-    private func logDiaper(_ kind: DiaperKind) {
-        var draft = EntryDraft(kind: .diaper, startedAt: now)
-        draft.diaper = kind
-        log(draft)
+    // MARK: Undo
+
+    private func offerUndo(_ message: String, _ undo: @escaping () throws -> Void) {
+        show(UndoOffer(message: message, undo: undo))
     }
 
-    private func switchSide(_ entry: LogEntry) {
-        do { try Logbook.shared.switchNursingSide(entry, at: now, in: context) } catch { self.error = error.localizedDescription }
+    private func undo(_ offer: UndoOffer) {
+        show(nil)
+        attempt(offer.undo)
     }
 
-    private func endNursing(_ entry: LogEntry) {
-        do {
-            try Logbook.shared.endNursing(entry, at: now, in: context)
-            tapped &+= 1
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func endSleep(_ entry: LogEntry) {
-        do {
-            _ = try Logbook.shared.endSleep(for: baby, at: now, in: context)
-            tapped &+= 1
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func delete(_ entry: LogEntry) {
-        do { try Logbook.shared.delete(entry, in: context) } catch { self.error = error.localizedDescription }
+    private func show(_ offer: UndoOffer?) {
+        withAnimation(reduceMotion ? nil : .snappy) { undoOffer = offer }
     }
 }
 
