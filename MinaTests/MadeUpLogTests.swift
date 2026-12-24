@@ -21,9 +21,10 @@ final class MadeUpLogTests: XCTestCase {
             let log = try MadeUpLog(number: number)
             for (index, baby) in log.babies.enumerated() {
                 let name = "log \(number), \(baby.displayName), \(log.calendar.timeZone.identifier), \(log.now)"
-                try checkADayIsTheSumOfItsRows(log, baby, log.written[index], name)
-                try checkNoSleepIsCountedTwice(log, baby, name)
-                try checkEveryScreenAgrees(log, baby, name)
+                let history = try log.history(of: baby), stats = log.stats(of: baby)
+                try checkADayIsTheSumOfItsRows(log, history, stats, written: log.written[index], name)
+                try checkNoSleepIsCountedTwice(log, history, stats, name)
+                try checkEveryScreenAgrees(log, baby, history, stats, name)
                 try checkTheNextFeed(log, baby, lastFed: log.written[index].filter { $0.kind.isFeed }.map(\.startedAt).max(), name)
                 try checkAWetDiaperOnlyHelps(log, baby, name)
             }
@@ -33,15 +34,14 @@ final class MadeUpLogTests: XCTestCase {
     // MARK: Totals
 
     /// Counted from what was written, day by day, not from what the store gives back.
-    private func checkADayIsTheSumOfItsRows(_ log: MadeUpLog, _ baby: Baby, _ written: [EntryDraft], _ name: String) throws {
-        let listed = try log.history(of: baby)
-        XCTAssertEqual(listed.count, written.count, "\(name): the other twin's stay out")
-        let stats = log.stats(of: baby)
+    private func checkADayIsTheSumOfItsRows(_ log: MadeUpLog, _ history: [LogEntry], _ stats: [DayStat], written: [EntryDraft], _ name: String) throws {
+        XCTAssertEqual(history.count, written.count, "\(name): the other twin's stay out")
+        let sections = DayGrouping.dayRuns(history, calendar: log.calendar)
         for stat in stats {
             let day = try XCTUnwrap(log.calendar.dateInterval(of: .day, for: stat.day))
             func on(_ date: Date?) -> Bool { date.map { $0 >= day.start && $0 < day.end } ?? false }
             let drafts = written.filter { on($0.startedAt) }, summary = stat.summary, name = "\(name), on \(stat.day)"
-            let rows = DayGrouping.dayRuns(listed, calendar: log.calendar).filter { $0.day == day.start }.flatMap { listed[$0.range] }
+            let rows = sections.filter { $0.day == day.start }.flatMap { history[$0.range] }
             XCTAssertEqual(rows.count, drafts.count, name)
             XCTAssertEqual(summary.feeds, drafts.filter { $0.kind.isFeed }.count, name)
             XCTAssertEqual(summary.bottleML, drafts.filter { $0.kind == .bottle }.reduce(0) { $0 + $1.amountML }, accuracy: 0.001, name)
@@ -57,15 +57,15 @@ final class MadeUpLogTests: XCTestCase {
     /// fell in. So the rows' lengths don't add up to the total, on purpose: a nap
     /// both phones timed is one nap, and a night is part of two days. Nursing
     /// timed on both phones does count twice, until Today asks and is told.
-    private func checkNoSleepIsCountedTwice(_ log: MadeUpLog, _ baby: Baby, _ name: String) throws {
+    private func checkNoSleepIsCountedTwice(_ log: MadeUpLog, _ history: [LogEntry], _ stats: [DayStat], _ name: String) throws {
         let first = log.now.addingTimeInterval(-30 * 86_400)
         func minute(_ date: Date) -> Int { max(0, Int((date.timeIntervalSince(first) / 60).rounded())) }
         var asleep = [Bool](repeating: false, count: minute(log.now))
-        for row in try log.history(of: baby) where row.kind == .sleep {
+        for row in history where row.kind == .sleep {
             let from = try XCTUnwrap(row.startedAt), to = min(log.now, from.addingTimeInterval(row.duration(now: log.now) ?? 0))
             if to > from { for index in minute(from)..<minute(to) { asleep[index] = true } }
         }
-        for stat in log.stats(of: baby) {
+        for stat in stats {
             let day = try XCTUnwrap(log.calendar.dateInterval(of: .day, for: stat.day))
             let minutes = asleep[min(asleep.count, minute(day.start))..<min(asleep.count, minute(day.end))].filter { $0 }.count
             XCTAssertEqual(stat.summary.sleepSeconds, Double(minutes) * 60, accuracy: 0.001, "\(name), on \(stat.day)")
@@ -74,8 +74,8 @@ final class MadeUpLogTests: XCTestCase {
 
     // MARK: One day, many screens
 
-    private func checkEveryScreenAgrees(_ log: MadeUpLog, _ baby: Baby, _ name: String) throws {
-        let now = log.now, calendar = log.calendar, stats = log.stats(of: baby)
+    private func checkEveryScreenAgrees(_ log: MadeUpLog, _ baby: Baby, _ history: [LogEntry], _ stats: [DayStat], _ name: String) throws {
+        let now = log.now, calendar = log.calendar
         let today = try XCTUnwrap(stats.last), yesterday = stats[stats.count - 2]
 
         // Today: the tiles and the two days under them, from its own fetch.
@@ -87,7 +87,7 @@ final class MadeUpLogTests: XCTestCase {
         }
 
         // Calendar, from the month's entries sorted into days.
-        let byDay = DayGrouping.byDay(try log.history(of: baby), calendar: calendar)
+        let byDay = DayGrouping.byDay(history, calendar: calendar)
         for stat in stats {
             XCTAssertEqual(numbers(MonthGrid.totals(of: stat.day, byDay: byDay, now: now, calendar: calendar)), numbers(stat.summary), "\(stat.day) in Calendar, \(name)")
         }
