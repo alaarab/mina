@@ -141,6 +141,8 @@ struct RootView: View {
                     .task { WeeklyDigest.schedule(for: baby, in: context) }
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
+            } else if let error = persistence.loadError {
+                LogUnavailable(error: error)
             } else {
                 // Settings shows sharing errors, and there is no Settings yet:
                 // a failed invite must not look like an empty app.
@@ -181,6 +183,40 @@ struct RootView: View {
             unmerged.insert(offer.local.objectID)
             mergeError = error.localizedDescription
         }
+    }
+}
+
+/// The log's files wouldn't open: the phone is out of storage, or something
+/// launched Mina after a restart before the first unlock. They read as empty
+/// then, and onboarding would tell a parent of three weeks that the log is gone.
+private struct LogUnavailable: View {
+    let error: Error
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.largeTitle)
+                    .foregroundStyle(MinaTheme.danger)
+                    .accessibilityHidden(true)
+                Text("Mina couldn't open the log")
+                    .font(.mina(.title3, weight: .bold))
+                    .foregroundStyle(MinaTheme.text)
+                Text("Mina hasn't deleted anything. Close Mina in the app switcher and open it again. If you still see this, check that your phone has free storage. Don't delete Mina: entries that haven't reached iCloud are only on this phone.")
+                    .font(.mina(.body))
+                    .foregroundStyle(MinaTheme.textSecondary)
+                Text(error.localizedDescription)
+                    .font(.mina(.footnote))
+                    .foregroundStyle(MinaTheme.textMuted)
+                    .textSelection(.enabled)
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .padding(.top, 80)
+            .frame(maxWidth: .infinity)
+            .readableWidth()
+        }
+        .background(MinaTheme.canvas.ignoresSafeArea())
     }
 }
 
