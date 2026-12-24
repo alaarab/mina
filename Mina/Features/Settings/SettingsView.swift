@@ -524,7 +524,11 @@ struct ShiftsView: View {
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
             guard value != Shifts.blocks(for: baby) else { return }
-            do { try Shifts.save(value, to: baby, in: context) } catch { self.error = error.localizedDescription }
+            do { try Shifts.save(value, to: baby, in: context) } catch {
+                self.error = error.localizedDescription
+                // Back to the plan both phones have, or this one shows shifts nobody else sees.
+                blocks = Shifts.blocks(for: baby)
+            }
         }
         .errorAlert($error)
     }
