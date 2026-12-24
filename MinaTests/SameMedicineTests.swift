@@ -120,6 +120,26 @@ final class SameMedicineTests: XCTestCase {
         XCTAssertEqual(dose.summary, "Tylenol · 2.5 ml")
     }
 
+    // MARK: The medicine sheet
+
+    /// Whatever it is called here, the sheet shows when it was last logged, and as what.
+    func testTheSheetFindsTheLastEntryUnderAnyName() throws {
+        let olivia = try logbook.createBaby(name: "Olivia", birthDate: evening, in: context)
+        try log("Tylenol · 2.5 ml", minutes: -600)
+        let last = try log("Paracetamol 2.5 ml", minutes: -40, by: "Dad"), vitamin = try log("Vitamin D · 400 IU", minutes: -30)
+        XCTAssertEqual(MedicineName.last("infant tylenol", for: baby, in: context), last)
+        XCTAssertEqual(MedicineName.last(" vitamin d ", for: baby, in: context), vitamin)
+        // Not the dose from ten hours ago, for a newer one with more words around it.
+        let teething = try log("Gave tylenol for teething", minutes: -20)
+        XCTAssertEqual(MedicineName.last("acetaminophen", for: baby, in: context), teething)
+        for name in ["", "Motrin", "tyl", "2.5"] { XCTAssertNil(MedicineName.last(name, for: baby, in: context), name) }
+        XCTAssertNil(MedicineName.last("Tylenol", for: olivia, in: context))
+        XCTAssertNil(MedicineName.last("Tylenol", for: nil, in: context))
+        XCTAssertEqual(MedicineName.lastLogged(last, now: evening), "Last logged: Paracetamol 2.5 ml, today at \(Format.time(last.startedAt!)).")
+        last.loggedBy = "Dad"
+        XCTAssertEqual(MedicineName.lastLogged(last, now: evening.addingTimeInterval(86_400)), "Last logged: Paracetamol 2.5 ml, yesterday at \(Format.time(last.startedAt!)) by Dad.")
+    }
+
     // MARK: The table
 
     func testEachNameIsInTheTableOnce() {
