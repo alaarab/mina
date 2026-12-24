@@ -20,9 +20,10 @@ struct ReportContent: Equatable {
     let sections: [Section]
     let fileName: String
 
-    /// `stats` are the table's days, oldest first. `entries` fill the lists and
-    /// `growth` is every measurement so far, both newest first.
-    init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], unit: VolumeUnit, calendar: Calendar = .current) {
+    /// `stats` are the table's days, oldest first and ending today. `entries`
+    /// fill the lists; `growth` and `milestones` are every one so far. All are
+    /// newest first.
+    init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], milestones: [LogEntry], unit: VolumeUnit, calendar: Calendar = .current) {
         func date(_ date: Date?) -> String { (date ?? .now).formatted(date: .abbreviated, time: .omitted) }
         func moment(_ entry: LogEntry) -> String { (entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened) }
 
@@ -56,19 +57,64 @@ struct ReportContent: Equatable {
             if matching.count > limit { lines.append("and \(matching.count - limit) earlier, in Mina") }
             return Section(title: title, lines: lines, footnote: footnote)
         }
+        // A log with nothing in it has no page to talk over.
+        let development = entries.isEmpty && milestones.isEmpty ? nil
+            : Self.development(birthDate: birthDate, stats: stats, milestones: milestones, calendar: calendar)
+        // The milestones on her checklist have their dates there.
+        let ticked = development?.ticked ?? []
+        let notes = entries.filter { $0.kind == .note || ($0.kind == .milestone && !ticked.contains($0.label ?? "")) }
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
             section("Growth", growth, limit: 10, footnote: "Percentiles use WHO girls' standards and are not a diagnosis.") { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)
                 return "\(date(entry.startedAt)): \(([entry.title(unit: unit)] + percentiles).joined(separator: " · "))"
             },
+            development?.section,
             section("Foods and allergens\(since)", entries.filter { $0.kind == .solid }, limit: 20) { entry in
                 let allergens = SolidMetadata.decode(entry.label).allergens
                 return "\(moment(entry)): \(entry.title(unit: unit))\(allergens.isEmpty ? "" : " · \(allergens.joined(separator: ", "))")"
             },
             section("Medicine and temperature\(since)", entries.filter { $0.kind == .medicine || $0.kind == .temperature }, limit: 20) { "\(moment($0)): \($0.title(unit: unit))" },
-            section("Notes and milestones\(since)", entries.filter { $0.kind == .note || $0.kind == .milestone }, limit: 15) { "\(date($0.startedAt)): \($0.title(unit: unit))" },
+            section("Notes and milestones\(since)", notes, limit: 15) { "\(date($0.startedAt)): \($0.title(unit: unit))" },
         ].compactMap { $0 }
+    }
+
+    /// The checklist she is in now, for the visit's conversation, and the labels
+    /// of what is ticked on it. It must never read as a score: a milestone not
+    /// ticked is one nobody noted, which says nothing about what she can do.
+    /// Nil before she's born, without a birthday, and once she's past the last list.
+    private static func development(birthDate: Date?, stats: [DayStat], milestones: [LogEntry], calendar: Calendar) -> (section: Section, ticked: Set<String>)? {
+        guard let today = stats.last?.day, let birth = birthDate.map({ calendar.startOfDay(for: $0) }), birth <= today else { return nil }
+        let list = Development.checklist(birthDate: birth, on: today, calendar: calendar)
+        guard let months = calendar.dateComponents([.month], from: birth, to: today).month, months <= list.month,
+              let reaches = calendar.date(byAdding: .month, value: list.month, to: birth) else { return nil }
+        func date(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .omitted) }
+
+        let items = list.milestones.flatMap(\.items)
+        let itemByLabel = Dictionary(items.map { (list.label($0), $0) }, uniquingKeysWith: { first, _ in first })
+        var ticked: Set<String> = []
+        // Which age: Mina has her birthday and no due date.
+        var lines = ["Counted from her birthday, she \(reaches > today ? "reaches" : "reached") \(list.age) on \(date(reaches))."]
+        for entry in milestones {
+            // Ticked on two phones, it's still one milestone; Learning & play shows the newest too.
+            guard let label = entry.label, let item = itemByLabel[label], ticked.insert(label).inserted else { continue }
+            lines.append("Ticked \(date(entry.startedAt ?? today)): \(item)")
+        }
+        let rest = items.filter { !ticked.contains(list.label($0)) }
+        if !rest.isEmpty {
+            let why = ticked.isEmpty ? "None of these is ticked in Mina, so this page can't say which she does."
+                : "The rest aren't ticked in Mina, which may only mean nobody has noted them."
+            lines.append("\(why) To talk over: \(rest.joined(separator: "; ")).")
+        }
+        if Development.showsTummyTime(month: list.month) {
+            // Today isn't over, and a day with none logged is one nobody wrote down.
+            let days = stats.dropLast()
+            let logged = days.map(\.tummySeconds).filter { $0 > 0 }
+            if !logged.isEmpty {
+                lines.append("Tummy time: \(Format.duration(TrendMath.average(logged))) a day, averaged over days with some logged (\(logged.count) of the last \(days.count)).")
+            }
+        }
+        return (Section(title: "Development: the CDC's list for \(list.age)", lines: lines, footnote: Development.aboutMilestones), ticked)
     }
 
     /// `Format.duration` calls nothing "<1m", which on paper reads as a baby who didn't sleep.

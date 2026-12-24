@@ -14,6 +14,9 @@ struct DayStat: Identifiable {
     /// logging was already under way when it began. The evening the app was
     /// installed and today so far are not a day's worth of feeds.
     let isFull: Bool
+    /// Zero when none was logged. That is a day nobody wrote it down, not one
+    /// without any, so nothing should draw or average it as none.
+    let tummySeconds: TimeInterval
     var id: Date { day }
 }
 
@@ -44,10 +47,12 @@ enum TrendMath {
             // that crosses midnight. Reading the whole log once per day would
             // make a longer chart cost its length squared.
             let nearby = dated[index(of: day.start.addingTimeInterval(-86_400))..<index(of: day.end.addingTimeInterval(86_400))].map(\.entry)
-            let onDay = dated[index(of: day.start)..<index(of: day.end)].map(\.entry).filter(\.kind.isCounted)
+            let all = dated[index(of: day.start)..<index(of: day.end)].map(\.entry)
+            let onDay = all.filter(\.kind.isCounted)
             let longest = onDay.filter { $0.kind == .sleep && $0.endedAt != nil }.compactMap { $0.duration(now: now) }.max() ?? 0
             return DayStat(day: day.start, summary: DaySummary(entries: nearby, day: day.start, now: now, calendar: calendar),
-                           longestSleep: longest, isFull: !onDay.isEmpty && began < day.start && day.end <= now)
+                           longestSleep: longest, isFull: !onDay.isEmpty && began < day.start && day.end <= now,
+                           tummySeconds: all.filter { $0.kind == .tummyTime }.compactMap { $0.duration(now: now) }.reduce(0, +))
         }
     }
 
