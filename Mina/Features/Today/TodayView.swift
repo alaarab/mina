@@ -301,6 +301,7 @@ private struct TodayContent: View {
                         .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                 }
             }
+            ShiftAlarmNotice(baby: baby, now: now)
             Divider()
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {

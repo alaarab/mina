@@ -1,0 +1,89 @@
+import SwiftUI
+import UIKit
+
+/// Why nothing would ring during this phone's own turn. While one parent is on,
+/// the other's alarm stays quiet, and neither phone can see the other's
+/// settings, so the parent whose turn it is has to hear it from their own phone.
+enum ShiftAlarmGap: Equatable {
+    case off, blocked, quiet
+    /// Before iOS 26, with the reminder notification off as well.
+    case unsupported
+
+    /// A turn further off than this can wait to be mentioned.
+    static let notice: TimeInterval = 12 * 3600
+
+    static func find(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isQuiet: Bool) -> ShiftAlarmGap? {
+        if !isSupported { return remindersOn ? nil : .unsupported }
+        if !isOn { return .off }
+        if isBlocked { return .blocked }
+        return isQuiet ? .quiet : nil
+    }
+
+    func title(turn: Date, now: Date) -> String {
+        let when = turn > now ? "You're on from \(Format.time(turn))" : "You're on"
+        switch self {
+        case .off, .blocked: return "\(when), and your feed alarm is off"
+        case .quiet: return "\(when), and this phone is quiet" + (turn > now ? " then" : "")
+        case .unsupported: return "\(when), and nothing here says when a feed is due"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .off, .blocked, .quiet: return "Your partner's alarm won't ring during your shift."
+        case .unsupported: return "Your partner's alarm won't ring during your shift, and this iPhone needs iOS 26 to ring one."
+        }
+    }
+}
+
+/// Under "You're on" on Today, until it is fixed or waved away.
+struct ShiftAlarmNotice: View {
+    @ObservedObject var baby: Baby
+    let now: Date
+
+    @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
+    @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
+    @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
+    /// A parent who doesn't want an alarm is told once, not every night.
+    @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
+
+    var body: some View {
+        if !dismissed, let turn = Shifts.nextTurn(for: baby, from: now), turn.timeIntervalSince(now) < ShiftAlarmGap.notice,
+           let gap = ShiftAlarmGap.find(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isQuiet: Quiet.isQuiet(at: turn)) {
+            StatusRow(symbol: "alarm", color: MinaTheme.warning) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(gap.title(turn: turn, now: now)).font(.mina(.headline))
+                    Text(gap.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            } trailing: {
+                fix(gap)
+                Button { dismissed = true } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Don't tell me again")
+            }
+        }
+    }
+
+    @ViewBuilder private func fix(_ gap: ShiftAlarmGap) -> some View {
+        switch gap {
+        case .off:
+            button("Turn on") { isOn = true; FeedAlerts.refresh(settingsChanged: true) }
+                .accessibilityLabel("Turn on the feed alarm")
+        case .blocked:
+            button("Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+        case .unsupported:
+            button("Remind me") { remindersOn = true; FeedAlerts.refresh() }
+                .accessibilityLabel("Remind me when a feed is due")
+        case .quiet:
+            EmptyView()
+        }
+    }
+
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
+    }
+}
