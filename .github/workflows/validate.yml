@@ -56,6 +56,10 @@ jobs:
         if: ${{ !cancelled() }} # a Mac is hard to get: one run tells about both
         run: |
           set -o pipefail
+          # What the Mac was busy with, to tell a stall of its own from a slow app.
+          while sleep 10; do echo "$(date -u +%T) $(ps -Arco %cpu,comm | sed -n '2,5p' | xargs)"; done >"$RUNNER_TEMP/busy.log" 2>&1 &
+          sampler=$!
+          trap 'kill $sampler || true; cat "$RUNNER_TEMP/busy.log"' EXIT
           xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
             -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
