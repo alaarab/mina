@@ -215,6 +215,11 @@ enum AutoBackupWords {
         return "The log hasn't changed. Mina couldn't use this backup, so try another one. \(error.localizedDescription)"
     }
 
+    /// A file that couldn't be imported or exported.
+    static func failure(_ what: String, _ error: Error) -> String {
+        "\(what): " + (isOutOfSpace(error) ? "this phone is out of storage. Free up some space, then try again." : error.localizedDescription)
+    }
+
     /// A full phone, whichever layer noticed. Core Data says only "Cocoa error 13".
     static func isOutOfSpace(_ error: Error) -> Bool {
         let error = error as NSError

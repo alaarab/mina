@@ -520,7 +520,7 @@ struct SettingsView: View {
         working = title
         backupMessage = nil
         Task { @MainActor in
-            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = "\(failure): \(error.localizedDescription)" }
+            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = AutoBackupWords.failure(failure, error) }
             working = nil
         }
     }
