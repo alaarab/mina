@@ -135,7 +135,7 @@ final class PartnerAlerts {
             if recent.count == 1 {
                 message = Self.message(for: recent[0], unit: Prefs.unit, now: now)
             } else {
-                message = Self.summary(for: recent, unit: Prefs.unit)
+                message = Self.summary(for: recent, unit: Prefs.unit, now: now)
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -177,13 +177,13 @@ final class PartnerAlerts {
     }
 
     /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
-    static func summary(for entries: [LogEntry], unit: VolumeUnit) -> Message {
+    static func summary(for entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> Message {
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let who = list(sorted.compactMap(\.loggedBy)) ?? "Your partner"
         let babies = Set(entries.compactMap(\.baby))
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         let items = sorted.prefix(3).map { entry in
-            let title = entry.title(unit: unit).lowercased()
+            let title = entry.surfaceTitle(unit: unit, now: now).lowercased()
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }
             return "\(name) \(title)"
@@ -230,19 +230,20 @@ final class PartnerAlerts {
         case .bottle:
             return Message(title: "\(who) fed \(baby)", body: "\(unit.format(ml: entry.amountML)) bottle at \(at)", relevance: 0.9)
         case .nursing:
-            if entry.isOngoingNursing {
+            if entry.isRunning(at: now) {
                 let side = entry.side.map { " \($0.spoken)" } ?? ""
                 return Message(title: "\(who) is feeding \(baby)", body: "Started nursing\(side) at \(at)", relevance: 0.9)
             }
             var body = "Nursed"
             if let side = entry.side { body += " \(side.spoken)" }
-            if let seconds = entry.duration(now: now), seconds > 0 { body += " for \(Format.duration(seconds))" }
+            if entry.endedAt != nil, let seconds = entry.duration(now: now), seconds > 0 { body += " for \(Format.duration(seconds))" }
             return Message(title: "\(who) fed \(baby)", body: body + " at \(at)", relevance: 0.9)
         case .diaper:
             return Message(title: "\(who) changed \(baby)", body: "\(entry.diaper?.title ?? "Wet") diaper at \(at)")
         case .sleep:
-            if entry.isOngoingSleep {
-                return Message(title: "\(baby) is asleep", body: who == NanitSync.source ? "The camera saw her fall asleep at \(at)" : "\(who) put her down at \(at)")
+            if entry.endedAt == nil {
+                let title = entry.isRunning(at: now) ? "\(baby) is asleep" : "\(baby)'s sleep was logged"
+                return Message(title: title, body: who == NanitSync.source ? "The camera saw her fall asleep at \(at)" : "\(who) put her down at \(at)")
             }
             return Message(title: "\(baby) slept \(Format.duration(entry.duration(now: now) ?? 0))", body: "Logged by \(who.lowercased() == "your partner" ? "your partner" : who)")
         case .note:

@@ -40,7 +40,7 @@ struct MinaSnapshot {
                 snapshot.hasBaby = true
                 snapshot.babyName = baby.displayName
                 snapshot.lastFeedAt = feed?.startedAt
-                snapshot.lastFeedTitle = feed?.title(unit: snapshot.unit, now: date) ?? ""
+                snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date) ?? ""
                 let summary = DaySummary(entries: entries, day: date, now: date)
                 snapshot.feeds = summary.feeds
                 snapshot.bottleML = summary.bottleML
@@ -48,11 +48,11 @@ struct MinaSnapshot {
                 snapshot.dirty = summary.dirty
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
-                snapshot.sleepingSince = sleepingSince
+                snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
                 let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight, now: date)
                 snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
                     switch g.kind {
-                    case .sleep: return "\(Format.duration(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
+                    case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
                     case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
                     default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
                     }
@@ -145,7 +145,7 @@ struct StatusWidgetView: View {
                 } else {
                     Text("No feeds yet").font(.headline)
                 }
-                Text(snap.goalLine.isEmpty ? "\(Format.count(snap.feeds, "feed")) · \(Format.count(snap.diapers, "diaper")) · \(Format.duration(snap.sleepSeconds)) sleep" : snap.goalLine)
+                Text(snap.goalLine.isEmpty ? "\(Format.count(snap.feeds, "feed")) · \(Format.count(snap.diapers, "diaper")) · \(Format.sleepTotal(snap.sleepSeconds))" : snap.goalLine)
                     .font(.caption2)
             }
         default:
@@ -170,8 +170,8 @@ struct StatusWidgetView: View {
                 Spacer(minLength: 0)
                 Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1)
-                Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.duration(snap.sleepSeconds)) sleep")
-                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1)
+                Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
+                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
     }

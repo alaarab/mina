@@ -22,6 +22,14 @@ enum FeedAlerts {
                 bursts.call { refresh() }
             })
         }
+        jobs.enqueue {
+            let context = PersistenceController.shared.newBackgroundContext()
+            await context.perform {
+                do {
+                    for baby in try context.fetch(Baby.request()) { try Shifts.repairOwners(for: baby, in: context) }
+                } catch { NSLog("shifts: \(error)") }
+            }
+        }
         refresh()
     }
 

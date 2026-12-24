@@ -117,13 +117,13 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         wet = summary.wet
         dirty = summary.dirty
         sleepHours = (summary.sleepSeconds / 360).rounded() / 10
-        sleepText = Format.spokenDuration(summary.sleepSeconds)
+        sleepText = summary.sleepSeconds > 0 ? Format.spokenDuration(summary.sleepSeconds) : "none logged"
         var parts = [Format.count(summary.feeds, "feed")]
         if summary.bottleML > 0 { parts.append("\(unit.format(ml: summary.bottleML)) by bottle") }
         if summary.nursingSeconds > 0 { parts.append("\(Format.count(Int(summary.nursingSeconds / 60), "minute")) nursing") }
         parts.append("\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")")
-        parts.append("\(Format.spokenDuration(summary.sleepSeconds)) of sleep")
-        spoken = "\(babyName) had " + parts.joined(separator: ", ") + "."
+        if summary.sleepSeconds > 0 { parts.append("\(Format.spokenDuration(summary.sleepSeconds)) of sleep") }
+        spoken = "\(babyName) had " + parts.joined(separator: ", ") + "." + (summary.sleepSeconds > 0 ? "" : " No sleep was logged.")
     }
 
     static func load(day: Date, babyID: UUID? = nil, now: Date = .now) async throws -> DaySummaryEntity {
