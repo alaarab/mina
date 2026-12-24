@@ -34,6 +34,12 @@ struct GuideView: View {
     }
 
     var body: some View {
+        // Left open overnight, she would still be yesterday's age: in the first week
+        // that asks for one wet diaper less than Today does. Each hour from midnight.
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 3600)) { _ in screen }
+    }
+
+    private var screen: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
