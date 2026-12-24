@@ -139,7 +139,7 @@ struct OnboardingView: View {
     private var usedBefore: some View {
         Text(sync.accountStatus == .noAccount
              ? "Used Mina before? This phone isn't signed in to iCloud. Sign in at the top of the phone's own Settings app, and your log comes back by itself."
-             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one.")
+             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one. A log your partner shared comes back only while they share it with you.")
             .font(.mina(.subheadline))
             .foregroundStyle(MinaTheme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
