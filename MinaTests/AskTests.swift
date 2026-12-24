@@ -213,4 +213,32 @@ final class AskTests: XCTestCase {
             XCTAssertEqual(Set(questions.flatMap { AskSafety.help(for: $0, stage: stage) }), Set(lines))
         }
     }
+
+    // MARK: Phones with no model
+
+    /// iOS 17, or a phone too old for Apple Intelligence. A parent typing
+    /// a fever there gets the same line, and nobody is told they're in the clear.
+    func testWithoutTheModelTheGuideAnswersWarningSigns() {
+        for stage in [newborn, toddler] {
+            for starter in AskSafety.starters {
+                let reply = AskSafety.guideReply(for: starter, stage: stage)
+                XCTAssertFalse(reply.help.isEmpty, starter)
+                XCTAssertEqual(reply.help, AskSafety.help(for: starter, stage: stage))
+                XCTAssertTrue(reply.list.isEmpty)
+                XCTAssertTrue(reply.text.contains(AskSafety.ifWorried), reply.text)
+            }
+        }
+    }
+
+    func testWithoutTheModelNoMatchIsNotGoodNews() {
+        for question in ["there's a rash on her tummy", "How is her sleep trending?", "asdf"] {
+            let reply = AskSafety.guideReply(for: question, stage: newborn)
+            XCTAssertTrue(reply.help.isEmpty)
+            XCTAssertEqual(reply.list, Guidance.callTheDoctor, "the whole list, so the parent can look")
+            for part in ["doesn't mean nothing is wrong", "call her pediatrician", "emergency services", "need Apple Intelligence"] {
+                XCTAssertTrue(reply.text.contains(part), part)
+            }
+        }
+        XCTAssertEqual(AskSafety.guideReply(for: "a rash", stage: toddler).list, Guidance.olderCallTheDoctor)
+    }
 }

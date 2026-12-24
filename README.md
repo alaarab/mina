@@ -167,6 +167,10 @@ diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
 above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
 
+On iOS 17 and on phones without Apple Intelligence, those lines are all Ask does,
+and it says so. When none match it shows the whole list and says that isn't a sign
+that nothing is wrong.
+
 Tap the mic to dictate (on-device speech recognition only) and the speaker to
 have answers read aloud; with the speaker on, tapping the mic again to finish
 sends the question too.
