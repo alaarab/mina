@@ -8,15 +8,16 @@ enum AskSafety {
     /// What a parent might ask, and the words its lines in the guide use. Too
     /// many matches is fine: the cost is a true sentence nobody needed.
     private static let topics: [(asked: String, guide: String)] = [
-        (#"\bfever|\btemps?\b|\btemperature|thermometer|degrees|burning up|\b(feels?|is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
-        (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b"#, "breathing"),
+        (#"\bfever|\btemps?\b|\btemperature|thermometer|degrees|burning up|\b(feels?|is|seems?|so|very|really) (hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#, "temperature|fever"),
+        (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
         (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
-        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))"#, "wake|rouse"),
-        (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood"#, "vomiting|blood"),
-        (#"dehydrat|\bdry (mouth|diaper)|\bdark (urine|pee)|\b(no|few|fewer|enough|less|not|hasn't|isn't)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
+        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "wake|rouse"),
+        (#"\b(not|isn't|isnt|hasn't|hasnt|doesn't|doesnt|didn't|didnt|won't|wont|no longer|stopped|stops|barely|hardly) (\w+ ){0,2}(eat|eats|eating|eaten|ate|nursed|drink|drinking|drank|latch|latching)\b|\b(has not|hasn't|hasnt) (been )?fed\b|\b(skipp|miss)(ed|ing) (\w+ ){0,3}(feed(ing)?s?|bottles?)\b|\b(not|no|doesn't|doesnt) (\w+ )?(want|interest|interested)\b.{0,12}\b(eat|eating|feed|nurse|milk|bottle|breast)\b|\bwithout (a |any )?(feed|feeding|eating|bottle|milk)\b"#, "refuses|dehydration"),
+        (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood|\bspit\w*\b.{0,15}\bgreen\b|\bgreen\b.{0,5}\bspit|\bkeep(ing)? (\w+ ){0,2}down\b"#, "vomiting|blood"),
+        (#"dehydrat|\bdry (mouth|diaper)|\b(mouth|diapers?)\b.{0,15}\bdry\b|\bdark (urine|pee)|\b(urine|pee)\b.{0,12}\bdark\b|\b(one|two|three|four|five|[1-5]) wet\b|\b(no|few|fewer|enough|less|not|only|just|hasn't|hasnt|isn't|isnt|doesn't|doesnt|didn't|didnt)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
         (#"jaundice|\byellow\w*\b.{0,10}\b(skin|eyes?|face)\b|\b(skin|eyes?|face|she|she's)\b.{0,15}\byellow"#, "yellow"),
-        (#"\b(white|red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|red|black)\b"#, "stool"),
-        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying)\b.{0,25}\b(hours?|different|weird|strange|odd)\b"#, "crying"),
+        (#"\b(white|red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|red|black)\b|\b(pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?)\b.{0,20}\b(pale|chalk\w*|clay|tar|tarry)\b"#, "stool"),
+        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
     ]
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
@@ -26,6 +27,15 @@ enum AskSafety {
         let matched = topics.filter { matches($0.asked, in: asked) }
         return lines(for: stage).filter { line in matched.contains { matches($0.guide, in: line) } }
     }
+
+    /// What is shown above the model's answer. For a fall, a seizure or a double
+    /// dose the Guide has no line, and the answer would stand there by itself.
+    static func aboveTheAnswer(to question: String, stage: GuideStage?) -> [String] {
+        let help = help(for: question, stage: stage), asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        return help.isEmpty && (AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)) ? [ifWorried] : help
+    }
+
+    private static let seemsWrong = #"\bdropped (her|him|the baby|my baby)\b|\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\boverdos|\b(too much|double|twice the|wrong|extra) (\w+ )?(dose|medicine|tylenol|acetaminophen|paracetamol|calpol|ibuprofen|motrin|advil|drops)\b"#
 
     // MARK: Without the model
 
@@ -75,7 +85,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

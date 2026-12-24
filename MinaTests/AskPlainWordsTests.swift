@@ -1,0 +1,65 @@
+import XCTest
+@testable import Mina
+
+/// Warning signs the way a parent types them at 3 AM. With no line matched, all
+/// they get is a small model's answer, and nothing stops it saying she's fine.
+final class AskPlainWordsTests: XCTestCase {
+    private let newborn = Guidance.stage(forAgeDays: 20)
+    private let toddler = Guidance.stage(forAgeDays: 600)
+
+    private func assertFinds(_ line: String, _ questions: [String], file: StaticString = #filePath, row: UInt = #line) {
+        for question in questions {
+            XCTAssertTrue(AskSafety.help(for: question, stage: newborn).contains { $0.hasPrefix(line) }, question, file: file, line: row)
+        }
+    }
+
+    func testNotEatingFindsTheLineAboutRefusingFeeds() {
+        assertFinds("Won't wake for feeds", [
+            "she isn't eating", "she isn\u{2019}t eating", "she hasn't eaten in 8 hours", "she hasnt eaten all day", "she stopped eating", "she barely ate today",
+            "she doesn't want to eat", "she doesn't want her bottle", "she's not interested in eating", "she has no interest in the bottle", "she won't latch", "she's not latching",
+            "she skipped two feeds", "she missed her last two feeds", "she hasn't nursed since noon", "she slept 8 hours without a feed, is that ok",
+        ])
+        XCTAssertEqual(AskSafety.help(for: "she isn't eating", stage: toddler), [Guidance.olderCallTheDoctor[1]], "the older list has it under dehydration")
+    }
+
+    func testNotWakingFindsItsLine() {
+        assertFinds("Won't wake for feeds", ["she isn't waking up", "she doesn't wake up for feeds", "she didn't wake up to eat", "she's too sleepy to eat", "she's very sleepy today"])
+        XCTAssertEqual(AskSafety.help(for: "she isn't waking up", stage: toddler), [Guidance.olderCallTheDoctor[0]])
+    }
+
+    func testTheOtherSignsInPlainWords() {
+        assertFinds("Rectal temperature", ["she's 38.5", "101.2 is that ok", "it says 38,4", "she's 39 C", "102 F", "she has chills"])
+        assertFinds("Breathing fast", ["her chest is sucking in", "she's panting", "her nose is flaring"])
+        assertFinds("Fewer than 6 wet diapers", [
+            "only two wet diapers today", "just 2 wet diapers today", "two wet diapers all day", "her diaper is dry", "her diaper has been dry all night", "her mouth is dry",
+            "her pee is dark", "pee is really dark", "she doesn't pee",
+        ])
+        assertFinds("Forceful or green vomiting", ["she's spitting up green", "green spit up", "spit up is green", "she can't keep anything down", "she isn't keeping milk down"])
+        assertFinds("White, red, or black stool", ["pale poop", "her poop looks like chalk", "her poop is clay colored", "her poop is like tar"])
+        assertFinds("Crying that can't be settled", ["she's crying nonstop", "she cries non-stop", "I can't get her to stop crying", "nothing calms her", "high pitched cry"])
+    }
+
+    /// Shown for everything, the card would stop being read.
+    func testOrdinaryQuestionsStillGetNoWarning() {
+        for question in ["when did she last eat", "is she eating enough", "how much did she drink yesterday", "should I wake her to eat", "when did she wake up", "her head is 38.5 cm",
+                         "she had 100.5 ml", "how many wet diapers yesterday", "does she wake up less at night now", "she doesn't wake up at night anymore", "she stopped crying", "I didn't feed her yet, is it time?",
+                         "she put on her pants", "did we miss a feed", "how long was her longest nap", "what did she weigh at 39 weeks", "how much did she weigh when she was born"] {
+            XCTAssertEqual(AskSafety.help(for: question, stage: newborn), [], question)
+        }
+    }
+
+    // MARK: Nothing in the Guide about it
+
+    /// The Guide has no line for these, so a phone without the model shows the
+    /// whole list and who to call. One with it showed the answer and nothing else.
+    func testABabyWhoMayBeHurtOrIllAlwaysGetsWhoToCallAboveTheModelsAnswer() {
+        for question in ["she had a seizure", "she fell off the bed", "I dropped her", "she swallowed a coin", "she has a rash on her tummy", "her soft spot is sunken", "she looks pale",
+                         "she's not herself", "something is wrong with her", "I gave her too much Tylenol", "I gave her a double dose"] {
+            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [AskSafety.ifWorried], question)
+        }
+        XCTAssertEqual(AskSafety.aboveTheAnswer(to: "She has a fever", stage: newborn), AskSafety.help(for: "She has a fever", stage: newborn), "the Guide's own words when it has some")
+        for question in ["How is her sleep trending?", "Is she eating enough for her age?", "when did she last have Tylenol", "how much did she sleep yesterday"] {
+            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [], question)
+        }
+    }
+}

@@ -170,11 +170,15 @@ week?") using Apple's on-device Foundation Models on iOS 26 with Apple
 Intelligence. For each question it reads the log afresh: her age, the stage
 guidance, your targets, two weeks of totals (today marked as unfinished, days
 nobody logged marked as such) and the latest entries, temperatures, medicine and
-notes. Nothing leaves the phone. Follow-up questions keep the last few turns.
+notes. The last fever, visits, medicine and milestones are in it however old they
+are. Nothing leaves the phone. Follow-up questions keep the last few turns.
+It answers for the baby on screen: a question that names another one is not
+answered from this log, and gets the Guide's lines for that child's age.
 
 A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
-above the answer, word for word, even if the model fails or refuses. The matching
+above the answer, word for word, even if the model fails or refuses. The Guide has
+no line for a fall, a seizure or a double dose, so there it says who to call. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
 
 A question about how she learns and grows ("what can I do to help her talk?") is

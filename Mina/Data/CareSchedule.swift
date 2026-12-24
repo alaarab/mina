@@ -56,9 +56,26 @@ enum CareSchedule {
         return fire
     }
 
+    /// The visits there is still time to remind of. Whether one is ticked off
+    /// takes a search of the whole log, so the ones long past aren't asked about.
+    static func upcoming(birthDate: Date, now: Date = .now) -> [(item: Item, fire: Date)] {
+        items.compactMap { item in reminderDate(for: item, birthDate: birthDate, now: now).map { (item, $0) } }
+    }
+
     static var remindersOn: Bool {
         get { Prefs.defaults.bool(forKey: remindersKey) }
         set { Prefs.defaults.set(newValue, forKey: remindersKey) }
+    }
+
+    /// The entry that ticks this item, and what its row says. Ticked on two phones
+    /// before they synced there are two, and both have to go for the tick to go.
+    /// The earliest counts, as in the report: a tick gets that day's date, and
+    /// is put back to the day of the visit, on one of them.
+    static func done(_ item: Item, among entries: [LogEntry]) -> (entry: LogEntry, text: String)? {
+        let ticks = entries.filter { $0.kind == item.kind && $0.label == item.title }
+        guard let first = ticks.min(by: { ($0.startedAt ?? .distantFuture) < ($1.startedAt ?? .distantFuture) }) else { return nil }
+        let times = ticks.count == 1 ? "" : ticks.count == 2 ? " · logged twice" : " · logged \(ticks.count) times"
+        return (first, "Done \((first.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted))" + times)
     }
 
     static func isDone(_ item: Item, baby: Baby, in context: NSManagedObjectContext) -> Bool {
@@ -71,8 +88,7 @@ enum CareSchedule {
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         guard remindersOn, let birthDate = baby.birthDate else { return }
 
-        for item in items where !isDone(item, baby: baby, in: context) {
-            guard let fire = reminderDate(for: item, birthDate: birthDate, now: now) else { continue }
+        for (item, fire) in upcoming(birthDate: birthDate, now: now) where !isDone(item, baby: baby, in: context) {
             let content = UNMutableNotificationContent()
             content.title = "\(item.title) is coming up"
             content.body = "For \(baby.displayName): \(item.detail). Confirm timing with her clinician."

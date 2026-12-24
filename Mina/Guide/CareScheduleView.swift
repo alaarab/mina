@@ -25,12 +25,12 @@ struct CareScheduleView: View {
                         .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(CareSchedule.items) { item in
-                    let entry = completed.first { $0.kind == item.kind && $0.label == item.title }
-                    let done = entry != nil
-                    let doneOn = entry.map { "Done \(($0.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted))" }
+                    let ticked = CareSchedule.done(item, among: Array(completed))
+                    let done = ticked != nil
+                    let doneOn = ticked?.text
                     Button {
                         // A second tap opens the entry rather than deleting it and whatever was noted on it.
-                        if let entry { editing = entry; return }
+                        if let ticked { editing = ticked.entry; return }
                         do { try Logbook.shared.tickCareItem(kind: item.kind, label: item.title, for: baby, in: context) } catch { self.error = error.localizedDescription }
                     } label: {
                         HStack(alignment: .top, spacing: 12) {

@@ -13,6 +13,7 @@ enum FeedAlarm {
     static let onKey = "feedAlarmOn"
     static let gapKey = "feedAlarmGapMinutes"    // 0 = use her predicted next feed
     static let blockedKey = "feedAlarmBlocked"            // iOS has alarms turned off for Mina
+    static let blockedDismissedKey = "feedAlarmBlockedDismissed"   // and Today needn't say so, until it happens again
 
     /// Set when the alarm of the baby Today shows was dismissed and no feed has
     /// been logged for her since.
@@ -59,7 +60,10 @@ enum FeedAlarm {
         // armed hours later from the background, where iOS can't show the question.
         if settingsChanged, isOn { _ = try? await AlarmManager.shared.requestAuthorization() }
         let blocked = isOn && AlarmManager.shared.authorizationState == .denied
-        if Prefs.defaults.bool(forKey: blockedKey) != blocked { Prefs.defaults.set(blocked, forKey: blockedKey) }
+        if Prefs.defaults.bool(forKey: blockedKey) != blocked {
+            Prefs.defaults.set(blocked, forKey: blockedKey)
+            Prefs.defaults.removeObject(forKey: blockedDismissedKey)
+        }
         await FeedAlarmSlot.sync(babies, forgetting: gone, with: .alarmKit, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
         #endif
     }

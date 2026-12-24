@@ -19,7 +19,7 @@ private struct NightAppearance: ViewModifier {
 
     func body(content: Content) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
-            let active = NightMode.isActive(at: timeline.date, enabled: enabled)
+            let active = DebugLaunch.argument("-appearance").map { $0 == "dark" } ?? NightMode.isActive(at: timeline.date, enabled: enabled)
             content
                 .preferredColorScheme(active ? .dark : nil)
                 .brightness(active ? -0.025 : 0)

@@ -43,6 +43,28 @@ enum ShiftAlarmGap: Equatable {
         case .refused: return "Your partner's alarm won't ring on time during your shift, and this phone can't say when a feed is due."
         }
     }
+
+    // MARK: On Today
+
+    struct Notice: Equatable {
+        let gap: ShiftAlarmGap
+        /// Nil when it isn't about a shift.
+        let turn: Date?
+
+        func title(now: Date) -> String { turn.map { gap.title(turn: $0, now: now) } ?? "Your feed alarm can't ring" }
+        var detail: String { turn == nil ? "Alarms are off for Mina in this iPhone's settings." : gap.detail }
+    }
+
+    /// An alarm that is on but that iOS doesn't let ring is said without a turn
+    /// coming up as well: with no shifts, everybody's phone is to ring.
+    static func onToday(turn: Date?, now: Date, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: (Date) -> Bool,
+                        dismissed: Bool, blockedDismissed: Bool) -> Notice? {
+        if !dismissed, let turn, turn.timeIntervalSince(now) < notice,
+           let gap = find(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isQuiet: isQuiet(turn)) {
+            return Notice(gap: gap, turn: turn)
+        }
+        return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
+    }
 }
 
 /// An alarm that was stopped for the twin Today isn't showing. Today asks about
@@ -78,7 +100,7 @@ private struct OtherBabyAlarmPrompt: View {
     }
 }
 
-/// Under "You're on" on Today, until it is fixed or waved away.
+/// On Today, under "You're on" when that shows, until it is fixed or waved away.
 struct ShiftAlarmNotice: View {
     @ObservedObject var baby: Baby
     let now: Date
@@ -89,20 +111,24 @@ struct ShiftAlarmNotice: View {
     @AppStorage(Reminders.refusedKey, store: Prefs.defaults) private var isRefused = false
     /// A parent who doesn't want an alarm is told once, not every night.
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
+    @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
 
     var body: some View {
         OtherBabyAlarmPrompt(shown: baby, now: now)
-        if !dismissed, let turn = Shifts.nextTurn(for: baby, from: now), turn.timeIntervalSince(now) < ShiftAlarmGap.notice,
-           let gap = ShiftAlarmGap.find(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isQuiet: Quiet.isQuiet(at: turn)) {
+        if let notice = ShiftAlarmGap.onToday(turn: Shifts.nextTurn(for: baby, from: now), now: now, isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
+                                              remindersOn: remindersOn, isRefused: isRefused, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(gap.title(turn: turn, now: now)).font(.mina(.headline))
-                    Text(gap.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                    Text(notice.title(now: now)).font(.mina(.headline))
+                    Text(notice.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             } trailing: {
-                fix(gap)
-                Button { dismissed = true } label: {
+                fix(notice.gap)
+                Button {
+                    if notice.turn != nil { dismissed = true }
+                    if notice.gap == .blocked { blockedDismissed = true }
+                } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Don't tell me again")

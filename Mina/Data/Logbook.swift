@@ -425,7 +425,8 @@ final class Logbook: @unchecked Sendable {
                 ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
             }
         }
-        let timers = ends.compactMap { TimerSnapshot($0.0) }
+        // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
+        let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
@@ -791,7 +792,7 @@ final class Logbook: @unchecked Sendable {
             guard !babies.isEmpty else { throw LogbookError.notSetUp }
             let baby: Baby
             if let babyID {
-                guard let named = self.baby(babyID, among: babies) else { throw LogbookError.notSetUp }
+                guard let named = self.baby(babyID, among: babies) else { throw self.persistence.loadError == nil ? LogbookError.logGone : .notSetUp }
                 baby = named
             } else if Prefs.selectedBabyID == nil, Set(babies.map { $0.displayName.lowercased() }).count > 1 {   // twins, not one baby with two logs
                 throw LogbookError.ambiguous

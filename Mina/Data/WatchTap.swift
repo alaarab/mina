@@ -54,6 +54,10 @@ extension Logbook {
         ]
         if let date = last?.startedAt { status["lastFeed"] = date.timeIntervalSince1970 }
         if let date = currentSleep(for: baby, at: now, in: context)?.startedAt { status["sleepingSince"] = date.timeIntervalSince1970 }
+        // The watch shows a queued tap as logged, and the log may know better: her
+        // partner had already ended that nap. iOS doesn't send a status that is
+        // the same as the last one, so every tap taken makes it a new one.
+        if let tap = WatchTap.handled.last { status["lastTap"] = tap }
         if viewOnly ?? persistence.isViewOnly(baby) {
             status["viewOnly"] = true
             if kept.contains(where: { WatchTap($0, now: now)?.babyID == baby.id }) { status["notSaved"] = true }
@@ -132,6 +136,8 @@ struct WatchTap: Equatable {
 
     // MARK: Taps already logged
 
+    static let handledKey = "watch.handledTaps"
+    static var handled: [String] { Prefs.defaults.stringArray(forKey: handledKey) ?? [] }
     private static let handledLimit = 50
 
     static func remembering(_ id: UUID, in handled: [String]) -> [String] {

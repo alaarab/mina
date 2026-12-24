@@ -5,10 +5,11 @@ import UIKit
 /// Debug-only launch arguments: `-seed-demo` fills a fresh store with a
 /// realistic day (`-seed-empty` makes the baby and nothing else, for the empty
 /// states), `-tab calendar|guide|settings` opens on that tab, `-open
-/// bottle|ask|history|whats-new` opens a sheet or screen, `-sharing-error x`
-/// fails an invite. `-fresh-install` starts with the setup, on an empty log that
-/// lasts until Mina quits. Used for screenshots, UI tests and quick manual checks
-/// in the simulator.
+/// bottle|ask|history|whats-new` opens a sheet or screen, `-appearance
+/// dark|light` shows it as at night or by day whatever the hour, `-sharing-error
+/// x` fails an invite. `-fresh-install` starts with the setup, on an empty log
+/// that lasts until Mina quits. Used for screenshots, UI tests and quick manual
+/// checks in the simulator.
 enum DebugLaunch {
     /// Screenshot runs skip the notification prompt so it doesn't cover the UI.
     static var isDemo: Bool {

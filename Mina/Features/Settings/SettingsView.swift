@@ -471,7 +471,7 @@ struct SettingsView: View {
 
     private func export() {
         inBackground("Exporting…", failure: "Export failed") { context, baby in
-            try Self.write(try Backup.exportData(baby: baby, in: context), for: baby, as: "json")
+            try Self.write(for: baby, as: "json") { try Backup.export(baby: baby, in: context, to: $0) }
         } then: { file in
             exportURL = file.url
             exportedAt = exportedAt ?? .now
@@ -481,7 +481,11 @@ struct SettingsView: View {
 
     private func exportCSV() {
         inBackground("Exporting…", failure: "CSV export failed") { context, baby in
-            try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
+            try Self.write(for: baby, as: "csv") { url in
+                let data = try Backup.csvData(baby: baby, in: context)
+                try data.write(to: url, options: .atomic)
+                return data.count
+            }
         } then: { file in
             csvURL = file.url
             exportedAt = exportedAt ?? .now
@@ -529,12 +533,12 @@ struct SettingsView: View {
         }
     }
 
-    private nonisolated static func write(_ data: Data, for baby: Baby, as type: String) throws -> (url: URL, size: String) {
+    /// `save` returns how many bytes it wrote.
+    private nonisolated static func write(for baby: Baby, as type: String, _ save: (URL) throws -> Int) throws -> (url: URL, size: String) {
         // A slash in her name would be a folder that doesn't exist.
         let name = baby.displayName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-log.\(type)")
-        try data.write(to: url, options: .atomic)
-        return (url, ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
+        return (url, ByteCountFormatter.string(fromByteCount: Int64(try save(url)), countStyle: .file))
     }
 
     private var siriPhrases: [String] {

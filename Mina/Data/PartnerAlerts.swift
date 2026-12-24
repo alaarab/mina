@@ -118,16 +118,8 @@ final class PartnerAlerts {
                 }
             }
             guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
-            if let baby = Logbook.shared.currentBaby(in: context), !Shifts.thisPhoneIsOn(for: baby) { return }
-
-            // Only entries that happened recently, not ones that just landed here:
-            // an iCloud catch-up re-inserts old entries.
             let now = Date.now
-            let recent = inserted.compactMap { id -> LogEntry? in
-                guard let entry = try? context.existingObject(with: id) as? LogEntry, entry.isFromPartner,
-                      Self.isRecent(entry, now: now) else { return nil }
-                return entry
-            }
+            let recent = Self.news(in: inserted.compactMap { try? context.existingObject(with: $0) as? LogEntry }, shown: Logbook.shared.currentBaby(in: context), now: now)
             guard !recent.isEmpty else { return }
             // Never more than one notification per sync, and never more than a few per hour.
             let message: Message
@@ -157,6 +149,16 @@ final class PartnerAlerts {
         VisitReminders.refresh(in: context)
         Logbook.widgetsChanged()
         Task { @MainActor in WatchBridge.shared.refresh(in: context) }
+    }
+
+    /// What this phone is told of. Only entries that happened recently, not ones
+    /// that just landed here: an iCloud catch-up re-inserts old entries.
+    static func news(in entries: [LogEntry], shown: Baby?, now: Date) -> [LogEntry] {
+        entries.filter { entry in
+            guard entry.isFromPartner, isRecent(entry, now: now) else { return false }
+            // Each twin has her own shifts, whoever Today is showing.
+            return (entry.baby ?? shown).map { Shifts.thisPhoneIsOn(for: $0, at: now) } ?? true
+        }
     }
 
     // MARK: Rate limiting
