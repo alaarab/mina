@@ -271,7 +271,7 @@ struct SettingsView: View {
 
     private var shiftsSection: some View {
         Section {
-            NavigationLink { ShiftsView(baby: baby) } label: {
+            NavigationLink { ShiftsView(baby: baby, hasOthers: babies.count > 1) } label: {
                 LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count)")
             }
         } header: {
@@ -303,7 +303,7 @@ struct SettingsView: View {
 
     private var todaySection: some View {
         Section {
-            NavigationLink { GoalsSettingsView(baby: baby) } label: {
+            NavigationLink { GoalsSettingsView(baby: baby, hasOthers: babies.count > 1) } label: {
                 LabeledContent("Daily goals", value: Goals.custom().isEmpty ? "From her age" : "Custom")
             }
             Toggle("Idea of the day", isOn: $dailyIdea)
@@ -335,13 +335,17 @@ struct SettingsView: View {
     }
 
     private var unitsSection: some View {
-        Section("Units") {
+        Section {
             Picker("Bottle amounts", selection: $unitRaw) {
                 ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
             }
             Picker("Weight, length, temperature", selection: $bodyUnitRaw) {
                 ForEach(BodyUnit.allCases) { Text($0.title).tag($0.rawValue) }
             }
+        } header: {
+            Text("Units")
+        } footer: {
+            Text("On this phone only. What is logged already is shown in the new units too.")
         }
     }
 
@@ -565,7 +569,8 @@ struct AddBabySheet: View {
                     // The date starts at today.
                     Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
-                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby.")
+                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby."
+                         + (Goals.custom().isEmpty ? "" : "\n\nYour own daily goals go for every baby on this phone. For goals that follow each one's age, turn yours off under Daily goals."))
                 }
             }
             .navigationTitle("Add a baby")
@@ -597,6 +602,7 @@ struct AddBabySheet: View {
 /// shared baby so both phones see the same plan.
 struct ShiftsView: View {
     @ObservedObject var baby: Baby
+    let hasOthers: Bool
     @Environment(\.managedObjectContext) private var context
     @State private var blocks: [ShiftBlock] = []
     /// The schedule as this screen last saved it.
@@ -621,7 +627,8 @@ struct ShiftsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
+                Text((hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
+                     + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
@@ -782,6 +789,7 @@ extension SettingsView {
 
 struct GoalsSettingsView: View {
     @ObservedObject var baby: Baby
+    let hasOthers: Bool
     @State private var feeds = 0.0
     @State private var volume = 0.0     // display units
     @State private var wet = 0.0
@@ -799,7 +807,7 @@ struct GoalsSettingsView: View {
             Section {
                 Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: the goals follow her age, as in the Guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: the numbers below, until you turn it off. Your own goals are on this phone only\(hasOthers ? ", and for every baby on it" : "").\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
