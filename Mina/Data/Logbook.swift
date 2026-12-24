@@ -110,12 +110,14 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     case notSetUp
     case ambiguous
     case viewOnly
+    case logGone
 
     var errorDescription: String? {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
     }
     var localizedStringResource: LocalizedStringResource {
@@ -123,6 +125,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
     }
 }
@@ -633,6 +636,10 @@ final class Logbook: @unchecked Sendable {
     /// two logs are two files: in one save, a picture could leave the first
     /// before the second has read it. Stopped in between, both logs are whole,
     /// and merging again adds nothing twice.
+    ///
+    /// This takes seconds with a long log, and widgets, Siri, the watch and
+    /// iCloud write on: whatever came in meanwhile moves too, and `local` stays
+    /// if the partner's phone has deleted `target`.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
@@ -640,33 +647,84 @@ final class Logbook: @unchecked Sendable {
         if persistence.isShared(target), !persistence.container.canUpdateRecord(forManagedObjectWith: target.objectID) { throw LogbookError.viewOnly }
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", local)
-        let entries = try context.fetch(request)
-        // Saved first, or merging again couldn't tell what had been copied.
-        for entry in entries where entry.id == nil { entry.id = UUID() }
-        try Self.commit(context)
-        let known = try entryIDs(for: target, in: context)
+        try requireLog(target, in: context)
+        var known = try entryIDs(for: target, in: context)
         var moved = 0
-        for entry in entries where entry.id.map({ !known.contains($0) }) ?? true {
-            let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
-            copy.id = entry.id ?? copy.id
-            // As stored: a kind this version doesn't know would become a note.
-            (copy.kindRaw, copy.sideRaw, copy.diaperRaw) = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
-            // Its own bytes: Core Data may hand out the file that goes with `local`.
-            copy.photo = entry.photo?.withUnsafeBytes { Data($0) }
-            copy.startedAt = entry.startedAt
-            copy.createdAt = entry.createdAt
-            copy.deviceID = entry.deviceID
-            moved += 1
-        }
-        if target.birthDate == nil { target.birthDate = local.birthDate }
         let wasSelected = local.id != nil && Prefs.selectedBabyID == local.id
-        try Self.commit(context)
-        // From here on the shared log is the one to go on with.
-        if wasSelected { Prefs.selectedBabyID = target.id }
+        func copyTheRest() throws -> Bool {
+            let entries = try context.fetch(request)
+            // Saved first, or merging again couldn't tell what had been copied.
+            for entry in entries where entry.id == nil { entry.id = UUID() }
+            try Self.commit(context)
+            try requireLog(target, in: context)
+            let before = moved
+            for entry in entries where entry.id.map({ known.insert($0).inserted }) ?? true {
+                let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
+                copy.id = entry.id ?? copy.id
+                // As stored: a kind this version doesn't know would become a note.
+                (copy.kindRaw, copy.sideRaw, copy.diaperRaw) = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
+                // Its own bytes: Core Data may hand out the file that goes with `local`.
+                copy.photo = entry.photo?.withUnsafeBytes { Data($0) }
+                copy.startedAt = entry.startedAt
+                copy.createdAt = entry.createdAt
+                copy.deviceID = entry.deviceID
+                moved += 1
+            }
+            if target.birthDate == nil { target.birthDate = local.birthDate }
+            try Self.commit(context)
+            // From here on the shared log is the one to go on with.
+            if wasSelected { Prefs.selectedBabyID = target.id }
+            return moved > before
+        }
+        while try copyTheRest() {}
         defer { didChangeEntries(for: target, in: context) }
+        try endLeftovers(in: target, in: context)
+        rememberMerge(of: local, into: target)
         context.delete(local)
         try Self.commit(context)
         return moved
+    }
+
+    /// The partner can delete the log while it is still being written to here,
+    /// and what goes into it then is on no screen. The object can't say so; only
+    /// a fetch asks the store.
+    func requireLog(_ baby: Baby, in context: NSManagedObjectContext) throws {
+        guard try context.fetch(Baby.request()).contains(baby) else { throw LogbookError.logGone }
+    }
+
+    /// With two logs in one, a timer left open in either can be behind a newer
+    /// one. 1.1.1 takes every open one for going on now, and would end it now.
+    private func endLeftovers(in baby: Baby, in context: NSManagedObjectContext) throws {
+        let open = try openTimers(.sleep, for: baby, in: context) + openTimers(.nursing, for: baby, in: context)
+        let ends = open.map { $0.openTimer(now: .now) }
+        for (entry, timer) in zip(open, ends) {
+            guard let timer, !timer.isRunning else { continue }
+            if entry.kind == .nursing { finishNursing(entry, at: timer.end) } else { entry.endedAt = timer.end }
+        }
+        try Self.commit(context)
+    }
+
+    // MARK: Logs that were merged away
+
+    private static let mergedKey = "merge.into"
+
+    /// A tap can wait in the watch's queue for hours, with the old log's id on it.
+    private func rememberMerge(of local: Baby, into target: Baby) {
+        guard let old = local.id?.uuidString, let new = target.id?.uuidString else { return }
+        let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) ?? [:]
+        Prefs.defaults.set(merged.merging([old: new]) { $1 }, forKey: Self.mergedKey)
+    }
+
+    /// The baby with this id, or the one its log was merged into on this phone.
+    private func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
+        let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]
+        var id = id
+        for _ in 0...merged.count {
+            if let baby = babies.first(where: { $0.id == id }) { return baby }
+            guard let next = merged[id.uuidString].flatMap(UUID.init(uuidString:)) else { return nil }
+            id = next
+        }
+        return nil
     }
 
     /// The id of every entry in one baby's log, without reading the entries.
@@ -701,7 +759,7 @@ final class Logbook: @unchecked Sendable {
             guard !babies.isEmpty else { throw LogbookError.notSetUp }
             let baby: Baby
             if let babyID {
-                guard let named = babies.first(where: { $0.id == babyID }) else { throw LogbookError.notSetUp }
+                guard let named = self.baby(babyID, among: babies) else { throw LogbookError.notSetUp }
                 baby = named
             } else if babies.count > 1, Prefs.selectedBabyID == nil {
                 throw LogbookError.ambiguous
