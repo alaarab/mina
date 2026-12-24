@@ -193,18 +193,22 @@ final class UpdateFrom111Tests: XCTestCase {
         XCTAssertEqual(FeedAlarm.gapMinutes, 150)
         XCTAssertEqual(Prefs.defaults.object(forKey: NightMode.key) as? Bool, false)
         XCTAssertEqual(PartnerAlerts.alertsPostedRecently(now: now), 1)
+        XCTAssertEqual(Prefs.defaults.string(forKey: Changelog.seenKey), "1.1.1")
         let camera = try JSONDecoder().decode(NanitBaby.self, from: XCTUnwrap(Prefs.defaults.data(forKey: "nanit.baby")))
         XCTAssertEqual([camera.uid, camera.name, camera.cameraUID], ["abc123", "Mina", "cam9"])
     }
 
     @MainActor
-    func testTheCameraAndWhatOnlyTheAppReadsAreKept() {
+    func testTheCameraStaysLinked() {
         let camera = NanitSync()
         XCTAssertEqual(camera.baby?.uid, "abc123")
         XCTAssertEqual(camera.lastSync, Date(timeIntervalSince1970: 1_780_074_000))
         XCTAssertEqual(camera.seenTypes, ["SLEEP"])
+    }
+
+    @MainActor
+    func testAnswersAreStillReadAloud() {
         XCTAssertEqual(Prefs.defaults.object(forKey: Speaker.key) as? Bool, true)
-        XCTAssertEqual(Prefs.defaults.string(forKey: WhatsNew.seenKey), "1.1.1")
     }
 }
 

@@ -44,6 +44,7 @@ SIMULATOR_ONLY = {
     },
     'MinaTests/PhotoUndoOnDiskTests.swift': 'opens a store file',
     'MinaTests/StoreRetryTests.swift': 'opens a store file',
+    'MinaTests/UpdateFrom111Tests.swift': {'func testAnswersAreStillReadAloud(': 'asks the voice'},
 }
 
 repo = Path(__file__).resolve().parent.parent
