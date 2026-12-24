@@ -25,16 +25,24 @@ enum Shifts {
         !Prefs.yourName.isEmpty && name.trimmingCharacters(in: .whitespaces).lowercased() == Prefs.yourName.lowercased()
     }
 
-    /// By name as well as by phone: on a new phone the id is new too.
-    private static func isMine(_ block: ShiftBlock) -> Bool {
-        block.deviceID == Prefs.deviceID || isMyName(block.name)
+    /// A phone without a name signs as "Me", which 1.1.1 shows as it is. On any
+    /// other phone that is nobody's name, not even of a parent who typed "Me".
+    static func isUnnamed(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name.lowercased() == unnamed.lowercased()
     }
+
+    /// By name as well as by phone: on a new phone the id is new too.
+    private static func isMe(_ deviceID: String?, _ name: String) -> Bool {
+        deviceID == Prefs.deviceID || !isUnnamed(name) && isMyName(name)
+    }
+
+    private static func isMine(_ block: ShiftBlock) -> Bool { isMe(block.deviceID, block.name) }
 
     /// This parent tapped "I'm on", here or on another phone of theirs. By name
     /// too, like the blocks: tapped on a phone since replaced, it rang nowhere.
     static func tookOver(_ baby: Baby) -> Bool {
-        guard let device = baby.onDutyDeviceID else { return false }
-        return device == Prefs.deviceID || isMyName(baby.onDutyName ?? "")
+        baby.onDutyDeviceID != nil && isMe(baby.onDutyDeviceID, baby.onDutyName ?? "")
     }
 
     /// The block covering `date`, if any.
@@ -63,7 +71,31 @@ enum Shifts {
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
-        if let name = baby.onDutyName, baby.onDutyDeviceID != nil { return name }
-        return scheduled(for: baby, at: date)?.name
+        onDutyName(for: baby, at: date).map { $0.isEmpty ? "Your partner" : $0 }
+    }
+
+    /// Who is on: nil for nobody, and empty for another phone without a name.
+    static func onDutyName(for baby: Baby, at date: Date = .now) -> String? {
+        if let device = baby.onDutyDeviceID { return name(baby.onDutyName ?? "", on: device) }
+        return scheduled(for: baby, at: date).map { name($0.name, on: $0.deviceID) }
+    }
+
+    private static func name(_ name: String, on deviceID: String?) -> String {
+        deviceID != Prefs.deviceID && isUnnamed(name) ? "" : name
+    }
+
+    // MARK: Is there anybody else
+
+    /// How long a phone that logs nothing is still taken for a parent's.
+    private static let partnerSpan: TimeInterval = 14 * 86_400
+
+    /// Whether her log shows a second parent. This one's old phone isn't one.
+    static func hasPartner(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        if blocks(for: baby).contains(where: { !isMine($0) }) { return true }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND deviceID != %@ AND startedAt >= %@",
+                                        baby, Prefs.deviceID, now.addingTimeInterval(-partnerSpan) as NSDate)
+        request.fetchLimit = 50
+        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") }
     }
 }

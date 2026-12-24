@@ -39,8 +39,8 @@ final class FeedAlarmPlanTests: XCTestCase {
     }
 
     func testQuietCountsWhenItWouldRing() {
-        XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.quietThen = true }, armed: armed, now: after(1)), .clear)
-        XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.quietNow = true }, armed: armed, now: after(1)), .keep,
+        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: after(1), isQuiet: { $0 == self.due }), .clear)
+        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: after(1), isQuiet: { $0 <= self.after(60) }), .keep,
                        "quiet for an hour now says nothing about an alarm due in three")
         XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: .init(feed: feed), now: after(30)), .arm(due), "quiet ended early")
     }
@@ -58,7 +58,7 @@ final class FeedAlarmPlanTests: XCTestCase {
         let snoozing = after(185)
         XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing), .keep)
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.due = self.after(200) }, armed: armed, now: snoozing), .keep, "even as the prediction moves")
-        XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.quietNow = true }, armed: armed, now: snoozing), .clear)
+        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing, isQuiet: { $0 == snoozing }), .clear)
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.onDutyThen = false }, armed: armed, now: snoozing), .clear)
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.feed = snoozing; $0.due = self.after(365) }, armed: armed, now: snoozing), .arm(after(365)))
     }

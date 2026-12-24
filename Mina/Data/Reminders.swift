@@ -33,14 +33,19 @@ enum Reminders {
     /// would come again with every change to the log, or not at all.
     private static func last(for babyID: String, now: Date) -> FeedAlarmPlan.Armed {
         let stored = Prefs.defaults.dictionary(forKey: "\(lastKey).\(babyID)") ?? [:]
-        let date = stored["date"] as? Date, partners = stored["partners"] as? Bool ?? false
-        return .init(feed: stored["feed"] as? Date, ringsAt: date, isScheduled: date.map { $0 > now } ?? false, isBackup: partners, wasPartners: partners)
+        let date = stored["date"] as? Date
+        let came = date.map { $0 <= now } ?? false
+        // One that has come is like an alarm that was stopped: once is enough.
+        return .init(feed: stored["feed"] as? Date, entry: stored["entry"] as? String, ringsAt: date, isScheduled: date != nil && !came, isBackup: stored["isBackup"] as? Bool ?? false,
+                     turn: (stored["turn"] as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)), isDismissed: came)
     }
 
-    private static func remember(_ baby: FeedAlerts.Outlook, date: Date?) {
-        var stored: [String: Any] = ["partners": !baby.reminderNeed.onDutyThen]
+    private static func remember(_ baby: FeedAlerts.Outlook, date: Date?, isBackup: Bool, turn: FeedAlarmPlan.Turn?) {
+        var stored: [String: Any] = ["isBackup": isBackup]
         stored["feed"] = baby.reminderNeed.feed
+        stored["entry"] = baby.reminderNeed.entry
         stored["date"] = date
+        stored["turn"] = turn?.rawValue
         let key = "\(lastKey).\(baby.babyID)"
         if !NSDictionary(dictionary: Prefs.defaults.dictionary(forKey: key) ?? [:]).isEqual(to: stored) { Prefs.defaults.set(stored, forKey: key) }
     }
@@ -50,26 +55,26 @@ enum Reminders {
     /// By the alarm's own rules. For a feed due in the partner's shift it comes
     /// later: iCloud may not have reached their phone. An alarm on this phone
     /// backs up by itself.
-    private static func feedDate(for baby: FeedAlerts.Outlook, last: FeedAlarmPlan.Armed, alarmRings: Bool, now: Date) -> Date? {
-        guard feedRemindersOn, baby.reminder != nil, baby.reminderNeed.onDutyThen || !alarmRings else { return nil }
-        switch FeedAlarmPlan.step(for: baby.reminderNeed, armed: last, now: now) {
-        case .arm(let date): return date
-        case .keep: return last.ringsAt.flatMap { $0 > now ? $0 : nil }
-        case .clear: return nil
-        }
-    }
-
     static func feedRequest(for baby: FeedAlerts.Outlook, alarmRings: Bool = FeedAlarm.canRing, now: Date = .now) -> UNNotificationRequest? {
-        let date = feedDate(for: baby, last: last(for: baby.babyID, now: now), alarmRings: alarmRings, now: now)
-        remember(baby, date: date)
-        guard let date, let prediction = baby.reminder else { return nil }
+        let last = last(for: baby.babyID, now: now)
+        let turn = FeedAlarmPlan.turn(for: baby.reminderNeed, armed: last, now: now)
+        let isBackup = turn?.isBackup ?? false
+        let isWanted = feedRemindersOn && baby.reminder != nil && !(isBackup && alarmRings)
+        switch isWanted ? FeedAlarmPlan.step(for: baby.reminderNeed, armed: last, now: now) : .clear {
+        case .keep: remember(baby, date: last.ringsAt, isBackup: last.isBackup, turn: turn)
+        case .clear: remember(baby, date: nil, isBackup: isBackup, turn: turn)
+        case .arm(let date): remember(baby, date: date, isBackup: isBackup, turn: turn)
+        }
+        let next = self.last(for: baby.babyID, now: now)
+        guard next.isScheduled, let date = next.ringsAt, let prediction = baby.reminder else { return nil }
         let content = UNMutableNotificationContent()
         content.title = "\(baby.babyName) is probably getting hungry"
         content.body = "Last feed was \(Format.duration(prediction.interval + date.timeIntervalSince(prediction.expectedAt))) ago, going by \(prediction.basis)."
-        if !baby.reminderNeed.onDutyThen {
+        if next.isBackup {
             let partner = baby.reminderNeed.partner ?? ""
             content.title = "No feed logged for \(baby.babyName) yet"
-            content.body = "It's \(partner.isEmpty ? "your partner" : partner)'s shift, and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case their phone hasn't heard."
+            let whose = next.turn == .handedOff ? "You handed off" : "It's \(partner.isEmpty ? "your partner" : partner)'s shift"
+            content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn == .handedOff ? "your partner's" : "their") phone hasn't heard."
         }
         content.sound = .default
         content.threadIdentifier = "reminders"
