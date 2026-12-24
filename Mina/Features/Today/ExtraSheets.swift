@@ -8,7 +8,9 @@ struct ExtraSheet: View {
     let onSave: (EntryDraft) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var when = Date.now
+    @State private var opened = Date.now
+    /// Nil until a time is picked.
+    @State private var chosen: Date?
     @State private var note = ""
     @State private var amount: Double
     @State private var side: NursingSide = .both
@@ -107,7 +109,8 @@ struct ExtraSheet: View {
                     EmptyView()
                 }
                 Section {
-                    DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
+                    DatePicker(kind == .tummyTime ? "Started" : "When", selection: Binding(get: { start }, set: { chosen = $0 }),
+                               in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }
@@ -123,11 +126,15 @@ struct ExtraSheet: View {
         }
     }
 
+    /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
+    private var length: TimeInterval { kind == .tummyTime ? Double(minutes) * 60 : 0 }
+    private var start: Date { EntryInput.finishedStart(chosen, length: length, now: chosen == nil ? opened : .now) }
+
     private var lengthUnit: String { bodyUnit.isImperial ? "in" : "cm" }
     private var isFever: Bool { Measure.celsius(fromDisplay: temperature, unit: bodyUnit) >= 38 }
 
     private func save() {
-        var draft = EntryDraft(kind: kind, startedAt: when)
+        var draft = EntryDraft(kind: kind, startedAt: start)
         draft.note = note
         switch kind {
         case .pumping:
@@ -144,7 +151,7 @@ struct ExtraSheet: View {
         case .medicine:
             draft.label = [medicine, dose].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .tummyTime:
-            draft.endedAt = when.addingTimeInterval(Double(minutes) * 60)
+            draft.endedAt = start.addingTimeInterval(length)
         case .temperature:
             draft.temperatureC = Measure.celsius(fromDisplay: temperature, unit: bodyUnit)
         default:

@@ -123,8 +123,13 @@ struct NursingSheet: View {
     @State private var manual = false
     @State private var side: NursingSide = Prefs.suggestedNursingSide
     @State private var minutes = 15
-    @State private var when = Date.now
+    @State private var opened = Date.now
+    /// Nil until a time is picked: "already done" means she just finished.
+    @State private var chosenStart: Date?
     @State private var note = ""
+
+    private var length: TimeInterval { Double(minutes) * 60 }
+    private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
 
     var body: some View {
         NavigationStack {
@@ -167,7 +172,8 @@ struct NursingSheet: View {
                     }
 
                     VStack(spacing: 12) {
-                        DatePicker("Started", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("Started", selection: Binding(get: { start }, set: { chosenStart = $0 }),
+                                   in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
                             .font(.mina(.body))
                         Divider()
                         TextField("Note (optional)", text: $note).font(.mina(.body))
@@ -236,9 +242,9 @@ struct NursingSheet: View {
     }
 
     private func save() {
-        var draft = EntryDraft(kind: .nursing, startedAt: when)
+        var draft = EntryDraft(kind: .nursing, startedAt: start)
         draft.side = side
-        draft.endedAt = when.addingTimeInterval(Double(minutes) * 60)
+        draft.endedAt = start.addingTimeInterval(length)
         draft.note = note
         onSave(draft)
         dismiss()
