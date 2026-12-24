@@ -161,6 +161,7 @@ private struct TodayContent: View {
                                 statsRow(day)
                                 goalsCard(day)
                                 quickLog(day)
+                                idea(day)
                             }
                             .frame(maxWidth: .infinity)
                             timeline(day)
@@ -175,6 +176,7 @@ private struct TodayContent: View {
                             goalsCard(day)
                             quickLog(day)
                             timeline(day)
+                            idea(day)
                         }
                     }
                 }
@@ -548,6 +550,21 @@ private struct TodayContent: View {
                     EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: delete,
                               questions: day.questions, onAsk: { asked = $0 })
                 }
+            }
+        }
+    }
+
+    /// Below everything about feeding, sleep and alarms, and not there at all
+    /// while any of it needs her parents.
+    @ViewBuilder
+    private func idea(_ day: Day) -> some View {
+        let isAlarmWaiting = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) != nil
+            || FeedAlarmSlot.known.contains { $0 != baby.id?.uuidString && FeedAlarmSlot(babyID: $0).dismissedAt != nil }
+        // The next feed isn't shown while she sleeps past it.
+        if DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
+                             goals: day.goals, entries: Array(entries), now: now) {
+            DailyIdeaLine(baby: baby, now: now) {
+                offerUndo("Idea of the day turned off") { Prefs.defaults.set(true, forKey: DailyIdea.onKey) }
             }
         }
     }
