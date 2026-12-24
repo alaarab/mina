@@ -74,6 +74,7 @@ enum MonthGrid {
 struct CalendarView: View {
     @ObservedObject var baby: Baby
 
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var shown = MonthGrid.Day(.now)
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -100,7 +101,7 @@ struct CalendarView: View {
                 }
             }
             .minaCanvas()
-            .navigationTitle("Calendar")
+            .navigationTitle(baby.title("Calendar", of: babies.count))
             .navigationDestination(isPresented: $showingHistory) { HistoryView(baby: baby) }
             .onAppear {
                 if let back = DebugLaunch.argument("-months-back").flatMap(Int.init), back > 0 { shift(-back) }

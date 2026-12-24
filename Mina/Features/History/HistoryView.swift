@@ -48,12 +48,15 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     }
 
     /// One friendly line with the obvious next step. After a search it says where
-    /// that looked: History opened from the Feeds tile has no medicine in it.
-    func emptyText(query: String) -> String {
+    /// that looked: History opened from the Feeds tile has no medicine in it, and
+    /// with two babies the dose can be in the other one's log. `name` is whose log
+    /// this is, when there is another.
+    func emptyText(query: String, name: String?) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
-            return self == .all ? "Nothing matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it."
-                : "Nothing under \(title) matches “\(trimmed)”. Tap All to search everything."
+            let place = name.map { " in \($0)'s log" } ?? ""
+            return self == .all ? "Nothing\(place) matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it."
+                : "Nothing under \(title)\(place) matches “\(trimmed)”. Tap All to search everything."
         }
         switch self {
         case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
@@ -71,6 +74,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
 struct HistoryView: View {
     @ObservedObject var baby: Baby
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var filter: HistoryFilter
     @State private var query = DebugLaunch.argument("-history-query") ?? ""
 
@@ -88,13 +92,13 @@ struct HistoryView: View {
             }
             .background(MinaTheme.canvas)
             UndoableDeletes(baby: baby) { delete in
-                HistoryList(baby: baby, filter: filter, query: query, onDelete: delete)
+                HistoryList(baby: baby, name: babies.count > 1 ? baby.displayName : nil, filter: filter, query: query, onDelete: delete)
                     .id("\(filter.rawValue)|\(query)")
                     .readableWidth()
             }
         }
         .minaCanvas()
-        .navigationTitle("History")
+        .navigationTitle(baby.title("History", of: babies.count))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes, medicine, who logged it…")
     }
@@ -127,6 +131,7 @@ struct HistoryView: View {
 
 private struct HistoryList: View {
     @ObservedObject var baby: Baby
+    let name: String?
     let filter: HistoryFilter
     let query: String
     let onDelete: (LogEntry) -> Void
@@ -139,8 +144,9 @@ private struct HistoryList: View {
     @State private var shown = Self.page
     private static let page = 300
 
-    init(baby: Baby, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
+    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
         _baby = ObservedObject(wrappedValue: baby)
+        self.name = name
         self.filter = filter
         self.query = query
         self.onDelete = onDelete
@@ -162,7 +168,7 @@ private struct HistoryList: View {
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
         return List {
             if entries.isEmpty {
-                Text(filter.emptyText(query: query))
+                Text(filter.emptyText(query: query, name: name))
                     .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
