@@ -39,7 +39,7 @@ final class TummyTimeTrendTests: XCTestCase {
         try log(.tummyTime, at(19, 23, 58), minutes: 6)
         try log(.tummyTime, at(20, 9), minutes: nil)
         let stats = TrendMath.stats(entries: logbook.entries(for: baby, from: .distantPast, in: context), days: 4, now: try at(20), calendar: calendar)
-        XCTAssertEqual(stats.map(\.tummySeconds), [11.5 * 60, 0, 6 * 60, 0], "past midnight it stays with the day it began; one with no length adds nothing")
+        XCTAssertEqual(stats.map(\.tummySeconds), [11.5 * 60, 0, 6.0 * 60, 0], "past midnight it stays with the day it began; one with no length adds nothing")
     }
 
     func testTummyTimeAloneIsNotADayOfLogging() throws {
