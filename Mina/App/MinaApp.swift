@@ -34,6 +34,7 @@ struct MinaApp: App {
         // Before anything that can log: a tap from the watch may be waiting.
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
+            FirstBottle.match(baby, in: context)
             WeeklyDigest.schedule(in: context)
             VisitReminders.entryLogged()
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
@@ -181,7 +182,7 @@ struct RootView: View {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
                 MainTabs(baby: baby).id(baby.objectID)
                     .onChange(of: baby.id, initial: true) { _, id in Prefs.shownBabyID = id }
-                    .task { LogUnits.match(baby, in: context) }
+                    .task { LogUnits.match(baby, in: context); FirstBottle.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
                     .task { WeeklyDigest.schedule(in: context) }
                     .task { CareTimerActivities.refresh() }
