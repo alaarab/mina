@@ -11,7 +11,7 @@ Website and privacy policy: https://alaarab.github.io/mina/ · App Store listing
 
 ## Build
 
-Needs Xcode 16+, [XcodeGen](https://github.com/yonaslabs/XcodeGen) and a paid
+Needs Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and a paid
 Apple Developer team (CloudKit needs one). Put your team in `Local.xcconfig`:
 
 ```sh
@@ -157,11 +157,19 @@ week. Built on the phone from the log. Toggle in Settings → Notifications.
 The sparkles button on Today and Trends opens a chat that answers questions
 about her log ("is she eating enough for her age?", "how did she sleep this
 week?") using Apple's on-device Foundation Models on iOS 26 with Apple
-Intelligence. It sees her age, the stage guidance, two weeks of totals and the
-latest entries; nothing leaves the phone. Follow-up questions keep context.
+Intelligence. For each question it reads the log afresh: her age, the stage
+guidance, your targets, two weeks of totals (today marked as unfinished, days
+nobody logged marked as such) and the latest entries, temperatures, medicine and
+notes. Nothing leaves the phone. Follow-up questions keep the last few turns.
+
+A question about a warning sign (fever, breathing, color, waking, vomiting, wet
+diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
+above the answer, word for word, even if the model fails or refuses. The matching
+is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
+
 Tap the mic to dictate (on-device speech recognition only) and the speaker to
-have answers read aloud; with the speaker on, a dictated question sends itself,
-so it works hands-free.
+have answers read aloud; with the speaker on, tapping the mic again to finish
+sends the question too.
 
 ## More than one baby
 
@@ -215,8 +223,6 @@ continues until the third birthday; custom targets stay saved until you change t
 Growth logging continues, with WHO girls' percentiles only through 24 months.
 All logging, family features, search and export remain available at later ages.
 Calendar arrows can reach older months beyond the 24-month quick-jump menu.
-
-See [the age-support audit and validation notes](docs/AGE-SUPPORT.md).
 
 ## Nanit (off in App Store builds)
 
