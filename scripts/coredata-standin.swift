@@ -76,6 +76,7 @@ open class NSManagedObject: NSObject {
     fileprivate var values: [String: Any]
     fileprivate var changed: Set<String> = []
     fileprivate var isInserted: Bool
+    var hasChanges: Bool { isInserted || isDeleted || !changed.isEmpty }
 
     public required init(entity: NSEntityDescription, insertInto context: NSManagedObjectContext?) {
         objectID = NSManagedObjectID(entity)
@@ -118,7 +119,7 @@ open class NSManagedObjectContext: NSObject {
 
     init(concurrencyType: NSManagedObjectContextConcurrencyType) {}
 
-    var hasChanges: Bool { registered.contains { $0.isInserted || $0.isDeleted || !$0.changed.isEmpty } }
+    var hasChanges: Bool { registered.contains(where: \.hasChanges) }
 
     func assign(_ object: NSManagedObject, to store: NSPersistentStore) { object.objectID.persistentStore = store }
 
@@ -131,6 +132,7 @@ open class NSManagedObjectContext: NSObject {
     }
 
     func save() throws {
+        guard hasChanges else { return }
         for object in registered where object.isDeleted {
             object.objectID.persistentStore?.rows.removeAll { $0.id == object.objectID }
             forget(object)
@@ -152,6 +154,7 @@ open class NSManagedObjectContext: NSObject {
             object.isInserted = false
             object.changed = []
         }
+        NotificationCenter.default.post(name: .NSManagedObjectContextDidSave, object: self)
     }
 
     func rollback() {
@@ -161,6 +164,7 @@ open class NSManagedObjectContext: NSObject {
     }
 
     func refreshAllObjects() { catchUp() }
+    func mergeChanges(fromContextDidSave notification: Notification) { catchUp() }
     func refresh(_ object: NSManagedObject, mergeChanges: Bool) {
         if !mergeChanges { object.changed = [] }
         catchUp()
@@ -201,7 +205,7 @@ open class NSManagedObjectContext: NSObject {
 
     func performAndWait<T>(_ work: () throws -> T) rethrows -> T { try work() }
     func perform(_ work: @escaping () -> Void) { work() }
-    func perform<T>(_ work: @escaping () throws -> T) async throws -> T { try work() }
+    func perform<T>(_ work: @escaping () throws -> T) async rethrows -> T { try work() }
 
     /// Takes in what other contexts have saved, except over changes made here.
     /// The app's view context does this by itself, a moment later.
@@ -242,6 +246,7 @@ final class NSPersistentCloudKitContainer {
         return context
     }
     func canUpdateRecord(forManagedObjectWith id: NSManagedObjectID) -> Bool { true }
+    func fetchShares(matching ids: [NSManagedObjectID]) throws -> [NSManagedObjectID: CKShare] { [:] }
 }
 
 // MARK: Fetching
