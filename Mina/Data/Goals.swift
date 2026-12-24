@@ -136,7 +136,9 @@ enum Goals {
     }
 
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+    /// `sleepBefore` is the sleep logged on each day of the week before, from
+    /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, custom: custom, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays)
         // On the day logging begins, only the hours since then can be judged.
@@ -187,9 +189,14 @@ enum Goals {
         }
         if let target = t[.sleep] {
             let v = summary.sleepSeconds / 3600
-            // No sleep at all means nobody timed it, which says nothing about her.
-            let s: Goal.Status = v > 0 ? status(v, target) : .onTrack
-            let detail = v > 0 ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))" : "none logged yet · \(VolumeUnit.trim(target))h goal"
+            // No sleep at all means nobody timed it, which says nothing about her. One
+            // nap says as little in a family that writes down naps or nights and not both:
+            // two thirds of the goal, on three days of the week before, is all of it.
+            // The share is ours; three days is what the digest asks for a daily number.
+            let isLogged = v > 0 && (v >= target || sleepBefore.map { $0.filter { $0 / 3600 >= target * 2 / 3 }.count >= 3 } ?? true)
+            let s: Goal.Status = isLogged ? status(v, target) : .onTrack
+            let detail = isLogged ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))"
+                : "\(v > 0 ? "\(Format.duration(summary.sleepSeconds)) logged" : "none logged yet") · \(VolumeUnit.trim(target))h goal"
             goals.append(Goal(kind: .sleep, title: "Sleep", value: v, target: target, unit: "h", status: s, detail: detail))
         }
         if let limit = t[.feedGap] {

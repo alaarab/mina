@@ -589,6 +589,18 @@ final class Logbook: @unchecked Sendable {
         return ((try? context.count(for: request)) ?? 1) > 0
     }
 
+    /// How much sleep was logged on each of the seven days before today, oldest
+    /// first. Nil when the log can't be read.
+    func sleepBefore(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> [TimeInterval]? {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now)
+        func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        let request = LogEntry.request()
+        // From a day earlier, for the night that runs into the first of them.
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, EntryKind.sleep.rawValue, day(8) as NSDate)
+        guard let sleeps = try? context.fetch(request) else { return nil }
+        return (1...7).reversed().map { DaySummary(entries: sleeps, day: day($0), now: now, calendar: calendar).sleepSeconds }
+    }
+
     func lastDirtyDiaper(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND diaperRaw IN %@", baby, EntryKind.diaper.rawValue, [DiaperKind.dirty.rawValue, DiaperKind.both.rawValue])
