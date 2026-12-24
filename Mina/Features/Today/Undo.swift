@@ -57,6 +57,10 @@ struct UndoBar: View {
 
 /// Everything needed to log a deleted entry again as the one it was: same id,
 /// same author, so exports and "by Mom" don't notice.
+///
+/// Make it before the delete. Core Data keeps a full picture in a file beside
+/// the store, may read it only when the bytes are used, and removes the file
+/// with the entry, so this takes a copy of its own.
 struct DeletedEntry {
     let draft: EntryDraft
     let id: UUID?
@@ -66,7 +70,9 @@ struct DeletedEntry {
     fileprivate let raw: (kind: String?, side: String?, diaper: String?)
 
     init(_ entry: LogEntry) {
-        draft = EntryDraft(entry: entry)
+        var draft = EntryDraft(entry: entry)
+        if let photo = draft.photo { draft.photo = EntryPhoto(full: photo.full.withUnsafeBytes { Data($0) }, thumb: photo.thumb) }
+        self.draft = draft
         raw = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
         id = entry.id
         createdAt = entry.createdAt
