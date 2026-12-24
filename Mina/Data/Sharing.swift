@@ -221,12 +221,7 @@ extension SharingEnded {
                     guard isHere, let shares = try? persistence.container.fetchShares(matching: [baby.objectID]) else { return nil }
                     return Others(shares[baby.objectID])
                 }, isOnThisAccount: { phone in
-                    // iCloud gives this account's own entries a stand-in name. Another
-                    // name is another account's only next to one of those.
-                    guard let theirs = account(of: phone) else { return nil }
-                    if theirs == CKCurrentUserDefaultName { return true }
-                    guard let ours = account(of: Prefs.deviceID) else { return nil }
-                    return ours == theirs ? true : ours == CKCurrentUserDefaultName ? false : nil
+                    isOneAccount(account(of: Prefs.deviceID), account(of: phone), thisAccount: CKCurrentUserDefaultName)
                 })
             } catch { NSLog("shifts after sharing: \(error)") }
         }

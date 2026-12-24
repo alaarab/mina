@@ -99,6 +99,17 @@ final class SharingEndedTests: XCTestCase {
         XCTAssertEqual(names, ["Ala"])
     }
 
+    func testTwoNamesAreTwoAccountsOnlyNextToThisOnesStandIn() {
+        func isOne(_ ours: String?, _ theirs: String?) -> Bool? { SharingEnded.isOneAccount(ours, theirs, thisAccount: "own") }
+        XCTAssertEqual(isOne("own", "_kiley"), false)
+        for (ours, theirs) in [("own", "own"), (nil, "own"), ("_ala", "own"), ("_ala", "_ala")] as [(String?, String)] {
+            XCTAssertEqual(isOne(ours, theirs), true, "\(ours ?? "nothing") and \(theirs)")
+        }
+        for (ours, theirs) in [("own", nil), (nil, nil), (nil, "_kiley"), ("_ala", "_kiley")] as [(String?, String?)] {
+            XCTAssertNil(isOne(ours, theirs), "\(ours ?? "nothing") and \(theirs ?? "nothing")")
+        }
+    }
+
     func testNothingIsClearedOnAGuess() async throws {
         try plan([mine, kileys])
         XCTAssertFalse(try look(nil, sameAccount: ["kileys-phone": false]), "the share couldn't be read")
