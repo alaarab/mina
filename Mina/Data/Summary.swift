@@ -26,8 +26,10 @@ struct DaySummary {
     var pumpedML = 0.0
     var lastFeedAt: Date?
     /// When the log starts to cover this day, if not from its beginning: the
-    /// first entry on the day Mina was installed, or now while there is none.
-    /// Needs entries from the day before to tell; nil means the whole day.
+    /// first entry on the day Mina was installed, or on the first one back after
+    /// a day nobody logged; now while there is none. Needs entries from the day
+    /// before to tell, and looks no further back, since some screens fetch no
+    /// more than that. Nil means the whole day.
     var coveredFrom: Date?
 
     init() {}
@@ -37,11 +39,12 @@ struct DaySummary {
         // Not start plus a day: where the clocks change at midnight a day can
         // begin at 1 AM, and adding one lands an hour into the next.
         let end = calendar.dateInterval(of: .day, for: day)?.end ?? start.addingTimeInterval(86_400)
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: start).map(calendar.startOfDay(for:)) ?? start
         var asleep: [(from: Date, to: Date)] = []
         var began = now
         for entry in entries {
             guard let startedAt = entry.startedAt else { continue }
-            if entry.kind.isCounted { began = min(began, startedAt) }
+            if entry.kind.isCounted, startedAt >= dayBefore { began = min(began, startedAt) }
             let inDay = startedAt >= start && startedAt < end
             switch entry.kind {
             case .bottle:

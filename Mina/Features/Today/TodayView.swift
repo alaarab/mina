@@ -104,9 +104,8 @@ private struct TodayContent: View {
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, answered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, nextFeed: FeedPrediction?, answered: String, now: Date) {
             let all = Array(entries)
-            var feedTimes: [Date] = []
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
             // latest one and nothing needs sorting afterwards.
@@ -116,7 +115,6 @@ private struct TodayContent: View {
                     if let ended = entry.endedAt, ended > lastWake ?? .distantPast { lastWake = ended }
                 case .bottle, .nursing:
                     if lastFeed == nil { lastFeed = entry }
-                    if let at = entry.startedAt { feedTimes.append(at) }
                 default:
                     break
                 }
@@ -126,7 +124,7 @@ private struct TodayContent: View {
             let ageDays = baby.ageDays(on: now)
             summary = DaySummary(entries: all, day: now, now: now)
             stage = baby.guideStage(on: now)
-            feedPrediction = Predictor.nextFeed(feedTimes: feedTimes, stage: stage, now: now)
+            feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: all.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams ?? weightGrams, now: now)
             sections = TodayLog.days(all, now: now)
@@ -149,8 +147,10 @@ private struct TodayContent: View {
         // once here rather than per subview: this runs every minute and on
         // every change, and the old computed properties walked the entries
         // half a dozen times each pass.
-        // Her latest weight rarely changes; the fetch covers only two days, so look it up once per body.
-        let day = Day(entries: entries, baby: baby, weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context), answered: bothHappened, now: now)
+        // The fetch covers only two days: her latest weight is mostly older, and
+        // her rhythm takes nine feeds. Both are looked up once per body.
+        let day = Day(entries: entries, baby: baby, weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context),
+                      nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, now: now)
         NavigationStack {
             ScrollView {
                 Group {
