@@ -56,6 +56,12 @@ enum CareSchedule {
         return fire
     }
 
+    /// The visits there is still time to remind of. Whether one is ticked off
+    /// takes a search of the whole log, so the ones long past aren't asked about.
+    static func upcoming(birthDate: Date, now: Date = .now) -> [(item: Item, fire: Date)] {
+        items.compactMap { item in reminderDate(for: item, birthDate: birthDate, now: now).map { (item, $0) } }
+    }
+
     static var remindersOn: Bool {
         get { Prefs.defaults.bool(forKey: remindersKey) }
         set { Prefs.defaults.set(newValue, forKey: remindersKey) }
@@ -71,8 +77,7 @@ enum CareSchedule {
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         guard remindersOn, let birthDate = baby.birthDate else { return }
 
-        for item in items where !isDone(item, baby: baby, in: context) {
-            guard let fire = reminderDate(for: item, birthDate: birthDate, now: now) else { continue }
+        for (item, fire) in upcoming(birthDate: birthDate, now: now) where !isDone(item, baby: baby, in: context) {
             let content = UNMutableNotificationContent()
             content.title = "\(item.title) is coming up"
             content.body = "For \(baby.displayName): \(item.detail). Confirm timing with her clinician."

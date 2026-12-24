@@ -80,4 +80,15 @@ final class LongLogTests: XCTestCase {
         XCTAssertEqual(try Backup.decode(Data(contentsOf: url)).entries.count, 3)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Mina-log.json"])
     }
+
+    // MARK: After every entry
+
+    /// Each visit is looked up in the whole log. At two years nearly all are past.
+    func testOnlyVisitsStillAheadAreLookedUp() throws {
+        let birthday = try XCTUnwrap(Calendar.current.date(byAdding: .month, value: -25, to: .now))
+        XCTAssertEqual(CareSchedule.upcoming(birthDate: birthday).map(\.item.id), ["checkup-30m", "checkup-36m"])
+        let newborn = CareSchedule.upcoming(birthDate: .now)
+        XCTAssertEqual(newborn.map(\.item.id), CareSchedule.items.dropFirst().map(\.id))
+        for (item, fire) in newborn { XCTAssertEqual(CareSchedule.reminderDate(for: item, birthDate: .now), fire) }
+    }
 }
