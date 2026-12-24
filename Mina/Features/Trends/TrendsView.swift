@@ -112,17 +112,17 @@ struct TrendsView: View {
             StatTiles(columns: showsFood ? 4 : 3) {
                 if showsFood {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                        StatTile(title: "Food", value: value(average.foods), color: EntryKind.solid.color, detail: "meals & snacks logged", expect: nil)
+                        StatTile(title: "Food", value: value(average.foods), color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged", expect: nil)
                     }
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Feeds", value: value(average.feeds), color: MinaTheme.bottle, detail: detail(average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
+                    StatTile(title: "Feeds", value: value(average.feeds), color: MinaTheme.bottleText, detail: detail(average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                    StatTile(title: "Diapers", value: value(average.diapers), color: MinaTheme.diaper, detail: detail(String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
+                    StatTile(title: "Diapers", value: value(average.diapers), color: MinaTheme.diaperText, detail: detail(String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
-                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleep, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
+                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
                 }
             }
             Text(average.days == 0 ? "Averages start after the first full day of logging."
@@ -235,8 +235,9 @@ struct TrendsView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Diapers per day, last 14 days")
             HStack(spacing: 12) {
-                Label("Wet", systemImage: "circle.fill").foregroundStyle(MinaTheme.diaper)
-                Label("Dirty", systemImage: "circle.fill").foregroundStyle(MinaTheme.diaperDirty)
+                // The dots match the bars; the words are the readable shade.
+                Label { Text("Wet").foregroundStyle(MinaTheme.diaperText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaper) }
+                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaperDirty) }
             }
             .font(.mina(.caption2))
         }
@@ -299,7 +300,7 @@ struct TrendsView: View {
                             let percentiles = GrowthStandards.results(for: entry, birthDate: baby.birthDate)
                             if !percentiles.isEmpty {
                                 Text(percentiles.map(\.label).joined(separator: " · "))
-                                    .font(.mina(.caption)).foregroundStyle(MinaTheme.accent)
+                                    .font(.mina(.caption)).foregroundStyle(MinaTheme.accentText)
                             }
                         }
                     }
