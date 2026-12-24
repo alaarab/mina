@@ -2,8 +2,9 @@ import SwiftUI
 import UIKit
 
 /// Why nothing would ring during this phone's own turn. While one parent is on,
-/// the other's alarm stays quiet, and neither phone can see the other's
-/// settings, so the parent whose turn it is has to hear it from their own phone.
+/// the other's alarm is at most a late backup, and neither phone can see the
+/// other's settings, so the parent whose turn it is has to hear it from their
+/// own phone.
 enum ShiftAlarmGap: Equatable {
     case off, blocked, quiet
     /// Before iOS 26, with the reminder notification off as well.
@@ -30,8 +31,8 @@ enum ShiftAlarmGap: Equatable {
 
     var detail: String {
         switch self {
-        case .off, .blocked, .quiet: return "Your partner's alarm won't ring during your shift."
-        case .unsupported: return "Your partner's alarm won't ring during your shift, and this iPhone needs iOS 26 to ring one."
+        case .off, .blocked, .quiet: return "Your partner's alarm won't ring on time during your shift."
+        case .unsupported: return "Your partner's alarm won't ring on time during your shift, and this iPhone needs iOS 26 to ring one."
         }
     }
 }

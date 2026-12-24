@@ -74,7 +74,17 @@ enum FeedAlerts {
         if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: prediction) {
             outlook.alarm.due = due
             outlook.alarm.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
+            outlook.alarm.onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
             outlook.alarm.quietThen = Quiet.isQuiet(at: due)
+            outlook.alarm.isAttended = logbook.lastFeed(for: baby, in: context)?.isFromPartner == false
+            if !outlook.alarm.onDutyThen {
+                outlook.alarm.partner = Shifts.onDutyLabel(for: baby, at: due) ?? ""
+                outlook.alarm.quietThen = Quiet.isQuiet(at: due.addingTimeInterval(FeedAlarmPlan.backupDelay))
+                // Counting the shift she was fed in, not only the one now: the
+                // 1:50 bottle is often logged at 2:10, after the handover.
+                let fed = feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false
+                outlook.alarm.backup = baby.onDutyDeviceID != nil ? .none : outlook.alarm.onDutyNow || fed ? .wanted : .ifArmed
+            }
         }
         if let prediction, Shifts.thisPhoneIsOn(for: baby, at: prediction.expectedAt) { outlook.reminder = prediction }
         return outlook
@@ -83,7 +93,8 @@ enum FeedAlerts {
     private static func reconcile(settingsChanged: Bool) async {
         let now = Date.now
         let context = PersistenceController.shared.newBackgroundContext()
-        guard let current = await context.perform({ outlook(logbook: .shared, in: context, now: now) }) else { return }
+        guard var current = await context.perform({ outlook(logbook: .shared, in: context, now: now) }) else { return }
+        if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) { current.alarm.isAttended = true }
         Reminders.scheduleFeed(current.reminder, babyName: current.babyName, now: now)
         await FeedAlarm.update(for: current.alarm, babyName: current.babyName, settingsChanged: settingsChanged, now: now)
     }

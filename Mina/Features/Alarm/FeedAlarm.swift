@@ -16,6 +16,7 @@ enum FeedAlarm {
     static let dismissedAtKey = "feedAlarmDismissedAt"
     static let armedForKey = "feedAlarmArmedForFeed"      // the last-feed time the current alarm was built from
     static let ringsAtKey = "feedAlarmRingsAt"
+    static let isBackupKey = "feedAlarmIsBackup"          // for a feed due in the partner's shift
     static let blockedKey = "feedAlarmBlocked"            // iOS has alarms turned off for Mina
 
     /// Set when the alarm was dismissed and no feed has been logged since.
@@ -78,6 +79,7 @@ enum FeedAlarm {
             // 1.1.1 and earlier didn't store the time; it was this feed's.
             ringsAt: Prefs.defaults.object(forKey: ringsAtKey) as? Date ?? need.due,
             isScheduled: stored.map { held?.contains($0) ?? true } ?? false,
+            isBackup: Prefs.defaults.bool(forKey: isBackupKey),
             isDismissed: pendingDismissal != nil)
 
         let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
@@ -88,17 +90,18 @@ enum FeedAlarm {
         Prefs.defaults.removeObject(forKey: ringsAtKey)
         Prefs.defaults.set(need.feed, forKey: armedForKey)
         guard case .arm(let date) = step else { return }
+        let title = FeedAlarmPlan.title(babyName: babyName, backupFor: need.onDutyThen ? nil : need.partner ?? "")
         do {
             guard try await manager.requestAuthorization() == .authorized else { return }
             let alert = AlarmPresentation.Alert(
-                title: LocalizedStringResource(stringLiteral: "\(babyName)'s feed"),
+                title: LocalizedStringResource(stringLiteral: title),
                 stopButton: .init(text: "I'm up", textColor: .white, systemImageName: "sun.max.fill"),
                 secondaryButton: .init(text: "Snooze 10 min", textColor: .white, systemImageName: "zzz"),
                 secondaryButtonBehavior: .countdown)
-            let countdown = AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: "Snoozed · \(babyName)'s feed"), pauseButton: nil)
+            let countdown = AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: "Snoozed · \(title)"), pauseButton: nil)
             let attributes = AlarmAttributes<FeedAlarmMetadata>(
                 presentation: AlarmPresentation(alert: alert, countdown: countdown),
-                metadata: FeedAlarmMetadata(babyName: babyName, lastFeedAt: need.feed),
+                metadata: FeedAlarmMetadata(babyName: babyName, lastFeedAt: need.feed, title: title),
                 tintColor: Color(hex: 0xE4826F))
             let configuration = AlarmManager.AlarmConfiguration<FeedAlarmMetadata>(
                 countdownDuration: .init(preAlert: nil, postAlert: 600),
@@ -108,6 +111,7 @@ enum FeedAlarm {
             _ = try await manager.schedule(id: id, configuration: configuration)
             Prefs.defaults.set(id.uuidString, forKey: idKey)
             Prefs.defaults.set(date, forKey: ringsAtKey)
+            Prefs.defaults.set(!need.onDutyThen, forKey: isBackupKey)
         } catch {
             NSLog("feed alarm: \(error)")
         }
