@@ -72,4 +72,17 @@ final class HistoryWordsTests: XCTestCase {
         XCTAssertEqual(try found("photo smile"), [smile])
         XCTAssertEqual(try found("picnic photo"), [picnic])
     }
+
+    // MARK: Nothing found
+
+    /// Opened from the Feeds tile, History shows feeds only. "Nothing matches
+    /// Tylenol" there reads as no dose given.
+    func testNothingFoundSaysWhereItLooked() throws {
+        try log(.medicine) { $0.label = "Tylenol" }
+        try context.save()
+        XCTAssertTrue(try found("tylenol", .feeds).isEmpty)
+        XCTAssertEqual(HistoryFilter.feeds.emptyText(query: " tylenol "), "Nothing under Feeds matches “tylenol”. Tap All to search everything.")
+        XCTAssertEqual(HistoryFilter.all.emptyText(query: "tylenol"), "Nothing matches “tylenol”. Try a word from a note, a medicine name, or who logged it.")
+        XCTAssertTrue(HistoryFilter.feeds.emptyText(query: " ").hasPrefix("No feeds yet."))
+    }
 }

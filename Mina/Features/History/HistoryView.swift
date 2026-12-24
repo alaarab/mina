@@ -46,6 +46,24 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
         }
         return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
     }
+
+    /// One friendly line with the obvious next step. After a search it says where
+    /// that looked: History opened from the Feeds tile has no medicine in it.
+    func emptyText(query: String) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty {
+            return self == .all ? "Nothing matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it."
+                : "Nothing under \(title) matches “\(trimmed)”. Tap All to search everything."
+        }
+        switch self {
+        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
+        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
+        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
+        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
+        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
+        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
+        }
+    }
 }
 
 // MARK: Screen
@@ -144,7 +162,7 @@ private struct HistoryList: View {
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
         return List {
             if entries.isEmpty {
-                Text(emptyText)
+                Text(filter.emptyText(query: query))
                     .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -186,19 +204,5 @@ private struct HistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
-    }
-
-    /// One friendly line with the obvious next step.
-    private var emptyText: String {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty { return "Nothing matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it." }
-        switch filter {
-        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
-        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
-        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
-        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
-        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
-        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
-        }
     }
 }
