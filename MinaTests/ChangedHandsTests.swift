@@ -6,13 +6,14 @@ import XCTest
 /// "I'm on" and "Hand off" move a feed from one parent's phone to the other's,
 /// also after it was due. Ala is on from 9 PM to 2 AM and Kiley until 7, and she
 /// was fed at 12:30, for 3:30.
+@MainActor
 final class ChangedHandsTests: XCTestCase {
     private var logbook: Logbook!
     private var baby: Baby!
     private var alarms: [UUID: Date] = [:]
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         clear()
         FeedAlarm.isOn = true
         FeedAlarm.gapMinutes = 180
@@ -20,7 +21,7 @@ final class ChangedHandsTests: XCTestCase {
         baby = try logbook.createBaby(name: "Mina", birthDate: at(0, 0).addingTimeInterval(-20 * 86_400), in: context)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         clear()
         alarms = [:]
         baby = nil

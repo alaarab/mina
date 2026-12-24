@@ -9,7 +9,7 @@ final class FirstMinutesUITests: XCTestCase {
         app.launch()
 
         let name = app.textFields["Baby's name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "a new install starts with the setup")
+        XCTAssertTrue(name.waitForExistence(timeout: 20), "a new install starts with the setup")
         name.tap()
         name.typeText("Ada\n")
         let start = app.buttons["Start Ada's log"]
@@ -17,23 +17,23 @@ final class FirstMinutesUITests: XCTestCase {
         keep(app.screenshot(), "Setup, with a name")
         start.tap()
 
-        XCTAssertTrue(app.navigationBars["Ada"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Nothing logged yet"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Ada"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Nothing logged yet"].waitForExistence(timeout: 15))
         let bottle = app.buttons["quick-log-bottle"]
         scroll(to: bottle, in: app)
         bottle.tap()
 
         let amount = app.buttons["3 ounces"]
-        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertTrue(amount.waitForExistence(timeout: 15))
         amount.tap()
         app.buttons["Save bottle"].tap()
 
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Bottle, 3 ounces")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
         scroll(to: row, in: app)
         XCTAssertFalse(app.staticTexts["Nothing logged yet"].exists)
         keep(app.screenshot(), "Today, with the first bottle")
         row.tap()
-        XCTAssertTrue(app.navigationBars["Edit bottle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Edit bottle"].waitForExistence(timeout: 15))
     }
 }

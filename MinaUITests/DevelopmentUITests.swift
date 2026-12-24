@@ -32,7 +32,8 @@ final class DevelopmentUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(milestone.frame.height, 44)
         if milestone.value as? String == "not yet" { milestone.tap() }
         let done = expectation(for: NSPredicate(format: "value BEGINSWITH %@", "done"), evaluatedWith: milestone)
-        wait(for: [done], timeout: 5)
+        // Finding the row alone took a busy Mac 12 seconds. The wait ends once it is done.
+        wait(for: [done], timeout: 30)
         keep(app.screenshot(), "Learning & play, a milestone, \(name)")
 
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Tummy time builds strength")).firstMatch

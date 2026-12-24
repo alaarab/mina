@@ -10,15 +10,15 @@ final class LaunchUITests: XCTestCase {
         app.launch()
 
         let later = app.buttons["Later"]
-        XCTAssertTrue(later.waitForExistence(timeout: 8))
+        XCTAssertTrue(later.waitForExistence(timeout: 20))
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "over the sheet it would be lost")
         later.tap()
 
         let alert = app.alerts["Sharing problem"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.waitForExistence(timeout: 15))
         XCTAssertTrue(alert.staticTexts["The invite needs the internet."].exists)
         alert.buttons["OK"].tap()
-        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: alert)], timeout: 5)
+        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: alert)], timeout: 15)
         XCTAssertFalse(alert.waitForExistence(timeout: 2), "said once")
     }
 }

@@ -5,6 +5,7 @@ import XCTest
 
 /// Two babies on one phone: whoever is due first rings first, under her own
 /// name, and nothing done for one touches the other's alarm.
+@MainActor
 final class TwinAlarmTests: XCTestCase {
     /// What iOS would hold.
     private final class Clock {
@@ -26,7 +27,7 @@ final class TwinAlarmTests: XCTestCase {
     private var olivia: Baby!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         clear()
         FeedAlarm.isOn = true
         FeedAlarm.gapMinutes = 180
@@ -36,7 +37,7 @@ final class TwinAlarmTests: XCTestCase {
         Prefs.selectedBabyID = mina.id
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         clear()
         mina = nil
         olivia = nil
