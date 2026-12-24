@@ -4,7 +4,7 @@ import Foundation
 /// as "Mina", "my baby", "the baby" and "our baby", so an example that starts
 /// with another baby's name would not work.
 enum SiriExamples {
-    static func bottle(_ unit: VolumeUnit) -> String { unit == .ounces ? "3 ounces" : "90 milliliters" }
+    static func bottle(_ unit: VolumeUnit) -> String { unit == .ounces ? "2 ounces" : "60 milliliters" }
     static func weight(_ unit: BodyUnit) -> String { unit.isImperial ? "7 pounds 4 ounces" : "3.3 kilograms" }
 
     static func phrases(bottles: VolumeUnit, body: BodyUnit) -> [String] {
