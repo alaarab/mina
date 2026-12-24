@@ -77,6 +77,8 @@ private struct TodayContent: View {
     @State private var lastTap = Date.distantPast
     @State private var undoOffer: UndoOffer?
     @State private var quietTick = 0
+    @AppStorage(DuplicateQuestion.answeredKey, store: Prefs.defaults) private var bothHappened = ""
+    @State private var asked: DuplicateQuestion?
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -98,8 +100,9 @@ private struct TodayContent: View {
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
+        var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weightGrams: Double?, answered: String, now: Date) {
             let all = Array(entries)
             var feedTimes: [Date] = []
             var lastWake: Date?
@@ -125,6 +128,9 @@ private struct TodayContent: View {
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: all.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams ?? weightGrams, now: now)
             sections = TodayLog.days(all, now: now)
+            for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
+                questions[question.pair.second.objectID] = question
+            }
         }
     }
 
@@ -142,7 +148,7 @@ private struct TodayContent: View {
         // every change, and the old computed properties walked the entries
         // half a dozen times each pass.
         // Her latest weight rarely changes; the fetch covers only two days, so look it up once per body.
-        let day = Day(entries: entries, baby: baby, weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context), now: now)
+        let day = Day(entries: entries, baby: baby, weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context), answered: bothHappened, now: now)
         NavigationStack {
             ScrollView {
                 Group {
@@ -208,6 +214,7 @@ private struct TodayContent: View {
             .sheet(isPresented: $asking) {
                 AskView(baby: baby)
             }
+            .sheet(item: $asked) { duplicateSheet($0) }
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error, title: errorTitle)
             .onAppear { FeedAlerts.refresh() }
@@ -538,10 +545,18 @@ private struct TodayContent: View {
                     } else {
                         HStack(alignment: .firstTextBaseline) { title; Spacer(); recap.multilineTextAlignment(.trailing) }.padding(.horizontal, 4)
                     }
-                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: delete)
+                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: delete,
+                              questions: day.questions, onAsk: { asked = $0 })
                 }
             }
         }
+    }
+
+    private func duplicateSheet(_ question: DuplicateQuestion) -> some View {
+        DuplicateSheet(question: question, unit: unit, now: now,
+                       onSame: { try keepFirst(question) },
+                       onBoth: { bothHappened = DuplicateQuestion.remembering(question.id, in: bothHappened) })
+            .minaSheet()
     }
 
     // MARK: Text
@@ -646,6 +661,13 @@ private struct TodayContent: View {
             try Logbook.shared.delete(entry, in: context)
             offerUndo("\(deleted.draft.kind.title) deleted") { try Logbook.shared.restore(deleted, to: baby, in: context) }
         }
+    }
+
+    /// "Same one". Throws back to the sheet, which stays open.
+    private func keepFirst(_ question: DuplicateQuestion) throws {
+        let kept = try Logbook.shared.keepFirst(of: question.pair, in: context)
+        tapped &+= 1
+        offerUndo("Your duplicate deleted") { try Logbook.shared.separate(kept, for: baby, in: context) }
     }
 
     /// Runs a change that can fail; `Logbook` takes a failed one back out.

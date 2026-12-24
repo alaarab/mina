@@ -1,0 +1,250 @@
+import CoreData
+import SwiftUI
+import UIKit
+
+/// "Did you both log this?", under an entry on Today that is probably the same
+/// feed, diaper or nap the other parent already logged. It is only a question:
+/// nothing is deleted until a parent has seen both and said "Same one".
+
+// MARK: The question
+
+struct DuplicateQuestion: Identifiable {
+    let pair: LikelyDuplicate
+    let id: String
+
+    /// Nil when an answer couldn't be remembered.
+    init?(_ pair: LikelyDuplicate) {
+        guard let one = pair.first.id, let other = pair.second.id else { return nil }
+        self.pair = pair
+        id = [one.uuidString, other.uuidString].sorted().joined(separator: "+")
+    }
+
+    /// The questions for Today's entries. Only this phone's own entry can turn
+    /// out to be the extra one: with both phones asking, each parent could
+    /// delete theirs, and the feed would be gone.
+    static func open(in entries: [LogEntry], answered: String, isViewOnly: @autoclosure () -> Bool, deviceID: String = Prefs.deviceID,
+                     now: Date, calendar: Calendar = .current) -> [DuplicateQuestion] {
+        // What came just before Today's first hour isn't fetched, and could be
+        // the third of a cluster. That hour was asked about the day before.
+        let start = TodayLog.firstDay(now: now, calendar: calendar).addingTimeInterval(LikelyDuplicate.quiet)
+        let questions = LikelyDuplicate.find(in: entries)
+            .filter { $0.second.deviceID == deviceID && [$0.first, $0.second].allSatisfy { $0.startedAt ?? .distantPast >= start } }
+            .compactMap(DuplicateQuestion.init)
+            .filter { !answered.contains($0.id) }
+        return questions.isEmpty || isViewOnly() ? [] : questions
+    }
+
+    // MARK: "Both happened"
+
+    /// The pairs this phone won't ask about again, one to a line.
+    static let answeredKey = "duplicates.bothHappened"
+
+    /// Questions are at most two days old, so only the latest answers matter.
+    static func remembering(_ id: String, in answered: String) -> String {
+        (answered.split(separator: "\n").map(String.init).filter { $0 != id }.suffix(49) + [id]).joined(separator: "\n")
+    }
+}
+
+// MARK: "Same one"
+
+/// What "Same one" did, to undo it.
+struct KeptEntry {
+    fileprivate let entry: LogEntry
+    fileprivate let before: EntryDraft
+    fileprivate let after: EntryDraft
+    fileprivate let deleted: DeletedEntry
+}
+
+/// The pair isn't what the parent was looking at any more.
+struct DuplicateChanged: LocalizedError {
+    var errorDescription: String? { "One of these was changed or deleted since. Close this and look at the list again." }
+}
+
+extension Logbook {
+    /// Keeps the entry logged first, adds what only the second one says, and
+    /// deletes the second, all in one save.
+    func keepFirst(of pair: LikelyDuplicate, in context: NSManagedObjectContext) throws -> KeptEntry {
+        let first = pair.first, second = pair.second
+        // The partner may have deleted theirs while the question was open, and
+        // this one is the only one left.
+        guard let baby = second.baby, second.deviceID == Prefs.deviceID, let one = first.startedAt, let other = second.startedAt,
+              LikelyDuplicate.find(in: entries(for: baby, from: min(one, other).addingTimeInterval(-LikelyDuplicate.quiet), to: max(one, other).addingTimeInterval(LikelyDuplicate.quiet), in: context))
+                .contains(where: { $0.first == first && $0.second == second }) else { throw DuplicateChanged() }
+        try requireWriteAccess(to: baby)
+        let before = EntryDraft(entry: first), deleted = DeletedEntry(second)
+        apply(Self.fill(first, from: deleted.draft), to: first)
+        try delete(second, in: context) // Saves both, or takes both back out.
+        return KeptEntry(entry: first, before: before, after: EntryDraft(entry: first), deleted: deleted)
+    }
+
+    /// `entry` with whatever it doesn't say taken from `other`.
+    private static func fill(_ entry: LogEntry, from other: EntryDraft) -> EntryDraft {
+        var draft = EntryDraft(entry: entry)
+        if draft.amountML <= 0 { draft.amountML = other.amountML }
+        // Going by the stored value: one from a newer version reads as nothing.
+        if entry.sideRaw == nil { draft.side = other.side }
+        if entry.diaperRaw == nil { draft.diaper = other.diaper }
+        if draft.note.isEmpty { draft.note = other.note }
+        if draft.photo == nil { draft.photo = other.photo }
+        // Nursing logged without a length ends when it starts.
+        if let end = draft.endedAt, end <= draft.startedAt, let otherEnd = other.endedAt, otherEnd > other.startedAt {
+            draft.endedAt = draft.startedAt.addingTimeInterval(otherEnd.timeIntervalSince(other.startedAt))
+            draft.label = other.label // "left 8m · right 6m"
+        }
+        return draft
+    }
+
+    /// Undoes `keepFirst`. The deleted entry comes back either way; the one
+    /// that was kept is left alone if somebody has changed it since.
+    func separate(_ kept: KeptEntry, for baby: Baby, in context: NSManagedObjectContext) throws {
+        try requireWriteAccess(to: baby)
+        if kept.entry.managedObjectContext != nil, EntryDraft(entry: kept.entry) == kept.after { apply(kept.before, to: kept.entry) }
+        try restore(kept.deleted, to: baby, in: context)
+    }
+}
+
+// MARK: Views
+
+struct DuplicateRow: View {
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "questionmark.circle").accessibilityHidden(true)
+                Text("Did you both log this?").multilineTextAlignment(.leading)
+            }
+            .font(.mina(.footnote))
+            .foregroundStyle(MinaTheme.textSecondary)
+            // In line with the title of the entry above.
+            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 12 : 66)
+            .padding(.trailing, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows both entries")
+        .accessibilityIdentifier("duplicate-question")
+    }
+}
+
+struct DuplicateSheet: View {
+    let question: DuplicateQuestion
+    /// Throws back here, and the sheet stays open to try again.
+    let onSame: () throws -> Void
+    let onBoth: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var first: DuplicateSide
+    @State private var second: DuplicateSide
+    @State private var error: String?
+
+    init(question: DuplicateQuestion, unit: VolumeUnit, now: Date, onSame: @escaping () throws -> Void, onBoth: @escaping () -> Void) {
+        self.question = question
+        self.onSame = onSame
+        self.onBoth = onBoth
+        // As they were when this opened. One of them is deleted while it closes.
+        _first = State(initialValue: DuplicateSide(question.pair.first, by: question.pair.first.loggedBy ?? "Your partner", unit: unit, now: now))
+        _second = State(initialValue: DuplicateSide(question.pair.second, by: "You", unit: unit, now: now))
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        DuplicateCard(side: first)
+                        DuplicateCard(side: second)
+                    } else {
+                        HStack(alignment: .top, spacing: 12) {
+                            DuplicateCard(side: first)
+                            DuplicateCard(side: second)
+                        }
+                    }
+                    Text("“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again.")
+                        .font(.mina(.subheadline))
+                        .foregroundStyle(MinaTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        do {
+                            try onSame()
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    } label: {
+                        Text("Same one").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Deletes your entry")
+                    Button {
+                        onBoth()
+                        dismiss()
+                    } label: {
+                        Text("Both happened").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Keeps both")
+                }
+                .padding(16)
+                .readableWidth()
+            }
+            .minaCanvas()
+            .navigationTitle("Did you both log this?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .errorAlert($error, title: "Nothing was deleted")
+        }
+    }
+}
+
+/// One of the two, in words that stay as they are when the entry goes.
+struct DuplicateSide {
+    let who: String
+    let title: String
+    let time: String
+    let detail: String
+    let thumb: Data?
+    let symbol: String
+    let color: Color
+
+    init(_ entry: LogEntry, by who: String, unit: VolumeUnit, now: Date) {
+        self.who = who
+        title = entry.title(unit: unit, now: now)
+        let start = Format.time(entry.startedAt ?? now)
+        if entry.kind == .sleep, let end = entry.endedAt { time = "\(start) to \(Format.time(end))" } else { time = start }
+        detail = [entry.kind == .nursing ? entry.label : nil, entry.note].compactMap { $0 }.joined(separator: "\n")
+        thumb = entry.photoThumb
+        symbol = entry.kind.symbol
+        color = entry.color
+    }
+}
+
+private struct DuplicateCard: View {
+    let side: DuplicateSide
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: side.symbol).foregroundStyle(side.color).accessibilityHidden(true)
+                Text(side.who).foregroundStyle(MinaTheme.textMuted)
+            }
+            .font(.mina(.caption, weight: .semibold))
+            Text(side.title).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+            Text(side.time).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            if !side.detail.isEmpty { Text(side.detail).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary) }
+            if let thumb = side.thumb, let image = UIImage(data: thumb) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard(padding: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Spoken.sentence([side.who, side.title, side.time, side.detail, side.thumb == nil ? nil : "has a photo"]))
+    }
+}
