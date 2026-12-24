@@ -38,6 +38,7 @@ SIMULATOR_ONLY = {
         'func testCorrectedBirthdayAndFamilyHistorySurviveSQLiteReopen(': 'opens a store file',
     },
     'MinaTests/AppLifecycleTests.swift': 'asks the running app and UIKit',
+    'MinaTests/LaunchTests.swift': {'func testNothingStartsUntilTheLogCanBeRead(': 'opens a store file'},
     'MinaTests/MergePhotoOnDiskTests.swift': 'opens a store file',
     'MinaTests/MinaTests.swift': {
         'final class ChangelogTests: XCTestCase': 'reads CHANGELOG.md from the app',

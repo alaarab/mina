@@ -40,7 +40,7 @@ final class BothPhonesAlarmTests: XCTestCase {
             baby = try logbook.createBaby(name: "Mina", birthDate: Date(timeIntervalSince1970: 1_779_000_000), in: logbook.persistence.container.viewContext)
         }
 
-        private static func isRecord(_ key: String) -> Bool { key.hasPrefix("feedAlarm") || key.hasPrefix("feedReminder") }
+        private nonisolated static func isRecord(_ key: String) -> Bool { key.hasPrefix("feedAlarm") || key.hasPrefix("feedReminder") }
         private static var keys: [String] {
             Prefs.defaults.dictionaryRepresentation().keys.filter(isRecord) + [Prefs.nameKey, Prefs.deviceIDKey, Prefs.selectedBabyKey, Reminders.feedKey]
         }
