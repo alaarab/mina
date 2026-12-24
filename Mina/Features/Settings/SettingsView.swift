@@ -52,6 +52,7 @@ struct SettingsView: View {
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
+    @State private var importQuestion: ImportQuestion?
     @State private var saveError: String?
     @State private var mergeOffer: MergeOffer?
     /// How it went, or why not here.
@@ -95,6 +96,12 @@ struct SettingsView: View {
                 case .success(let urls): if let url = urls.first { importFile(url) }
                 case .failure(let error): backupMessage = "Import failed: \(error.localizedDescription)"
                 }
+            }
+            .alert(importQuestion?.title ?? "", isPresented: Binding(get: { importQuestion != nil }, set: { if !$0 { importQuestion = nil } }), presenting: importQuestion) { question in
+                Button("Import") { add(question.file) }
+                Button("Cancel", role: .cancel) {}
+            } message: { question in
+                Text(question.text)
             }
             .sheet(item: $sharing.item) { item in
                 CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
@@ -379,7 +386,7 @@ struct SettingsView: View {
             if let exportURL {
                 ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share the file", systemImage: "square.and.arrow.up") }
             }
-            Button { export() } label: { Label("Export everything to a file", systemImage: "arrow.up.doc") }
+            Button { export() } label: { Label(babies.count > 1 ? "Export everything to a file (\(baby.displayName) only)" : "Export everything to a file", systemImage: "arrow.up.doc") }
                 .disabled(working != nil)
             if let csvURL {
                 ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share the spreadsheet (CSV)", systemImage: "tablecells") }
@@ -393,7 +400,7 @@ struct SettingsView: View {
         } header: {
             Text("Backups of the log")
         } footer: {
-            Text("Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
+            Text("Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.\(babies.count > 1 ? " A file holds one baby's log. For the others, pick each one under “Showing” at the top of Settings, and export again." : "")\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
         }
     }
 
@@ -478,13 +485,30 @@ struct SettingsView: View {
     }
 
     private func importFile(_ url: URL) {
-        inBackground("Importing…", failure: "Import failed") { context, baby in
+        inBackground("Importing…", failure: "Import failed") { context, baby -> (added: Int, question: ImportQuestion?) in
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            return try Backup.importData(try Data(contentsOf: url), into: baby, in: context)
-        } then: { added in
-            backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
+            let file = try Backup.decode(try Data(contentsOf: url))
+            if let question = try ImportQuestion(file, into: baby, in: context) { return (added: 0, question: question) }
+            return (added: try Backup.add(file, to: baby, in: context), question: nil)
+        } then: { result in
+            guard let question = result.question else { return showImported(result.added) }
+            // The file picker may still be closing, and an alert asked for meanwhile is dropped.
+            Task { @MainActor in
+                try? await Screen.uncovered()
+                importQuestion = question
+            }
         }
+    }
+
+    private func add(_ file: Backup.File) {
+        inBackground("Importing…", failure: "Import failed") { context, baby in
+            try Backup.add(file, to: baby, in: context)
+        } then: { showImported($0) }
+    }
+
+    private func showImported(_ added: Int) {
+        backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(Format.count(added, "entry", "entries"))."
     }
 
     /// With a year of photos a backup is tens of megabytes, so files are read

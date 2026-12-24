@@ -57,6 +57,12 @@ struct OnboardingView: View {
         // Mina is new on this phone, not updated: nothing for "What's new" to open over the
         // log with, whether it is started here or arrives from the partner.
         .onAppear { Changelog.markSeen() }
+        // Or the partner has just stopped sharing the only log here. Its checkup
+        // reminders would come for years, and Sunday's numbers once more.
+        .task {
+            VisitReminders.refresh(in: context)
+            WeeklyDigest.schedule(in: context)
+        }
         // Signing in to iCloud happens in Settings; notice it on the way back.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await sync.refreshAccount() } }
@@ -133,7 +139,7 @@ struct OnboardingView: View {
     private var usedBefore: some View {
         Text(sync.accountStatus == .noAccount
              ? "Used Mina before? This phone isn't signed in to iCloud. Sign in at the top of the phone's own Settings app, and your log comes back by itself."
-             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one.")
+             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one. A log your partner shared comes back only while they share it with you.")
             .font(.mina(.subheadline))
             .foregroundStyle(MinaTheme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
