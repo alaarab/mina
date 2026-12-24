@@ -31,6 +31,26 @@ struct WatchTap: Equatable {
         return napEnd > tappedAt && napStart <= tappedAt.addingTimeInterval(15 * 60)
     }
 
+    // MARK: Taps that couldn't be saved yet
+
+    /// A tap that still can't be saved after this long never will be: its baby
+    /// is no longer on this phone.
+    static let keptFor: TimeInterval = 7 * 86_400
+
+    /// The taps still to log, in the order they were made: each once, and none
+    /// that is already in the log.
+    static func waiting(_ messages: [[String: Any]], handled: [String], now: Date = .now) -> [[String: Any]] {
+        var seen = Set(handled)
+        return messages
+            .compactMap { message -> (tap: WatchTap, message: [String: Any])? in
+                guard let tap = WatchTap(message, now: now), let id = tap.id, now.timeIntervalSince(tap.at) < keptFor,
+                      seen.insert(id.uuidString).inserted else { return nil }
+                return (tap, message)
+            }
+            .sorted { $0.tap.at < $1.tap.at }
+            .map(\.message)
+    }
+
     // MARK: Taps already logged
 
     private static let handledLimit = 50
