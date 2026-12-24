@@ -9,7 +9,8 @@ import Foundation
 
 /// Totals for one calendar day. Sleep is clipped to the day, so a nap that
 /// crosses midnight counts on both sides, and an ongoing sleep counts up to now.
-/// Two phones timing the same nap overlap; those hours count once.
+/// Two phones timing the same nap overlap; those hours count once. A timer
+/// nobody ended counts only as far as `OpenTimers` can vouch for it.
 struct DaySummary {
     var foods = 0
     var feeds = 0
@@ -52,7 +53,7 @@ struct DaySummary {
                 guard inDay else { continue }
                 feeds += 1
                 nursingCount += 1
-                nursingSeconds += max(0, (entry.endedAt ?? now).timeIntervalSince(startedAt))
+                nursingSeconds += max(0, OpenTimers.end(of: entry, in: entries, now: now).timeIntervalSince(startedAt))
                 lastFeedAt = max(lastFeedAt ?? .distantPast, startedAt)
             case .diaper:
                 guard inDay else { continue }
@@ -64,7 +65,7 @@ struct DaySummary {
                 }
             case .sleep:
                 // A wake time still ahead of now is a slip in the editor, not sleep she's had.
-                let from = max(startedAt, start), to = min(entry.endedAt ?? now, now, end)
+                let from = max(startedAt, start), to = min(OpenTimers.end(of: entry, in: entries, now: now), now, end)
                 if to > from { asleep.append((from, to)) }
             case .note:
                 guard inDay else { continue }
@@ -82,7 +83,8 @@ struct DaySummary {
         }
         var countedTo = Date.distantPast
         for nap in asleep.sorted(by: { $0.from < $1.from }) {
-            if nap.from >= countedTo { sleeps += 1 }
+            // One that starts the moment another stops is the same stretch, timed on two phones.
+            if nap.from > countedTo { sleeps += 1 }
             sleepSeconds += max(0, nap.to.timeIntervalSince(max(nap.from, countedTo)))
             countedTo = max(countedTo, nap.to)
         }
@@ -93,6 +95,58 @@ struct DaySummary {
 extension EntryKind {
     /// The kinds a day's totals are made of. Any one of them shows the log was in use.
     var isCounted: Bool { isFeed || self == .diaper || self == .sleep || self == .solid }
+}
+
+// MARK: Open timers
+
+/// Sleeps and nursing sessions with no end. Only the newest of its kind can be
+/// running; two phones that were both offline, or a tap nobody followed up,
+/// leave others behind it. These are the rules `Logbook` stops timers by, so
+/// tapping "Woke up" never makes a total jump.
+enum OpenTimers {
+    /// A timer still open after this long was forgotten, not left running.
+    static let forgottenAfter: TimeInterval = 24 * 3600
+
+    /// A nursing timer's side log, "left:1780000000|right:1780000480", as values.
+    static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
+        (entry.label ?? "").split(separator: "|").compactMap { part in
+            let bits = part.split(separator: ":")
+            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
+            return (side, Date(timeIntervalSince1970: stamp))
+        }
+    }
+
+    /// The one going right now, if there is one.
+    static func running(_ kind: EntryKind, in entries: [LogEntry]) -> LogEntry? {
+        var newest: LogEntry?
+        for entry in entries where entry.kind == kind {
+            guard let start = entry.startedAt else { continue }
+            // Same start on both phones: the one that has ended wins.
+            if let best = newest?.startedAt, start < best || (start == best && entry.endedAt == nil) { continue }
+            newest = entry
+        }
+        guard let newest, newest.endedAt == nil else { return nil }
+        // Nursing with no side log was logged as over, just without a length.
+        return kind == .nursing && sideLog(of: newest).isEmpty ? nil : newest
+    }
+
+    /// When a sleep or nursing entry ended, as far as anyone can tell: now for
+    /// the running one, the start of the next one for a leftover, and what was
+    /// recorded when neither is believable.
+    static func end(of entry: LogEntry, in entries: [LogEntry], now: Date) -> Date {
+        if let endedAt = entry.endedAt { return endedAt }
+        let start = entry.startedAt ?? now
+        var recorded = start
+        if entry.kind == .nursing {
+            guard let lastSwitch = sideLog(of: entry).last?.since else { return start }
+            recorded = max(start, lastSwitch)
+        }
+        if entry === running(entry.kind, in: entries) { return now.timeIntervalSince(start) > forgottenAfter ? recorded : now }
+        let next = entries.filter { $0 !== entry && $0.kind == entry.kind }.compactMap(\.startedAt).filter { $0 >= start }.min()
+        let longest: TimeInterval = entry.kind == .sleep ? 16 * 3600 : 2 * 3600
+        guard let next, next.timeIntervalSince(start) <= longest else { return recorded }
+        return max(recorded, min(next, now))
+    }
 }
 
 // MARK: Formatting

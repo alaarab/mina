@@ -1,0 +1,32 @@
+import Foundation
+
+/// What the widgets and controls show that isn't in the log: which baby, which
+/// unit, the bottle button's amount, the next side. Changing one saves no
+/// entry, so nothing else redraws them. After switching to Olivia in Settings
+/// the widget went on showing Mina while its buttons logged for Olivia.
+enum WidgetSettings {
+    struct Shown: Equatable {
+        var babyID = Prefs.selectedBabyID
+        var unit = Prefs.unit
+        var bottleML = Prefs.lastBottleML
+        var side = Prefs.suggestedNursingSide
+    }
+
+    private static let changes = Throttle(interval: 1)
+    private static var shown = Shown()
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard observer == nil else { return }
+        shown = Shown()
+        // Posted for every default the app writes, so compare before reloading.
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
+            changes.call {
+                let current = Shown()
+                guard current != shown else { return }
+                shown = current
+                Logbook.widgetsChanged()
+            }
+        }
+    }
+}

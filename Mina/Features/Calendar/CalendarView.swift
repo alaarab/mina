@@ -164,7 +164,8 @@ private struct MonthSection<Header: View>: View {
         self.header = header()
         let calendar = Calendar.current
         let start = calendar.date(byAdding: .day, value: -1, to: month) ?? month
-        let end = calendar.date(byAdding: .month, value: 1, to: month) ?? month
+        let next = calendar.date(byAdding: .month, value: 1, to: month) ?? month
+        let end = calendar.date(byAdding: .day, value: 1, to: next) ?? next
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start, to: end), animation: .default)
     }
 
@@ -179,7 +180,7 @@ private struct MonthSection<Header: View>: View {
                         grid(byDay: byDay, now: now)
                     }
                     .frame(maxWidth: .infinity)
-                    dayDetail(byDay[selected] ?? [], now: now)
+                    dayDetail(byDay: byDay, now: now)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
                 }
@@ -187,7 +188,7 @@ private struct MonthSection<Header: View>: View {
                 VStack(spacing: 16) {
                     header
                     grid(byDay: byDay, now: now)
-                    dayDetail(byDay[selected] ?? [], now: now)
+                    dayDetail(byDay: byDay, now: now)
                 }
             }
         }
@@ -225,8 +226,7 @@ private struct MonthSection<Header: View>: View {
     /// The day as its dots and totals show it: with the sleep that ran in from
     /// the evening before, and the notes, meals and milestones it doesn't total.
     private func spoken(_ day: Date, entries: [LogEntry], byDay: [Date: [LogEntry]], now: Date) -> String {
-        let evening = calendar.date(byAdding: .day, value: -1, to: day).flatMap { byDay[calendar.startOfDay(for: $0)] } ?? []
-        let summary = DaySummary(entries: entries + evening, day: day, now: now)
+        let summary = totals(of: day, byDay: byDay, now: now)
         let isToday = calendar.isDate(day, inSameDayAs: now)
         let others = entries.filter(\.kind.isOnlyDotted).count
         guard others > 0 else { return Spoken.day(day, summary: summary, isToday: isToday) }
@@ -236,12 +236,20 @@ private struct MonthSection<Header: View>: View {
         return Spoken.sentence([day.formatted(.dateTime.month(.wide).day()), isToday ? "today" : nil, Format.count(others, "entry", "entries")])
     }
 
-    private func dayDetail(_ dayEntries: [LogEntry], now: Date) -> some View {
-        let summary = DaySummary(entries: entries.filter { entry in
-            // Include the previous day's sleep so an overnight stretch is clipped in, not dropped.
-            guard let startedAt = entry.startedAt else { return false }
-            return startedAt < (calendar.date(byAdding: .day, value: 1, to: selected) ?? selected) && startedAt >= (calendar.date(byAdding: .day, value: -1, to: selected) ?? selected)
-        }, day: selected, now: now)
+    /// A day's totals, given the days on either side: the one before for the
+    /// sleep that ran in from it, the one after to see that a sleep nobody ended
+    /// was over by then.
+    private func totals(of day: Date, byDay: [Date: [LogEntry]], now: Date) -> DaySummary {
+        let nearby = (-1...1).flatMap { offset -> [LogEntry] in
+            guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { return [] }
+            return byDay[calendar.startOfDay(for: other)] ?? []
+        }
+        return DaySummary(entries: nearby, day: day, now: now)
+    }
+
+    private func dayDetail(byDay: [Date: [LogEntry]], now: Date) -> some View {
+        let dayEntries = byDay[selected] ?? []
+        let summary = totals(of: selected, byDay: byDay, now: now)
         let sorted = dayEntries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         return VStack(alignment: .leading, spacing: 10) {
             Text(Format.dayTitle(selected, now: now) + (calendar.isDate(selected, inSameDayAs: now) ? "" : ", " + selected.formatted(.dateTime.year())))

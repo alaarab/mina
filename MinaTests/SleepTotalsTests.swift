@@ -38,11 +38,11 @@ final class SleepTotalsTests: XCTestCase {
         XCTAssertEqual(summary.sleepSeconds, 5.5 * 3600, accuracy: 0.001)
         XCTAssertEqual(summary.sleeps, 2)
 
-        // Back-to-back naps don't overlap, so they stay two.
+        // A leftover timer is ended where the next one starts, so touching entries are one stretch.
         let next = try addSleep(from: at(9), to: at(10))
         let two = DaySummary(entries: [next, later], day: day, now: at(12), calendar: calendar)
         XCTAssertEqual(two.sleepSeconds, 2 * 3600, accuracy: 0.001)
-        XCTAssertEqual(two.sleeps, 2)
+        XCTAssertEqual(two.sleeps, 1)
     }
 
     func testNeverMoreSleepThanTheDayHasHad() throws {
@@ -52,7 +52,7 @@ final class SleepTotalsTests: XCTestCase {
         let wrongWake = try addSleep(from: day.addingTimeInterval(3600), to: day.addingTimeInterval(23 * 3600))
         let backwards = try addSleep(from: day.addingTimeInterval(5 * 3600), to: day.addingTimeInterval(4 * 3600))
         let now = day.addingTimeInterval(6 * 3600)
-        XCTAssertEqual(DaySummary(entries: [forgotten, wrongWake, backwards], day: day, now: now, calendar: calendar).sleepSeconds, 6 * 3600)
+        XCTAssertEqual(DaySummary(entries: [forgotten, wrongWake, backwards], day: day, now: now, calendar: calendar).sleepSeconds, 5 * 3600, "the forgotten one isn't running, and nobody knows when it stopped")
         XCTAssertEqual(DaySummary(entries: [wrongWake], day: day, now: now, calendar: calendar).sleepSeconds, 5 * 3600)
         XCTAssertEqual(DaySummary(entries: [backwards], day: day, now: now, calendar: calendar).sleeps, 0)
     }

@@ -120,15 +120,15 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         sleepText = Format.spokenDuration(summary.sleepSeconds)
         var parts = [Format.count(summary.feeds, "feed")]
         if summary.bottleML > 0 { parts.append("\(unit.format(ml: summary.bottleML)) by bottle") }
-        if summary.nursingSeconds > 0 { parts.append("\(Int(summary.nursingSeconds / 60)) minutes nursing") }
-        parts.append("\(summary.wet) wet and \(summary.dirty) dirty diapers")
+        if summary.nursingSeconds > 0 { parts.append("\(Format.count(Int(summary.nursingSeconds / 60), "minute")) nursing") }
+        parts.append("\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")")
         parts.append("\(Format.spokenDuration(summary.sleepSeconds)) of sleep")
         spoken = "\(babyName) had " + parts.joined(separator: ", ") + "."
     }
 
-    static func load(day: Date, now: Date = .now) async throws -> DaySummaryEntity {
+    static func load(day: Date, babyID: UUID? = nil, now: Date = .now) async throws -> DaySummaryEntity {
         let unit = Prefs.unit
-        return try await Logbook.shared.perform { context, baby in
+        return try await Logbook.shared.perform(babyID: babyID) { context, baby in
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: day)
             let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start

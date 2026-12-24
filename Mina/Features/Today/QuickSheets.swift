@@ -1,9 +1,12 @@
 import CoreData
 import SwiftUI
+import UIKit
 
 /// The sheets behind the Today buttons: a bottle, a nursing session or timer, a
 /// note, and the editor that any logged entry opens into. Each one builds an
-/// `EntryDraft` and hands it back, so nothing here writes to the store itself.
+/// `EntryDraft` and hands it back, so only the editor writes to the store
+/// itself. A sheet closes once its entry is saved: a failure keeps it open with
+/// everything typed, and a second tap on the way out does nothing.
 
 // MARK: Which sheet
 
@@ -24,15 +27,17 @@ enum QuickSheet: Identifiable {
 
 struct BottleSheet: View {
     let unit: VolumeUnit
-    let onSave: (EntryDraft) -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var amount: Double
     @State private var when = Date.now
     @State private var note = ""
+    @State private var saved = false
+    @State private var error: String?
 
-    init(unit: VolumeUnit, onSave: @escaping (EntryDraft) -> Void) {
+    init(unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.onSave = onSave
         let last = unit.display(ml: Prefs.lastBottleML)
@@ -44,7 +49,7 @@ struct BottleSheet: View {
             ScrollView {
             VStack(spacing: 28) {
                 HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 28) {
-                    StepButton(symbol: "minus") { amount = max(0, amount - unit.step) }
+                    StepButton(symbol: "minus", value: spokenAmount) { amount = max(0, amount - unit.step) }
                     VStack(spacing: 0) {
                         AmountField(value: $amount, unit: unit)
                         Text("\(unit.symbol) · tap to type")
@@ -53,15 +58,16 @@ struct BottleSheet: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 100 : 150)
-                    StepButton(symbol: "plus") { amount = min(unit.maximum, amount + unit.step) }
+                    StepButton(symbol: "plus", value: spokenAmount) { amount = min(unit.maximum, amount + unit.step) }
                 }
                 .padding(.top, 12)
 
-                HStack(spacing: 8) {
+                ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
                         Button { amount = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
                             .buttonStyle(.bordered)
                             .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
+                            .accessibilityAddTraits(amount == pick ? .isSelected : [])
                             .tint(amount == pick ? MinaTheme.bottle : MinaTheme.textMuted)
                             .font(.mina(.body, weight: .semibold))
                     }
@@ -86,6 +92,7 @@ struct BottleSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
                 .controlSize(.large)
+                .disabled(amount <= 0)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .background(MinaTheme.canvas)
@@ -94,24 +101,32 @@ struct BottleSheet: View {
             .navigationTitle("Bottle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .keyboardDoneButton()
+            .errorAlert($error)
         }
     }
 
+    private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
+
     private func save() {
+        guard !saved else { return }
         var draft = EntryDraft(kind: .bottle, startedAt: when)
         draft.amountML = unit.milliliters(fromDisplay: amount)
         draft.note = note
-        Prefs.rememberBottle(ml: draft.amountML)
-        onSave(draft)
-        dismiss()
+        do {
+            try onSave(draft)
+            saved = true
+            Prefs.rememberBottle(ml: draft.amountML)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
 // MARK: Nursing
 
 struct NursingSheet: View {
-    let onStart: (NursingSide) -> Void
-    let onSave: (EntryDraft) -> Void
+    let onStart: (NursingSide) throws -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,8 +135,15 @@ struct NursingSheet: View {
     @State private var manual = false
     @State private var side: NursingSide = Prefs.suggestedNursingSide
     @State private var minutes = 15
-    @State private var when = Date.now
+    @State private var opened = Date.now
+    /// Nil until a time is picked: "already done" means she just finished.
+    @State private var chosenStart: Date?
     @State private var note = ""
+    @State private var saved = false
+    @State private var error: String?
+
+    private var length: TimeInterval { Double(minutes) * 60 }
+    private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
 
     var body: some View {
         NavigationStack {
@@ -140,31 +162,26 @@ struct NursingSheet: View {
                     .pickerStyle(.segmented)
 
                     HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 28) {
-                        StepButton(symbol: "minus") { minutes = max(1, minutes - 1) }
+                        StepButton(symbol: "minus", value: "\(minutes) minutes") { minutes = max(1, minutes - 1) }
                         VStack(spacing: 0) {
                             Text("\(minutes)")
                                 .font(.system(size: bigNumber, weight: .bold, design: .rounded))
                                 .foregroundStyle(MinaTheme.text)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : .snappy, value: minutes)
                             Text("minutes").font(.mina(.title3, weight: .medium)).foregroundStyle(MinaTheme.textMuted)
                         }
                         .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 100 : 130)
-                        StepButton(symbol: "plus") { minutes = min(120, minutes + 1) }
+                        StepButton(symbol: "plus", value: "\(minutes) minutes") { minutes = min(120, minutes + 1) }
                     }
 
-                    HStack(spacing: 8) {
-                        ForEach([5, 10, 15, 20, 30], id: \.self) { pick in
-                            Button { minutes = pick } label: { Text("\(pick)").frame(minWidth: 24, minHeight: 30) }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("\(pick) minutes")
-                                .tint(minutes == pick ? MinaTheme.nursing : MinaTheme.textMuted)
-                                .font(.mina(.body, weight: .semibold))
-                        }
-                    }
+                    MinuteChips(minutes: $minutes)
 
                     VStack(spacing: 12) {
-                        DatePicker("Started", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("Started", selection: Binding(get: { start }, set: { chosenStart = $0 }),
+                                   in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
                             .font(.mina(.body))
                         Divider()
                         TextField("Note (optional)", text: $note).font(.mina(.body))
@@ -189,10 +206,7 @@ struct NursingSheet: View {
                     .padding(.top, 8)
 
                     let sides = ForEach([NursingSide.left, .right]) { candidate in
-                            Button {
-                                onStart(candidate)
-                                dismiss()
-                            } label: {
+                            Button { finish { try onStart(candidate) } } label: {
                                 VStack(spacing: 6) {
                                     Image(systemName: candidate == .left ? "arrow.left.circle.fill" : "arrow.right.circle.fill")
                                         .font(.largeTitle)
@@ -229,28 +243,40 @@ struct NursingSheet: View {
             .navigationTitle("Nursing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .errorAlert($error)
         }
     }
 
     private func save() {
-        var draft = EntryDraft(kind: .nursing, startedAt: when)
+        var draft = EntryDraft(kind: .nursing, startedAt: start)
         draft.side = side
-        draft.endedAt = when.addingTimeInterval(Double(minutes) * 60)
+        draft.endedAt = start.addingTimeInterval(length)
         draft.note = note
-        onSave(draft)
-        dismiss()
+        finish { try onSave(draft) }
+    }
+
+    private func finish(_ work: () throws -> Void) {
+        guard !saved else { return }
+        do {
+            try work()
+            saved = true
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
 // MARK: Note
 
 struct NoteSheet: View {
-    let onSave: (EntryDraft) -> Void
+    let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var when = Date.now
     @State private var photo: EntryPhoto?
+    @State private var preparingPhoto = false
+    @State private var saved = false
+    @State private var error: String?
 
     var body: some View {
         NavigationStack {
@@ -261,7 +287,7 @@ struct NoteSheet: View {
                     .font(.mina(.body))
                     .minaCard()
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
-                PhotoAttachment(photo: $photo, tint: MinaTheme.note)
+                PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.note)
                     .minaCard()
                 DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
                     .font(.mina(.body))
@@ -271,19 +297,13 @@ struct NoteSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    var draft = EntryDraft(kind: .note, startedAt: when)
-                    draft.note = text
-                    draft.photo = photo
-                    onSave(draft)
-                    dismiss()
-                } label: {
-                    Text("Save note").font(.mina(.headline)).frame(maxWidth: .infinity)
+                Button { save() } label: {
+                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.note)
                 .controlSize(.large)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil)
+                .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .background(MinaTheme.canvas)
@@ -292,46 +312,120 @@ struct NoteSheet: View {
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .errorAlert($error)
         }
+        // Reaching for the top of the screen shouldn't throw a written note away.
+        .interactiveDismissDisabled(!text.isEmpty || photo != nil || preparingPhoto)
+    }
+
+    private func save() {
+        guard !saved else { return }
+        var draft = EntryDraft(kind: .note, startedAt: when)
+        draft.note = text
+        draft.photo = photo
+        do {
+            try onSave(draft)
+            saved = true
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
 // MARK: Pieces
+
+/// A number typed on the decimal pad. The value follows every keystroke, so
+/// tapping Save with the pad still up saves what is on screen.
+struct NumberField: View {
+    let title: String
+    @Binding var value: Double
+    let maximum: Double
+    @State private var text = ""
+
+    var body: some View {
+        TextField(title, text: $text, prompt: Text("0"))
+            .keyboardType(.decimalPad)
+            .onAppear { text = EntryInput.text(value) }
+            .onChange(of: value) { _, new in
+                if (EntryInput.number(text) ?? 0) != new { text = EntryInput.text(new) }
+            }
+            .onChange(of: text) { old, new in
+                // Showing a value rounds it ("4.06" for 120 ml); only typing changes it.
+                guard new != EntryInput.text(value) else { return }
+                let typed = EntryInput.typed(new, replacing: old, maximum: maximum)
+                if typed.text != new { text = typed.text }
+                value = typed.value
+            }
+    }
+}
+
+extension View {
+    /// The decimal pad has no return key, so a sheet with a `NumberField` puts
+    /// one Done button above the keyboard.
+    func keyboardDoneButton() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                .fontWeight(.semibold)
+            }
+        }
+    }
+}
 
 /// The big number in the bottle sheet: type it on the number pad, or use the
 /// buttons either side to nudge it.
 struct AmountField: View {
     @Binding var value: Double
     let unit: VolumeUnit
-    @State private var text = ""
-    @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var bigNumber = 64.0
 
     var body: some View {
-        TextField("0", text: $text)
-            .keyboardType(.decimalPad)
+        NumberField(title: "Amount in \(unit.title.lowercased())", value: $value, maximum: unit.maximum)
             .multilineTextAlignment(.center)
             .font(.system(size: bigNumber, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.5)
             .foregroundStyle(MinaTheme.text)
-            .focused($focused)
-            .onAppear { text = VolumeUnit.trim(value) }
-            .onChange(of: value) { _, new in
-                if Double(text.replacingOccurrences(of: ",", with: ".")) != new { text = VolumeUnit.trim(new) }
+    }
+}
+
+/// A row of small buttons that wraps onto more lines when large text would
+/// push the last of them off the screen.
+struct ChipRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .body) private var narrowest = 52.0
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 8)], spacing: 8) { content }
+        }
+    }
+}
+
+/// The usual lengths of a nursing session, one tap each.
+struct MinuteChips: View {
+    @Binding var minutes: Int
+
+    var body: some View {
+        ChipRow {
+            ForEach([5, 10, 15, 20, 30], id: \.self) { pick in
+                Button { minutes = pick } label: { Text("\(pick)").frame(minWidth: 24, minHeight: 30) }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("\(pick) minutes")
+                    .accessibilityAddTraits(minutes == pick ? .isSelected : [])
+                    .tint(minutes == pick ? MinaTheme.nursing : MinaTheme.textMuted)
+                    .font(.mina(.body, weight: .semibold))
             }
-            .onChange(of: text) { _, new in
-                if let parsed = Double(new.replacingOccurrences(of: ",", with: ".")) { value = min(unit.maximum, max(0, parsed)) }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { focused = false }.fontWeight(.semibold)
-                }
-            }
+        }
     }
 }
 
 struct StepButton: View {
     let symbol: String
+    /// What the number is now, so VoiceOver hears each tap land.
+    let value: String
     let action: () -> Void
     /// Grows with the text, but never so far that two of them crowd the number out.
     @ScaledMetric(relativeTo: .title2) private var scaled = 60.0
@@ -347,6 +441,7 @@ struct StepButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "minus" ? "Less" : "More")
+        .accessibilityValue(value)
     }
 }
 
@@ -366,10 +461,19 @@ struct EntryEditor: View {
     @State private var endedAt: Date
     @State private var confirmDelete = false
     @State private var error: String?
+    @State private var preparingPhoto = false
     @State private var saved = 0
+    @State private var growth: GrowthInput
+    @State private var temperature: Double
     @State private var stashAdding: Bool
     @State private var solidFood: String
     @State private var solidAllergens: Set<String>
+
+    /// Timer entries as they were when the editor opened. Minutes nobody
+    /// touched keep their exact length, seconds included.
+    @State private var original: (side: NursingSide?, minutes: Int, length: TimeInterval, running: Bool)
+    /// Nothing can be moved past this: now, or where the entry already was.
+    private let latest: Date
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
@@ -378,10 +482,16 @@ struct EntryEditor: View {
         let draft = EntryDraft(entry: entry)
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
-        let seconds = (draft.endedAt ?? draft.startedAt).timeIntervalSince(draft.startedAt)
-        _minutes = State(initialValue: max(1, Int((seconds / 60).rounded())))
-        _ongoing = State(initialValue: draft.kind == .sleep && draft.endedAt == nil)
+        latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
+        let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
+        let minutes = max(1, Int((length / 60).rounded()))
+        _minutes = State(initialValue: minutes)
+        _original = State(initialValue: (side: draft.side, minutes: minutes, length: length, running: running))
+        _ongoing = State(initialValue: running)
         _endedAt = State(initialValue: draft.endedAt ?? .now)
+        _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
+        _temperature = State(initialValue: EntryInput.reading(celsius: draft.temperatureC, imperial: Prefs.bodyUnit.isImperial))
         _stashAdding = State(initialValue: draft.amountML >= 0)
         let solid = SolidMetadata.decode(draft.label)
         _solidFood = State(initialValue: solid.food)
@@ -392,10 +502,10 @@ struct EntryEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    DatePicker(draft.kind == .sleep ? "Fell asleep" : "When", selection: $draft.startedAt, displayedComponents: [.date, .hourAndMinute])
-                    HStack(spacing: 8) {
+                    DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
+                    ChipRow {
                         ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
-                            Button { draft.startedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60) } label: {
+                            Button { draft.startedAt = start.addingTimeInterval(Double(minutes) * 60) } label: {
                                 Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
@@ -407,27 +517,35 @@ struct EntryEditor: View {
                 case .bottle:
                     Section("Amount") {
                         HStack {
-                            TextField("Amount", value: $amountDisplay, format: .number)
-                                .keyboardType(.decimalPad)
+                            NumberField(title: "Amount in \(unit.title.lowercased())", value: $amountDisplay, maximum: unit.maximum)
                                 .font(.mina(.title2, weight: .semibold))
-                            Text(unit.symbol).foregroundStyle(MinaTheme.textMuted)
-                            Stepper("", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
+                            Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                            Stepper("Amount", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
                         }
-                        HStack(spacing: 8) {
+                        ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
                                     .buttonStyle(.bordered).tint(amountDisplay == pick ? MinaTheme.bottle : MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                                     .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
+                                    .accessibilityAddTraits(amountDisplay == pick ? .isSelected : [])
                             }
                         }
                     }
                 case .nursing:
                     Section("Nursing") {
-                        Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
-                            ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
+                        if original.running { Toggle("Still nursing", isOn: $ongoing) }
+                        // A running timer that has switched already knows both sides.
+                        if !original.running || original.side != .both {
+                            Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
+                                ForEach(sides) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
-                        Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                        if !ongoing {
+                            Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                            // A timer left running overnight is a long way to step back.
+                            MinuteChips(minutes: $minutes)
+                        }
                     }
                 case .diaper:
                     Section("Diaper") {
@@ -440,7 +558,7 @@ struct EntryEditor: View {
                     Section("Sleep") {
                         Toggle("Still asleep", isOn: $ongoing)
                         if !ongoing {
-                            DatePicker("Woke up", selection: $endedAt, in: draft.startedAt..., displayedComponents: [.date, .hourAndMinute])
+                            DatePicker("Woke up", selection: $endedAt, in: start...latest, displayedComponents: [.date, .hourAndMinute])
                         }
                     }
                 case .pumping:
@@ -478,14 +596,9 @@ struct EntryEditor: View {
                 case .medicine:
                     Section("Medicine") { TextField("Name and dose", text: $draft.label) }
                 case .growth:
-                    Section("Growth") {
-                        Text(entry.title(unit: unit)).foregroundStyle(MinaTheme.textSecondary)
-                        Text("Delete and re-add to change the measurements.").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
-                    }
+                    GrowthFields(growth: $growth)
                 case .temperature:
-                    Section("Temperature") {
-                        Text(entry.title(unit: unit)).foregroundStyle(MinaTheme.textSecondary)
-                    }
+                    TemperatureFields(temperature: $temperature, unit: growth.unit)
                 case .milestone:
                     Section("Milestone") { TextField("What she did", text: $draft.label) }
                 case .vaccine, .checkup:
@@ -498,7 +611,7 @@ struct EntryEditor: View {
                 }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
-                        PhotoAttachment(photo: $draft.photo, tint: draft.kind.color)
+                        PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind.color)
                     }
                 }
                 Section {
@@ -509,8 +622,12 @@ struct EntryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.fontWeight(.semibold)
+                        .disabled(preparingPhoto || !hasValue)
+                }
             }
+            .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     do { try Logbook.shared.delete(entry, in: context); dismiss() } catch { self.error = error.localizedDescription }
@@ -519,26 +636,97 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(preparingPhoto || draft.note != (entry.note ?? ""))
     }
+
+    // MARK: Times
+
+    private var startTitle: String {
+        switch draft.kind {
+        case .sleep: return "Fell asleep"
+        case .nursing: return "Started"
+        default: return "When"
+        }
+    }
+
+    /// What the picker shows and Save writes: a start that has happened, early
+    /// enough that a finished session is over by now.
+    private var start: Date {
+        let finished = draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing)
+        return EntryInput.finishedStart(draft.startedAt, length: finished ? length : 0, now: latest)
+    }
+
+    private var startBinding: Binding<Date> { Binding(get: { start }, set: { draft.startedAt = $0 }) }
+
+    private var sides: [NursingSide] { original.running ? [.left, .right] : NursingSide.allCases }
+
+    private var length: TimeInterval { minutes == original.minutes ? original.length : Double(minutes) * 60 }
 
     // MARK: Actions
 
+    /// Whether the edit still says something. An entry that arrived without its
+    /// amount (an old import) can keep going without one.
+    private var hasValue: Bool {
+        switch draft.kind {
+        case .bottle: return amountDisplay > 0 || draft.amountML <= 0
+        case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
+        case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
+        default: return true
+        }
+    }
+
+    private var temperatureChanged: Bool {
+        EntryInput.tenths(temperature) != EntryInput.reading(celsius: draft.temperatureC, imperial: growth.unit.isImperial)
+    }
+
     private func save() {
+        guard entry.managedObjectContext != nil else {
+            error = "This entry was deleted on another phone."
+            return
+        }
         var final = draft
+        final.startedAt = start
         switch draft.kind {
         case .bottle, .pumping: final.amountML = unit.milliliters(fromDisplay: amountDisplay)
         case .stash: final.amountML = unit.milliliters(fromDisplay: amountDisplay) * (stashAdding ? 1 : -1)
         case .solid: final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
-        case .nursing, .tummyTime: final.endedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60)
-        case .sleep: final.endedAt = ongoing ? nil : max(endedAt, draft.startedAt)
-        case .diaper, .note, .growth, .medicine, .bath, .temperature, .milestone, .vaccine, .checkup: break
+        case .tummyTime: final.endedAt = start.addingTimeInterval(length)
+        case .nursing where original.running:
+            // The timer lives on in the entry, so read its side log fresh: it
+            // may have switched, or been stopped, while this was open.
+            let corrected = draft.side == original.side ? nil : draft.side
+            final.endedAt = entry.endedAt
+            final.side = corrected ?? entry.side
+            final.label = entry.isOngoingNursing ? EntryInput.sideLog(entry.label ?? "", start: start, side: corrected?.rawValue) : entry.label ?? ""
+        case .nursing:
+            final.endedAt = start.addingTimeInterval(length)
+            // "left 8m · right 6m" no longer describes a session whose minutes or side changed.
+            if minutes != original.minutes || draft.side != original.side { final.label = "" }
+        case .sleep:
+            if ongoing { final.endedAt = original.running ? entry.endedAt : nil }
+            else { final.endedAt = min(max(endedAt, start), latest) }
+        case .growth:
+            final.weightGrams = growth.grams
+            final.lengthCM = growth.lengthCM
+            final.headCM = growth.headCM
+        case .temperature:
+            if temperatureChanged { final.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: growth.unit) }
+        case .diaper, .note, .medicine, .bath, .milestone, .vaccine, .checkup: break
         }
         Logbook.shared.apply(final, to: entry)
         do {
-            try context.save()
-            Logbook.widgetsChanged()
+            if entry.isOngoingNursing, !ongoing {
+                try Logbook.shared.endNursing(entry, at: start.addingTimeInterval(length), in: context)
+            } else {
+                try context.save()
+            }
+            // A corrected time moves the feed alarm, not only the widgets.
+            if let baby = entry.baby { Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
             saved &+= 1
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            context.refresh(entry, mergeChanges: false)
+            self.error = error.localizedDescription
+        }
     }
 }

@@ -2,15 +2,19 @@ import CoreData
 import SwiftUI
 
 /// The first screen on a fresh install: a name, a birthday, and one button that
-/// creates the baby. The partner never sees it; they open the share link
-/// instead, which is what the card at the bottom is there to say.
+/// creates the baby. The partner lands here too if they open the app before the
+/// share link, so the first question is whether there is an invite: a second
+/// baby on that phone is the one mistake that splits the log.
 
 struct OnboardingView: View {
     @Environment(\.managedObjectContext) private var context
     @EnvironmentObject private var sync: SyncMonitor
-    @State private var name = "Mina"
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("onboarding.waitingForInvite", store: Prefs.defaults) private var waiting = false
+    @State private var name = ""
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
     @State private var error: String?
+    @State private var created = false
     @ScaledMetric(relativeTo: .largeTitle) private var hero = 72.0
 
     var body: some View {
@@ -31,53 +35,12 @@ struct OnboardingView: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    VStack(spacing: 14) {
-                        TextField("Baby's name", text: $name)
-                            .font(.mina(.title3, weight: .semibold))
-                            .textFieldStyle(.roundedBorder)
-                        DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
-                            .font(.mina(.body))
+                    if waiting {
+                        inviteSteps
+                    } else {
+                        invitePrompt
+                        newLog
                     }
-                    .minaCard()
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Then just say").font(.mina(.headline))
-                        Text("“Hey Siri, my baby ate four ounces.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
-                        Text("“Hey Siri, the baby just pooped.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
-                        Text("“My baby” and “Mina” both work as the trigger. Replies use \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "her name" : name + "'s name").")
-                            .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .minaCard()
-
-                    Button {
-                        create()
-                    } label: {
-                        Text("Start \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "the" : name + "'s") log")
-                            .font(.mina(.headline))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-
-                    HStack(spacing: 14) {
-                        Image(systemName: "envelope.open.fill")
-                            .font(.title2)
-                            .foregroundStyle(MinaTheme.accent)
-                            .frame(width: 44, height: 44)
-                            .background(MinaTheme.cardTint, in: Circle())
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Got an invite?")
-                                .font(.mina(.headline))
-                            Text("Open the link from Messages and the shared log appears.")
-                                .font(.mina(.footnote))
-                                .foregroundStyle(MinaTheme.textMuted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .minaCard()
                 }
                 .padding(20)
                 .readableWidth(560)
@@ -85,16 +48,106 @@ struct OnboardingView: View {
             .minaCanvas()
             .errorAlert($error)
         }
+        // Signing in to iCloud happens in Settings; notice it on the way back.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await sync.refreshAccount() } }
+        }
+    }
+
+    // MARK: Joining a shared log
+
+    private var invitePrompt: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Image(systemName: "envelope.open.fill")
+                    .font(.title2)
+                    .foregroundStyle(MinaTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(MinaTheme.cardTint, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Is your partner already using Mina?")
+                        .font(.mina(.headline))
+                    Text("Join their log instead of starting a second one.")
+                        .font(.mina(.footnote))
+                        .foregroundStyle(MinaTheme.textMuted)
+                }
+                Spacer(minLength: 0)
+            }
+            Button { waiting = true } label: {
+                Text("I'm joining my partner").font(.mina(.subheadline, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.bordered)
+        }
+        .minaCard()
+    }
+
+    private var inviteSteps: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Waiting for the shared log").font(.mina(.headline))
+            Text("1. On your partner's phone: Settings, then Share with your partner, and send you the invite.")
+            Text("2. On this phone: open the invite in Messages.")
+            Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
+            Divider()
+            Label(sync.statusText, systemImage: "icloud")
+                .font(.mina(.footnote))
+                .foregroundStyle(MinaTheme.textMuted)
+            Button { waiting = false } label: {
+                Text("Start a new log instead").font(.mina(.subheadline, weight: .semibold)).frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+        }
+        .font(.mina(.subheadline))
+        .foregroundStyle(MinaTheme.textSecondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard()
+    }
+
+    // MARK: Starting one
+
+    @ViewBuilder
+    private var newLog: some View {
+        VStack(spacing: 14) {
+            TextField("Baby's name", text: $name)
+                .font(.mina(.title3, weight: .semibold))
+                .textFieldStyle(.roundedBorder)
+            DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                .font(.mina(.body))
+        }
+        .minaCard()
+
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Then just say").font(.mina(.headline))
+            Text("“Hey Siri, my baby ate four ounces.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            Text("“Hey Siri, the baby just pooped.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            Text("“My baby” and “Mina” both work as the trigger. Replies use \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "her name" : name + "'s name").")
+                .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard()
+
+        Button {
+            create()
+        } label: {
+            Text("Start \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "the" : name + "'s") log")
+                .font(.mina(.headline))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
     }
 
     // MARK: Actions
 
     private func create() {
+        guard !created else { return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
             try Logbook.shared.createBaby(name: trimmed.isEmpty ? "Baby" : trimmed, birthDate: birthDate, in: context)
+            created = true
             Changelog.markSeen()
         } catch {
+            context.rollback()
             self.error = error.localizedDescription
         }
     }

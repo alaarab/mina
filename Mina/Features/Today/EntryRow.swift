@@ -9,7 +9,8 @@ struct EntryRow: View {
     @ObservedObject var entry: LogEntry
     let unit: VolumeUnit
     let now: Date
-    @ScaledMetric(relativeTo: .body) private var badge = 42.0
+    @ScaledMetric(relativeTo: .body) private var scaled = 42.0
+    private var badge: CGFloat { min(scaled, 64) }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

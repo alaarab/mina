@@ -61,3 +61,18 @@ struct ControlState: Equatable {
         return "Awake"
     }
 }
+
+/// When a widget redraws without being told to: every half hour, because a
+/// running nap moves the totals, and at midnight, when they start again.
+enum WidgetTimeline {
+    static func dates(from now: Date, calendar: Calendar = .current) -> [Date] {
+        let length: TimeInterval = 4 * 3600
+        var dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
+        if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)),
+           midnight < now.addingTimeInterval(length), !dates.contains(midnight) {
+            dates.append(midnight)
+            dates.sort()
+        }
+        return dates
+    }
+}

@@ -12,12 +12,44 @@ import SwiftUI
 struct TodayView: View {
     @ObservedObject var baby: Baby
 
+    @Environment(\.managedObjectContext) private var context
+    @StoredVolumeUnit private var unit
+    // The sheets hang here, not on `TodayContent`: that is rebuilt at midnight,
+    // which would close a sheet with a half-entered feed in it.
+    @State private var sheet: QuickSheet? = DebugLaunch.argument("-open") == "bottle" ? .bottle : nil
+    @State private var editing: LogEntry?
+    @State private var saved = 0
+
+    init(baby: Baby) { _baby = ObservedObject(wrappedValue: baby) }
+
     var body: some View {
         // Re-render every minute so "1h 20m ago" stays honest; a new day gets a fresh fetch.
         TimelineView(.everyMinute) { timeline in
-            TodayContent(baby: baby, now: timeline.date)
+            TodayContent(baby: baby, now: timeline.date, sheet: $sheet, editing: $editing)
                 .id(Calendar.current.startOfDay(for: timeline.date))
         }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .bottle: BottleSheet(unit: unit) { try save($0) }.minaSheet()
+            case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
+            case .note: NoteSheet { try save($0) }.minaSheet()
+            case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { try save($0) }.minaSheet()
+            }
+        }
+        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .sensoryFeedback(.success, trigger: saved)
+    }
+
+    /// Throws back to the sheet, which stays open to try again. The rollback
+    /// drops the entry that didn't save, so the retry can't log it twice.
+    private func save(_ draft: EntryDraft) throws {
+        do { try Logbook.shared.add(draft, to: baby, in: context) } catch { context.rollback(); throw error }
+        saved &+= 1
+    }
+
+    private func startNursing(_ side: NursingSide) throws {
+        do { try Logbook.shared.startNursing(side: side, for: baby, in: context) } catch { context.rollback(); throw error }
+        saved &+= 1
     }
 }
 
@@ -28,31 +60,29 @@ private struct TodayContent: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
     /// Read back through `Prefs`, but observed here so the Bottle button's
     /// "Last 4 oz" follows a feed logged by a widget or by Siri.
     @AppStorage(Prefs.lastBottleKey, store: Prefs.defaults) private var lastBottleML = 0.0
     @FetchRequest private var entries: FetchedResults<LogEntry>
-    @State private var sheet: QuickSheet? = DebugLaunch.argument("-open") == "bottle" ? .bottle : nil
-    @State private var editing: LogEntry?
+    @Binding private var sheet: QuickSheet?
+    @Binding private var editing: LogEntry?
     @State private var error: String?
     @State private var asking = DebugLaunch.argument("-open") == "ask"
     @State private var dismissedPromptTick = 0
     @State private var promptShown = 0
-    /// A light tap for a one-tap log, a success tap for a saved sheet.
-    @State private var haptic = Haptic()
-
-    private struct Haptic: Equatable {
-        enum Kind { case tap, success }
-        var kind = Kind.tap
-        var tick = 0
-        mutating func play(_ kind: Kind) { self.kind = kind; tick &+= 1 }
-    }
+    /// A light tap for a one-tap log.
+    @State private var tapped = 0
+    @State private var lastTap = Date.distantPast
+    @State private var undoOffer: UndoOffer?
     @State private var quietTick = 0
 
-    init(baby: Baby, now: Date) {
+    init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
         self.now = now
+        _sheet = sheet
+        _editing = editing
         let today = Calendar.current.startOfDay(for: now)
         let start = Calendar.current.date(byAdding: .day, value: -1, to: today) ?? today
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
@@ -151,6 +181,11 @@ private struct TodayContent: View {
                 .padding(.bottom, 24)
                 .readableWidth(1100)
             }
+            .safeAreaInset(edge: .bottom) {
+                if let offer = undoOffer {
+                    UndoBar(offer: offer, onUndo: { undo(offer) }, onExpire: { show(nil) })
+                }
+            }
             .minaCanvas()
             .navigationTitle(baby.displayName)
             .toolbar {
@@ -178,28 +213,13 @@ private struct TodayContent: View {
             .sheet(isPresented: $asking) {
                 AskView(baby: baby)
             }
-            .sheet(item: $sheet) { sheet in
-                switch sheet {
-                case .bottle: BottleSheet(unit: unit) { log($0, feel: .success) }.minaSheet()
-                case .nursing: NursingSheet(onStart: startNursing) { log($0, feel: .success) }.minaSheet()
-                case .note: NoteSheet { log($0, feel: .success) }.minaSheet()
-                case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { log($0, feel: .success) }.minaSheet()
-                }
-            }
-            .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
-            .sensoryFeedback(trigger: haptic) { _, new in new.kind == .success ? .success : .impact(weight: .light) }
+            .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error)
-            .onAppear { scheduleFeedAlerts(day) }
-            .onChange(of: entries.count) { _, _ in scheduleFeedAlerts(day) }
-            .onChange(of: baby.onDutyDeviceID) { _, _ in scheduleFeedAlerts(day) }
-            .onChange(of: baby.shiftsJSON) { _, _ in scheduleFeedAlerts(day) }
+            .onAppear { FeedAlerts.refresh() }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
-            // in a row, so the refresh and the alarm work are coalesced.
-            .onReceive(Self.remoteChangePublisher) { _ in
-                context.refresh(baby, mergeChanges: true)
-                scheduleFeedAlerts(day)
-            }
+            // in a row, so the refresh is coalesced.
+            .onReceive(Self.remoteChangePublisher) { _ in context.refresh(baby, mergeChanges: true) }
         }
     }
 
@@ -234,7 +254,7 @@ private struct TodayContent: View {
                 }
                 Divider()
             }
-            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.pendingDismissal, day.lastFeed.map({ ($0.startedAt ?? .distantPast) < dismissed }) ?? true {
+            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) {
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
@@ -272,11 +292,11 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
             } trailing: {
                 if baby.onDutyDeviceID == Prefs.deviceID {
-                    Button("Hand off") { do { try Shifts.handOff(baby, in: context); scheduleFeedAlerts(day) } catch { self.error = error.localizedDescription } }
+                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { self.error = error.localizedDescription } }
                         .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Alarms and alerts go back to both phones")
                 } else {
-                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context); scheduleFeedAlerts(day) } catch { self.error = error.localizedDescription } }
+                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context) } catch { self.error = error.localizedDescription } }
                         .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                 }
@@ -319,10 +339,10 @@ private struct TodayContent: View {
                     .accessibilityLabel("Nursing timer")
                     .accessibilityValue(Spoken.sentence(["running", Format.duration(now.timeIntervalSince(since)), nursingSideText(nursing)]))
                 } trailing: {
-                    Button { switchSide(nursing) } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
+                    Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
                         .buttonStyle(.bordered).tint(MinaTheme.nursing)
                         .accessibilityLabel("Switch side")
-                    Button("Done") { endNursing(nursing) }
+                    Button("Done") { once { endNursing(nursing) } }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.nursing)
                         .font(.mina(.subheadline, weight: .semibold))
@@ -371,7 +391,7 @@ private struct TodayContent: View {
                     .accessibilityLabel("Sleep timer")
                     .accessibilityValue(Spoken.sentence(["asleep for \(Format.duration(now.timeIntervalSince(since)))", "since \(Format.time(since))"]))
                 } trailing: {
-                    Button("Woke up") { endSleep(sleeping) }
+                    Button("Woke up") { once { endSleep(sleeping) } }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.sleep)
                         .font(.mina(.subheadline, weight: .semibold))
@@ -453,7 +473,7 @@ private struct TodayContent: View {
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {
                     QuickButton(title: "Done nursing", subtitle: "\(Format.duration(now.timeIntervalSince(since))) so far", symbol: "heart.fill", color: MinaTheme.nursing) {
-                        endNursing(nursing)
+                        once { endNursing(nursing) }
                     }
                 } else {
                     QuickButton(title: "Nurse", subtitle: "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
@@ -470,11 +490,11 @@ private struct TodayContent: View {
                 .accessibilityIdentifier("quick-log-diaper")
                 if let sleeping = day.sleeping, let since = sleeping.startedAt {
                     QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
-                        endSleep(sleeping)
+                        once { endSleep(sleeping) }
                     }
                 } else {
                     QuickButton(title: "Sleep", subtitle: "Start a nap now", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep) {
-                        log(EntryDraft(kind: .sleep, startedAt: now))
+                        once { log(EntryDraft(kind: .sleep), as: "Sleep started") }
                     }
                 }
                 QuickButton(title: "Pump", subtitle: pumpSubtitle(day.summary), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
@@ -487,7 +507,7 @@ private struct TodayContent: View {
             Menu {
                 ForEach(EntryKind.extras.filter { $0 != .pumping }) { kind in
                     Button(kind.title, systemImage: kind.symbol) {
-                        if kind == .bath { log(EntryDraft(kind: .bath, startedAt: now)) } else { sheet = .extra(kind) }
+                        if kind == .bath { log(EntryDraft(kind: .bath), as: "Bath logged") } else { sheet = .extra(kind) }
                     }
                 }
             } label: {
@@ -572,68 +592,95 @@ private struct TodayContent: View {
     private func resumeAlerts() {
         Quiet.resume()
         quietTick &+= 1
-        let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-        let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-        if Shifts.thisPhoneIsOn(for: baby, at: now) {
-            Reminders.scheduleFeed(prediction, babyName: baby.displayName, now: now)
-            FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, now: now, force: true)
-        }
     }
 
-    private func scheduleFeedAlerts(_ day: Day) {
-        let on = Shifts.thisPhoneIsOn(for: baby, at: now)
-        Reminders.scheduleFeed(on ? day.feedPrediction : nil, babyName: baby.displayName, now: now)
-        if on {
-            FeedAlarm.reschedule(lastFeed: day.lastFeed?.startedAt, prediction: day.feedPrediction, babyName: baby.displayName, now: now)
-        } else {
-            FeedAlarm.cancel()
-        }
-        // A logged feed clears the "alarm dismissed, nothing logged" prompt.
-        if let dismissed = FeedAlarm.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed { FeedAlarm.pendingDismissal = nil }
+    // Actions stamp the moment of the tap, not `now`: that is the last time the
+    // screen was drawn, up to a minute ago.
+
+    /// Sleep and Woke up (and Nurse and Done) trade places as soon as one is
+    /// tapped, so the second half of a double tap would land on the opposite
+    /// button and stop the timer it just started.
+    private func once(_ action: () -> Void) {
+        guard Date.now.timeIntervalSince(lastTap) > 0.8 else { return }
+        lastTap = .now
+        action()
     }
 
-    private func log(_ draft: EntryDraft, feel: Haptic.Kind = .tap) {
-        do {
-            try Logbook.shared.add(draft, to: baby, in: context)
-            haptic.play(feel)
-        } catch {
-            self.error = error.localizedDescription
+    private func log(_ draft: EntryDraft, as message: String) {
+        attempt {
+            let entry = try Logbook.shared.add(draft, to: baby, in: context)
+            offerUndo(message) {
+                // Already gone if the partner deleted it first.
+                if entry.managedObjectContext != nil { try Logbook.shared.delete(entry, in: context) }
+            }
         }
     }
 
     private func logDiaper(_ kind: DiaperKind) {
-        var draft = EntryDraft(kind: .diaper, startedAt: now)
+        var draft = EntryDraft(kind: .diaper)
         draft.diaper = kind
-        log(draft)
-    }
-
-    private func startNursing(_ side: NursingSide) {
-        do {
-            try Logbook.shared.startNursing(side: side, for: baby, at: now, in: context)
-            haptic.play(.tap)
-        } catch { self.error = error.localizedDescription }
+        log(draft, as: "\(kind.title) diaper logged")
     }
 
     private func switchSide(_ entry: LogEntry) {
-        do { try Logbook.shared.switchNursingSide(entry, at: now, in: context) } catch { self.error = error.localizedDescription }
+        attempt { try Logbook.shared.switchNursingSide(entry, in: context) }
     }
 
     private func endNursing(_ entry: LogEntry) {
-        do {
-            try Logbook.shared.endNursing(entry, at: now, in: context)
-            haptic.play(.tap)
-        } catch { self.error = error.localizedDescription }
+        let before = EntryDraft(entry: entry), lastSide = Prefs.lastNursingSide
+        attempt {
+            try Logbook.shared.endNursing(entry, in: context)
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
+                try Logbook.shared.revert(entry, to: before, in: context)
+                Prefs.lastNursingSide = lastSide
+            }
+        }
     }
 
-    private func endSleep(_ entry: LogEntry) {
-        do {
-            _ = try Logbook.shared.endSleep(for: baby, at: now, in: context)
-            haptic.play(.tap)
-        } catch { self.error = error.localizedDescription }
+    private func endSleep(_ shown: LogEntry) {
+        let sleep = Logbook.shared.ongoingSleep(for: baby, in: context) ?? shown
+        let before = EntryDraft(entry: sleep)
+        attempt {
+            try Logbook.shared.endSleep(for: baby, in: context)
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
+                try Logbook.shared.revert(sleep, to: before, in: context)
+            }
+        }
     }
 
     private func delete(_ entry: LogEntry) {
-        do { try Logbook.shared.delete(entry, in: context) } catch { self.error = error.localizedDescription }
+        let deleted = DeletedEntry(entry)
+        attempt {
+            try Logbook.shared.delete(entry, in: context)
+            offerUndo("\(deleted.draft.kind.title) deleted") { try Logbook.shared.restore(deleted, to: baby, in: context) }
+        }
+    }
+
+    /// Runs a change that can fail. The rollback keeps a failed one from
+    /// lingering on screen as if it had been saved.
+    private func attempt(_ work: () throws -> Void) {
+        do {
+            try work()
+            tapped &+= 1
+        } catch {
+            context.rollback()
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: Undo
+
+    private func offerUndo(_ message: String, _ undo: @escaping () throws -> Void) {
+        show(UndoOffer(message: message, undo: undo))
+    }
+
+    private func undo(_ offer: UndoOffer) {
+        show(nil)
+        attempt(offer.undo)
+    }
+
+    private func show(_ offer: UndoOffer?) {
+        withAnimation(reduceMotion ? nil : .snappy) { undoOffer = offer }
     }
 }
 
@@ -702,7 +749,10 @@ struct QuickButtonLabel: View {
     let subtitle: String
     let symbol: String
     let color: Color
-    @ScaledMetric(relativeTo: .headline) private var badge = 46.0
+    /// Grows with the text, but not so far that the words beside it lose their room.
+    @ScaledMetric(relativeTo: .headline) private var scaled = 46.0
+    private var badge: CGFloat { min(scaled, 72) }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -721,7 +771,7 @@ struct QuickButtonLabel: View {
                 Text(subtitle)
                     .font(.mina(.caption))
                     .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .minimumScaleFactor(0.9)
             }
             Spacer(minLength: 0)
