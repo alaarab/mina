@@ -209,6 +209,9 @@ rather than kilobytes; the file's `photoCount` and `photoBytes` say how much.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
+- **Learning & play** (Guide): for each checkup age from 2 months to 3 years, ways to help,
+  what most children do by then, and short research notes. Each note says what was found,
+  how sure it is and what to try, and links its sources.
 
 ## Growing with her
 
@@ -285,5 +288,6 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
   `Logbook` (every write), `DaySummary`, sharing and sync monitors.
 - `Mina/Intents` — App Intents and the App Shortcuts phrases.
 - `Mina/Features` — Today, Calendar, Settings, Onboarding.
-- `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`) and the Guide tab.
+- `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`), milestones, play ideas and
+  research notes (`Development.swift`), and the Guide tab.
 - `scripts/make-appicon.py` — regenerates the icon.
