@@ -81,7 +81,7 @@ struct TrendsView: View {
             // Keyed on what the page says, so fixing an amount remakes it as surely as a new entry does.
             .task(id: report) { reportURL = await Report.render(report) }
             .sheet(isPresented: $asking) {
-                AskView(baby: baby, stats: stats, recent: entries.prefix(12).map { "\(($0.startedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit))" }, unit: unit)
+                AskView(baby: baby)
             }
         }
     }

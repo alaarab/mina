@@ -1,10 +1,6 @@
 import Foundation
 import XCTest
-#if MINA_AGE_CORE
-@testable import MinaAgeCore
-#else
 @testable import Mina
-#endif
 
 final class AgeCoreTests: XCTestCase {
     private var calendar: Calendar {
