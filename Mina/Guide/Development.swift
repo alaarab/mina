@@ -101,7 +101,7 @@ enum Development {
                 "Answer her looks, sounds and cries with your face, your voice or a cuddle. Then wait: the next turn is hers.",
                 "Smile back when she smiles. It teaches her that she can get your attention.",
                 "Start tummy time the day she comes home: 3–5 minutes, two or three times a day, awake and watched. Work up to 15–30 minutes a day by 7 weeks.",
-                "If she dislikes her tummy, lie back and put her on your chest so she lifts her head to see you.",
+                "If she dislikes her tummy, lean back while you're wide awake and lay her on your chest, so she lifts her head to see you. If you feel sleepy, put her down on her back in her crib.",
                 "Read aloud with her in your arms. The AAP suggests starting at birth.",
             ]
         ),
@@ -134,7 +134,7 @@ enum Development {
                 "Let her drop a toy and watch it fall. She's learning that what she does makes things happen.",
                 "At tummy time, sit or put a toy just out of reach so she stretches for it.",
                 "Say the name of what she's looking at, then wait for her to answer in her own way.",
-                "Keep each stretch in a seat, swing or stroller under an hour while she's awake, and give her the floor instead.",
+                "Keep each stretch in a seat, swing or stroller under an hour, then give her the floor.",
             ]
         ),
         Checklist(
@@ -277,8 +277,9 @@ enum Development {
             id: "tummy", title: "Tummy time builds strength", months: 0...6, evidence: .linked,
             found: "The AAP suggests working up to 15–30 minutes a day by 7 weeks. The World Health Organization suggests at least 30 minutes, spread over the day, until she can move around. A 2020 review of 16 studies linked tummy time with rolling, crawling and better movement overall. For sitting and walking, the results were unclear.",
             howSure: "Most of those studies watched families rather than testing tummy time, and relied on parents' own reports.",
-            tryThis: "After a diaper change or a nap is a good moment. She should always be awake, with someone watching. For sleep, she goes on her back.",
+            tryThis: "After a diaper change or a nap is a good moment. She should always be awake, with someone watching. For sleep, she goes on her back. If she was born early, or has reflux disease or other health needs, ask her clinician about tummy time first.",
             sources: [("AAP: back to sleep, tummy to play", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/back-to-sleep-tummy-to-play.aspx"),
+                      ("AAP: tummy time activities", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/The-Importance-of-Tummy-Time.aspx"),
                       ("WHO: activity, sitting and sleep under 5", "https://www.who.int/news/item/24-04-2019-to-grow-up-healthy-children-need-to-sit-less-and-play-more"),
                       ("Hewitt et al., Pediatrics 2020", "https://doi.org/10.1542/peds.2019-2168")]
         ),
@@ -308,7 +309,7 @@ enum Development {
             id: "allergens", title: "Don't put off peanut and egg", months: 4...12, evidence: .trial,
             found: "A trial followed 640 babies with severe eczema, egg allergy or both. Among those with a negative skin test, 1.9% of the babies who ate peanut regularly were allergic at age 5, against 13.7% of those who avoided it. The AAP says waiting longer can raise the chance of an allergy.",
             howSure: "The trial was large, but only included babies at high risk. For other babies, this is expert advice.",
-            tryThis: "Wait until she's ready for solids, usually around 6 months, and has managed a few first foods. Then thin a little smooth peanut butter into cereal, fruit or yogurt. Never give whole nuts. If she has severe eczema or has ever reacted to a food, ask her clinician first, ideally by the 4-month visit.",
+            tryThis: "Wait until she's ready for solids, usually around 6 months, and has managed a few first foods. Then thin a little smooth peanut butter into cereal, fruit or yogurt. Never give whole nuts. Offer one new food at a time, at least a day apart. If she gets a rash, vomiting or diarrhea, stop that food and call her clinician. Trouble breathing needs urgent medical help. If she has severe eczema or has ever reacted to a food, ask her clinician first, ideally by the 4-month visit.",
             sources: [("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
                       ("Du Toit et al., NEJM 2015", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4416404/")]
         ),
