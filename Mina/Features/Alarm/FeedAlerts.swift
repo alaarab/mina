@@ -55,6 +55,8 @@ enum FeedAlerts {
         var babyName = ""
         var alarm = FeedAlarmPlan.Need()
         var reminder: FeedPrediction?
+        /// Whose shift the reminder comes due in, when this phone only backs up.
+        var reminderPartner: String?
     }
 
     /// One for each baby on this phone, the one Today shows first. Nil when the
@@ -95,6 +97,8 @@ enum FeedAlerts {
         outlook.babyName = baby.displayName
         outlook.alarm.feed = feeds.first
         outlook.alarm.quietNow = Quiet.isQuiet(at: now)
+        let backup = FeedAlarmPlan.Backup(takenOver: baby.onDutyDeviceID != nil, onDutyNow: Shifts.thisPhoneIsOn(for: baby, at: now),
+                                          onDutyWhenFed: feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false)
         // Once a guess is spent Today stops making it, but an alarm already set
         // by it still has to ring: late beats never. So this asks for the guess
         // as it stood at the feed.
@@ -108,13 +112,14 @@ enum FeedAlerts {
             if !outlook.alarm.onDutyThen {
                 outlook.alarm.partner = Shifts.onDutyLabel(for: baby, at: due) ?? ""
                 outlook.alarm.quietThen = Quiet.isQuiet(at: due.addingTimeInterval(FeedAlarmPlan.backupDelay))
-                // Counting the shift she was fed in, not only the one now: the
-                // 1:50 bottle is often logged at 2:10, after the handover.
-                let fed = feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false
-                outlook.alarm.backup = baby.onDutyDeviceID != nil ? .none : outlook.alarm.onDutyNow || fed ? .wanted : .ifArmed
+                outlook.alarm.backup = backup
             }
         }
-        if let prediction, Shifts.thisPhoneIsOn(for: baby, at: prediction.expectedAt) { outlook.reminder = prediction }
+        if let prediction {
+            let isMine = Shifts.thisPhoneIsOn(for: baby, at: prediction.expectedAt)
+            if isMine || backup == .wanted { outlook.reminder = prediction }
+            if !isMine { outlook.reminderPartner = Shifts.onDutyLabel(for: baby, at: prediction.expectedAt) ?? "" }
+        }
         return outlook
     }
 
@@ -126,8 +131,9 @@ enum FeedAlerts {
             for index in babies.indices { babies[index].alarm.isAttended = true }
         }
         let gone = FeedAlarmSlot.known.filter { id in !babies.contains { $0.babyID == id } }
-        Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
         await FeedAlarm.update(for: babies, forgetting: gone, settingsChanged: settingsChanged, now: now)
+        // After the alarm: a reminder backs up only where no alarm does.
+        Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
         FeedAlarmSlot.known = babies.map(\.babyID)
     }
 }
