@@ -224,10 +224,19 @@ func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Lo
     let context = logbook.persistence.container.viewContext
     context.performAndWait {
         WidgetTap.save {
-            try logbook.add(draft, to: logbook.babyForTap(on: carried, in: context), in: context)
+            let baby = try logbook.babyForTap(on: carried, in: context)
+            // Nothing moves on the widget until Mina has started, so the button is
+            // easily tapped twice. The sheets and the watch hold theirs meanwhile.
+            let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), in: context).contains {
+                $0.kind == draft.kind && $0.amountML == draft.amountML && $0.diaper == draft.diaper && $0.deviceID == Prefs.deviceID
+            }
+            if !isSecondHalf { try logbook.add(draft, to: baby, in: context) }
         }
     }
 }
+
+/// Two of the same this close together, on one phone, are one.
+private let doubleTap: TimeInterval = 3
 
 /// A button on a widget has nowhere to show an error. A bottle that wasn't
 /// saved, because the phone is full or this parent may only view the log, looked

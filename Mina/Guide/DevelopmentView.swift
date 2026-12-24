@@ -148,9 +148,10 @@ struct DevelopmentView: View {
 private struct AreaTitle: View {
     let area: Development.Area
     @ScaledMetric(relativeTo: .subheadline) private var symbolWidth = 22.0
+    @ScaledMetric(relativeTo: .subheadline) private var gap = 6.0
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: gap) {
             Image(systemName: area.symbol).frame(width: symbolWidth).accessibilityHidden(true)
             Text(area.title).accessibilityAddTraits(.isHeader)
         }

@@ -34,6 +34,17 @@ final class CSVExportTests: XCTestCase {
         XCTAssertTrue(text.contains(",calm - slept,"))
     }
 
+    /// Whether there is a picture is in the small one. A CSV of two years read
+    /// every full one from the disk to say "true".
+    func testAPictureIsMarkedWithoutReadingIt() throws {
+        var draft = EntryDraft(kind: .note, startedAt: start)
+        draft.photo = EntryPhoto(full: Data([1, 2, 3]), thumb: Data([4]))
+        let entry = try logbook.add(draft, to: baby, in: context)
+        entry.photo = nil
+        try context.save()
+        XCTAssertTrue(try csv().hasSuffix(",true\r\n"))
+    }
+
     func testMilkTakenFromTheStashStaysANumber() throws {
         var draft = EntryDraft(kind: .stash, startedAt: start)
         draft.amountML = -60
