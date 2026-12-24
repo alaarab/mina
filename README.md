@@ -184,7 +184,8 @@ is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
 
 A question about an emergency (she can't breathe, a seizure, a fall, a swallowed
 battery, too much medicine, a burn) shows the matching lines from the Guide's
-Emergencies above all of that, with 911 and Poison Control to tap. The matching is
+Emergencies above all of that, with 911 and Poison Control to tap. In her first month
+so does a sign of illness in a newborn, such as sleeping more than normal. The matching is
 in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
 the Guide has nothing, as for a rash, Ask says who to call.
 
@@ -242,9 +243,12 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
 - **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
-  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. Every
+  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. The
+  signs of illness in a newborn come first until she is a month old. Every
   line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
-  before changing one.
+  before changing one. The words are for the US. `HelpRegion.swift` is the one place that
+  turns them into "emergency services" and "your local poison center" on a phone set to
+  another region, where no button rings a US number (911 stays in Canada).
 - **Learning & play** (Guide): for each checkup age from 2 months to 3 years, ways to help,
   what most children do by then, and short research notes. Each note says what was found,
   how sure it is and what to try, and links its sources.

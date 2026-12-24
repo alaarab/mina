@@ -37,7 +37,7 @@ struct DevelopmentView: View {
                 Text("What the research says").font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text)
                     .padding(.horizontal, 4)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(Development.notes(month: checklist.month)) { ResearchNote(note: $0) }
+                ForEach(Development.notes(month: checklist.month)) { ResearchNote(note: HelpRegion.current.note($0)) }
                 Text(Guidance.disclaimer)
                     .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
                     .padding(.horizontal, 4)

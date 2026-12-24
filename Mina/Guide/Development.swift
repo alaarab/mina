@@ -59,7 +59,7 @@ enum Development {
         let evidence: Evidence
         let found: String
         let howSure: String
-        let tryThis: String
+        var tryThis: String
         let sources: [(title: String, url: String)]
         /// Phone numbers in `tryThis`, to tap.
         var calls: [(title: String, url: String)] = []
