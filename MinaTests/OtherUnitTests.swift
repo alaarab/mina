@@ -144,40 +144,39 @@ final class OtherUnitTests: XCTestCase {
 
     // MARK: Bottles
 
-    func testBottlesFromTheLargestQuickPick() {
-        let later = months(3)
-        XCTAssertEqual(line(15, .milk(.ounces), on: later), "15 oz is 444 ml.")
-        XCTAssertEqual(line(6, .milk(.ounces), on: later), "6 oz is 177 ml.")
-        XCTAssertNil(line(5.75, .milk(.ounces), on: later))
-        XCTAssertEqual(line(450, .milk(.milliliters), on: later), "450 ml is 15.25 oz.")
-        XCTAssertEqual(line(180, .milk(.milliliters), on: later), "180 ml is 6 oz.")
-        XCTAssertNil(line(175, .milk(.milliliters), on: later))
-        for usual in [2, 3, 4, 5] as [Double] { XCTAssertNil(line(usual, .milk(.ounces), on: later)) }
-        for usual in [60, 90, 120, 150] as [Double] { XCTAssertNil(line(usual, .milk(.milliliters), on: later)) }
+    func testBottlesThatMayBeMilliliters() {
+        for date in [months(1), months(6)] {
+            XCTAssertEqual(line(15, .milk(.ounces), on: date), "15 oz is 444 ml.")
+            XCTAssertEqual(line(10, .milk(.ounces), on: date), "10 oz is 296 ml.")
+            for usual in [2, 3, 4, 5, 6, 7, 8, 9] as [Double] { XCTAssertNil(line(usual, .milk(.ounces), on: date)) }
+        }
     }
 
-    func testBottlesInHerFirstMonthFromHalfOfThat() {
+    func testBottlesInHerFirstMonth() {
         for date in [birth, day(27)] {
             XCTAssertEqual(line(10, .milk(.ounces), on: date), "10 oz is 296 ml.")
-            XCTAssertEqual(line(3, .milk(.ounces), on: date), "3 oz is 89 ml.")
-            XCTAssertNil(line(2.75, .milk(.ounces), on: date))
-            XCTAssertEqual(line(90, .milk(.milliliters), on: date), "90 ml is 3 oz.")
-            for usual in [10, 15, 30, 60, 85] as [Double] { XCTAssertNil(line(usual, .milk(.milliliters), on: date)) }
+            XCTAssertEqual(line(5, .milk(.ounces), on: date), "5 oz is 148 ml.")
+            for usual in [1, 2, 3, 4, 4.5] as [Double] { XCTAssertNil(line(usual, .milk(.ounces), on: date)) }
         }
-        XCTAssertNil(line(3, .milk(.ounces), on: months(1)))
+    }
+
+    func testNeverOnMilliliters() {
+        for date in [birth, months(6)] {
+            for typed in [5, 60, 90, 180, 240, 450] as [Double] { XCTAssertNil(line(typed, .milk(.milliliters), on: date)) }
+        }
     }
 
     func testBottlesWithoutABirthday() {
         let milk = Quantity.milk(.ounces)
-        XCTAssertNil(milk.inOtherUnit(3, birthDate: nil, on: birth, calendar: calendar))
+        XCTAssertNil(milk.inOtherUnit(5, birthDate: nil, on: birth, calendar: calendar))
         XCTAssertNotNil(milk.inOtherUnit(15, birthDate: nil, on: birth, calendar: calendar))
     }
 
     func testNothingOnTheBottleItOpenedWith() {
-        XCTAssertNil(line(7, .milk(.ounces), on: months(6), opened: 7))
-        XCTAssertNotNil(line(8, .milk(.ounces), on: months(6), opened: 7))
-        // 200 ml, as an editor set to ounces shows it.
-        let opened = VolumeUnit.ounces.display(ml: 200)
+        XCTAssertNil(line(11, .milk(.ounces), on: months(6), opened: 11))
+        XCTAssertNotNil(line(12, .milk(.ounces), on: months(6), opened: 11))
+        // 320 ml, as an editor set to ounces shows it.
+        let opened = VolumeUnit.ounces.display(ml: 320)
         XCTAssertNil(line(EntryInput.typed(EntryInput.text(opened), replacing: "").value, .milk(.ounces), on: months(6), opened: opened))
     }
 

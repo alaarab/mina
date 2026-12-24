@@ -119,11 +119,12 @@ enum Quantity: Equatable {
         let converted: String?
         switch self {
         case .milk(let unit):
-            // 10 and 15 are milliliters in her first month, and hardly ever ounces.
+            // Milliliters typed as ounces: 10 and 15, and in her first month 5.
+            // Most others are past the limit. 6 to 8 oz are usual later on, and
+            // nobody takes 180 ml for ounces.
             let isNewborn = birthDate.flatMap { ChildAge.months(birthDate: $0, on: date, calendar: calendar) }.map { $0 < 1 } ?? false
-            guard let largest = unit.quickPicks.max(), value >= (isNewborn ? largest / 2 : largest) else { return nil }
-            let other: VolumeUnit = unit == .ounces ? .milliliters : .ounces
-            converted = other.format(ml: unit.milliliters(fromDisplay: value))
+            guard unit == .ounces, value >= (isNewborn ? 5 : 10) else { return nil }
+            converted = VolumeUnit.milliliters.format(ml: unit.milliliters(fromDisplay: value))
         case .pounds:
             guard fits(value, butNot: value * poundGrams / 1000, .weight) else { return nil }
             converted = Measure.weight(grams: value * poundGrams, unit: .metric)
