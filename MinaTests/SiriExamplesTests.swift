@@ -6,6 +6,7 @@ final class SiriExamplesTests: XCTestCase {
     func testAmountsFollowTheUnits() {
         let metric = SiriExamples.phrases(bottles: .milliliters, body: .metric).joined(separator: "\n")
         XCTAssertTrue(metric.contains("My baby just ate 90 milliliters"))
+        XCTAssertTrue(metric.contains("My baby weighs 3.3 kilograms"))
         for word in ["ounce", "pound"] { XCTAssertFalse(metric.contains(word), word) }
 
         let american = SiriExamples.phrases(bottles: .ounces, body: .imperial).joined(separator: "\n")
@@ -24,7 +25,8 @@ final class SiriExamplesTests: XCTestCase {
     func testSiriKnowsTheAmounts() {
         let amounts = Set(FeedAmount.caseDisplayRepresentations.values.map { $0.title.key })
         for unit in VolumeUnit.allCases { XCTAssertTrue(amounts.contains(SiriExamples.bottle(unit)), SiriExamples.bottle(unit)) }
-        XCTAssertTrue(BabyWeight.caseDisplayRepresentations.values.contains { $0.title.key == "7 pounds 4 ounces" })
+        let weights = Set(BabyWeight.caseDisplayRepresentations.values.map { $0.title.key })
+        for unit in BodyUnit.allCases { XCTAssertTrue(weights.contains(SiriExamples.weight(unit)), SiriExamples.weight(unit)) }
     }
 
     /// Siri matches a phrase by the app's name or one of its alternates.
