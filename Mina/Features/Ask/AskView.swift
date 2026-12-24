@@ -320,7 +320,7 @@ struct AskView: View {
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), notes: development?.notes ?? [], streaming: true)
+        let reply = AskMessage(role: .mina, text: "", help: AskSafety.aboveTheAnswer(to: trimmed, stage: baby.guideStage()), notes: development?.notes ?? [], streaming: true)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
@@ -436,9 +436,11 @@ private struct AskHelpCard: View {
                     .foregroundStyle(MinaTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("From the Guide")
-                .font(.mina(.caption))
-                .foregroundStyle(MinaTheme.textSecondary)
+            if lines != [AskSafety.ifWorried] {
+                Text("From the Guide")
+                    .font(.mina(.caption))
+                    .foregroundStyle(MinaTheme.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .minaCard(padding: 14)
