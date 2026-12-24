@@ -251,7 +251,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink { ShiftsView(baby: baby) } label: {
-                        LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count) blocks")
+                        LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : Format.count(Shifts.blocks(for: baby).count, "block"))
                     }
                 } header: {
                     Text("Who's on")
