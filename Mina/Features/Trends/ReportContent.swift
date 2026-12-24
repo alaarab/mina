@@ -138,7 +138,8 @@ struct ReportContent: Equatable {
     /// The checklist she is in now, for the visit's conversation, and the labels
     /// of what is ticked on it. It must never read as a score: a milestone not
     /// ticked is one nobody noted, which says nothing about what she can do.
-    /// Nil before she's born, without a birthday, and once she's past the last list.
+    /// Nil before she's born, without a birthday, once she's past the last list, and
+    /// with nothing to say before the list's age.
     private static func development(birthDate: Date?, stats: [DayStat], milestones: [LogEntry], calendar: Calendar) -> (section: Section, ticked: Set<String>)? {
         guard let today = stats.last?.day, let birth = birthDate.map({ calendar.startOfDay(for: $0) }), birth <= today else { return nil }
         let list = Development.checklist(birthDate: birth, on: today, calendar: calendar)
@@ -150,13 +151,22 @@ struct ReportContent: Equatable {
         let itemByLabel = Dictionary(items.map { (list.label($0), $0) }, uniquingKeysWith: { first, _ in first })
         let ticks = Tick.all(.milestone, among: milestones).filter { itemByLabel[$0.key] != nil }
         let ticked = Set(ticks.keys)
+        // The CDC's sheet has a parent "check the milestones your baby has reached by 2
+        // months", and puts each one at an age by which at least 75% of children do it.
+        // Before that age an empty box means nothing, and a tired parent of a
+        // four-day-old reads the open ones as what is wrong with her.
+        // https://www.cdc.gov/act-early/milestones/2-months.html
+        // https://www.cdc.gov/act-early/milestones/key-points.html
+        let isOfAge = reaches <= today
         // Which age: Mina has her birthday and no due date.
-        var lines = ["Counted from her birthday, she \(reaches > today ? "reaches" : "reached") \(list.age) on \(date(reaches))."]
+        var lines = isOfAge ? ["Counted from her birthday, she reached \(list.age) on \(date(reaches))."]
+            : ticked.isEmpty ? [] : ["Counted from her birthday, she reaches \(list.age) on \(date(reaches)). Until then, only what is ticked is listed."]
+        let hasList = !lines.isEmpty
         // Newest first, and those of one moment in the same order each time.
         let dated = ticks.map { (label: $0.key, at: $0.value.entry.startedAt ?? today) }.sorted { ($0.at, $0.label) > ($1.at, $1.label) }
         lines += dated.map { "Ticked \(date($0.at)): \(itemByLabel[$0.label] ?? "")" }
         let rest = items.filter { !ticked.contains(list.label($0)) }
-        if !rest.isEmpty {
+        if isOfAge, !rest.isEmpty {
             let why = ticked.isEmpty ? "None of these is ticked in Mina, so this page can't say which she does."
                 : "The rest aren't ticked in Mina, which may only mean nobody has noted them."
             lines.append("\(why) To talk over: \(rest.joined(separator: "; ")).")
@@ -169,7 +179,8 @@ struct ReportContent: Equatable {
                 lines.append("Tummy time: \(Format.duration(TrendMath.average(logged))) a day, averaged over days with some logged (\(logged.count) of the last \(days.count)).")
             }
         }
-        return (Section(title: "Development: the CDC's list for \(list.age)", lines: lines, footnote: Development.aboutMilestones), ticked)
+        guard !lines.isEmpty else { return nil }
+        return (Section(title: hasList ? "Development: the CDC's list for \(list.age)" : "Development", lines: lines, footnote: hasList ? Development.aboutMilestones : nil), ticked)
     }
 
     private static func isBlank(_ stat: DayStat) -> Bool {
