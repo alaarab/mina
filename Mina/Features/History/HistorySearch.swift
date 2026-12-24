@@ -10,18 +10,21 @@ enum HistorySearch {
         let kinds: [EntryKind]
         let diapers: [DiaperKind]
         let sides: [NursingSide]
+        /// Any entry with a picture. A note that is only that says "Photo".
+        var photo = false
     }
 
     static func terms(_ query: String) -> [Term] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        // "Wet & dirty" and "by Mom" are how rows read; the joining words match nothing.
-        let telling = words.filter { !["&", "and", "by", "·"].contains($0) }
+        // "Wet & dirty", "by Mom" and "Added to stash" are how rows read; the joining words match nothing.
+        let telling = words.filter { !["&", "and", "by", "to", "from", "·"].contains($0) }
         return (telling.isEmpty ? words : telling).map { word in
             Term(text: word,
                  kinds: EntryKind.allCases.filter { names(word, vocabulary[$0] ?? []) },
                  // A diaper that was both is a wet one and a dirty one.
                  diapers: DiaperKind.allCases.filter { ($0 != .dirty && names(word, ["wet", "pee"])) || ($0 != .wet && names(word, ["dirty", "poop"])) },
-                 sides: NursingSide.allCases.filter { names(word, [$0.rawValue]) })
+                 sides: NursingSide.allCases.filter { names(word, [$0.rawValue]) },
+                 photo: names(word, ["photo", "picture"]))
         }
     }
 
@@ -33,10 +36,10 @@ enum HistorySearch {
 
     /// The words on each kind's rows and buttons, and the plain ones a parent would try.
     private static let vocabulary: [EntryKind: [String]] = [
-        .bottle: ["bottle", "feed", "fed"], .nursing: ["nursing", "nursed", "feed", "fed"], .pumping: ["pumping", "pumped"],
-        .stash: ["stash", "milk"], .solid: ["solid", "food"], .diaper: ["diaper"], .sleep: ["sleep", "slept", "nap"],
-        .tummyTime: ["tummy"], .bath: ["bath"], .growth: ["growth", "weight", "length", "head"],
-        .medicine: ["medicine"], .temperature: ["temperature", "fever"], .vaccine: ["vaccine", "shot"],
-        .checkup: ["checkup", "visit"], .note: ["note"], .milestone: ["milestone"],
+        .bottle: ["bottle", "feeding", "fed"], .nursing: ["nursing", "nursed", "feeding", "fed"], .pumping: ["pumping", "pumped"],
+        .stash: ["stash", "milk", "added", "used", "adjustment"], .solid: ["solid", "food"], .diaper: ["diaper"],
+        .sleep: ["sleeping", "slept", "asleep", "nap", "time"], .tummyTime: ["tummy", "time"], .bath: ["bath", "time"],
+        .growth: ["growth", "weight", "length", "head"], .medicine: ["medicine", "medication"], .temperature: ["temperature", "fever"],
+        .vaccine: ["vaccine", "vaccination", "immunization", "shot"], .checkup: ["checkup", "visit"], .note: ["note"], .milestone: ["milestone"],
     ]
 }

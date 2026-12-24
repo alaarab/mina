@@ -268,6 +268,11 @@ extension Baby {
         return trimmed.isEmpty ? "Baby" : trimmed
     }
 
+    /// "History", or "Mia's history" when there is another baby whose it could be.
+    func title(_ screen: String, of babies: Int) -> String {
+        babies > 1 ? "\(displayName)'s \(screen.lowercased())" : screen
+    }
+
     func ageDays(on date: Date = .now, calendar: Calendar = .current) -> Int? {
         birthDate.map { ChildAge.days(birthDate: $0, on: date, calendar: calendar) }
     }

@@ -18,6 +18,9 @@ enum MonthGrid {
         init(_ date: Date, calendar: Calendar = .current) { parts = calendar.dateComponents([.era, .year, .month, .day], from: date) }
 
         func start(in calendar: Calendar = .current) -> Date { calendar.startOfDay(for: calendar.date(from: parts) ?? .now) }
+
+        /// The same in every time zone. The date its month starts at isn't.
+        var month: DateComponents { DateComponents(era: parts.era, year: parts.year, month: parts.month) }
     }
 
     /// 7-wide rows of days, nil for padding cells outside the month.
@@ -74,6 +77,7 @@ enum MonthGrid {
 struct CalendarView: View {
     @ObservedObject var baby: Baby
 
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var shown = MonthGrid.Day(.now)
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -92,7 +96,9 @@ struct CalendarView: View {
                     TimelineView(.everyMinute) { timeline in
                         MonthSection(baby: baby, month: month, selected: Binding(get: { selected }, set: { shown = MonthGrid.Day($0) }), now: timeline.date,
                                      sideBySide: sizeClass == .regular, onDelete: delete) { monthHeader(now: timeline.date) }
-                            .id(month)
+                            // By its numbers: going by the date, landing in another time
+                            // zone closed the editor with the note being typed in it.
+                            .id(shown.month)
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 24)
@@ -100,7 +106,7 @@ struct CalendarView: View {
                 }
             }
             .minaCanvas()
-            .navigationTitle("Calendar")
+            .navigationTitle(baby.title("Calendar", of: babies.count))
             .navigationDestination(isPresented: $showingHistory) { HistoryView(baby: baby) }
             .onAppear {
                 if let back = DebugLaunch.argument("-months-back").flatMap(Int.init), back > 0 { shift(-back) }
