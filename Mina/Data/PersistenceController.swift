@@ -176,8 +176,15 @@ final class PersistenceController: ObservableObject {
 
     /// A baby someone shared with you wins over one you created locally, so
     /// accepting an invite switches the whole app to the shared log.
-    func preferredBaby(from babies: [Baby]) -> Baby? {
+    func preferredBaby(from babies: [Baby]) -> Baby? { Self.preferred(babies, isShared: isShared) }
+
+    /// With none picked it stays with the one it was showing. A second baby
+    /// added on one phone also arrives on the same parent's iPad, and by name
+    /// Ada would have taken Mina's place there, in its widgets as well.
+    static func preferred(_ babies: [Baby], isShared: (Baby) -> Bool) -> Baby? {
         if let selected = Prefs.selectedBabyID, let chosen = babies.first(where: { $0.id == selected }) { return chosen }
-        return babies.first(where: isShared) ?? babies.first
+        let shared = babies.filter(isShared), candidates = shared.isEmpty ? babies : shared
+        guard let shown = Prefs.shownBabyID else { return candidates.first }
+        return candidates.first { $0.id == shown } ?? candidates.first
     }
 }

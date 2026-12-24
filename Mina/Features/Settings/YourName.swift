@@ -17,6 +17,17 @@ enum YourName {
         defaults.set(true, forKey: askedKey)
     }
 
+    /// After the name on this phone is another than `old`. A shift under the new
+    /// one may be this parent's from now on: the alarm has to know tonight, not
+    /// at the next feed that is logged.
+    static func changed(from old: String, in context: NSManagedObjectContext) {
+        guard Prefs.yourName != old.trimmingCharacters(in: .whitespaces) else { return }
+        for baby in (try? context.fetch(Baby.request())) ?? [] {
+            do { try Shifts.renameOwn(from: old, for: baby, in: context) } catch { NSLog("shifts: \(error)") }
+        }
+        FeedAlerts.refresh()
+    }
+
     /// Whether another phone goes by this name in her log. `Shifts.isMyName`
     /// can't tell the two apart, so both would ring in either one's shift. Only
     /// the name a phone used last counts, and only lately: not the one its

@@ -55,9 +55,7 @@ struct SettingsView: View {
     @State private var importQuestion: ImportQuestion?
     @State private var saveError: String?
     @State private var mergeOffer: MergeOffer?
-    /// How it went, or why not here.
-    @State private var mergeMessage: String?
-    @State private var mergeTitle = ""
+    @State private var partnersTurn: String?
 
     private let persistence = PersistenceController.shared
 
@@ -109,13 +107,13 @@ struct SettingsView: View {
             }
             .errorAlert($saveError)
             .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
-                Button("Merge into the shared log") { merge(offer) }
+                Button("Merge into the shared log") { MergeAnswer.shared.merge(offer, in: context) }
                 Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
             } message: { offer in
                 let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
-            .errorAlert($mergeMessage, title: mergeTitle)
+            .errorAlert($partnersTurn, title: "Merge on your partner's phone")
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -207,7 +205,7 @@ struct SettingsView: View {
                     Label("Let everyone make changes", systemImage: "pencil")
                 }
             }
-            YourNameField(baby: baby, name: $yourName)
+            YourNameField(baby: baby, name: $yourName) { YourName.changed(from: $0, in: context) }
             LabeledContent("iCloud", value: sync.statusText)
                 .font(.mina(.subheadline))
             if !sync.stepsText.isEmpty {
@@ -271,7 +269,7 @@ struct SettingsView: View {
 
     private var shiftsSection: some View {
         Section {
-            NavigationLink { ShiftsView(baby: baby) } label: {
+            NavigationLink { ShiftsView(baby: baby, hasOthers: babies.count > 1) } label: {
                 LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count)")
             }
         } header: {
@@ -284,7 +282,7 @@ struct SettingsView: View {
     private var quietSection: some View {
         Section {
             Toggle("Quiet hours", isOn: $quietHours)
-                .onChange(of: quietHours) { _, _ in FeedAlerts.refresh() }
+                .onChange(of: quietHours) { _, on in Quiet.hoursSwitched(on: on) }
             if quietHours {
                 DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
                     .onChange(of: quietStart) { _, _ in FeedAlerts.refresh() }
@@ -303,7 +301,7 @@ struct SettingsView: View {
 
     private var todaySection: some View {
         Section {
-            NavigationLink { GoalsSettingsView(baby: baby) } label: {
+            NavigationLink { GoalsSettingsView(baby: baby, hasOthers: babies.count > 1) } label: {
                 LabeledContent("Daily goals", value: Goals.custom().isEmpty ? "From her age" : "Custom")
             }
             Toggle("Idea of the day", isOn: $dailyIdea)
@@ -335,13 +333,17 @@ struct SettingsView: View {
     }
 
     private var unitsSection: some View {
-        Section("Units") {
+        Section {
             Picker("Bottle amounts", selection: $unitRaw) {
                 ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
             }
             Picker("Weight, length, temperature", selection: $bodyUnitRaw) {
                 ForEach(BodyUnit.allCases) { Text($0.title).tag($0.rawValue) }
             }
+        } header: {
+            Text("Units")
+        } footer: {
+            Text("On this phone only. What is logged already is shown in the new units too.")
         }
     }
 
@@ -442,21 +444,9 @@ struct SettingsView: View {
 
     private func askToMerge(_ offer: MergeOffer) {
         if offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) {
-            mergeTitle = "Merge on your partner's phone"
-            mergeMessage = MergeOffer.partnersTurn
+            partnersTurn = MergeOffer.partnersTurn
         } else {
             mergeOffer = offer
-        }
-    }
-
-    private func merge(_ offer: MergeOffer) {
-        do {
-            let moved = try offer.merge(in: context)
-            mergeTitle = "Merged"
-            mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
-        } catch {
-            mergeTitle = "Couldn't merge"
-            mergeMessage = error.localizedDescription
         }
     }
 
@@ -524,7 +514,7 @@ struct SettingsView: View {
         working = title
         backupMessage = nil
         Task { @MainActor in
-            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = "\(failure): \(error.localizedDescription)" }
+            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = AutoBackupWords.failure(failure, error) }
             working = nil
         }
     }
@@ -569,7 +559,8 @@ struct AddBabySheet: View {
                     // The date starts at today.
                     Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
-                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby.")
+                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby."
+                         + (Goals.custom().isEmpty ? "" : "\n\nThe daily goals you set yourself go for every baby on this phone. For goals that follow each one's age, turn yours off under Daily goals."))
                 }
             }
             .navigationTitle("Add a baby")
@@ -601,6 +592,7 @@ struct AddBabySheet: View {
 /// shared baby so both phones see the same plan.
 struct ShiftsView: View {
     @ObservedObject var baby: Baby
+    let hasOthers: Bool
     @Environment(\.managedObjectContext) private var context
     @State private var blocks: [ShiftBlock] = []
     /// The schedule as this screen last saved it.
@@ -625,7 +617,8 @@ struct ShiftsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
+                Text((hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
+                     + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
@@ -786,6 +779,7 @@ extension SettingsView {
 
 struct GoalsSettingsView: View {
     @ObservedObject var baby: Baby
+    let hasOthers: Bool
     /// The numbers her parents changed, as saved. The rest are her age's.
     @State private var custom: [Goal.Kind: Double] = [:]
     @State private var useCustom = false
@@ -802,7 +796,7 @@ struct GoalsSettingsView: View {
             Section {
                 Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age. Your own numbers are on this phone only\(hasOthers ? ", and for every baby on it" : "").\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {

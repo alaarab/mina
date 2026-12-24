@@ -9,14 +9,20 @@ enum ShiftAlarmGap: Equatable {
     case off, blocked, quiet
     /// Before iOS 26, with the reminder notification off as well.
     case unsupported
+    /// Before iOS 26, with the reminder on, and Mina's notifications off in iOS.
+    case refused
 
     /// A turn further off than this can wait to be mentioned.
     static let notice: TimeInterval = 12 * 3600
 
-    static func find(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isQuiet: Bool) -> ShiftAlarmGap? {
-        if !isSupported { return remindersOn ? nil : .unsupported }
-        if !isOn { return .off }
-        if isBlocked { return .blocked }
+    static func find(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: Bool) -> ShiftAlarmGap? {
+        if isSupported {
+            if !isOn { return .off }
+            if isBlocked { return .blocked }
+        } else {
+            if !remindersOn { return .unsupported }
+            if isRefused { return .refused }
+        }
         return isQuiet ? .quiet : nil
     }
 
@@ -26,6 +32,7 @@ enum ShiftAlarmGap: Equatable {
         case .off, .blocked: return "\(when), and your feed alarm is off"
         case .quiet: return "\(when), and this phone is quiet" + (turn > now ? " then" : "")
         case .unsupported: return "\(when), and nothing here says when a feed is due"
+        case .refused: return "\(when), and notifications are off for Mina"
         }
     }
 
@@ -33,6 +40,7 @@ enum ShiftAlarmGap: Equatable {
         switch self {
         case .off, .blocked, .quiet: return "Your partner's alarm won't ring on time during your shift."
         case .unsupported: return "Your partner's alarm won't ring on time during your shift, and this iPhone needs iOS 26 to ring one."
+        case .refused: return "Your partner's alarm won't ring on time during your shift, and this phone can't say when a feed is due."
         }
     }
 
@@ -49,10 +57,10 @@ enum ShiftAlarmGap: Equatable {
 
     /// An alarm that is on but that iOS doesn't let ring is said without a turn
     /// coming up as well: with no shifts, everybody's phone is to ring.
-    static func onToday(turn: Date?, now: Date, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isQuiet: (Date) -> Bool,
+    static func onToday(turn: Date?, now: Date, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: (Date) -> Bool,
                         dismissed: Bool, blockedDismissed: Bool) -> Notice? {
         if !dismissed, let turn, turn.timeIntervalSince(now) < notice,
-           let gap = find(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isQuiet: isQuiet(turn)) {
+           let gap = find(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isQuiet: isQuiet(turn)) {
             return Notice(gap: gap, turn: turn)
         }
         return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
@@ -100,6 +108,7 @@ struct ShiftAlarmNotice: View {
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
+    @AppStorage(Reminders.refusedKey, store: Prefs.defaults) private var isRefused = false
     /// A parent who doesn't want an alarm is told once, not every night.
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
@@ -107,7 +116,7 @@ struct ShiftAlarmNotice: View {
     var body: some View {
         OtherBabyAlarmPrompt(shown: baby, now: now)
         if let notice = ShiftAlarmGap.onToday(turn: Shifts.nextTurn(for: baby, from: now), now: now, isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
-                                              remindersOn: remindersOn, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
+                                              remindersOn: remindersOn, isRefused: isRefused, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notice.title(now: now)).font(.mina(.headline))
@@ -132,7 +141,7 @@ struct ShiftAlarmNotice: View {
         case .off:
             button("Turn on") { isOn = true; FeedAlerts.refresh(settingsChanged: true) }
                 .accessibilityLabel("Turn on the feed alarm")
-        case .blocked:
+        case .blocked, .refused:
             button("Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }

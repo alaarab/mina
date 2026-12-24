@@ -5,11 +5,15 @@ struct YourNameField: View {
     @ObservedObject var baby: Baby
     @Binding var name: String
     var startsTyping = false
+    /// Where every letter is saved as it is typed: once the typing is over, with
+    /// the name from before.
+    var onChanged: (String) -> Void = { _ in }
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var typing: Bool
     @State private var isTaken = false
+    @State private var before = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -32,6 +36,9 @@ struct YourNameField: View {
             if startsTyping { typing = true }
         }
         .onChange(of: name) { _, _ in check() }
+        .onChange(of: typing) { _, isTyping in
+            if isTyping { before = name } else if name != before { onChanged(before) }
+        }
     }
 
     private var field: some View {
@@ -49,6 +56,7 @@ struct YourNameField: View {
 /// sharing goes on.
 struct YourNameSheet: View {
     @ObservedObject var baby: Baby
+    @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
 
@@ -68,7 +76,7 @@ struct YourNameSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Skip") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Continue") { YourName.save(name); dismiss() }
+                    Button("Continue") { YourName.save(name); YourName.changed(from: "", in: context); dismiss() }
                 }
             }
         }
@@ -80,6 +88,7 @@ struct YourNameSheet: View {
 /// answered or waved away. Not a sheet: the first thing there can be a feed.
 struct YourNameCard: View {
     @ObservedObject var baby: Baby
+    @Environment(\.managedObjectContext) private var context
     @AppStorage(Prefs.nameKey, store: Prefs.defaults) private var saved = ""
     @AppStorage(YourName.askedKey, store: Prefs.defaults) private var asked = false
     @State private var name = ""
@@ -102,8 +111,8 @@ struct YourNameCard: View {
                     .accessibilityLabel("Not now").accessibilityHint("Your name stays in Settings, under Sharing")
                 }
                 YourNameField(baby: baby, name: $name)
-                    .onSubmit { if !isBlank { YourName.save(name) } }
-                Button { YourName.save(name) } label: {
+                    .onSubmit { if !isBlank { save() } }
+                Button { save() } label: {
                     Text("Save").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 32).fillLabel()
                 }
                 .buttonStyle(.borderedProminent).tint(MinaTheme.accent)
@@ -111,6 +120,12 @@ struct YourNameCard: View {
             }
             .minaCard()
         }
+    }
+
+    /// Neither this nor the sheet above is shown on a phone that has a name.
+    private func save() {
+        YourName.save(name)
+        YourName.changed(from: "", in: context)
     }
 
     private var isBlank: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty }
