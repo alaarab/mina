@@ -258,24 +258,39 @@ struct BabyEntity: AppEntity, Identifiable {
 
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
-    init(baby: Baby) {
-        id = baby.id ?? UUID()
-        name = baby.displayName
+    init(baby: Baby) { self.init(id: baby.id ?? UUID(), name: baby.displayName) }
+
+    init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
     }
 }
 
 struct BabyQuery: EntityQuery, EntityStringQuery {
     func entities(for identifiers: [UUID]) async throws -> [BabyEntity] {
-        try await all().filter { identifiers.contains($0.id) }
+        // A shortcut can hold the id of a log that was merged into another. Not
+        // found, she was left out, and the bottle went to whoever is picked in Mina.
+        try await read { babies in
+            identifiers.compactMap { id in Logbook.shared.baby(id, among: babies).map { BabyEntity(id: id, name: $0.displayName) } }
+        }
     }
     func entities(matching string: String) async throws -> [BabyEntity] {
         let needle = string.lowercased()
-        return try await all().filter { $0.name.lowercased().hasPrefix(needle) || needle.hasPrefix($0.name.lowercased()) }
+        return try await suggestedEntities().filter { $0.name.lowercased().hasPrefix(needle) || needle.hasPrefix($0.name.lowercased()) }
     }
-    func suggestedEntities() async throws -> [BabyEntity] { try await all() }
+    func suggestedEntities() async throws -> [BabyEntity] {
+        try await read { Self.one(ofEach: $0, persistence: .shared).map(BabyEntity.init) }
+    }
 
-    private func all() async throws -> [BabyEntity] {
+    /// Whoever kept their own log after joining the partner's has her twice,
+    /// under one name, and "Which baby?" had no answer. Only the one Mina shows.
+    static func one(ofEach babies: [Baby], persistence: PersistenceController) -> [Baby] {
+        guard let shown = persistence.preferredBaby(from: babies) else { return [] }
+        return FeedAlerts.oneLogEach(babies, shown: shown, isShared: persistence.isShared)
+    }
+
+    private func read(_ entities: @escaping ([Baby]) -> [BabyEntity]) async throws -> [BabyEntity] {
         let context = PersistenceController.shared.newBackgroundContext()
-        return try await context.perform { try context.fetch(Baby.request()).map(BabyEntity.init) }
+        return try await context.perform { entities(try context.fetch(Baby.request())) }
     }
 }
