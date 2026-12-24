@@ -9,7 +9,7 @@ final class NursingSideTests: XCTestCase {
     private var context: NSManagedObjectContext!
     private var baby: Baby!
     private let start = Date(timeIntervalSince1970: 1_780_000_000)
-    private let sessionKey = "lastNursingSession"
+    private let finishesKey = "nursingFinishes"
 
     override func setUpWithError() throws {
         forget()
@@ -21,7 +21,7 @@ final class NursingSideTests: XCTestCase {
 
     private func forget() {
         Prefs.lastNursingSide = nil
-        Prefs.defaults.removeObject(forKey: sessionKey)
+        Prefs.defaults.removeObject(forKey: finishesKey)
     }
 
     private func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
@@ -118,7 +118,7 @@ final class NursingSideTests: XCTestCase {
         let entry = try timed([.right, .left], from: 0)
         entry.label = "left 10m · right 10m"
         try context.save()
-        Prefs.defaults.removeObject(forKey: sessionKey)
+        Prefs.defaults.removeObject(forKey: finishesKey)
         try logbook.add(EntryDraft(kind: .bath, startedAt: at(30)), to: baby, in: context)
         XCTAssertEqual(Prefs.lastNursingSide, .left)
         try timed([.left, .right], from: 120)
@@ -131,7 +131,7 @@ final class NursingSideTests: XCTestCase {
         let now = Date.now
         let timer = try logbook.startNursing(side: .left, for: baby, at: now.addingTimeInterval(-900), in: context)
         try logbook.switchNursingSide(timer, at: now.addingTimeInterval(-300), in: context)
-        Prefs.defaults.removeObject(forKey: sessionKey)
+        Prefs.defaults.removeObject(forKey: finishesKey)
         try logbook.endNursing(timer, at: now, in: context)
         XCTAssertEqual(Prefs.lastNursingSide, .right)
     }
@@ -141,5 +141,60 @@ final class NursingSideTests: XCTestCase {
         XCTAssertEqual(Prefs.lastNursingSide, .left)
         try logbook.delete(try XCTUnwrap(logbook.lastFeed(for: baby, in: context)), in: context)
         XCTAssertNil(Prefs.lastNursingSide, "no sessions, no side")
+    }
+
+    // MARK: Timed on the other phone
+
+    /// As the partner's phone saves it.
+    private func theirs(_ split: String, from: Double) throws {
+        let entry = try session(.both, from: from)
+        entry.deviceID = "partner"
+        entry.label = split
+        try context.save()
+        logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+    }
+
+    /// 1.1.1 writes the left one first however it went.
+    func testASplitThatMayHaveEndedOnEitherSuggestsNothing() throws {
+        try session(.left, from: -60)
+        XCTAssertEqual(Prefs.lastNursingSide, .left)
+        try theirs("left 9m · right 6m", from: 0)
+        XCTAssertNil(Prefs.lastNursingSide, "nor the side from the session before")
+        try theirs("right 9m · left 6m", from: 60)
+        XCTAssertEqual(Prefs.lastNursingSide, .left, "only this version puts the right one first")
+        try theirs("right 9m", from: 120)
+        XCTAssertEqual(Prefs.lastNursingSide, .right)
+    }
+
+    /// The one before last ended here, so this phone still knows.
+    func testDeletingTheNewestGoesBackToAnEarlierSwitchedSession() throws {
+        let first = try timed([.left, .right], from: 0)
+        let second = try timed([.right, .left], from: 60)
+        XCTAssertEqual(first.label, "left 10m · right 10m")
+        XCTAssertEqual(Prefs.lastNursingSide, .left)
+        let deleted = DeletedEntry(first)
+        try logbook.delete(second, in: context)
+        XCTAssertEqual(Prefs.lastNursingSide, .right)
+        try logbook.delete(first, in: context)
+        XCTAssertNil(Prefs.lastNursingSide)
+        try logbook.restore(deleted, to: baby, in: context)
+        XCTAssertEqual(Prefs.lastNursingSide, .right)
+    }
+
+    /// Stopped here by mistake, set running again, and finished on the other phone.
+    func testATimerSetRunningAgainForgetsWhereItHadStopped() throws {
+        let now = Date.now
+        let timer = try logbook.startNursing(side: .left, for: baby, at: now.addingTimeInterval(-1200), in: context)
+        try logbook.switchNursingSide(timer, at: now.addingTimeInterval(-600), in: context)
+        var stopped = StoppedTimers(.nursing, for: baby, in: context)
+        try logbook.endNursing(timer, at: now, in: context)
+        stopped.noteEnds()
+        XCTAssertEqual(Prefs.lastNursingSide, .right)
+        try logbook.resume(stopped, for: baby, in: context)
+        timer.endedAt = now
+        timer.label = "left 14m · right 6m"
+        try context.save()
+        logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+        XCTAssertNil(Prefs.lastNursingSide)
     }
 }

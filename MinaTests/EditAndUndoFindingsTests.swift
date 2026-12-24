@@ -14,7 +14,7 @@ final class EditAndUndoFindingsTests: XCTestCase {
         context = logbook.persistence.container.viewContext
         baby = try logbook.createBaby(name: "Test", birthDate: start, in: context)
     }
-    override func tearDown() { Prefs.lastNursingSide = nil; Prefs.defaults.removeObject(forKey: "lastNursingSession") }
+    override func tearDown() { Prefs.lastNursingSide = nil; Prefs.defaults.removeObject(forKey: "nursingFinishes") }
 
     private func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
 
@@ -104,6 +104,20 @@ final class EditAndUndoFindingsTests: XCTestCase {
         try logbook.update(entry, to: edited, in: context)
         do { try logbook.resume(stopped, for: baby, in: context) } catch is UndoRefusal {}
         XCTAssertEqual(entry.side, .right)
+    }
+
+    /// 1.1.1 always wrote "left · right", so the last one isn't where she finished.
+    func testASplitFrom111DoesNotSayWhereSheFinished() throws {
+        let entry = try logbook.startNursing(side: .right, for: baby, at: start, in: context)
+        Prefs.lastNursingSide = nil
+        // Right for 6 minutes, then left for 9, as the partner's 1.1.1 saves it.
+        entry.side = .both
+        entry.endedAt = at(15)
+        entry.label = "left 9m · right 6m"
+        entry.deviceID = "partner"
+        try context.save()
+        logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+        XCTAssertNotEqual(Prefs.lastNursingSide, .right, "she finished on the left")
     }
 
     // MARK: Attacks that found nothing, to be sure of it

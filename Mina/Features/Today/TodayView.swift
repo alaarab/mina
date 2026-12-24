@@ -472,7 +472,7 @@ private struct TodayContent: View {
                         once { endNursing(nursing) }
                     }
                 } else {
-                    QuickButton(title: "Nurse", subtitle: "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
+                    QuickButton(title: "Nurse", subtitle: Prefs.lastNursingSide == nil ? "Left or right" : "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
                         sheet = .nursing
                     }
                 }

@@ -206,6 +206,9 @@ struct NursingSheet: View {
                     }
                     .padding(.top, 8)
 
+                    // Nothing to go by the first time, or after a session on
+                    // both sides that doesn't say which was last.
+                    let suggested = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
                     let sides = ForEach([NursingSide.left, .right]) { candidate in
                             Button { finish { try onStart(candidate) } } label: {
                                 VStack(spacing: 6) {
@@ -213,19 +216,19 @@ struct NursingSheet: View {
                                         .font(.largeTitle)
                                         .accessibilityHidden(true)
                                     Text(candidate.title).font(.mina(.headline))
-                                    if candidate == Prefs.suggestedNursingSide {
+                                    if candidate == suggested {
                                         Text("suggested").font(.mina(.caption2, weight: .semibold))
                                     }
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 26)
-                                .background(candidate == Prefs.suggestedNursingSide ? MinaTheme.nursing : MinaTheme.card,
+                                .background(candidate == suggested ? MinaTheme.nursing : MinaTheme.card,
                                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(MinaTheme.border, lineWidth: 1))
-                                .foregroundStyle(candidate == Prefs.suggestedNursingSide ? MinaTheme.onFill : MinaTheme.text)
+                                .foregroundStyle(candidate == suggested ? MinaTheme.onFill : MinaTheme.text)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(candidate == Prefs.suggestedNursingSide ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
+                            .accessibilityLabel(candidate == suggested ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 14) { sides }
