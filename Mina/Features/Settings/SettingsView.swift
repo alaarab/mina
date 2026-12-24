@@ -127,9 +127,12 @@ struct SettingsView: View {
                     }
                     LabeledContent("iCloud", value: sync.statusText)
                         .font(.mina(.subheadline))
-                    Text(sync.stepsText.isEmpty ? "No sync activity yet" : sync.stepsText)
-                        .font(.mina(.caption2))
-                        .foregroundStyle(MinaTheme.textMuted)
+                    if !sync.stepsText.isEmpty {
+                        DisclosureGroup("Sync details") {
+                            Text(sync.stepsText).font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+                        }
+                        .font(.mina(.caption))
+                    }
                     ForEach(sync.details.keys.sorted(), id: \.self) { key in
                         if let detail = sync.details[key] {
                             DisclosureGroup("\(key) error") {
@@ -141,7 +144,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Sharing")
                 } footer: {
-                    Text("Both phones need to be signed in to iCloud. Send the invite by Messages; when your partner opens it, Mina opens with the same log and every entry syncs both ways.")
+                    Text("Your partner installs Mina first, and both phones need to be signed in to iCloud. Then send the invite by Messages. When your partner opens it, this log appears on their phone, and what either of you logs shows up on both.")
                 }
 
                 Section {
@@ -189,7 +192,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week; with more than one baby, a line for each. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
+                    Text("Partner alerts come while Mina is in the background: “Mom fed Mina: 4 oz bottle at 2:15 PM”. The Sunday digest sums up the week next to the one before. A feed reminder is a normal notification at her predicted next feed. The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate.")
                 }
 
                 Section {
