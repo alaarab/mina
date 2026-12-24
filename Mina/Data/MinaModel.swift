@@ -315,8 +315,24 @@ extension LogEntry {
 
     func duration(now: Date = .now) -> TimeInterval? {
         guard let startedAt, kind.isTimed else { return nil }
-        let end = endedAt ?? ((kind == .sleep || kind == .nursing) ? now : startedAt)
-        return max(0, end.timeIntervalSince(startedAt))
+        return max(0, (endedAt ?? openTimer(now: now)?.end ?? startedAt).timeIntervalSince(startedAt))
+    }
+
+    /// An open sleep or nursing entry by the rules the totals use: whether it is
+    /// the one going right now, and when it ended if it isn't. The entry after
+    /// it is all that takes, so a list never needs the whole log for one row.
+    private func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
+        guard kind == .sleep || kind == .nursing, endedAt == nil, let startedAt else { return nil }
+        var timers = [self]
+        if let baby, let context = managedObjectContext {
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, kind.rawValue, startedAt as NSDate)
+            request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
+            request.fetchLimit = 2
+            timers = (try? context.fetch(request)) ?? timers
+        }
+        let isRunning = OpenTimers.running(kind, in: timers) === self && now.timeIntervalSince(startedAt) <= OpenTimers.forgottenAfter
+        return (isRunning, OpenTimers.end(of: self, in: timers, now: now))
     }
 
     var color: Color {
@@ -330,15 +346,19 @@ extension LogEntry {
         case .bottle:
             return amountML > 0 ? "Bottle · \(unit.format(ml: amountML))" : "Bottle"
         case .nursing:
-            var parts = [isOngoingNursing ? "Nursing" : "Nursed"]
+            let timer = openTimer(now: now)
+            var parts = [timer?.isRunning == true ? "Nursing" : "Nursed"]
             if let side { parts.append(side.title.lowercased()) }
-            if let seconds = duration(now: now), seconds > 0 { parts.append(Format.duration(seconds)) }
+            if let startedAt, let end = endedAt ?? timer?.end, end > startedAt { parts.append(Format.duration(end.timeIntervalSince(startedAt))) }
             return parts.joined(separator: " · ")
         case .diaper:
             return "\(diaper?.title ?? "Wet") diaper"
         case .sleep:
-            if isOngoingSleep { return "Sleeping · \(Format.duration(duration(now: now) ?? 0))" }
-            return "Sleep · \(Format.duration(duration(now: now) ?? 0))"
+            let timer = openTimer(now: now)
+            let start = startedAt ?? now, end = endedAt ?? timer?.end ?? start
+            if timer?.isRunning == true { return "Sleeping · \(Format.duration(end.timeIntervalSince(start)))" }
+            // No length means nobody knows it: "<1m" would be a guess.
+            return end > start ? "Sleep · \(Format.duration(end.timeIntervalSince(start)))" : "Sleep"
         case .note:
             let text = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? (hasPhoto ? "Photo" : "Note") : text
