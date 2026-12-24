@@ -46,20 +46,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             let requestedBaby: Baby? = babyID.flatMap { id in
                 (try? context.existingObject(with: id)) as? Baby
             }
-            guard let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context) else { return }
-            let last = Logbook.shared.lastFeed(for: baby, in: context)
-            let sleep = Logbook.shared.currentSleep(for: baby, in: context)
-            var payload: [String: Any] = [
-                "babyID": baby.id?.uuidString ?? "",
-                "babyName": baby.displayName,
-                "lastFeedTitle": last?.surfaceTitle(unit: Prefs.unit, now: .now, timed: false) ?? "No feeds yet",
-                "lastBottleML": Prefs.lastBottleML,
-                "bottleTitle": Prefs.unit.format(ml: Prefs.lastBottleML),
-                "unit": Prefs.unit.rawValue,
-            ]
-            if let date = last?.startedAt { payload["lastFeed"] = date.timeIntervalSince1970 }
-            if let date = sleep?.startedAt { payload["sleepingSince"] = date.timeIntervalSince1970 }
-            try? WCSession.default.updateApplicationContext(payload)
+            let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context)
+            // A log that can't be opened yet still has its baby.
+            guard baby != nil || PersistenceController.shared.loadError == nil else { return }
+            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context))
         }
     }
 
