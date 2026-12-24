@@ -126,6 +126,46 @@ final class NanitSyncTests: XCTestCase {
             XCTAssertNil(camera.lastError)
         }
     }
+
+    // MARK: Whose nap
+
+    /// The camera is over Ada's crib. Bea is the one Today shows this morning.
+    func testANapGoesToTheTwinTheCameraWasConnectedFor() async throws {
+        says([])
+        await link(camera())
+        let bea = try logbook.createBaby(name: "Bea", birthDate: now, in: context)
+        Prefs.selectedBabyID = bea.id
+        says([(1, "ASLEEP", ago(60)), (2, "AWAKE", ago(10))])
+        await camera().sync()
+        XCTAssertEqual([naps(ada).count, naps(bea).count], [1, 0])
+        // Her log was merged into the partner's since.
+        let shared = try logbook.createBaby(name: "Ada", birthDate: now, in: context)
+        try logbook.merge(ada, into: shared, in: context)
+        says([(3, "ASLEEP", ago(5))])
+        await camera().sync()
+        XCTAssertEqual([naps(shared).count, naps(bea).count], [2, 0])
+        // And is no longer on this phone.
+        context.delete(shared)
+        try context.save()
+        says([(4, "ASLEEP", ago(1))])
+        let camera = camera()
+        await camera.sync()
+        XCTAssertEqual(naps(bea), [])
+        XCTAssertNotNil(camera.lastError)
+    }
+
+    /// Connected by a build that didn't note whose crib it is over.
+    func testACameraFromAnEarlierBuildStaysWithTheBabyShownFirst() async throws {
+        says([])
+        await link(camera())
+        Prefs.defaults.removeObject(forKey: "nanit.logBaby")
+        await camera().sync()
+        let bea = try logbook.createBaby(name: "Bea", birthDate: now, in: context)
+        Prefs.selectedBabyID = bea.id
+        says([(1, "ASLEEP", ago(60))])
+        await camera().sync()
+        XCTAssertEqual([naps(ada).count, naps(bea).count], [1, 0])
+    }
 }
 
 // MARK: - Made-up answers

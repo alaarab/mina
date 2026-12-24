@@ -50,6 +50,7 @@ final class NanitSync: ObservableObject {
     nonisolated static let source = "Nanit"
 
     private nonisolated static let babyKey = "nanit.baby"
+    private nonisolated static let logBabyKey = "nanit.logBaby"
     private nonisolated static let linkedAtKey = "nanit.linkedAt"
     private nonisolated static let processedKey = "nanit.processed"
     private nonisolated static let seenTypesKey = "nanit.seenTypes"
@@ -93,6 +94,7 @@ final class NanitSync: ObservableObject {
         self.tokens = tokens
         self.baby = baby
         Prefs.defaults.set(try? JSONEncoder().encode(baby), forKey: Self.babyKey)
+        Prefs.defaults.set(logbook.currentBaby(in: logbook.persistence.container.viewContext)?.id?.uuidString, forKey: Self.logBabyKey)
         Prefs.defaults.set(Date.now, forKey: Self.linkedAtKey)
         lastError = nil
         Task { await sync() }
@@ -107,7 +109,7 @@ final class NanitSync: ObservableObject {
         links += 1
         tokens = nil
         baby = nil
-        for key in [Self.babyKey, Self.linkedAtKey, Self.processedKey, Self.seenTypesKey, Self.lastSyncKey] { Prefs.defaults.removeObject(forKey: key) }
+        for key in [Self.babyKey, Self.logBabyKey, Self.linkedAtKey, Self.processedKey, Self.seenTypesKey, Self.lastSyncKey] { Prefs.defaults.removeObject(forKey: key) }
         seenTypes = []
         lastSync = nil
         lastError = nil
@@ -156,13 +158,26 @@ final class NanitSync: ObservableObject {
         Prefs.defaults.set(seenTypes, forKey: Self.seenTypesKey)
     }
 
+    /// Whose crib the camera is over: the baby Mina showed when it was connected,
+    /// not the twin it shows now. Builds that didn't note her went by the one shown.
+    private func sleeper(in context: NSManagedObjectContext) throws -> Baby? {
+        let babies = try context.fetch(Baby.request())
+        if let id = Prefs.defaults.string(forKey: Self.logBabyKey).flatMap(UUID.init(uuidString:)) {
+            guard let baby = logbook.baby(id, among: babies) else { throw LogbookError.logGone }
+            return baby
+        }
+        let shown = logbook.persistence.preferredBaby(from: babies)
+        Prefs.defaults.set(shown?.id?.uuidString, forKey: Self.logBabyKey)
+        return shown
+    }
+
     /// Writes new sleep events into the log and closes ones that ended.
     private func apply(_ events: [NanitSleepEvent]) throws {
         var processed = Set(Prefs.defaults.array(forKey: Self.processedKey) as? [Int] ?? [])
         let linkedAt = Prefs.defaults.object(forKey: Self.linkedAtKey) as? Date ?? .distantPast
         let floor = linkedAt.addingTimeInterval(-24 * 3600)
         let context = logbook.persistence.container.viewContext
-        guard let target = logbook.currentBaby(in: context) else { return }
+        guard let target = try sleeper(in: context) else { return }
 
         // Every event lands in one save, and the after-save hooks run once for
         // the batch rather than once per nap.
