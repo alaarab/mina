@@ -11,9 +11,10 @@ What needs more of Apple's frameworks than the stand-ins have (a screen, the
 camera) is left out, function by function, until the rest compiles. Every test
 is taken too, except those in SIMULATOR_ONLY, each with why.
 
-A test is never left out by itself. If one needs app code that didn't compile
-here, the run fails and says what that code was missing. If a test that is in
-MinaTests didn't run, the run fails too: this can't pass by running less.
+A test is never left out quietly. If one doesn't compile here, the others still
+run, and then the run fails, saying what was missing and what the compiler said.
+If any other test in MinaTests didn't run, it fails too: this can't pass by
+running less.
 
 Preferences get a throwaway suite, never the App Group, so a run cannot change a
 family's settings.
@@ -52,7 +53,7 @@ SCRIPT = 'scripts/test-age-core.py'
 STAND_INS = ['scripts/foundation-shims.swift', 'scripts/coredata-standin.swift']
 MACOS = '14.0'   # has what iOS 17 has
 DECLARES = re.compile(r'\b(struct|class|enum|actor|protocol|extension|typealias|func|var|let|case|init)\b ?(\w+)?')
-ERROR = re.compile(r'^(\S+\.swift):(\d+):\d+: error: (.*)$', re.MULTILINE)
+ERROR = re.compile(r'^(/.+?\.swift):(\d+):\d+: error: (.*)$', re.MULTILINE)
 LACKS = re.compile(r"cannot find (?:type )?'(\w+)' in scope|type '(\w+)[^']*' has no member '(\w+)'")
 
 
@@ -180,6 +181,21 @@ def test_sources():
     return tests
 
 
+def names_for_tests(stand_ins, app, tests):
+    """Swift that settles, in favour of the stand-ins, what they and Apple both have.
+
+    On a Mac, XCTest brings Apple's frameworks along, so a test sees both and
+    can't choose. What the tests' own module declares comes before either.
+    """
+    kinds = ('struct', 'class', 'enum', 'actor', 'protocol', 'typealias')
+    theirs = {part.name for source in stand_ins for part in source.parts if part.kind in kinds}
+    ours = theirs | {part.name for source in app.values() for part in source.parts if part.kind in kinds}
+    # What they add to a type that is really Apple's, such as `Notification.Name`.
+    added = ['\n'.join(source.lines[part.head:part.last + 1]) for source in stand_ins for part in source.parts if part.kind == 'extension' and part.name not in ours]
+    used = set(re.findall(r'\w+', '\n'.join([*added, *('\n'.join(source.lines) for source in tests.values())])))
+    return '\n'.join(['import Foundation', '@testable import Mina', *(f'typealias {name} = Mina.{name}' for name in sorted(theirs & used)), *added, ''])
+
+
 def test_names(tests):
     names = set()
     for source in tests.values():
@@ -208,6 +224,32 @@ def package(root, *arguments, show=False):
                       '--config-path', str(root / 'config'), '--security-path', str(root / 'security'), '--manifest-cache', 'local'], show)
 
 
+def leave_out_errors(log, sources):
+    """Leaves out the parts these errors are in, and returns the files that changed."""
+    changed = {}
+    for path, line, message in sorted({(path.removeprefix(f'{repo}/'), int(line), message) for path, line, message in ERROR.findall(log)}):
+        part = path in sources and sources[path].at(line - 1)
+        if part and not part.left_out:
+            part.leave_out(f'{path}:{line}: {message}')
+            changed[path] = sources[path]
+    return changed.values()
+
+
+def in_its_words(log, most=12):
+    """The compiler's own messages, each once, with the code and the notes under it."""
+    said, taking = {}, None
+    for line in log.splitlines():
+        if ERROR.match(line):
+            taking = said.setdefault(line, []) if line not in said else None
+        elif re.match(r'(/.+: (warning|remark): |\[\d+/\d+\]|error: )', line):
+            taking = None
+        elif taking is not None and line.strip() and len(taking) < 24:
+            taking.append(line)
+    blocks = ['\n'.join([line, *more]) for line, more in said.items()]
+    rest = f'\n\nand {len(blocks) - most} more' if len(blocks) > most else ''
+    return '\n\n'.join(blocks[:most]) + rest if blocks else '\n'.join(log.splitlines()[-60:])
+
+
 def leave_out_the_rest(root, folder, app):
     """Leaves out of the app whatever doesn't type-check, and then what needed that."""
     swiftc = ['swiftc'] if shutil.which('swiftc') else ['swift', '--driver-mode=swiftc']
@@ -220,18 +262,27 @@ def leave_out_the_rest(root, folder, app):
                                *map(str, sorted(folder.glob('*.swift')))], show=False)
         if code == 0:
             return
-        changed = {}
-        errors = sorted({(path.removeprefix(f'{repo}/'), int(line), message) for path, line, message in ERROR.findall(log)})
-        for path, line, message in errors:
-            part = path in app and app[path].at(line - 1)
-            if part and not part.left_out:
-                part.leave_out(f'{path}:{line}: {message}')
-                changed[path] = app[path]
-        print(f'Left out what {len(errors)} errors were in, across {len(changed)} files.', flush=True)
+        changed = leave_out_errors(log, app)
         if not changed:
-            print(log)
-            sys.exit('This did not compile, and not because of code that can be left out.')
-        changed = changed.values()
+            sys.exit(f'This did not compile, and not because of code that can be left out:\n\n{in_its_words(log)}')
+        print(f'Left out what {len(set(ERROR.findall(log)))} errors were in, across {len(changed)} files.', flush=True)
+
+
+def build(root, folder, tests):
+    """Builds everything, without the tests that don't compile. Returns what the compiler said about those."""
+    trouble = ''
+    while True:
+        # All that is wrong in one go: a Mac to try again on can be hours away.
+        code, log = package(root, 'build', '--build-tests', '-Xswiftc', '-continue-building-after-errors')
+        if code == 0:
+            return trouble
+        changed = leave_out_errors(log, tests)
+        if not changed:
+            sys.exit(f'The tests did not build:\n\n{in_its_words(log)}')
+        trouble += log
+        for source in changed:
+            source.write(folder)
+        print(f'Left out tests that did not compile, in {", ".join(source.path for source in changed)}. This run will fail.', flush=True)
 
 
 def explain(log, app):
@@ -260,12 +311,13 @@ def explain(log, app):
         name = lacks and (lacks[1] or lacks[3])
         place = f'{path.removeprefix(f"{repo}/")}:{line}'
         causes.setdefault(name and cause(name, lacks[2]) or f'{place}: {message}', {}).setdefault(name, place)
-    print(f'\nThe tests did not compile off a Mac, so none ran. If the app builds, {" or ".join(STAND_INS)} has to catch up:')
+    print(f'\nSome tests did not compile here. If the app builds, {" or ".join(STAND_INS)} has to catch up:')
     for why, names in causes.items():
         print(f'- {why}')
         if needed := [f'{name} ({place})' for name, place in names.items() if name and not why.startswith(place)]:
             print(f'  which left out what the tests need: {", ".join(needed)}')
     print(f'A test that needs a simulator goes under SIMULATOR_ONLY in {SCRIPT}, with the reason.')
+    print(f'\nIn the compiler\'s words:\n\n{in_its_words(log)}')
 
 
 def main():
@@ -287,10 +339,7 @@ let package = Package(name: "MinaCore", platforms: [.macOS("{MACOS}")], products
         for source in [*stand_ins, *tests.values()]:
             source.write(code_folder if source in stand_ins else test_folder)
         (code_folder / 'Suite.swift').write_text(f'let throwawaySuite = "mina-core-tests.{root.name}"\n')
-        # Apple's own go by the same names; the tests mean the stand-ins.
-        used = set(re.findall(r'\w+', ' '.join('\n'.join(source.lines) for source in tests.values())))
-        names = {part.name for source in stand_ins for part in source.parts if part.kind in ('struct', 'class', 'enum', 'protocol')} & used
-        (test_folder / 'Names.swift').write_text('@testable import Mina\n' + ''.join(f'typealias {name} = Mina.{name}\n' for name in sorted(names)))
+        (test_folder / 'Names.swift').write_text(names_for_tests(stand_ins, app, tests))
 
         leave_out_the_rest(root, code_folder, app)
         if '--left-out' in sys.argv:
@@ -299,10 +348,7 @@ let package = Package(name: "MinaCore", platforms: [.macOS("{MACOS}")], products
                     if part.why:
                         print(f'{f"{part.inside.name}." if part.inside else ""}{part.name}: {part.why}')
             return 0
-        code, log = package(root, 'build', '--build-tests')
-        if code:
-            explain(log, app)
-            return code
+        trouble = build(root, test_folder, tests)
         code, log = package(root, 'test', '--skip-build', show=True)
     # "LogTests.testOne" on Linux, "-[MinaTests.LogTests testOne]" on a Mac.
     begun, ran = ({f'{name}.{test}' for name, test in re.findall(rf"Test Case '(?:-\[\w+\.)?(\w+)[. ](\w+)\]?' (?:{how})", log)}
@@ -311,14 +357,21 @@ let package = Package(name: "MinaCore", platforms: [.macOS("{MACOS}")], products
     for path, reasons in SIMULATOR_ONLY.items():
         for signature, reason in ({'': reasons} if isinstance(reasons, str) else reasons).items():
             print(f'- {path}{": " if signature else ""}{signature.rstrip("(")} ({reason})')
-    if stopped := begun - ran:
-        print(f'\n{", ".join(stopped)} brought the run down; the reason is above. {len(expected - begun)} tests never got their turn.')
-        return code or 1
-    if missing := expected - ran:
+    stopped, missing = begun - ran, expected - ran
+    if failed := list(dict.fromkeys(re.findall(r'^/.+: error: .+$', log, re.MULTILINE))):
+        print('\nFailed:\n' + '\n'.join(failed))
+    if stopped:
+        print(f'\n{", ".join(stopped)} brought the run down, and {len(expected - begun)} tests did not get their turn. The last lines:\n')
+        print('\n'.join(log.splitlines()[-30:]))
+    elif missing:
         print(f'\nThese are in MinaTests and did not run: {", ".join(sorted(missing))}')
+    if trouble:
+        explain(trouble, app)
+    if code or trouble or stopped or missing:
+        print(f'\nFAILED. {len(ran)} of {len(expected)} tests ran here.')
         return code or 1
-    print(f'\n{len(ran)} tests ran here.' + (' Some failed; see above.' if code else ''))
-    return code
+    print(f'\n{len(ran)} tests ran here.')
+    return 0
 
 
 if __name__ == '__main__':
