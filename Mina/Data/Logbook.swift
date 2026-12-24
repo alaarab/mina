@@ -485,11 +485,19 @@ final class Logbook: @unchecked Sendable {
     /// automatically because Mina cannot know whether one contained breast
     /// milk or formula.
     func stashBalance(for baby: Baby, in context: NSManagedObjectContext) -> Double {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.pumping.rawValue, EntryKind.stash.rawValue])
-        return ((try? context.fetch(request)) ?? []).reduce(0) { total, entry in
-            total + (entry.kind == .pumping ? max(0, entry.amountML) : entry.amountML)
-        }
+        // Summed in the store: Today asks on every redraw, and months of
+        // pumping are thousands of entries.
+        let total = NSExpressionDescription()
+        total.name = "total"
+        total.expression = NSExpression(forFunction: "sum:", arguments: [NSExpression(forKeyPath: "amountML")])
+        total.expressionResultType = .doubleAttributeType
+        let request = NSFetchRequest<NSDictionary>(entityName: "LogEntry")
+        request.predicate = NSPredicate(format: "baby == %@ AND (kindRaw == %@ OR (kindRaw == %@ AND amountML > 0))",
+                                        baby, EntryKind.stash.rawValue, EntryKind.pumping.rawValue)
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = [total]
+        // One row per store, private and shared, so her total isn't always first.
+        return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + ($1["total"] as? Double ?? 0) }
     }
 
     /// Removes only this phone's most recently created entry, and only while
