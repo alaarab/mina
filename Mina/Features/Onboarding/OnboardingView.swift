@@ -18,6 +18,8 @@ struct OnboardingView: View {
     @State private var created = false
     @ScaledMetric(relativeTo: .largeTitle) private var hero = 72.0
 
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -86,7 +88,7 @@ struct OnboardingView: View {
     private var inviteSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Waiting for the shared log").font(.mina(.headline))
-            Text("1. On your partner's phone: Settings, then Share with your partner, and send you the invite.")
+            Text("1. On your partner's phone: open Settings in Mina, tap “Share with your partner” and send you the invite.")
             Text("2. On this phone: open the invite in Messages.")
             Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
             Divider()
@@ -108,29 +110,23 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var newLog: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
             TextField("Baby's name", text: $name)
                 .font(.mina(.title3, weight: .semibold))
                 .textFieldStyle(.roundedBorder)
             DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                 .font(.mina(.body))
+            // The date starts at today. "Born today" is easier to catch than a wrong number,
+            // and everything Mina expects in the first week goes by it.
+            Text(ChildAge.description(birthDate: birthDate))
+                .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
         }
-        .minaCard()
-
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Then just say").font(.mina(.headline))
-            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
-            Text("“Hey Siri, the baby just pooped.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
-            Text("“My baby” and “Mina” both work as the trigger. Replies use \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "her name" : name + "'s name").")
-                .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .minaCard()
 
         Button {
             create()
         } label: {
-            Text("Start \(name.trimmingCharacters(in: .whitespaces).isEmpty ? "the" : name + "'s") log")
+            Text("Start \(trimmedName.isEmpty ? "the" : trimmedName + "'s") log")
                 .font(.mina(.headline))
                 .frame(maxWidth: .infinity)
                 .fillLabel()
@@ -138,16 +134,26 @@ struct OnboardingView: View {
         .buttonStyle(.borderedProminent)
         .tint(MinaTheme.accent)
         .controlSize(.large)
+
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Then just say").font(.mina(.headline))
+            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            Text("“Hey Siri, the baby just pooped.”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+            Text("“Mina” works too, whatever your baby is called.")
+                .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard()
     }
 
     // MARK: Actions
 
     private func create() {
         guard !created else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
-            try Logbook.shared.createBaby(name: trimmed.isEmpty ? "Baby" : trimmed, birthDate: birthDate, in: context)
+            try Logbook.shared.createBaby(name: trimmedName.isEmpty ? "Baby" : trimmedName, birthDate: birthDate, in: context)
             created = true
+            FirstBottle.start(birthDate: birthDate)
             Changelog.markSeen()
         } catch { self.error = error.localizedDescription }
     }

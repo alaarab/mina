@@ -284,8 +284,8 @@ struct SettingsView: View {
                     Text("Siri")
                 } footer: {
                     Text(babies.count > 1
-                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName) in Mina” to name one, or Siri asks which."
-                         : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger; replies use \(baby.displayName)'s name.")
+                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work, and log for the baby selected above. To name one, say “log a bottle for \(baby.displayName) in Mina”."
+                         : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work, whatever your baby is called.")
                 }
 
                 Section {
@@ -449,6 +449,8 @@ struct AddBabySheet: View {
                 Section {
                     TextField("Name", text: $name)
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                    // The date starts at today.
+                    Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
                     Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby.")
                 }
