@@ -166,7 +166,11 @@ enum FeedAlerts {
         // Asked before reading: a store that opens in between is read next time.
         let logOpened = PersistenceController.shared.loadError == nil
         let context = PersistenceController.shared.newBackgroundContext()
-        guard var babies = await context.perform({ outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted) }) else { return }
+        let isHere = await MainActor.run { OwnLog.isHere() }
+        guard var babies = await context.perform({ () -> [Outlook]? in
+            SharingEnded.check(in: context, isHere: isHere)
+            return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
+        }) else { return }
         if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
             for index in babies.indices {
                 babies[index].alarm.isAttended = true
