@@ -243,7 +243,7 @@ struct SettingsView: View {
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nAfter a scheduled handover the other phone backs up: if a feed is due and nothing is logged, its feed alarm or reminder comes 30 minutes later. Turn those off on a phone and it won't back up.")
+            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nThe other phone may still ring as a backup, 30 minutes after a feed was due with nothing logged. If it shouldn't, turn its feed alarm and reminder off.")
         }
     }
 
