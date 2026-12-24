@@ -34,6 +34,7 @@ struct MinaApp: App {
         CareTimerActivities.start()
         FeedAlerts.start()
         WidgetSettings.start()
+        AutoBackup.start()
         Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 
