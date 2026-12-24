@@ -167,11 +167,8 @@ struct RootView: View {
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @ObservedObject private var sharing = ShareManager.shared
     @ObservedObject private var putBack = PutBackNotice.shared
+    @ObservedObject private var mergeAnswer = MergeAnswer.shared
     @State private var mergeOffer: MergeOffer?
-    @State private var mergeResult: String?
-    @State private var mergeError: String?
-    /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
-    @State private var unmerged: Set<NSManagedObjectID> = []
     /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
     @State private var shown = RootAlert.merged("")
     @State private var shownText = ""
@@ -207,7 +204,7 @@ struct RootView: View {
         .task(id: waiting) { await showWaiting() }
         .alert(shown.title(hasLog: !babies.isEmpty), isPresented: $isAlerting) {
             if case .offer(let offer) = shown {
-                Button("Merge into the shared log") { merge(offer) }
+                Button("Merge into the shared log") { mergeAnswer.merge(offer, in: context) }
                 Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
             } else {
                 Button("OK") {}
@@ -221,7 +218,7 @@ struct RootView: View {
     // MARK: One alert at a time
 
     private var waiting: RootAlert? {
-        RootAlert.next(sharingError: sharing.error, mergeError: mergeError, mergeResult: mergeResult, offer: mergeOffer, backup: putBack.text)
+        RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text)
     }
 
     private func showWaiting() async {
@@ -250,19 +247,19 @@ struct RootView: View {
         switch alert {
         case .sharing(let text): if sharing.error == text { sharing.error = nil }
         case .backup(let text): if putBack.text == text { putBack.text = nil }
-        case .notMerged(let text): if mergeError == text { mergeError = nil }
-        case .merged(let text): if mergeResult == text { mergeResult = nil }
+        case .notMerged(let text): if mergeAnswer.error == text { mergeAnswer.error = nil }
+        case .merged(let text): if mergeAnswer.result == text { mergeAnswer.result = nil }
         case .offer(let offer): if mergeOffer == offer { mergeOffer = nil }
         }
     }
 
     // MARK: Two logs for one baby
 
-    private var mergeSettled: Bool { mergeOffer == nil && mergeResult == nil && mergeError == nil }
+    private var mergeSettled: Bool { mergeOffer == nil && mergeAnswer.result == nil && mergeAnswer.error == nil }
 
     private func offerMergeIfNeeded() {
         guard mergeSettled else { return }
-        var skipped = unmerged
+        var skipped = mergeAnswer.unmerged
         while let offer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared, skipping: {
             skipped.contains($0.objectID) || Prefs.defaults.bool(forKey: MergeOffer.declinedKey($0))
         }) {
@@ -272,16 +269,6 @@ struct RootView: View {
                 return
             }
             skipped.insert(offer.local.objectID)
-        }
-    }
-
-    private func merge(_ offer: MergeOffer) {
-        do {
-            let moved = try offer.merge(in: context)
-            mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
-        } catch {
-            unmerged.insert(offer.local.objectID)
-            mergeError = error.localizedDescription
         }
     }
 }

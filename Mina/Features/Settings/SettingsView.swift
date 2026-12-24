@@ -55,9 +55,7 @@ struct SettingsView: View {
     @State private var importQuestion: ImportQuestion?
     @State private var saveError: String?
     @State private var mergeOffer: MergeOffer?
-    /// How it went, or why not here.
-    @State private var mergeMessage: String?
-    @State private var mergeTitle = ""
+    @State private var partnersTurn: String?
 
     private let persistence = PersistenceController.shared
 
@@ -109,13 +107,13 @@ struct SettingsView: View {
             }
             .errorAlert($saveError)
             .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
-                Button("Merge into the shared log") { merge(offer) }
+                Button("Merge into the shared log") { MergeAnswer.shared.merge(offer, in: context) }
                 Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
             } message: { offer in
                 let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
-            .errorAlert($mergeMessage, title: mergeTitle)
+            .errorAlert($partnersTurn, title: "Merge on your partner's phone")
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -446,21 +444,9 @@ struct SettingsView: View {
 
     private func askToMerge(_ offer: MergeOffer) {
         if offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) {
-            mergeTitle = "Merge on your partner's phone"
-            mergeMessage = MergeOffer.partnersTurn
+            partnersTurn = MergeOffer.partnersTurn
         } else {
             mergeOffer = offer
-        }
-    }
-
-    private func merge(_ offer: MergeOffer) {
-        do {
-            let moved = try offer.merge(in: context)
-            mergeTitle = "Merged"
-            mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
-        } catch {
-            mergeTitle = "Couldn't merge"
-            mergeMessage = error.localizedDescription
         }
     }
 
