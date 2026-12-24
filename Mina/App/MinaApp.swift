@@ -222,10 +222,12 @@ struct RootView: View {
         switch next {
         case .sharing(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):
-            // Merged or declined in Settings by now, or no longer shared.
-            guard offer.stands else { mergeOffer = nil; return }
+            // By now it may be merged or declined in Settings, no longer shared,
+            // or for the partner to merge. Then see what else there is to ask.
+            let partnerIsOn = offer.stands && sharing.partnerIsOn(offer.local)
+            guard offer.stands, !offer.isPartnersToMerge(partnerIsOnMine: partnerIsOn) else { mergeOffer = nil; return }
             let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
-            shownText = offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local))
+            shownText = offer.question(entries: count, partnerIsOnMine: partnerIsOn)
         }
         shown = next
         isAlerting = true
