@@ -84,13 +84,28 @@ enum Backup {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var rows = [["baby", "birth_date", "id", "kind", "started_at", "ended_at", "amount_ml", "side", "diaper", "label", "note", "logged_by", "weight_g", "length_cm", "head_cm", "temperature_c", "has_photo"]]
         rows += file.entries.map { entry in
-            [file.babyName, file.birthDate.map { formatter.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
+            [typed(file.babyName), file.birthDate.map { formatter.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
              formatter.string(from: entry.startedAt), entry.endedAt.map { formatter.string(from: $0) } ?? "", number(entry.amountML),
-             entry.side ?? "", entry.diaper ?? "", entry.label ?? "", entry.note ?? "", entry.loggedBy ?? "",
+             entry.side ?? "", entry.diaper ?? "", typed(label(of: entry)), typed(entry.note ?? ""), typed(entry.loggedBy ?? ""),
              number(entry.weightGrams), number(entry.lengthCM), number(entry.headCM), number(entry.temperatureC), entry.photo == nil ? "false" : "true"]
         }
         let text = rows.map { $0.map(csvCell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
         return Data(text.utf8)
+    }
+
+    /// Solids keep food and allergens in one field, split by a control character.
+    private static func label(of entry: Entry) -> String {
+        guard entry.kind == EntryKind.solid.rawValue else { return entry.label ?? "" }
+        let solid = SolidMetadata.decode(entry.label)
+        return solid.allergens.isEmpty ? solid.food : "\(solid.food) (allergens: \(solid.allergens.joined(separator: ", ")))"
+    }
+
+    /// Text somebody typed. A spreadsheet runs a cell that starts like a formula:
+    /// the note "- fussy" shows as #NAME?, and a pasted one can fetch a web page.
+    /// The apostrophe makes it plain text.
+    private static func typed(_ value: String) -> String {
+        guard let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) else { return value }
+        return "'" + value
     }
 
     private static func csvCell(_ value: String) -> String {
