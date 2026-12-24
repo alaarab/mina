@@ -323,6 +323,9 @@ extension LogEntry {
     /// it is all that takes, so a list never needs the whole log for one row.
     func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
         guard kind == .sleep || kind == .nursing, endedAt == nil, let startedAt else { return nil }
+        // Nursing told to Siri on 1.1.1 has no side log. It was over when it was
+        // logged, whatever came after, and a list can have hundreds of them.
+        if kind == .nursing, OpenTimers.sideLog(of: self).isEmpty { return (false, startedAt) }
         var timers = [self]
         if let baby, let context = managedObjectContext {
             let request = LogEntry.request()
