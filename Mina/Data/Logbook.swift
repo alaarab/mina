@@ -289,9 +289,20 @@ final class Logbook: @unchecked Sendable {
         return try add(draft, to: baby, in: context)
     }
 
+    /// The running timer's side log, "left:1780000000|right:1780000480", as values.
+    private static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
+        (entry.label ?? "").split(separator: "|").compactMap { part in
+            let bits = part.split(separator: ":")
+            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
+            return (side, Date(timeIntervalSince1970: stamp))
+        }
+    }
+
     /// Records the side change; the entry's side becomes `both`.
     func switchNursingSide(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws {
-        guard entry.isOngoingNursing, let current = entry.side else { return }
+        // The entry's own side is `both` from the first switch on, so the side
+        // she is on now has to come from the log.
+        guard entry.isOngoingNursing, let current = Self.sideLog(of: entry).last?.side ?? entry.side else { return }
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
@@ -305,19 +316,15 @@ final class Logbook: @unchecked Sendable {
         let timer = TimerSnapshot(entry)
         entry.endedAt = max(date, entry.startedAt ?? date)
         // Turn the raw side log into "left 8m · right 6m" and remember the last side.
-        let segments = (entry.label ?? "").split(separator: "|").compactMap { part -> (NursingSide, Date)? in
-            let bits = part.split(separator: ":")
-            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
-            return (side, Date(timeIntervalSince1970: stamp))
-        }
+        let segments = Self.sideLog(of: entry)
         if !segments.isEmpty {
             var totals: [NursingSide: TimeInterval] = [:]
             for (index, segment) in segments.enumerated() {
-                let end = index + 1 < segments.count ? segments[index + 1].1 : entry.endedAt ?? date
-                totals[segment.0, default: 0] += max(0, end.timeIntervalSince(segment.1))
+                let end = index + 1 < segments.count ? segments[index + 1].since : entry.endedAt ?? date
+                totals[segment.side, default: 0] += max(0, end.timeIntervalSince(segment.since))
             }
             entry.label = [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
-            Prefs.lastNursingSide = segments.last?.0
+            Prefs.lastNursingSide = segments.last?.side
         } else {
             entry.label = nil
             Prefs.lastNursingSide = entry.side == .both ? nil : entry.side
