@@ -538,6 +538,16 @@ final class Logbook: @unchecked Sendable {
         return try? context.fetch(request).first?.weightGrams
     }
 
+    /// Whether anyone writes her diapers down: one of any kind in the last seven days, today included.
+    func logsDiapers(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Bool {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now)
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, EntryKind.diaper.rawValue,
+                                        (calendar.date(byAdding: .day, value: -6, to: today) ?? today) as NSDate)
+        // Not knowing is no reason to keep a warning back.
+        return ((try? context.count(for: request)) ?? 1) > 0
+    }
+
     func lastDirtyDiaper(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND diaperRaw IN %@", baby, EntryKind.diaper.rawValue, [DiaperKind.dirty.rawValue, DiaperKind.both.rawValue])

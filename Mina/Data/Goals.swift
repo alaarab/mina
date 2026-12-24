@@ -96,12 +96,16 @@ enum Goals {
         return min(1, max(0, now.timeIntervalSince(start) / 86_400))
     }
 
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+    /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, logsDiapers: Bool = true, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams)
         let guide = guideTargets(for: stage, ageDays: ageDays)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21
+        // No diaper in a week, from two weeks old: nobody writes them down, which says
+        // nothing about her. Before that it is said either way.
+        let noDiapers = !logsDiapers && summary.diapers == 0 && (ageDays ?? 0) >= 14
         var goals: [Goal] = []
 
         func status(_ value: Double, _ target: Double, grace: Double = 1) -> Goal.Status {
@@ -134,13 +138,13 @@ enum Goals {
             goals.append(Goal(kind: .volume, title: "Milk", value: v, target: target, unit: unit.symbol, status: s, detail: detail))
         }
         if let target = t[.wet] {
-            let v = Double(summary.wet); let s = status(v, target)
-            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: "\(Int(v)) of \(Int(target)) · \(word(s))",
-                              guideShortOf: guide[.wet].flatMap { status(v, $0) == .short ? $0 : nil }))
+            let v = Double(summary.wet); let s = noDiapers ? .onTrack : status(v, target)
+            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))",
+                              guideShortOf: guide[.wet].flatMap { !noDiapers && status(v, $0) == .short ? $0 : nil }))
         }
         if let target = t[.dirty] {
-            let v = Double(summary.dirty); let s = status(v, target)
-            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: "\(Int(v)) of \(Int(target)) · \(word(s))"))
+            let v = Double(summary.dirty); let s = noDiapers ? .onTrack : status(v, target)
+            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))"))
         }
         if let target = t[.sleep] {
             let v = summary.sleepSeconds / 3600
@@ -166,8 +170,10 @@ enum Goals {
         if let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, (ageDays ?? 99) < 14 {
             return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight."
         }
-        if let wet = goals.first(where: { $0.kind == .wet })?.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
-            return "Fewer than \(Int(wet)) wet diapers after day 5 is worth a call to the pediatrician."
+        if let wet = goals.first(where: { $0.kind == .wet }), let least = wet.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
+            // With none written down, that is all anyone knows.
+            if wet.value == 0 { return "No wet diapers logged today. Fewer than \(Int(least)) after day 5 is worth a call to the pediatrician." }
+            return "Fewer than \(Int(least)) wet diapers after day 5 is worth a call to the pediatrician."
         }
         return nil
     }
