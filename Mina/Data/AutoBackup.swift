@@ -100,8 +100,8 @@ struct AutoBackup {
     /// interrupts a parent to say so.
     var shortage: String? {
         let free = freeSpace(root)
-        if free < Self.roomForTheLog { return "This phone is almost full. Mina makes no new copies until there is more room, so the log can still be saved." }
-        return free < Self.roomForPictures ? "This phone is low on storage. New copies go without new pictures until there is more room." : nil
+        if free < Self.roomForTheLog { return "This phone is almost full. Mina makes no new backups until there is more room, so the log can still be saved." }
+        return free < Self.roomForPictures ? "This phone is low on storage. New backups go without new photos until there is more room." : nil
     }
 
     // MARK: Making one

@@ -53,6 +53,7 @@ jobs:
       - name: Foundation tests
         run: python3 scripts/test-age-core.py
       - name: Build app, widgets and watch and run simulator tests
+        if: ${{ !cancelled() }} # a Mac is hard to get: one run tells about both
         run: |
           set -o pipefail
           xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \

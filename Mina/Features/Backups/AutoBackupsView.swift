@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The copies Mina made by itself, and the way back to one. Opened from
-/// Settings → Backup.
+/// Settings, under "Backups of the log".
 struct AutoBackupsView: View {
     @ObservedObject var baby: Baby
     @State private var copies: [AutoBackup.Copy]?
@@ -17,7 +17,7 @@ struct AutoBackupsView: View {
     @State private var error: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// What going back to a copy would add, shown before anything is.
+    /// What putting a backup back would add, shown before anything is.
     private struct Found {
         let copy: AutoBackup.Copy
         let question: String
@@ -36,25 +36,25 @@ struct AutoBackupsView: View {
         Form {
             if !(copies ?? []).isEmpty || !others.isEmpty {
                 Section {
-                    Text("Lost something from the log? Tap the newest copy from before it happened. You'll see what would come back before anything changes.")
+                    Text("Lost something from the log? Tap the newest backup from before it happened. You'll see what would come back before anything changes.")
                     if let inLog {
                         line("In the log now", Format.count(inLog, "entry", "entries")).accessibilityElement(children: .combine)
                     }
                 }
             }
             Section {
-                if copies == nil { ProgressView().accessibilityLabel("Looking for copies") }
+                if copies == nil { ProgressView().accessibilityLabel("Looking for backups") }
                 if let copies, copies.isEmpty {
                     Text(PersistenceController.shared.isShared(baby)
-                        ? "This log was shared with you. The copies are on the phone of the parent who shared it. To put something back, open this page there."
-                        : "No copies yet. Mina makes one a day, soon after you open it.").foregroundStyle(MinaTheme.textSecondary)
+                        ? "This log was shared with you. Its backups are on the phone of the parent who shared it. To put something back, open this page there."
+                        : "No backups yet. Mina makes one a day, soon after you open it.").foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(copies ?? []) { row($0) }
                 if let problem { Text(problem).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
             } header: {
                 Text("\(baby.displayName)'s log")
             } footer: {
-                Text("Going back only adds entries that are missing. It doesn't undo edits or remove anything.\n\nMina keeps the last seven copies and one a week for four more weeks. They are only on this phone: if it's lost or Mina is deleted, they are gone too. For that, export a file and keep it somewhere else.")
+                Text("Putting entries back only adds the ones that are missing. It doesn't undo edits or remove anything.\n\nMina keeps the last seven backups and one a week for four more weeks. They are only on this phone: if it's lost or Mina is deleted, they are gone too. For that, export a file and keep it somewhere else.")
             }
             if !others.isEmpty {
                 Section {
@@ -62,14 +62,14 @@ struct AutoBackupsView: View {
                 } header: {
                     Text("Logs no longer on this phone")
                 } footer: {
-                    Text("Going back to one of these adds its entries to \(baby.displayName)'s log.")
+                    Text("Putting one of these back adds its entries to \(baby.displayName)'s log.")
                 }
             }
             if !(copies ?? []).isEmpty || !others.isEmpty {
                 Section {
                     Button("Delete all automatic backups", role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("Entries and pictures you delete from the log stay in these copies for some weeks. This removes them now.")
+                    Text("Entries and photos you delete from the log stay in these backups for some weeks. This removes them now.")
                 }
             }
         }
@@ -145,7 +145,7 @@ struct AutoBackupsView: View {
     }
 
     private func look(in copy: AutoBackup.Copy) {
-        run(copy, "Reading the copy…") {
+        run(copy, "Reading the backup…") {
             let file = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().missing(from: copy, in: baby, context: context) }
             guard let question = AutoBackupWords.question(file, for: baby.displayName) else { return AutoBackupWords.nothingMissing }
             found = Found(copy: copy, question: question, count: file.entries.count)
@@ -182,7 +182,7 @@ struct AutoBackupsView: View {
 
 /// What the screen above says, where a test can read it.
 enum AutoBackupWords {
-    static let nothingMissing = "The log already has everything in this copy. If something is missing, try an older one."
+    static let nothingMissing = "The log already has everything in this backup. If something is missing, try an older one."
 
     /// Nil when the copy has nothing the log doesn't.
     static func question(_ missing: Backup.File, for name: String) -> String? {
@@ -190,29 +190,29 @@ enum AutoBackupWords {
         guard let first = dates.min(), let last = dates.max() else { return nil }
         let from = first.formatted(date: .abbreviated, time: .omitted), to = last.formatted(date: .abbreviated, time: .omitted)
         let count = Format.count(missing.entries.count, "entry", "entries")
-        return "This copy of \(missing.babyName)'s log has \(count) that the log doesn't, from \(from == to ? from : "\(from) to \(to)"). Entries deleted on purpose come back too."
+        return "This backup of \(missing.babyName)'s log has \(count) that the log doesn't, from \(from == to ? from : "\(from) to \(to)"). Entries deleted on purpose come back too."
             // A copy of a log that is gone goes into the one that is open.
             + (missing.babyName == name ? "" : "\n\nThey would go into \(name)'s log.")
     }
 
     static func putBack(_ entries: Int, lostPictures: Int) -> String {
         "Put back \(Format.count(entries, "entry", "entries"))."
-            + (lostPictures > 0 ? " \(Format.count(lostPictures, "picture")) could not be brought back." : "")
+            + (lostPictures > 0 ? " \(Format.count(lostPictures, "photo")) could not be put back." : "")
     }
 
     static func failing(since date: Date) -> String {
-        "Making a copy hasn't worked since \(date.formatted(date: .abbreviated, time: .omitted)). Mina tries again each day you open it. Until it works, you can export a file in Settings."
+        "Backing up hasn't worked since \(date.formatted(date: .abbreviated, time: .omitted)). Mina tries again each day you open it. Until it works, you can export a file in Settings."
     }
 
     /// No entry is half back: a save that fails is taken back whole.
     static func failure(_ error: Error) -> String {
         if let stopped = error as? Backup.Stopped {
             return "Put back \(Format.count(stopped.added, "entry", "entries")), then it stopped. "
-                + (isOutOfSpace(stopped.cause) ? "This phone is out of storage. Free up some space, then tap the copy again for the rest." : "Tap the copy again for the rest.")
+                + (isOutOfSpace(stopped.cause) ? "This phone is out of storage. Free up some space, then tap the backup again for the rest." : "Tap the backup again for the rest.")
         }
-        if isOutOfSpace(error) { return "The log hasn't changed. This phone is out of storage. Free up some space, then tap the copy again." }
+        if isOutOfSpace(error) { return "The log hasn't changed. This phone is out of storage. Free up some space, then tap the backup again." }
         if let own = (error as? LocalizedError)?.errorDescription { return "The log hasn't changed. \(own)" }
-        return "The log hasn't changed. Mina couldn't use this copy, so try another one. \(error.localizedDescription)"
+        return "The log hasn't changed. Mina couldn't use this backup, so try another one. \(error.localizedDescription)"
     }
 
     /// A full phone, whichever layer noticed. Core Data says only "Cocoa error 13".
