@@ -243,6 +243,11 @@ struct TrendsView: View {
                 Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaperDirty) }
             }
             .font(.mina(.caption2))
+            if stats.contains(where: { $0.summary.wet + $0.summary.dirty > $0.summary.diapers }) {
+                Text("One that was both is in both colors, so a bar can be taller than the number of diapers.")
+                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .minaCard()
     }
