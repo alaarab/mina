@@ -276,16 +276,7 @@ struct SettingsView: View {
                 Section {
                     SiriTipView(intent: LogBottleIntent(), isVisible: $siriTipVisible)
                     VStack(alignment: .leading, spacing: 6) {
-                        siriPhrase("My baby just ate 4 ounces")
-                        siriPhrase("Mina ate 4 ounces")
-                        siriPhrase("\(baby.displayName) nursed on the left")
-                        siriPhrase("\(baby.displayName) just peed")
-                        siriPhrase("\(baby.displayName) just pooped")
-                        siriPhrase("\(baby.displayName) is asleep")
-                        siriPhrase("\(baby.displayName) woke up")
-                        siriPhrase("\(baby.displayName) weighs 7 pounds 4 ounces")
-                        siriPhrase("When did \(baby.displayName) last eat?")
-                        siriPhrase("Undo the last entry in Mina")
+                        ForEach(siriPhrases, id: \.self) { siriPhrase($0) }
                     }
                     .padding(.vertical, 4)
                     ShortcutsLink()
@@ -293,7 +284,7 @@ struct SettingsView: View {
                     Text("Siri")
                 } footer: {
                     Text(babies.count > 1
-                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName)” to name one, or Siri asks which."
+                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName) in Mina” to name one, or Siri asks which."
                          : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger; replies use \(baby.displayName)'s name.")
                 }
 
@@ -426,6 +417,10 @@ struct SettingsView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-log.\(type)")
         try data.write(to: url, options: .atomic)
         return (url, ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
+    }
+
+    private var siriPhrases: [String] {
+        SiriExamples.phrases(bottles: VolumeUnit(rawValue: unitRaw) ?? .ounces, body: BodyUnit(rawValue: bodyUnitRaw) ?? .imperial)
     }
 
     private func siriPhrase(_ text: String) -> some View {
