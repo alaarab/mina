@@ -129,8 +129,14 @@ final class ShareManager: ObservableObject {
             let results = try await database.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
             // The call itself succeeds when iCloud turns the share down; the
             // refusal is only in the result for that record.
-            _ = try results.saveResults[share.recordID]?.get()
+            let saved = try results.saveResults[share.recordID]?.get() as? CKShare
             objectWillChange.send()
+            // iCloud tells the other phones, not the one that changed it. Until
+            // Core Data was told, the row went on saying "view only".
+            guard let store = persistence.privateStore else { return }
+            persistence.container.persistUpdatedShare(saved ?? share, in: store) { _, _ in
+                Task { @MainActor in self.objectWillChange.send() }
+            }
         } catch {
             for (participant, permission) in before { participant.permission = permission }
             self.error = "Couldn't update the share: \(error.localizedDescription)"
