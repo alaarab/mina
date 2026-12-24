@@ -16,7 +16,9 @@ struct ControlState: Equatable {
     var sleepingSince: Date?
     var lastBottleML = Prefs.lastBottleML
     var unit = Prefs.unit
-    var suggestedSide = Prefs.suggestedNursingSide
+    /// Nil when nobody knows where she finished last, as on Today. The timer then
+    /// starts on the left, and says so once it runs.
+    var suggestedSide: NursingSide? = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
 
     var isNursing: Bool { nursingSince != nil }
     var isSleeping: Bool { sleepingSince != nil }
@@ -60,13 +62,14 @@ struct ControlState: Equatable {
         return Self.named(unit.format(ml: lastBottleML), name)
     }
 
-    /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't.
+    /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
+    /// or "Start nursing" when there is no side to suggest.
     var nursingValue: String {
         guard hasBaby else { return Self.noLog }
         if let since = nursingSideSince ?? nursingSince {
-            return Self.named("\((nursingSide ?? .left).title) since \(Format.time(since))", name)
+            return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
         }
-        return Self.named("Start on the \(suggestedSide.title.lowercased())", name)
+        return Self.named(suggestedSide.map { "Start on the \($0.title.lowercased())" } ?? "Start nursing", name)
     }
 
     /// "Asleep since 2:15 PM" or "Awake".
