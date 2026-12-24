@@ -19,10 +19,15 @@ struct NapPrediction: Equatable {
 /// Learns her rhythm from the log and falls back to age norms until there's
 /// enough of it. Pure functions, so they're tested directly.
 enum Predictor {
+    /// Feeds from longer than this before the latest one are an earlier rhythm.
+    /// A log picked up again at four months must not space her feeds, and ring
+    /// the alarm, the way it did when she was a newborn.
+    private static let rhythmSpan: TimeInterval = 3 * 86_400
+
     /// Feed start times, newest first.
     static func nextFeed(feedTimes: [Date], stage: GuideStage?, now: Date = .now) -> FeedPrediction? {
         guard let last = feedTimes.first else { return nil }
-        let recent = Array(feedTimes.prefix(9))
+        let recent = Array(feedTimes.prefix(9).filter { last.timeIntervalSince($0) <= rhythmSpan })
         var intervals: [TimeInterval] = []
         for index in 0..<(recent.count - 1) {
             let gap = recent[index].timeIntervalSince(recent[index + 1])
