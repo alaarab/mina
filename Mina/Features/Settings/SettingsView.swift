@@ -114,7 +114,7 @@ struct SettingsView: View {
                             Text(person.isOwner ? "\(person.name) (owner)" : person.name)
                             Spacer()
                             Text(person.isOwner ? "" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
-                                .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.danger)
+                                .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.dangerText)
                         }
                         .font(.mina(.subheadline))
                     }
@@ -135,7 +135,7 @@ struct SettingsView: View {
                             DisclosureGroup("\(key) error") {
                                 Text(detail).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                             }
-                            .font(.mina(.caption)).foregroundStyle(MinaTheme.danger)
+                            .font(.mina(.caption)).foregroundStyle(MinaTheme.dangerText)
                         }
                     }
                 } header: {
@@ -217,7 +217,7 @@ struct SettingsView: View {
                     if let camera = nanit.baby {
                         Label("Connected to \(camera.name)'s camera", systemImage: "video.fill")
                         LabeledContent("Last sync", value: nanit.lastSync.map { Format.ago(from: $0) } ?? "not yet")
-                        if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.danger) }
+                        if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText) }
                         if !nanit.seenTypes.isEmpty {
                             Text("Events seen: \(nanit.seenTypes.joined(separator: ", "))").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
                         }
@@ -314,7 +314,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     NavigationLink("What's new") { WhatsNewView() }
                     if let loadError = persistence.loadError {
-                        Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.danger)
+                        Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.dangerText)
                     }
                 }
             }
