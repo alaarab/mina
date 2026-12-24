@@ -21,6 +21,43 @@ final class OldNumbersTests: XCTestCase {
         (logbook, baby) = (nil, nil)
     }
 
+    // MARK: The watch
+
+    /// A day out with the watch, the phone at home with the other parent: "Fed 22
+    /// hr ago", with eight feeds since, and nothing to say that it can't know.
+    func testTheWatchSaysWhenItLastHeard() {
+        let phone = WatchPhone(status: logbook.watchStatus(for: baby, in: context, now: now))
+        func said(_ hours: Double) -> String? { phone.asOf(at: now.addingTimeInterval(hours * 3600)) }
+        XCTAssertNil(said(0))
+        XCTAssertNil(said(-1), "the phone's clock is ahead")
+        XCTAssertNil(said(0.1), "nothing to say while it is current")
+        XCTAssertEqual(said(5), "As of \(Format.time(now))")
+        XCTAssertEqual(said(22), "As of yesterday, \(Format.time(now))")
+        XCTAssertEqual(said(50), "As of Wednesday, \(Format.time(now))")
+        XCTAssertEqual(said(24 * 9), "As of \(now.formatted(.dateTime.month(.abbreviated).day())), \(Format.time(now))")
+    }
+
+    func testAPhoneThatDoesNotSayWhenIsNotGuessedAt() {
+        for status in [[:], ["babyID": UUID().uuidString, "bottleTitle": "4 oz"], logbook.watchStatus(for: nil, in: context, now: now)] as [[String: Any]] {
+            XCTAssertNil(WatchPhone(status: status).asOf(at: now.addingTimeInterval(86_400)))
+        }
+    }
+
+    /// Every save and every setting sends the status. The same one twice isn't sent.
+    func testTheTimeDoesNotMakeEveryStatusANewOne() {
+        func status(_ seconds: TimeInterval) -> NSDictionary { logbook.watchStatus(for: baby, in: context, now: now.addingTimeInterval(seconds)) as NSDictionary }
+        XCTAssertEqual(status(1), status(50))
+        XCTAssertNotEqual(status(1), status(70))
+    }
+
+    /// The watch asks when it is opened, and that is no tap.
+    @MainActor
+    func testAskingIsNotATap() async throws {
+        let reply = await WatchBridge.shared.receive(["action": "status"], logbook: logbook)
+        XCTAssertEqual(reply["ok"] as? Bool, true)
+        XCTAssertTrue(logbook.entries(for: baby, from: .distantPast, in: context).isEmpty)
+    }
+
     // MARK: A widget that wasn't redrawn
 
     /// Drawn at 6 PM, seen at 7 the next morning: yesterday's "8 feeds" stood there as today's.
