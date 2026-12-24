@@ -49,7 +49,7 @@ struct BottleSheet: View {
             ScrollView {
             VStack(spacing: 28) {
                 HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 28) {
-                    StepButton(symbol: "minus") { amount = max(0, amount - unit.step) }
+                    StepButton(symbol: "minus", value: spokenAmount) { amount = max(0, amount - unit.step) }
                     VStack(spacing: 0) {
                         AmountField(value: $amount, unit: unit)
                         Text("\(unit.symbol) · tap to type")
@@ -58,15 +58,16 @@ struct BottleSheet: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 100 : 150)
-                    StepButton(symbol: "plus") { amount = min(unit.maximum, amount + unit.step) }
+                    StepButton(symbol: "plus", value: spokenAmount) { amount = min(unit.maximum, amount + unit.step) }
                 }
                 .padding(.top, 12)
 
-                HStack(spacing: 8) {
+                ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
                         Button { amount = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
                             .buttonStyle(.bordered)
                             .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
+                            .accessibilityAddTraits(amount == pick ? .isSelected : [])
                             .tint(amount == pick ? MinaTheme.bottle : MinaTheme.textMuted)
                             .font(.mina(.body, weight: .semibold))
                     }
@@ -104,6 +105,8 @@ struct BottleSheet: View {
             .errorAlert($error)
         }
     }
+
+    private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
 
     private func save() {
         guard !saved else { return }
@@ -159,28 +162,22 @@ struct NursingSheet: View {
                     .pickerStyle(.segmented)
 
                     HStack(spacing: dynamicTypeSize.isAccessibilitySize ? 16 : 28) {
-                        StepButton(symbol: "minus") { minutes = max(1, minutes - 1) }
+                        StepButton(symbol: "minus", value: "\(minutes) minutes") { minutes = max(1, minutes - 1) }
                         VStack(spacing: 0) {
                             Text("\(minutes)")
                                 .font(.system(size: bigNumber, weight: .bold, design: .rounded))
                                 .foregroundStyle(MinaTheme.text)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .contentTransition(.numericText())
                                 .animation(reduceMotion ? nil : .snappy, value: minutes)
                             Text("minutes").font(.mina(.title3, weight: .medium)).foregroundStyle(MinaTheme.textMuted)
                         }
                         .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? 100 : 130)
-                        StepButton(symbol: "plus") { minutes = min(120, minutes + 1) }
+                        StepButton(symbol: "plus", value: "\(minutes) minutes") { minutes = min(120, minutes + 1) }
                     }
 
-                    HStack(spacing: 8) {
-                        ForEach([5, 10, 15, 20, 30], id: \.self) { pick in
-                            Button { minutes = pick } label: { Text("\(pick)").frame(minWidth: 24, minHeight: 30) }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("\(pick) minutes")
-                                .tint(minutes == pick ? MinaTheme.nursing : MinaTheme.textMuted)
-                                .font(.mina(.body, weight: .semibold))
-                        }
-                    }
+                    MinuteChips(minutes: $minutes)
 
                     VStack(spacing: 12) {
                         DatePicker("Started", selection: Binding(get: { start }, set: { chosenStart = $0 }),
@@ -393,8 +390,42 @@ struct AmountField: View {
     }
 }
 
+/// A row of small buttons that wraps onto more lines when large text would
+/// push the last of them off the screen.
+struct ChipRow<Content: View>: View {
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .body) private var narrowest = 52.0
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 8)], spacing: 8) { content }
+        }
+    }
+}
+
+/// The usual lengths of a nursing session, one tap each.
+struct MinuteChips: View {
+    @Binding var minutes: Int
+
+    var body: some View {
+        ChipRow {
+            ForEach([5, 10, 15, 20, 30], id: \.self) { pick in
+                Button { minutes = pick } label: { Text("\(pick)").frame(minWidth: 24, minHeight: 30) }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("\(pick) minutes")
+                    .accessibilityAddTraits(minutes == pick ? .isSelected : [])
+                    .tint(minutes == pick ? MinaTheme.nursing : MinaTheme.textMuted)
+                    .font(.mina(.body, weight: .semibold))
+            }
+        }
+    }
+}
+
 struct StepButton: View {
     let symbol: String
+    /// What the number is now, so VoiceOver hears each tap land.
+    let value: String
     let action: () -> Void
     /// Grows with the text, but never so far that two of them crowd the number out.
     @ScaledMetric(relativeTo: .title2) private var scaled = 60.0
@@ -410,6 +441,7 @@ struct StepButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "minus" ? "Less" : "More")
+        .accessibilityValue(value)
     }
 }
 
@@ -471,7 +503,7 @@ struct EntryEditor: View {
             Form {
                 Section {
                     DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
-                    HStack(spacing: 8) {
+                    ChipRow {
                         ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
                             Button { draft.startedAt = start.addingTimeInterval(Double(minutes) * 60) } label: {
                                 Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
@@ -490,11 +522,12 @@ struct EntryEditor: View {
                             Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                             Stepper("Amount", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
                         }
-                        HStack(spacing: 8) {
+                        ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
                                     .buttonStyle(.bordered).tint(amountDisplay == pick ? MinaTheme.bottle : MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                                     .accessibilityLabel("\(VolumeUnit.trim(pick)) \(unit.symbol == "oz" ? "ounces" : "milliliters")")
+                                    .accessibilityAddTraits(amountDisplay == pick ? .isSelected : [])
                             }
                         }
                     }
@@ -508,7 +541,11 @@ struct EntryEditor: View {
                             }
                             .pickerStyle(.segmented)
                         }
-                        if !ongoing { Stepper("\(minutes) min", value: $minutes, in: 1...120) }
+                        if !ongoing {
+                            Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                            // A timer left running overnight is a long way to step back.
+                            MinuteChips(minutes: $minutes)
+                        }
                     }
                 case .diaper:
                     Section("Diaper") {

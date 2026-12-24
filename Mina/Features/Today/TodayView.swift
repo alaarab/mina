@@ -773,7 +773,10 @@ struct QuickButtonLabel: View {
     let subtitle: String
     let symbol: String
     let color: Color
-    @ScaledMetric(relativeTo: .headline) private var badge = 46.0
+    /// Grows with the text, but not so far that the words beside it lose their room.
+    @ScaledMetric(relativeTo: .headline) private var scaled = 46.0
+    private var badge: CGFloat { min(scaled, 72) }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -792,7 +795,7 @@ struct QuickButtonLabel: View {
                 Text(subtitle)
                     .font(.mina(.caption))
                     .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .minimumScaleFactor(0.9)
             }
             Spacer(minLength: 0)
