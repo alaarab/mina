@@ -9,14 +9,6 @@ import WidgetKit
 /// once. Run in the widget's process instead, a bottle logged from the widget
 /// left the alarm armed for the previous feed and it rang anyway.
 /// Hidden from Shortcuts, where the app's own intents already cover this.
-private func logFromWidget(_ draft: EntryDraft) {
-    let context = PersistenceController.shared.container.viewContext
-    context.performAndWait {
-        guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-        _ = try? Logbook.shared.add(draft, to: baby, in: context)
-    }
-}
-
 struct WidgetLogBottleIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log last bottle amount"
     static var isDiscoverable = false
@@ -102,10 +94,12 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
         let context = PersistenceController.shared.container.viewContext
         context.performAndWait {
             guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if value {
-                _ = try? Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
-            } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {
-                _ = try? Logbook.shared.endNursing(running, in: context)
+            WidgetTap.save {
+                if value {
+                    try Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
+                } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {
+                    try Logbook.shared.endNursing(running, in: context)
+                }
             }
         }
         await FeedAlerts.settle()

@@ -3,9 +3,21 @@ import CoreData
 import SwiftUI
 import WidgetKit
 
+extension PersistenceController {
+    /// Nothing tells a widget's process that the phone has been unlocked for the
+    /// first time since a restart, so it tries again each time it draws.
+    func openForWidget() {
+        guard loadError != nil else { return }
+        if Thread.isMainThread { openMissingStores() } else { DispatchQueue.main.sync { openMissingStores() } }
+    }
+}
+
 /// Everything a widget shows at one moment of its timeline.
 struct MinaSnapshot {
     var babyName = "Mina"
+    var name: String?          // set only with more than one baby
+    /// Said in place of the log: there is none to show, or the last tap wasn't saved.
+    var notice: String?
     var lastFeedAt: Date?
     var lastFeedTitle = ""
     var feeds = 0
@@ -24,12 +36,16 @@ struct MinaSnapshot {
     /// midnight counts the new day and a running nap keeps adding up.
     static func load(at dates: [Date]) -> [MinaEntry] {
         guard let first = dates.first else { return [] }
+        PersistenceController.shared.openForWidget()
         let context = PersistenceController.shared.container.viewContext
         return context.performAndWait {
             context.refreshAllObjects()
             guard let baby = Logbook.shared.currentBaby(in: context) else {
-                return dates.map { MinaEntry(date: $0, snapshot: MinaSnapshot()) }
+                var snapshot = MinaSnapshot()
+                snapshot.notice = WidgetTimeline.notice(logOpened: PersistenceController.shared.loadError == nil)
+                return [MinaEntry(date: first, snapshot: snapshot)]
             }
+            let name = Logbook.shared.nameToShow(for: baby, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let weight = Logbook.shared.latestWeightGrams(for: baby, in: context)
@@ -39,8 +55,10 @@ struct MinaSnapshot {
                 var snapshot = MinaSnapshot()
                 snapshot.hasBaby = true
                 snapshot.babyName = baby.displayName
+                snapshot.name = name
+                snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
-                snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date) ?? ""
+                snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
                 let summary = DaySummary(entries: entries, day: date, now: date)
                 snapshot.feeds = summary.feeds
                 snapshot.bottleML = summary.bottleML
@@ -87,20 +105,54 @@ struct MinaProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MinaEntry>) -> Void) {
-        completion(Timeline(entries: MinaSnapshot.load(at: WidgetTimeline.dates(from: .now)), policy: .atEnd))
+        let now = Date.now
+        let entries = MinaSnapshot.load(at: WidgetTimeline.dates(from: now, also: WidgetTap.problem(at: now)?.until))
+        let hasLog = entries.contains { $0.snapshot.hasBaby }
+        completion(Timeline(entries: entries, policy: hasLog ? .atEnd : .after(now.addingTimeInterval(WidgetTimeline.retryAfter))))
     }
 }
 
 // MARK: - Views
 
-private struct AgoText: View {
-    let date: Date?
-    let fallback: String
-    var body: some View {
-        if let date {
-            Text(date, style: .relative)
-        } else {
-            Text(fallback)
+/// The two lines every widget is built from, worded once. Lengths and clock
+/// times are drawn by the system, so they keep running between redraws and
+/// follow the phone into another time zone.
+private extension MinaSnapshot {
+    /// "Fed 1 hr, 20 min ago", "Olivia · Asleep 45 min", or why there is neither.
+    var headline: Text {
+        if let notice { return Text(notice) }
+        if let since = sleepingSince { return Text(ControlState.named("Asleep ", name)) + Text(since, style: .relative) }
+        if let at = lastFeedAt { return Text(ControlState.named("Fed ", name)) + Text(at, style: .relative) + Text(" ago") }
+        return Text(ControlState.named("No feeds yet", name))
+    }
+
+    /// The last feed. While she sleeps the headline doesn't say when that was,
+    /// which is what a parent checks before the next one.
+    var feedLine: Text? {
+        guard let at = lastFeedAt else { return nil }
+        guard sleepingSince != nil || notice != nil else { return Text(lastFeedTitle) }
+        return Text("Fed at ") + Text(at, style: .time)
+    }
+
+    var totals: String {
+        goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
+    }
+
+    var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
+}
+
+private extension View {
+    /// One line that shrinks before it is cut off: a widget can't grow.
+    func fitted() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
+
+    /// The phone's own text size where there is room for it. At the largest ones
+    /// the totals, or the buttons, were pushed off the edge of a small iPhone's widget.
+    func largestTextThatFits() -> some View {
+        ViewThatFits(in: .vertical) {
+            self
+            dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            dynamicTypeSize(...DynamicTypeSize.xLarge)
+            dynamicTypeSize(...DynamicTypeSize.large)
         }
     }
 }
@@ -116,63 +168,59 @@ struct StatusWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
-                    Image(systemName: snap.sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill").font(.system(size: 13, weight: .semibold))
-                    if let since = snap.sleepingSince {
+                    // On the icon, not the whole widget: a label isn't hidden with
+                    // the time while the phone is locked.
+                    Image(systemName: snap.symbol).font(.system(size: 13, weight: .semibold))
+                        .accessibilityLabel(snap.sleepingSince == nil ? "Fed" : "Asleep")
+                    if let since = snap.sleepingSince ?? snap.lastFeedAt {
                         Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
-                    } else if let at = snap.lastFeedAt {
-                        Text(at, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
                     } else {
                         Text("—").font(.system(size: 11, weight: .semibold, design: .rounded))
                     }
                 }
             }
+            .accessibilityElement(children: .combine)
         case .accessoryInline:
-            if let since = snap.sleepingSince {
-                Label { Text("Asleep ") + Text(since, style: .relative) } icon: { Image(systemName: "moon.zzz.fill") }
-            } else if let at = snap.lastFeedAt {
-                Label { Text("Fed ") + Text(at, style: .relative) + Text(" ago") } icon: { Image(systemName: "waterbottle.fill") }
-            } else {
-                Label("No feeds yet", systemImage: "waterbottle.fill")
-            }
+            Label { snap.headline } icon: { Image(systemName: snap.symbol) }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                if let since = snap.sleepingSince {
-                    Text("Asleep for ").font(.headline) + Text(since, style: .relative).font(.headline)
-                    Text("since \(Format.time(since))")
-                } else if let at = snap.lastFeedAt {
-                    (Text("Fed ") + Text(at, style: .relative) + Text(" ago")).font(.headline)
-                    Text(snap.lastFeedTitle)
-                } else {
-                    Text("No feeds yet").font(.headline)
+                snap.headline.font(.headline).fitted()
+                if let feed = snap.feedLine { feed.fitted() }
+                if snap.hasBaby {
+                    Text(snap.totals).font(.caption2).fitted()
                 }
-                Text(snap.goalLine.isEmpty ? "\(Format.count(snap.feeds, "feed")) · \(Format.count(snap.diapers, "diaper")) · \(Format.sleepTotal(snap.sleepSeconds))" : snap.goalLine)
-                    .font(.caption2)
             }
         default:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack {
-                    Text(snap.babyName).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                    Text(snap.babyName).font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
                     Spacer()
-                    Image(systemName: snap.sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill")
+                    Image(systemName: snap.symbol)
                         .foregroundStyle(snap.sleepingSince == nil ? MinaTheme.bottle : MinaTheme.sleep)
+                        .accessibilityHidden(true)
                 }
                 Spacer(minLength: 0)
-                if let since = snap.sleepingSince {
-                    Text("Asleep").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.sleep)
-                    Text(since, style: .relative).font(.mina(.title2, weight: .bold)).foregroundStyle(MinaTheme.text).minimumScaleFactor(0.6)
+                if let notice = snap.notice {
+                    Text(notice).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text).minimumScaleFactor(0.7)
+                } else if let since = snap.sleepingSince {
+                    Text("Asleep").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).fitted()
+                    Text(since, style: .relative).font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text).fitted()
                 } else if let at = snap.lastFeedAt {
-                    Text("Fed").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.bottle)
-                    (Text(at, style: .relative) + Text(" ago")).font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text).minimumScaleFactor(0.6)
-                    Text(snap.lastFeedTitle).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(1)
+                    Text("Fed").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).fitted()
+                    (Text(at, style: .relative) + Text(" ago")).font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text).fitted()
                 } else {
-                    Text("No feeds yet").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                    Text("No feeds yet").font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
                 }
+                if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 Spacer(minLength: 0)
-                Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
-                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1)
-                Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
-                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1).minimumScaleFactor(0.7)
+                if snap.hasBaby {
+                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
+                        .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
+                    Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
+                        .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
+                }
             }
+            .largestTextThatFits()
         }
     }
 }
@@ -185,49 +233,50 @@ struct QuickLogWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    if let since = snap.sleepingSince {
-                        (Text("Asleep ") + Text(since, style: .relative)).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                        Text("since \(Format.time(since))").font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
-                    } else if let at = snap.lastFeedAt {
-                        (Text("Fed ") + Text(at, style: .relative) + Text(" ago")).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                        Text(snap.lastFeedTitle).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
-                    } else {
-                        Text("No feeds yet").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                    }
+                    snap.headline.font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
+                    if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
-                    Text("\(snap.wet) wet · \(snap.dirty) dirty")
+                if snap.hasBaby {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
+                        Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()
+                    }
+                    .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
                 }
-                .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
-            HStack(spacing: 8) {
-                WidgetButton(intent: WidgetLogBottleIntent(), title: snap.unit.format(ml: snap.lastBottleML), symbol: "waterbottle.fill", color: MinaTheme.bottle)
-                WidgetButton(intent: WidgetLogPeeIntent(), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
-                WidgetButton(intent: WidgetLogPoopIntent(), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
-                WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
-                             symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
+            if snap.hasBaby {
+                HStack(spacing: 8) {
+                    WidgetButton(intent: WidgetLogBottleIntent(), title: snap.unit.format(ml: snap.lastBottleML), spoken: "Log a bottle", symbol: "waterbottle.fill", color: MinaTheme.bottle)
+                    WidgetButton(intent: WidgetLogPeeIntent(), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
+                    WidgetButton(intent: WidgetLogPoopIntent(), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
+                    WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
+                                 symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
+                }
             }
         }
+        .largestTextThatFits()
     }
 }
 
 private struct WidgetButton<Intent: AppIntent>: View {
     let intent: Intent
     let title: String
+    /// VoiceOver says this before the title: "4 oz" alone doesn't tell what the
+    /// button does. Keep the log out of it, a locked phone reads it too.
+    var spoken = "Log"
     let symbol: String
     let color: Color
 
     var body: some View {
         Button(intent: intent) {
             VStack(spacing: 3) {
-                Image(systemName: symbol).font(.callout.weight(.semibold))
-                Text(title).font(.mina(.caption2, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: symbol).font(.callout.weight(.semibold)).foregroundStyle(color).accessibilityLabel(spoken)
+                // The colors are 2:1 to 3:1 on the card in light mode, too faint for words.
+                Text(title).font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.text).fitted()
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            .foregroundStyle(color)
             .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)

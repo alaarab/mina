@@ -10,8 +10,9 @@ struct CareTimerActivity: Widget {
                 Image(systemName: symbol(context.attributes.kind))
                     .font(.title2)
                     .foregroundStyle(color(context.attributes.kind))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(context.isStale ? "Open Mina to check this timer" : title(context.attributes.kind, babyName: context.attributes.babyName)).font(.headline)
+                    Text(title(context)).font(.headline)
                     Text(timerInterval: context.state.startedAt...context.state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false)
                         .font(.subheadline).monospacedDigit()
                     Text(context.state.detail).font(.caption).foregroundStyle(.secondary)
@@ -27,7 +28,7 @@ struct CareTimerActivity: Widget {
                     Image(systemName: symbol(context.attributes.kind)).foregroundStyle(color(context.attributes.kind))
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(title(context.attributes.kind, babyName: context.attributes.babyName))
+                    Text(title(context))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: context.state.startedAt...context.state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false).monospacedDigit()
@@ -37,6 +38,7 @@ struct CareTimerActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: symbol(context.attributes.kind)).foregroundStyle(color(context.attributes.kind))
+                    .accessibilityLabel(title(context))
             } compactTrailing: {
                 if context.isStale {
                     Image(systemName: "clock.badge.questionmark")
@@ -47,6 +49,7 @@ struct CareTimerActivity: Widget {
                 }
             } minimal: {
                 Image(systemName: symbol(context.attributes.kind)).foregroundStyle(color(context.attributes.kind))
+                    .accessibilityLabel(title(context))
             }
             .keylineTint(color(context.attributes.kind))
         }
@@ -54,5 +57,9 @@ struct CareTimerActivity: Widget {
 
     private func symbol(_ kind: String) -> String { kind == EntryKind.nursing.rawValue ? "heart.fill" : "moon.zzz.fill" }
     private func color(_ kind: String) -> Color { kind == EntryKind.nursing.rawValue ? MinaTheme.nursing : MinaTheme.sleep }
-    private func title(_ kind: String, babyName: String) -> String { kind == EntryKind.nursing.rawValue ? "Nursing \(babyName)" : "\(babyName) is asleep" }
+    private func title(_ context: ActivityViewContext<CareTimerAttributes>) -> String {
+        if context.isStale { return "Open Mina to check this timer" }
+        let name = context.attributes.babyName
+        return context.attributes.kind == EntryKind.nursing.rawValue ? "Nursing \(name)" : "\(name) is asleep"
+    }
 }

@@ -21,7 +21,10 @@ struct ControlProvider: ControlValueProvider {
         return state
     }
 
-    func currentValue() async throws -> ControlState { ControlState.load() }
+    func currentValue() async throws -> ControlState {
+        PersistenceController.shared.openForWidget()
+        return ControlState.load()
+    }
 }
 
 @available(iOS 18.0, *)
