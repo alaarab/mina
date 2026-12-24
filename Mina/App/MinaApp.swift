@@ -162,10 +162,10 @@ struct RootView: View {
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
         .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
             Button("Merge into the shared log") { merge(offer) }
-            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: Self.declinedKey(offer.local)) }
+            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
         } message: { offer in
-            let count = Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count
-            Text("You already had a log for \(offer.local.displayName) with \(count) \(count == 1 ? "entry" : "entries") on this phone. Move them into the log your partner shared? Your own copy is removed afterwards.")
+            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
+            Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
         }
         .errorAlert($mergeResult, title: "Merged")
         .errorAlert($mergeError, title: "Couldn't merge")
@@ -173,12 +173,18 @@ struct RootView: View {
 
     private var mergeSettled: Bool { mergeOffer == nil && mergeResult == nil && mergeError == nil }
 
-    private static func declinedKey(_ local: Baby) -> String { "merge.declined.\(local.id?.uuidString ?? "")" }
-
     private func offerMergeIfNeeded() {
         guard mergeSettled else { return }
-        mergeOffer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared) {
-            unmerged.contains($0.objectID) || Prefs.defaults.bool(forKey: Self.declinedKey($0))
+        var skipped = unmerged
+        while let offer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared, skipping: {
+            skipped.contains($0.objectID) || Prefs.defaults.bool(forKey: MergeOffer.declinedKey($0))
+        }) {
+            // Each shared a log with the other: if both merged, both logs would be gone.
+            guard offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) else {
+                mergeOffer = offer
+                return
+            }
+            skipped.insert(offer.local.objectID)
         }
     }
 
@@ -270,7 +276,7 @@ struct MainTabs: View {
                 .tag("settings")
         }
         .task(id: baby.birthDate) { CareSchedule.scheduleReminders(for: baby, in: context) }
-        .onAppear { if !DebugLaunch.isDemo { PartnerAlerts.shared.requestPermission() } }
+        .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
     }
 }

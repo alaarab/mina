@@ -10,6 +10,16 @@ import SwiftUI
 
 /// Month grid math, kept pure so it can be tested.
 enum MonthGrid {
+    /// The day on screen by its numbers, not as the midnight it was picked at:
+    /// after a flight west that is the evening of the day before.
+    struct Day {
+        private let parts: DateComponents
+
+        init(_ date: Date, calendar: Calendar = .current) { parts = calendar.dateComponents([.era, .year, .month, .day], from: date) }
+
+        func start(in calendar: Calendar = .current) -> Date { calendar.startOfDay(for: calendar.date(from: parts) ?? .now) }
+    }
+
     /// 7-wide rows of days, nil for padding cells outside the month.
     static func cells(for month: Date, calendar: Calendar = .current) -> [Date?] {
         guard let interval = calendar.dateInterval(of: .month, for: month),
@@ -18,7 +28,8 @@ enum MonthGrid {
         let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
         var cells: [Date?] = Array(repeating: nil, count: leading)
         for offset in 0..<dayCount {
-            cells.append(calendar.date(byAdding: .day, value: offset, to: interval.start))
+            // Where the clocks changed at midnight on the 1st, that day starts at 1 AM and the rest don't.
+            cells.append(calendar.date(byAdding: .day, value: offset, to: interval.start).map(calendar.startOfDay(for:)))
         }
         while cells.count % 7 != 0 { cells.append(nil) }
         return cells
@@ -29,6 +40,22 @@ enum MonthGrid {
         let start = calendar.firstWeekday - 1
         return Array(symbols[start...] + symbols[..<start])
     }
+
+    /// "Today", "Yesterday", "Wed, Sep 10", and "Wed, Sep 10, 2025" once that is another year.
+    static func title(of day: Date, now: Date, calendar: Calendar = .current) -> String {
+        let title = Format.dayTitle(day, now: now, calendar: calendar)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+        if calendar.isDate(day, equalTo: now, toGranularity: .year) || calendar.isDate(day, inSameDayAs: yesterday) { return title }
+        return title + ", " + day.formatted(.dateTime.year())
+    }
+
+    /// Under the totals of a day that has no entries of its own. Its sleep can
+    /// still be hours, from a night that began the evening before.
+    static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) { return "Nothing logged yet today. Her first feed goes in from the Today tab." }
+        if day > now { return "That day hasn't come yet." }
+        return sleepSeconds > 0 ? "Only the sleep that began the evening before." : "Nothing was logged this day."
+    }
 }
 
 // MARK: Screen
@@ -36,23 +63,29 @@ enum MonthGrid {
 struct CalendarView: View {
     @ObservedObject var baby: Baby
 
-    @State private var month = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
-    @State private var selected = Calendar.current.startOfDay(for: .now)
+    @State private var shown = MonthGrid.Day(.now)
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var calendar: Calendar { .current }
+    private var selected: Date { shown.start(in: calendar) }
+    private var month: Date { calendar.dateInterval(of: .month, for: selected)?.start ?? selected }
 
     var body: some View {
         NavigationStack {
             UndoableDeletes(baby: baby) { delete in
                 ScrollView {
-                    MonthSection(baby: baby, month: month, selected: $selected, sideBySide: sizeClass == .regular, onDelete: delete) { monthHeader }
-                        .id(month)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
-                        .readableWidth(1100)
+                    // Like Today, redrawn every minute: this tab stays open for
+                    // days, and yesterday would still be called today.
+                    TimelineView(.everyMinute) { timeline in
+                        MonthSection(baby: baby, month: month, selected: Binding(get: { selected }, set: { shown = MonthGrid.Day($0) }), now: timeline.date,
+                                     sideBySide: sizeClass == .regular, onDelete: delete) { monthHeader(now: timeline.date) }
+                            .id(month)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .readableWidth(1100)
                 }
             }
             .minaCanvas()
@@ -75,7 +108,7 @@ struct CalendarView: View {
 
     // MARK: Subviews
 
-    private var monthHeader: some View {
+    private func monthHeader(now: Date) -> some View {
         HStack {
             Button { shift(-1) } label: {
                 Image(systemName: "chevron.left").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -83,7 +116,7 @@ struct CalendarView: View {
             .accessibilityLabel("Previous month")
             Spacer()
             Menu {
-                ForEach(recentMonths, id: \.self) { candidate in
+                ForEach(recentMonths(now: now), id: \.self) { candidate in
                     Button(candidate.formatted(.dateTime.month(.wide).year())) {
                         withAnimation(reduceMotion ? nil : .snappy) { show(candidate) }
                     }
@@ -93,6 +126,9 @@ struct CalendarView: View {
                     Text(month.formatted(.dateTime.month(.wide).year()))
                         .font(.mina(.title3, weight: .bold))
                         .foregroundStyle(MinaTheme.text)
+                        // At the largest text "September" alone is wider than the room between the arrows.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
@@ -104,7 +140,7 @@ struct CalendarView: View {
                 Image(systemName: "chevron.right").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Next month")
-            .disabled(calendar.compare(month, to: .now, toGranularity: .month) != .orderedAscending)
+            .disabled(calendar.compare(month, to: now, toGranularity: .month) != .orderedAscending)
         }
         .padding(.top, 4)
     }
@@ -112,8 +148,8 @@ struct CalendarView: View {
     // MARK: Actions
 
     /// This month and the 23 before it, newest first.
-    private var recentMonths: [Date] {
-        let start = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
+    private func recentMonths(now: Date) -> [Date] {
+        let start = calendar.dateInterval(of: .month, for: now)?.start ?? now
         return (0..<24).compactMap { calendar.date(byAdding: .month, value: -$0, to: start) }
     }
 
@@ -124,18 +160,12 @@ struct CalendarView: View {
 
     /// Lands on today in the month that has it, and on the first in any other.
     private func show(_ next: Date) {
-        month = next
-        if let interval = calendar.dateInterval(of: .month, for: next) {
-            let today = calendar.startOfDay(for: .now)
-            selected = interval.contains(today) ? today : interval.start
-        }
+        let isThisMonth = calendar.isDate(next, equalTo: .now, toGranularity: .month)
+        shown = MonthGrid.Day(isThisMonth ? .now : calendar.dateInterval(of: .month, for: next)?.start ?? next)
     }
 
     private func jumpToToday() {
-        withAnimation(reduceMotion ? nil : .snappy) {
-            month = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-            selected = calendar.startOfDay(for: .now)
-        }
+        withAnimation(reduceMotion ? nil : .snappy) { shown = MonthGrid.Day(.now) }
     }
 }
 
@@ -145,6 +175,7 @@ private struct MonthSection<Header: View>: View {
     @ObservedObject var baby: Baby
     let month: Date
     @Binding var selected: Date
+    let now: Date
     /// iPad: the month grid on the left and the selected day beside it.
     let sideBySide: Bool
     let onDelete: (LogEntry) -> Void
@@ -157,10 +188,11 @@ private struct MonthSection<Header: View>: View {
 
     private var calendar: Calendar { .current }
 
-    init(baby: Baby, month: Date, selected: Binding<Date>, sideBySide: Bool, onDelete: @escaping (LogEntry) -> Void, @ViewBuilder header: () -> Header) {
+    init(baby: Baby, month: Date, selected: Binding<Date>, now: Date, sideBySide: Bool, onDelete: @escaping (LogEntry) -> Void, @ViewBuilder header: () -> Header) {
         _baby = ObservedObject(wrappedValue: baby)
         self.month = month
         _selected = selected
+        self.now = now
         self.sideBySide = sideBySide
         self.onDelete = onDelete
         self.header = header()
@@ -173,7 +205,6 @@ private struct MonthSection<Header: View>: View {
 
     var body: some View {
         let byDay = DayGrouping.byDay(entries, calendar: calendar)
-        let now = Date.now
         Group {
             if sideBySide {
                 HStack(alignment: .top, spacing: 20) {
@@ -212,10 +243,12 @@ private struct MonthSection<Header: View>: View {
             ForEach(Array(MonthGrid.cells(for: month).enumerated()), id: \.offset) { _, day in
                 if let day {
                     let dayEntries = byDay[day] ?? []
-                    DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
-                        .onTapGesture { withAnimation(reduceMotion ? nil : .snappy) { selected = day } }
-                        .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
-                        .accessibilityAddTraits(day == selected ? [.isButton, .isSelected] : .isButton)
+                    Button { withAnimation(reduceMotion ? nil : .snappy) { selected = day } } label: {
+                        DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
+                    .accessibilityAddTraits(day == selected ? .isSelected : [])
                 } else {
                     Color.clear.frame(height: 54)
                 }
@@ -253,9 +286,10 @@ private struct MonthSection<Header: View>: View {
         let summary = totals(of: selected, byDay: byDay, now: now)
         let sorted = dayEntries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         return VStack(alignment: .leading, spacing: 10) {
-            Text(Format.dayTitle(selected, now: now) + (calendar.isDate(selected, inSameDayAs: now) ? "" : ", " + selected.formatted(.dateTime.year())))
+            Text(MonthGrid.title(of: selected, now: now))
                 .font(.mina(.headline))
                 .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
             StatTiles {
                 SummaryPill(title: "Feeds", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle,
                             text: Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
@@ -263,8 +297,7 @@ private struct MonthSection<Header: View>: View {
                 SummaryPill(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, text: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "no sleep logged")
             }
             if sorted.isEmpty {
-                Text(calendar.isDate(selected, inSameDayAs: now) ? "Nothing logged yet today. Her first feed goes in from the Today tab."
-                     : selected > now ? "That day hasn't come yet." : "Nothing was logged this day.")
+                Text(MonthGrid.emptyDay(selected, sleepSeconds: summary.sleepSeconds, now: now))
                     .font(.mina(.subheadline))
                     .foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)
@@ -324,7 +357,6 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity)
         .frame(minHeight: 54)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
     }
 }
 

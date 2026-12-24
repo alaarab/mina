@@ -6,68 +6,29 @@ imports: foundation-shims.swift stands in for the few names those would supply,
 and coredata-standin.swift for the store. Tests are the same ones the simulator
 runs, which stay the last word on anything Core Data.
 
-Files are found, not listed:
-- every test in MinaTests runs, except those in SIMULATOR_ONLY, each with why;
-- every app file that imports nothing but Foundation and Core Data is compiled.
+Nothing has to be listed when code or a test is added. Every app file is taken.
+What needs more of Apple's frameworks than the stand-ins have (a screen, the
+camera) is left out, function by function, until the rest compiles. Every test
+is taken too, except those in SIMULATOR_ONLY, each with why.
 
-Where a file mixes logic with a screen or a notification, only the declarations
-named below are taken from it. A test that needs one that isn't named fails the
-run, which then says where the app declares it. So does a test that was found
-and didn't run: this never passes by running less.
+A test is never left out by itself. If one needs app code that didn't compile
+here, the run fails and says what that code was missing. If a test that is in
+MinaTests didn't run, the run fails too: this can't pass by running less.
 
 Preferences get a throwaway suite, never the App Group, so a run cannot change a
 family's settings.
+
+--left-out shows what was left out of the app, and why, without running a test.
 """
 import os
 from pathlib import Path
+import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
-# Compiled whole although they import more: the shims have the few names they use.
-ALSO_PLAIN = [
-    'Mina/App/Preferences.swift', 'Mina/Data/Logbook.swift', 'Mina/Data/MinaModel.swift', 'Mina/Data/Reminders.swift',
-    'Mina/Intents/BabyWeight.swift', 'Mina/Intents/FeedAmount.swift',
-]
-# Logic that shares a file with a view, a store or a notification.
-DECLARATIONS = {
-    'Mina/App/MinaApp.swift': ['struct MergeOffer'],
-    'Mina/Data/WatchBridge.swift': ['@MainActor\nfinal class WatchBridge', 'private extension Logbook'],
-    'Mina/Design/NightMode.swift': ['enum NightMode'],
-    'Mina/Features/Alarm/ShiftAlarmNotice.swift': ['enum ShiftAlarmGap'],
-    'Mina/Features/Calendar/CalendarView.swift': ['enum MonthGrid'],
-    'Mina/Features/History/HistoryView.swift': ['enum HistoryFilter'],
-    'Mina/Features/Settings/SettingsView.swift': ['extension Shifts'],
-    'Mina/Features/Today/ExtraSheets.swift': ['enum MedicineName'],
-    'Mina/Features/Today/Undo.swift': ['struct UndoOffer', 'enum UndoRefusal', 'struct DeletedEntry', 'struct LoggedEntry', 'struct StoppedTimers', 'extension Logbook'],
-    'Mina/Intents/Entities.swift': ['enum RelativeDay', 'struct DaySummaryEntity', 'struct DaySummaryQuery'],
-    'Mina/Nanit/NanitClient.swift': ['struct NanitMessage', 'extension NanitMessage'],
-    'Mina/Nanit/NanitSync.swift': ['struct NanitSleepEvent', 'enum NanitEventMapper'],
-}
-# Plain members of a type that is otherwise all framework; the shims declare the type.
-MEMBERS = {
-    ('Mina/Data/PartnerAlerts.swift', 'PartnerAlerts'): [
-        'static let alertWindow', 'static let bodyLimit', 'static let maxAlertsPerHour', 'private static let postedKey',
-        'static func isRecent(', 'static func alertsPostedRecently(', 'static func recordAlertPosted(',
-        'struct Message', 'static func message(', 'static func summary(', 'private static func list(', 'static func clip('],
-    ('Mina/Data/PersistenceController.swift', 'PersistenceController'): ['func isShared(', 'func preferredBaby('],
-    ('Mina/Features/Alarm/FeedAlarm.swift', 'FeedAlarm'): [
-        'static let onKey', 'static let gapKey', 'static var isOn', 'static var gapMinutes', 'static func fireDate(',
-        'static var pendingDismissal', 'static func unansweredDismissal('],
-    ('Mina/Features/Alarm/FeedAlerts.swift', 'FeedAlerts'): ['struct Outlook', 'static func outlooks(', 'static func outlook(', 'static func oneLogEach('],
-    ('Mina/Intents/Intents.swift', 'EndSleepIntent'): ['static func wake('],
-    ('Mina/Intents/Intents.swift', 'LogNursingIntent'): ['static func record('],
-    ('Mina/Intents/Intents.swift', 'NursingSide'): ['var spoken'],
-    ('Mina/Intents/Intents.swift', 'UndoLastEntryIntent'): ['static func lastLoggedBabyID('],
-    ('Mina/Nanit/NanitSync.swift', 'NanitSync'): ['nonisolated static let source'],
-}
-# Parts of an otherwise plain file that post notifications, or need the app running.
-WITHOUT = {
-    'Mina/Data/AutoBackup.swift': ['static func start(', 'private static func saveAll('],
-    'Mina/Data/CareSchedule.swift': ['static func scheduleReminders('],
-    'Mina/Data/WeeklyDigest.swift': ['static func schedule('],
-}
 # Whole files of tests, or some of what is in one, that ask for more than the
 # stand-ins have, and what that is.
 SIMULATOR_ONLY = {
@@ -75,13 +36,8 @@ SIMULATOR_ONLY = {
         'private func stack(': 'opens a store file',
         'func testCorrectedBirthdayAndFamilyHistorySurviveSQLiteReopen(': 'opens a store file',
     },
-    'MinaTests/AppLifecycleTests.swift': 'asks UIKit which callbacks Mina answers',
-    'MinaTests/AutoBackupTests.swift': {
-        'func testARestoredEntryHasItsPictureOrSaysItWasLost(': 'puts a picture back',
-    },
-    'MinaTests/CareTimerPolicyTests.swift': {
-        'func testEndEditDeleteAndRemoteMergeRemoveTimer(': 'merges one context into another',
-    },
+    'MinaTests/AppLifecycleTests.swift': 'asks the running app and UIKit',
+    'MinaTests/MergePhotoOnDiskTests.swift': 'opens a store file',
     'MinaTests/MinaTests.swift': {
         'final class ChangelogTests: XCTestCase': 'reads CHANGELOG.md from the app',
         'final class PhotoTests: XCTestCase': 'draws and strips pictures',
@@ -92,190 +48,268 @@ SIMULATOR_ONLY = {
 
 repo = Path(__file__).resolve().parent.parent
 SCRIPT = 'scripts/test-age-core.py'
+STAND_INS = ['scripts/foundation-shims.swift', 'scripts/coredata-standin.swift']
+MACOS = '14.0'   # has what iOS 17 has
+DECLARES = re.compile(r'\b(struct|class|enum|actor|protocol|extension|typealias|func|var|let|case|init)\b ?(\w+)?')
+ERROR = re.compile(r'^(\S+\.swift):(\d+):\d+: error: (.*)$', re.MULTILINE)
+LACKS = re.compile(r"cannot find (?:type )?'(\w+)' in scope|type '(\w+)[^']*' has no member '(\w+)'")
 
 
-def read(path):
-    if not (repo / path).exists():
-        sys.exit(f'{path}: gone, but still named in {SCRIPT}')
-    return (repo / path).read_text()
+class Part:
+    """A declaration: a whole type or function, or one member of a type."""
+
+    def __init__(self, source, first, last, inside=None):
+        self.source, self.first, self.last, self.inside, self.why = source, first, last, inside, None
+        while re.fullmatch(r'\s*@\w+(\(.*\))?', source.lines[first]) and first < last:
+            first += 1
+        while last > first and re.match(r'\s*(//|#|$)', source.lines[last]):
+            last -= 1   # what follows is about the next one
+        self.head, self.last = first, last
+        self.text = source.lines[first].strip()
+        match = DECLARES.search(re.sub(r'"[^"]*"', '', self.text))
+        self.kind, self.name = match.groups() if match else ('', '')
+        self.name = self.name or self.kind
+        self.members = []
+        if inside is None and last > first and self.text.endswith('{') and self.kind in ('struct', 'class', 'enum', 'actor', 'protocol', 'extension'):
+            self.members = [Part(source, *lines, inside=self) for lines in source.starts(first + 1, last, 4)]
+
+    @property
+    def left_out(self):
+        return self.why or self.inside and self.inside.why
+
+    def leave_out(self, why):
+        self.why = why
+        for index in range(self.first, self.last + 1):
+            if not re.match(r'\s*#(if|else|endif)', self.source.lines[index]):
+                self.source.lines[index] = ''
 
 
-def swift(folder):
-    return {str(path.relative_to(repo)): path.read_text() for path in sorted((repo / folder).rglob('*.swift'))}
+class Source:
+    """A Swift file of which parts can be left out. The lines keep their numbers."""
+
+    def __init__(self, path):
+        if not (repo / path).exists():
+            sys.exit(f'{path}: gone, but still named in {SCRIPT}')
+        self.path = path
+        self.lines = (repo / path).read_text().split('\n')
+        self.parts = [Part(self, *lines) for lines in self.starts(0, len(self.lines), 0)]
+
+    def starts(self, first, end, indent):
+        """First and last lines of what is declared at this indentation, with its attributes."""
+        found, quoted, attribute = [], False, False
+        for index in range(first, end):
+            line, was_quoted = self.lines[index], quoted
+            quoted ^= line.count('"""') % 2 == 1
+            text = line[indent:]
+            if was_quoted or line[:indent].strip() or not text or text[0] in ' \t}])' or re.match(r'//|#(if|else|endif)|(@\w+ )?import ', text):
+                continue
+            if not attribute:
+                if found:
+                    found[-1][1] = index - 1
+                found.append([index, end - 1])
+            attribute = bool(re.fullmatch(r'@\w+(\(.*\))?', text))
+        return found
+
+    def at(self, line):
+        """The smallest part this line is in."""
+        for part in self.parts:
+            if part.first <= line <= part.last:
+                return next((member for member in part.members if member.first <= line <= member.last), part)
+
+    def everything(self):
+        return [part for top in self.parts for part in (top, *top.members)]
+
+    def swift(self):
+        """Without framework imports, and with managed properties swapped for the stand-in's."""
+        text = '\n'.join(self.lines)
+        text = re.sub(r'^(?:@\w+ )?import (?!XCTest|Mina)\w+$', '', text, flags=re.MULTILINE)
+        text = re.sub(r'^@objc\(\w+\)$', '', text, flags=re.MULTILINE)
+        text = re.sub(r'@NSManaged (public var (\w+): \S+)', r'\1 { get { managed("\2") } set { setManaged("\2", newValue) } }', text)
+        text = re.sub(r'canImport\((\w+)\)', lambda match: 'true' if match[1] == 'WatchConnectivity' else 'false', text)
+        # Errors and failed tests name the file in the repository, and its line.
+        return ('import Foundation\n#if canImport(FoundationNetworking)\nimport FoundationNetworking\n#endif\n'
+                f'#sourceLocation(file: "{repo / self.path}", line: 1)\n{text}\n')
+
+    def write(self, folder):
+        # A name of its own, or Swift warns about each `#sourceLocation`.
+        (folder / self.path.replace('/', '.')).write_text(self.swift())
 
 
-def span(text, signature, path):
-    """Where a declaration starts and ends: to the matching brace, or a constant's one line."""
-    match = re.search(rf'^[ \t]*{re.escape(signature)}', text, re.MULTILINE)
-    if not match:
-        sys.exit(f'{path}: no "{signature}"; update the lists in {SCRIPT}')
-    if ' let ' in signature:
-        return match.start(), text.index('\n', match.end())
-    depth = 0
-    for index in range(text.index('{', match.end()), len(text)):
-        depth += {'{': 1, '}': -1}.get(text[index], 0)
-        if depth == 0:
-            return match.start(), index + 1
-    sys.exit(f'{path}: "{signature}" never closes')
+# MARK: What is compiled
 
+def app_sources(stand_ins):
+    project = (repo / 'project.yml').read_text()
+    target = re.search(r'^  Mina:\n(.*?)^  \w', project, re.MULTILINE | re.DOTALL)
+    paths = [str(path.relative_to(repo)) for path in sorted((repo / 'Mina').rglob('*.swift'))]
+    paths += re.findall(r'path: (\S+\.swift)', target[1])
+    app = {path: Source(path) for path in paths}
 
-def located(text, path, line=1):
-    """So that errors and failed tests name the file in the repository, and its line."""
-    return f'#sourceLocation(file: "{repo / path}", line: {line})\n{text}\n'
+    group, preferences = '"group.com.alaarab.mina"', app['Mina/App/Preferences.swift']
+    named = [index for index, line in enumerate(preferences.lines) if group in line]
+    if len(named) != 1:
+        sys.exit(f'{preferences.path}: expected the App Group name once; tests must not write to it')
+    preferences.lines[named[0]] = preferences.lines[named[0]].replace(group, 'throwawaySuite')
 
-
-def pick(path, signatures):
-    text = read(path)
-    spans = [span(text, signature, path) for signature in signatures]
-    return '\n'.join(located(text[start:end], path, text.count('\n', 0, start) + 1) for start, end in spans)
-
-
-def extend(path, name, signatures):
-    return f'extension {name} {{\n{pick(path, signatures)}}}\n'
-
-
-def drop(text, path, signatures):
-    """Leaves out declarations, and keeps the lines after them where they were."""
-    for signature in signatures:
-        start, end = span(text, signature, path)
-        text = text[:start] + '\n' * text.count('\n', start, end) + text[end:]
-    return text
-
-
-def plain(text):
-    """Leave framework imports out, and swap managed properties for the stand-in's."""
-    text = re.sub(r'^(?:@\w+ )?import (?!XCTest|Mina)\w+$', '', text, flags=re.MULTILINE)
-    text = re.sub(r'^@objc\(\w+\)$', '', text, flags=re.MULTILINE)
-    text = re.sub(r'@NSManaged (public var (\w+): \S+)', r'\1 { get { managed("\2") } set { setManaged("\2", newValue) } }', text)
-    return 'import Foundation\n' + text
-
-
-def app_sources():
-    imports = {path: set(re.findall(r'^(?:@\w+ )?import (\w+)', text, re.MULTILINE)) for path, text in swift('Mina').items()}
-    whole = {path for path, names in imports.items() if names <= {'Foundation', 'CoreData'}} | {*ALSO_PLAIN, *WITHOUT}
-    for path in [*DECLARATIONS, *(path for path, _ in MEMBERS)]:
-        if path in whole:
-            sys.exit(f'{path} is compiled whole, so take it out of DECLARATIONS or MEMBERS in {SCRIPT}')
-    sources = {path: located(drop(read(path), path, WITHOUT.get(path, [])), path) for path in sorted(whole)}
-    sources |= {path: pick(path, names) for path, names in DECLARATIONS.items()}
-    for (path, name), names in MEMBERS.items():
-        sources[path] = sources.get(path, '') + extend(path, name, names)
-    return sources
+    # A type the stand-ins have too becomes an extension of theirs, with what they lack.
+    ours = {part.name: part for source in stand_ins for part in source.parts if part.kind in ('struct', 'class', 'enum', 'protocol')}
+    for source in app.values():
+        for part in source.parts:
+            if part.name in ours and part.kind != 'extension':
+                replaced = {member.name for member in ours[part.name].members} | {member for member in re.findall(r'(?:func|var|let) (\w+)', ours[part.name].text)}
+                source.lines[part.head] = f'extension {part.name} {{' + ('}' if part.text.endswith('}') else '')
+                for member in part.members:
+                    if member.name in replaced:
+                        member.leave_out(f'{SCRIPT} has a stand-in for it')
+    return app
 
 
 def test_sources():
     """Every test file, without what only a simulator can run."""
-    tests = swift('MinaTests')
-    for path, reason in SIMULATOR_ONLY.items():
-        text = read(path)
-        if isinstance(reason, str):
+    tests = {path: Source(path) for path in (str(path.relative_to(repo)) for path in sorted((repo / 'MinaTests').rglob('*.swift')))}
+    for path, reasons in SIMULATOR_ONLY.items():
+        source = tests.get(path) or Source(path)
+        if isinstance(reasons, str):
             del tests[path]
-        else:
-            tests[path] = drop(text, path, reason)
-    return {path: located(text, path) for path, text in tests.items()}
+            continue
+        for signature, reason in reasons.items():
+            part = next((part for part in source.everything() if part.text.startswith(signature)), None)
+            if not part:
+                sys.exit(f'{path}: no "{signature}"; update SIMULATOR_ONLY in {SCRIPT}')
+            part.leave_out(reason)
+    return tests
 
 
-def test_names(sources):
+def test_names(tests):
     names = set()
-    for text in sources.values():
-        parts = re.split(r'^(?:@\w+ )*(?:final )?class (\w+)\s*:\s*XCTestCase\b', text, flags=re.MULTILINE)
+    for source in tests.values():
+        parts = re.split(r'^(?:@\w+ )*(?:final )?class (\w+)\s*:\s*XCTestCase\b', '\n'.join(source.lines), flags=re.MULTILINE)
         for name, body in zip(parts[1::2], parts[2::2]):
             names |= {f'{name}.{test}' for test in re.findall(r'^\s+(?:@?\w+ )*func (test\w*)\(\)', body, re.MULTILINE)}
     return names
 
 
-def write_package(root, app, tests):
-    source, target = root / 'Sources/Mina', root / 'Tests/MinaTests'
-    source.mkdir(parents=True)
-    target.mkdir(parents=True)
-    (root / 'Package.swift').write_text("""// swift-tools-version: 5.9
-import PackageDescription
-let package = Package(name: "MinaCore", platforms: [.macOS(.v13)], products: [], targets: [
-    .target(name: "Mina"),
-    .testTarget(name: "MinaTests", dependencies: ["Mina"])
-])
-""")
-    group = '"group.com.alaarab.mina"'
-    preferences = 'Mina/App/Preferences.swift'
-    if app[preferences].count(group) != 1:
-        sys.exit(f'{preferences}: expected the App Group name once; tests must not write to it')
-    app[preferences] = app[preferences].replace(group, f'"mina-core-tests.{root.name}"')
+# MARK: Compiling and running
 
-    for path, text in app.items():
-        (source / path.replace('/', '.')).write_text(plain(text))   # a name of its own, or Swift warns about each `located`
-    for name in ['foundation-shims.swift', 'coredata-standin.swift']:
-        (source / name).write_text(read(f'scripts/{name}'))
-    # Foundation has its own of these; the tests mean the stand-in's.
-    (target / 'Names.swift').write_text('@testable import Mina\n' + ''.join(
-        f'typealias {name} = Mina.{name}\n' for name in ['NSManagedObjectContext', 'NSPredicate']))
-    for path, text in tests.items():
-        (target / path.replace('/', '.')).write_text(plain(text))
-
-
-def run(root, *arguments):
-    """Passes the output on as it comes, and returns it with the exit code."""
+def run(root, command, show):
+    """Its exit code and output, which it can also pass on as it comes."""
     env = {**os.environ, 'CLANG_MODULE_CACHE_PATH': str(root / 'module-cache')}
-    command = ['swift', *arguments, '--package-path', str(root), '--jobs', '1', '--disable-sandbox', '--cache-path', str(root / 'cache'),
-               '--config-path', str(root / 'config'), '--security-path', str(root / 'security'), '--manifest-cache', 'local']
     output = []
     with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as process:
         for line in process.stdout:
-            print(line, end='', flush=True)
+            if show:
+                print(line, end='', flush=True)
             output.append(line)
     return process.returncode, ''.join(output)
 
 
+def package(root, *arguments, show=False):
+    return run(root, ['swift', *arguments, '--package-path', str(root), '--jobs', '1', '--disable-sandbox', '--cache-path', str(root / 'cache'),
+                      '--config-path', str(root / 'config'), '--security-path', str(root / 'security'), '--manifest-cache', 'local'], show)
+
+
+def leave_out_the_rest(root, folder, app):
+    """Leaves out of the app whatever doesn't type-check, and then what needed that."""
+    swiftc = ['swiftc'] if shutil.which('swiftc') else ['swift', '--driver-mode=swiftc']
+    target = ['-target', f'{platform.machine()}-apple-macosx{MACOS}'] if sys.platform == 'darwin' else []
+    changed = app.values()
+    while True:
+        for source in changed:
+            source.write(folder)
+        code, log = run(root, [*swiftc, '-typecheck', '-whole-module-optimization', '-swift-version', '5', '-suppress-warnings', '-D', 'DEBUG', '-module-name', 'Mina', *target,
+                               *map(str, sorted(folder.glob('*.swift')))], show=False)
+        if code == 0:
+            return
+        changed = {}
+        errors = sorted({(path.removeprefix(f'{repo}/'), int(line), message) for path, line, message in ERROR.findall(log)})
+        for path, line, message in errors:
+            part = path in app and app[path].at(line - 1)
+            if part and not part.left_out:
+                part.leave_out(f'{path}:{line}: {message}')
+                changed[path] = app[path]
+        print(f'Left out what {len(errors)} errors were in, across {len(changed)} files.', flush=True)
+        if not changed:
+            print(log)
+            sys.exit('This did not compile, and not because of code that can be left out.')
+        changed = changed.values()
+
+
 def explain(log, app):
-    """What a build that failed is missing, and where that is."""
-    print(f'\nThis did not compile off a Mac, so no test ran. If the app builds, {SCRIPT} has to catch up:')
-    everywhere, shims = swift('Mina') | swift('MinaTests'), swift('scripts')
-    found = dict.fromkeys(re.findall(r'^(\S+\.swift):(\d+):\d+: error: (.*)$', log, re.MULTILINE))
-    named = {}
-    for path, line, message in found:
-        path = path.removeprefix(f'{repo}/')
-        lacks = re.search(r"cannot find (?:type )?'(?P<name>\w+)' in scope|type '(?P<owner>\w+)[^']*' has no member '(?P<member>\w+)'", message)
-        name = lacks and (lacks['name'] or lacks['member'])
-        if (path, name) in named or not name and any(other == path for other, _ in named):
-            continue   # said already, or most likely follows from what was
-        named[path, name] = True
-        print(f'- {path}:{line}: {message}')
-        if not name:
-            continue
-        # Top-level, or a member: anything deeper is somebody's local variable.
-        declaration = re.compile(rf'^(?:    )?(?:[@\w()]+ )*(?:struct|class|enum|actor|protocol|typealias|func|var|let|case) {name}\b', re.MULTILINE)
-        declared = [other for other, text in everywhere.items()
-                    if declaration.search(text) and re.search(rf'\b(?:struct|class|enum|actor|protocol|extension) {lacks["owner"] or ""}', text)]
-        for other in declared:
-            if other in SIMULATOR_ONLY:
-                print(f'  {name} is in {other}, some or all of which is under SIMULATOR_ONLY.')
-            elif other in WITHOUT:
-                print(f'  {name} is in {other}, which leaves out what is named under WITHOUT.')
-            elif other not in app or other in DECLARATIONS or any(other == path for path, _ in MEMBERS):
-                print(f'  {name} is in {other}. Name it under DECLARATIONS or MEMBERS.')
-        if not declared:
-            print(f"  {name} isn't Mina's. If it is Apple's, {' or '.join(shims)} can stand in for it.")
-    print('A test that needs a simulator goes under SIMULATOR_ONLY, with the reason.')
+    """What the tests that didn't compile are missing, and why that isn't there."""
+    parts = {}
+    for source in app.values():
+        for part in source.everything():
+            parts.setdefault(part.name, []).append(part)
+
+    def cause(name, owner, seen=frozenset()):
+        """What was missing first, when one thing left out took others with it."""
+        found = [part for part in parts.get(name, []) if not owner or part.inside and part.inside.name == owner]
+        if name in seen or not all(part.left_out for part in found):
+            return None
+        whys = [each.why for part in found for each in (*part.members, part, part.inside) if each and each.why]
+        for why in whys:
+            lacks = LACKS.search(why)
+            deeper = lacks and cause(lacks[1] or lacks[3], lacks[2], seen | {name})
+            if deeper:
+                return deeper
+        return next(iter(whys), None)
+
+    causes = {}
+    for path, line, message in dict.fromkeys(ERROR.findall(log)):
+        lacks = LACKS.search(message)
+        name = lacks and (lacks[1] or lacks[3])
+        place = f'{path.removeprefix(f"{repo}/")}:{line}'
+        causes.setdefault(name and cause(name, lacks[2]) or f'{place}: {message}', {}).setdefault(name, place)
+    print(f'\nThe tests did not compile off a Mac, so none ran. If the app builds, {" or ".join(STAND_INS)} has to catch up:')
+    for why, names in causes.items():
+        print(f'- {why}')
+        if needed := [f'{name} ({place})' for name, place in names.items() if name and not why.startswith(place)]:
+            print(f'  which left out what the tests need: {", ".join(needed)}')
+    print(f'A test that needs a simulator goes under SIMULATOR_ONLY in {SCRIPT}, with the reason.')
 
 
 def main():
-    app, tests = app_sources(), test_sources()
+    stand_ins = [Source(path) for path in STAND_INS]
+    app, tests = app_sources(stand_ins), test_sources()
     expected = test_names(tests)
-    left = {f'{path}{f": {name.rstrip("(")}" if name else ""}': reason for path, reasons in SIMULATOR_ONLY.items()
-            for name, reason in (reasons.items() if isinstance(reasons, dict) else [('', reasons)])}
     with tempfile.TemporaryDirectory(prefix='mina-age-core-') as directory:
         root = Path(directory)
-        write_package(root, app, tests)
-        code, log = run(root, 'build', '--build-tests')
+        code_folder, test_folder = root / 'Sources/Mina', root / 'Tests/MinaTests'
+        code_folder.mkdir(parents=True)
+        test_folder.mkdir(parents=True)
+        (root / 'Package.swift').write_text(f"""// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(name: "MinaCore", platforms: [.macOS("{MACOS}")], products: [], targets: [
+    .target(name: "Mina"),
+    .testTarget(name: "MinaTests", dependencies: ["Mina"])
+])
+""")
+        for source in [*stand_ins, *tests.values()]:
+            source.write(code_folder if source in stand_ins else test_folder)
+        (code_folder / 'Suite.swift').write_text(f'let throwawaySuite = "mina-core-tests.{root.name}"\n')
+        # Apple's own go by the same names; the tests mean the stand-ins.
+        used = set(re.findall(r'\w+', ' '.join('\n'.join(source.lines) for source in tests.values())))
+        names = {part.name for source in stand_ins for part in source.parts if part.kind in ('struct', 'class', 'enum', 'protocol')} & used
+        (test_folder / 'Names.swift').write_text('@testable import Mina\n' + ''.join(f'typealias {name} = Mina.{name}\n' for name in sorted(names)))
+
+        leave_out_the_rest(root, code_folder, app)
+        if '--left-out' in sys.argv:
+            for source in app.values():
+                for part in source.everything():
+                    if part.why:
+                        print(f'{f"{part.inside.name}." if part.inside else ""}{part.name}: {part.why}')
+            return 0
+        code, log = package(root, 'build', '--build-tests')
         if code:
             explain(log, app)
             return code
-        code, log = run(root, 'test', '--skip-build')
+        code, log = package(root, 'test', '--skip-build', show=True)
     # "LogTests.testOne" on Linux, "-[MinaTests.LogTests testOne]" on a Mac.
     begun, ran = ({f'{name}.{test}' for name, test in re.findall(rf"Test Case '(?:-\[\w+\.)?(\w+)[. ](\w+)\]?' (?:{how})", log)}
                   for how in ('started', 'passed|failed|skipped'))
     print('\nLeft to the simulator:')
-    for name, reason in left.items():
-        print(f'- {name} ({reason})')
+    for path, reasons in SIMULATOR_ONLY.items():
+        for signature, reason in ({'': reasons} if isinstance(reasons, str) else reasons).items():
+            print(f'- {path}{": " if signature else ""}{signature.rstrip("(")} ({reason})')
     if stopped := begun - ran:
         print(f'\n{", ".join(stopped)} brought the run down; the reason is above. {len(expected - begun)} tests never got their turn.')
         return code or 1

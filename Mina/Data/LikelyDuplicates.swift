@@ -53,9 +53,12 @@ struct LikelyDuplicate {
               !isFromCamera(one), !isFromCamera(other),
               start(other).timeIntervalSince(start(one)) <= closeness else { return false }
         if one.kind == .sleep || one.kind == .nursing {
-            // Still running: when it ends is not known yet.
-            guard let end = one.endedAt, let otherEnd = other.endedAt else { return false }
-            // Nursing without a length ends when it starts.
+            // Still running, or nobody has said otherwise: when it ends is not
+            // known yet. Open but over is a nap a later one followed, or
+            // nursing told to Siri on 1.1.1.
+            guard ![one, other].contains(where: { $0.openTimer(now: start($0))?.isRunning == true }) else { return false }
+            // Without a length, it ends when it starts.
+            let end = one.endedAt ?? start(one), otherEnd = other.endedAt ?? start(other)
             let bothHaveLength = end > start(one) && otherEnd > start(other)
             if bothHaveLength, abs(end.timeIntervalSince(otherEnd)) > closeness { return false }
         }

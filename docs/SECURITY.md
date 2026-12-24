@@ -11,7 +11,7 @@ what an attacker gets in the three cases worth worrying about.
 | Entries, baby name and birthday | `Mina.sqlite` / `Mina-shared.sqlite` in the App Group container `group.com.alaarab.mina`, and in the user's own iCloud (CloudKit container `iCloud.com.alaarab.mina`) |
 | Photos on notes and milestones | The same stores (the full picture as an external file next to the SQLite, the thumbnail in the row) and the same private or shared CloudKit database, where the full picture is a `CKAsset` |
 | Settings: units, your name, partner alerts on/off, device id, last bottle | `UserDefaults` in the same App Group |
-| What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
+| What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit, whether this phone may only view the log, and whether a tap on the watch wasn't saved because of that | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails | The phone's own Spotlight index, rebuilt after changes |
 | Automatic backups: a daily copy of the entries for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks; Settings can delete them all at once |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
@@ -56,6 +56,16 @@ background and widgets refreshing on the lock screen. The Nanit token is
 device. Lock-screen widgets mark their content `.privacySensitive()`, so feed
 and sleep figures are redacted until the phone is unlocked, and partner
 notifications obey the usual "show previews when unlocked" setting.
+
+Siri is the exception, on purpose. "When did Mina last eat?" is answered aloud
+on a locked phone, to whoever asks: the last feed and the last poop, today's
+feeds, milk, diapers and goals, or yesterday's totals with sleep. Logging by
+voice, and undoing this phone's last entry within 15 minutes, work there too.
+Asking hands-free in the dark is what Siri is for here, so Mina doesn't ask for
+Face ID first. What a parent typed is not read out: undo says "the note", not
+what was in it. The shortcut action "Get recent entries" does return notes, to
+shortcuts the parent builds. A parent who doesn't want this can turn off Siri
+for the locked phone in iOS Settings.
 
 **Someone has the iCloud account.** They have everything: the records, and the
 ability to add themselves to the share. iCloud is the trust boundary; Mina

@@ -321,8 +321,11 @@ extension LogEntry {
     /// An open sleep or nursing entry by the rules the totals use: whether it is
     /// the one going right now, and when it ended if it isn't. The entry after
     /// it is all that takes, so a list never needs the whole log for one row.
-    private func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
+    func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
         guard kind == .sleep || kind == .nursing, endedAt == nil, let startedAt else { return nil }
+        // Nursing told to Siri on 1.1.1 has no side log. It was over when it was
+        // logged, whatever came after, and a list can have hundreds of them.
+        if kind == .nursing, OpenTimers.sideLog(of: self).isEmpty { return (false, startedAt) }
         var timers = [self]
         if let baby, let context = managedObjectContext {
             let request = LogEntry.request()
