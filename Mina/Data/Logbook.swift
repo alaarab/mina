@@ -107,17 +107,20 @@ struct TimerSnapshot: Sendable {
 enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
     case notSetUp
     case ambiguous
+    case viewOnly
 
     var errorDescription: String? {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
 }
@@ -522,23 +525,45 @@ final class Logbook: @unchecked Sendable {
 
     /// Moves every entry of `local` into `target` (a shared baby) and deletes
     /// `local`. Used when someone accepts a share after starting their own log.
+    /// Returns how many moved; one the target already has (from a backup
+    /// imported on the other phone) isn't added twice.
+    ///
+    /// `local` is the only copy, so anything short of a full move throws first.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
-        let entries = self.entries(for: local, from: .distantPast, in: context)
-        for entry in entries {
-            var draft = EntryDraft(entry: entry)
-            draft.loggedBy = entry.loggedBy ?? ""
-            let copy = try add(draft, to: target, in: context, save: false)
-            copy.id = entry.id
+        // What a view-only participant writes never reaches the shared log.
+        if persistence.isShared(target), !persistence.container.canUpdateRecord(forManagedObjectWith: target.objectID) { throw LogbookError.viewOnly }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", local)
+        let entries = try context.fetch(request)
+        let known = try entryIDs(for: target, in: context)
+        var moved = 0
+        for entry in entries where entry.id.map({ !known.contains($0) }) ?? true {
+            let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
+            copy.id = entry.id ?? copy.id
+            // As stored: a kind this version doesn't know would become a note.
+            copy.kindRaw = entry.kindRaw
+            copy.startedAt = entry.startedAt
             copy.createdAt = entry.createdAt
+            copy.deviceID = entry.deviceID
+            moved += 1
         }
         if target.birthDate == nil { target.birthDate = local.birthDate }
+        let wasSelected = local.id != nil && Prefs.selectedBabyID == local.id
         context.delete(local)
         try Self.commit(context)
-        if Prefs.selectedBabyID == local.id { Prefs.selectedBabyID = nil }
+        if wasSelected { Prefs.selectedBabyID = target.id }
         didChangeEntries(for: target, in: context)
-        return entries.count
+        return moved
+    }
+
+    /// The id of every entry in one baby's log, without reading the entries.
+    func entryIDs(for baby: Baby, in context: NSManagedObjectContext) throws -> Set<UUID> {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", baby)
+        request.propertiesToFetch = ["id"]
+        return Set(try context.fetch(request).compactMap(\.id))
     }
 
     /// Installed by the app at launch: re-arms the feed alarm after a feed is
