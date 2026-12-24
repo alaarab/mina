@@ -175,7 +175,7 @@ struct DuplicateSheet: View {
                     } label: {
                         Text("Same one").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.bordered).tint(MinaTheme.accentText)
                     .accessibilityHint("Deletes your entry")
                     Button {
                         onBoth()
@@ -183,7 +183,7 @@ struct DuplicateSheet: View {
                     } label: {
                         Text("Both happened").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.bordered).tint(MinaTheme.accentText)
                     .accessibilityHint("Keeps both")
                 }
                 .padding(16)
