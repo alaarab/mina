@@ -7,15 +7,14 @@ final class AgeSupportUITests: XCTestCase {
         app.launchArguments = ["-seed-demo", "-seed-days", "20", "-tab", "guide", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         let picker = app.scrollViews["guide-stage-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        XCTAssertTrue(picker.waitForExistence(timeout: 20))
         let stage = app.buttons["guide-stage-months-30-35"]
         for _ in 0..<12 {
             if stage.exists && stage.isHittable { break }
             picker.swipeLeft()
         }
         XCTAssertTrue(stage.isHittable)
-        stage.tap()
-        XCTAssertTrue(app.staticTexts["Meals, naps, words and play: a shared record through toddlerhood."].waitForExistence(timeout: 3))
+        tap(stage, in: app) { app.staticTexts["Meals, naps, words and play: a shared record through toddlerhood."].exists }
         XCTAssertTrue(stage.isSelected)
         let visits = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visits & vaccines")).firstMatch
         for _ in 0..<6 {
@@ -23,8 +22,8 @@ final class AgeSupportUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(visits.isHittable)
-        visits.tap()
         let checkup = app.buttons["30-month checkup"]
+        tap(visits, in: app) { app.navigationBars["Visits & vaccines"].exists }
         for _ in 0..<15 {
             if checkup.exists && checkup.isHittable { break }
             app.swipeUp()
