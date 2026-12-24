@@ -73,5 +73,9 @@ final class MergeAgainTests: XCTestCase {
         // What that phone hasn't sent yet has no log to go to, and 1.1.1 asks there too.
         XCTAssertTrue(both.contains("would be lost"), both)
         XCTAssertTrue(both.contains("Keep both"), both)
+        // Until that phone shows the log that stays, it goes on filling the one that goes.
+        XCTAssertTrue(both.contains("look at the latest entry, then open Settings and, under Baby, set “Showing” to the log not marked “shared”"), both)
+        // It is read in an alert, so it can't go on growing.
+        XCTAssertLessThan(both.count, 460, both)
     }
 }

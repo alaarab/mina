@@ -6,6 +6,7 @@ import SwiftUI
 struct ExtraSheet: View {
     let kind: EntryKind
     let unit: VolumeUnit
+    let birthDate: Date?
     let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -33,9 +34,10 @@ struct ExtraSheet: View {
 
     private let bodyUnit = Prefs.bodyUnit
 
-    init(kind: EntryKind, unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
+    init(kind: EntryKind, unit: VolumeUnit, birthDate: Date? = nil, onSave: @escaping (EntryDraft) throws -> Void) {
         self.kind = kind
         self.unit = unit
+        self.birthDate = birthDate
         self.onSave = onSave
         _amount = State(initialValue: unit == .ounces ? 3 : 90)
         _growth = State(initialValue: GrowthInput(unit: Prefs.bodyUnit))
@@ -48,7 +50,7 @@ struct ExtraSheet: View {
                 switch kind {
                 case .pumping:
                     Section("Pumping") {
-                        VolumeRow(value: $amount, unit: unit)
+                        MeasureRow(title: "Amount", quantity: .milk(unit), value: $amount)
                         Picker("Side", selection: $side) { ForEach(NursingSide.allCases) { Text($0.title).tag($0) } }
                             .pickerStyle(.segmented)
                     }
@@ -59,7 +61,7 @@ struct ExtraSheet: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        VolumeRow(value: $amount, unit: unit, maximum: unit.maximum * 5)
+                        MeasureRow(title: "Amount", quantity: .stash(unit), value: $amount)
                     }
                 case .solid:
                     Section("Food") {
@@ -73,7 +75,7 @@ struct ExtraSheet: View {
                         }
                     }
                 case .growth:
-                    GrowthFields(growth: $growth)
+                    GrowthFields(growth: $growth, birthDate: birthDate, date: start)
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
@@ -127,9 +129,10 @@ struct ExtraSheet: View {
         switch kind {
         case .solid: return !food.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .medicine: return !medicine.trimmingCharacters(in: .whitespaces).isEmpty
-        case .growth: return !growth.isEmpty
-        case .stash: return amount > 0
-        case .temperature: return TemperatureFields.range(bodyUnit).contains(EntryInput.tenths(temperature))
+        case .growth: return !growth.isEmpty && growth.isWithinLimits
+        case .pumping: return Quantity.milk(unit).takes(amount)
+        case .stash: return amount > 0 && Quantity.stash(unit).takes(amount)
+        case .temperature: return Quantity.temperature(bodyUnit).takes(temperature)
         default: return true
         }
     }
@@ -197,14 +200,16 @@ enum MedicineName {
 
 // MARK: Measurements
 
-/// A measurement to type, with a stepper for the last nudge.
+/// A measurement to type, with a stepper for the last nudge. Nobody should have
+/// to step up to a 40 oz freezer stash, and 2.25 oz falls between the steps.
 struct MeasureRow: View {
     let title: String
-    let symbol: String
-    let unitName: String
+    let quantity: Quantity
     @Binding var value: Double
-    let range: ClosedRange<Double>
-    let step: Double
+    /// What it was in the log, in the editor.
+    var opened: Double?
+    /// The number in the other unit, where it may be that one.
+    var converted: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -216,53 +221,46 @@ struct MeasureRow: View {
         } else {
             HStack { Text(title).accessibilityHidden(true); input }
         }
+        LimitNotice(text: quantity.problem(value, opened: opened) ?? converted)
     }
 
     @ViewBuilder
     private var input: some View {
-        NumberField(title: "\(title) in \(unitName)", value: $value, maximum: range.upperBound)
+        NumberField(title: "\(title) in \(quantity.unit.name)", value: $value)
             .font(.mina(.title3, weight: .semibold))
             .multilineTextAlignment(.trailing)
-        Text(symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
-        Stepper(title, value: $value, in: range, step: step).labelsHidden()
-    }
-}
-
-/// Pumped or stashed milk. Nobody should have to step up to a 40 oz freezer
-/// stash, and 2.25 oz falls between the steps.
-struct VolumeRow: View {
-    @Binding var value: Double
-    let unit: VolumeUnit
-    var maximum: Double?
-
-    var body: some View {
-        MeasureRow(title: "Amount", symbol: unit.symbol, unitName: unit.title.lowercased(), value: $value, range: 0...(maximum ?? unit.maximum), step: unit.step)
+        Text(quantity.unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+        Stepper(title, value: $value, in: quantity.steps(from: value), step: quantity.step).labelsHidden()
     }
 }
 
 /// Weight, length and head, for a new growth entry and for fixing one.
 struct GrowthFields: View {
     @Binding var growth: GrowthInput
-    private var imperial: Bool { growth.unit.isImperial }
+    let birthDate: Date?
+    /// When she was measured.
+    let date: Date
 
     var body: some View {
         Section("Weight") {
-            if imperial {
-                MeasureRow(title: "Pounds", symbol: "lb", unitName: "pounds", value: $growth.fields.pounds, range: 0...60, step: 1)
-                MeasureRow(title: "Ounces", symbol: "oz", unitName: "ounces", value: $growth.fields.ounces, range: 0...15.9, step: 0.5)
+            if growth.unit.isImperial {
+                MeasureRow(title: "Pounds", quantity: .pounds, value: $growth.fields.pounds, opened: growth.shown.pounds,
+                           converted: growth.poundsInKilograms(birthDate: birthDate, on: date))
+                MeasureRow(title: "Ounces", quantity: growth.ounces, value: $growth.fields.ounces, opened: growth.shown.ounces)
+                LimitNotice(text: growth.ouncesInPounds)
             } else {
-                MeasureRow(title: "Weight", symbol: "kg", unitName: "kilograms", value: $growth.fields.kilograms, range: 0...30, step: 0.05)
+                row("Weight", .kilograms, $growth.fields.kilograms, opened: growth.shown.kilograms)
             }
         }
         Section("Length and head") {
-            lengthRow("Length", $growth.fields.length, longest: imperial ? 50 : 127)
-            lengthRow("Head", $growth.fields.head, longest: imperial ? 25 : 60)
+            row("Length", .length(growth.unit), $growth.fields.length, opened: growth.shown.length)
+            row("Head", .head(growth.unit), $growth.fields.head, opened: growth.shown.head)
         }
     }
 
-    private func lengthRow(_ title: String, _ value: Binding<Double>, longest: Double) -> some View {
-        MeasureRow(title: title, symbol: imperial ? "in" : "cm", unitName: imperial ? "inches" : "centimeters",
-                   value: value, range: 0...longest, step: imperial ? 0.25 : 0.5)
+    private func row(_ title: String, _ quantity: Quantity, _ value: Binding<Double>, opened: Double) -> MeasureRow {
+        MeasureRow(title: title, quantity: quantity, value: value, opened: opened,
+                   converted: quantity.inOtherUnit(value.wrappedValue, opened: opened, birthDate: birthDate, on: date))
     }
 }
 
@@ -270,14 +268,12 @@ struct GrowthFields: View {
 struct TemperatureFields: View {
     @Binding var temperature: Double
     let unit: BodyUnit
-
-    static func range(_ unit: BodyUnit) -> ClosedRange<Double> { unit.isImperial ? 90...110 : 32...43 }
+    var opened: Double?
 
     var body: some View {
         Section("Temperature") {
-            MeasureRow(title: "Reading", symbol: unit.isImperial ? "°F" : "°C", unitName: unit.isImperial ? "degrees Fahrenheit" : "degrees Celsius",
-                       value: $temperature, range: Self.range(unit), step: 0.1)
-            if EntryInput.isFever(temperature, imperial: unit.isImperial) {
+            MeasureRow(title: "Reading", quantity: .temperature(unit), value: $temperature, opened: opened)
+            if EntryInput.isFever(typed: temperature) {
                 Label("100.4 °F / 38 °C or higher under 3 months old is a call to the doctor, day or night.", systemImage: "phone.fill")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             }

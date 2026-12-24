@@ -1,4 +1,5 @@
 import CloudKit
+import Combine
 import CoreData
 import SwiftUI
 import UIKit
@@ -18,25 +19,38 @@ struct MinaApp: App {
     @ObservedObject private var persistence = PersistenceController.shared
 
     init() {
-        MinaShortcuts.updateAppShortcutParameters()
+        let persistence = PersistenceController.shared
         DebugLaunch.seedIfRequested(logbook: .shared, context: persistence.container.viewContext)
-        PartnerAlerts.shared.start()
-        WatchBridge.shared.start()
-        EntryIndex.refresh()
+        let isLocked = persistence.loadError != nil
+        Self.opening = persistence.whenOpen { Self.startServices(waited: isLocked) }
+        Self.startRecoveryExportIfNeeded(persistence: persistence)
+    }
+
+    private static var opening: AnyCancellable?
+
+    /// What keeps the alarm, the widgets, the watch and Siri in step with the
+    /// log, on screen or not.
+    @MainActor private static func startServices(waited: Bool) {
+        // Before anything that can log: a tap from the watch may be waiting.
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
             WeeklyDigest.schedule(in: context)
+            VisitReminders.entryLogged()
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }
         }
+        Prefs.keepDeviceID(waited: waited)
+        MinaShortcuts.updateAppShortcutParameters()
+        PartnerAlerts.shared.start()
+        WatchBridge.shared.start()
+        EntryIndex.refresh()
         CareTimerActivities.start()
         FeedAlerts.start()
         WidgetSettings.start()
         AutoBackup.start()
-        Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 
     /// A build installed as com.alaarab.mina.recovery exists only to pull the
@@ -85,6 +99,26 @@ struct MinaApp: App {
             default: break
             }
         }
+    }
+}
+
+extension PersistenceController {
+    /// Runs `work` as soon as the log can be read, and only once.
+    ///
+    /// That is right away, except when something starts Mina after a restart
+    /// before the first unlock, as iOS does by itself while a nap or feed is
+    /// timed on the Lock Screen. Then neither the log nor any setting can be
+    /// read. A setting looked up anyway reads as missing, and can go on doing so
+    /// in this process once the phone is unlocked: with the alarm "off", ounces,
+    /// and a new device id that made this parent's own entries the partner's.
+    func whenOpen(_ work: @escaping () -> Void) -> AnyCancellable? {
+        // One log that is damaged doesn't stop the alarm for the other.
+        func canRead(_ error: Error?) -> Bool { error == nil || privateStore != nil || sharedStore != nil }
+        if canRead(loadError) {
+            work()
+            return nil
+        }
+        return $loadError.first(where: canRead).receive(on: DispatchQueue.main).sink { _ in work() }
     }
 }
 
@@ -137,6 +171,10 @@ struct RootView: View {
     @State private var mergeError: String?
     /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
     @State private var unmerged: Set<NSManagedObjectID> = []
+    /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
+    @State private var shown = RootAlert.merged("")
+    @State private var shownText = ""
+    @State private var isAlerting = false
 
     var body: some View {
         let persistence = PersistenceController.shared
@@ -157,19 +195,56 @@ struct RootView: View {
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
-        .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
-            Button("Merge into the shared log") { merge(offer) }
-            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
-        } message: { offer in
-            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
-            Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
-        }
         // Here, not in Settings: an invite can fail on any screen, and a tab
         // that isn't showing presents nothing.
-        .errorAlert($sharing.error, title: babies.isEmpty ? "Couldn't open the shared log" : "Sharing problem")
-        .errorAlert($mergeResult, title: "Merged")
-        .errorAlert($mergeError, title: "Couldn't merge")
+        .task(id: waiting) { await showWaiting() }
+        .alert(shown.title(hasLog: !babies.isEmpty), isPresented: $isAlerting) {
+            if case .offer(let offer) = shown {
+                Button("Merge into the shared log") { merge(offer) }
+                Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
+            } else {
+                Button("OK") {}
+            }
+        } message: {
+            Text(shownText)
+        }
+        .onChange(of: isAlerting) { _, isOpen in if !isOpen { settle(shown) } }
     }
+
+    // MARK: One alert at a time
+
+    private var waiting: RootAlert? {
+        RootAlert.next(sharingError: sharing.error, mergeError: mergeError, mergeResult: mergeResult, offer: mergeOffer)
+    }
+
+    private func showWaiting() async {
+        guard let next = waiting else { return }
+        do { try await Screen.uncovered() } catch { return }
+        switch next {
+        case .sharing(let text), .notMerged(let text), .merged(let text): shownText = text
+        case .offer(let offer):
+            // By now it may be merged or declined in Settings, no longer shared,
+            // or for the partner to merge. Then see what else there is to ask.
+            let partnerIsOn = offer.stands && sharing.partnerIsOn(offer.local)
+            guard offer.stands, !offer.isPartnersToMerge(partnerIsOnMine: partnerIsOn) else { mergeOffer = nil; return }
+            let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
+            shownText = offer.question(entries: count, partnerIsOnMine: partnerIsOn)
+        }
+        shown = next
+        isAlerting = true
+    }
+
+    /// Read, so the next in line can come. Something newer of the same kind stays.
+    private func settle(_ alert: RootAlert) {
+        switch alert {
+        case .sharing(let text): if sharing.error == text { sharing.error = nil }
+        case .notMerged(let text): if mergeError == text { mergeError = nil }
+        case .merged(let text): if mergeResult == text { mergeResult = nil }
+        case .offer(let offer): if mergeOffer == offer { mergeOffer = nil }
+        }
+    }
+
+    // MARK: Two logs for one baby
 
     private var mergeSettled: Bool { mergeOffer == nil && mergeResult == nil && mergeError == nil }
 
@@ -190,7 +265,7 @@ struct RootView: View {
 
     private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            let moved = try offer.merge(in: context)
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
         } catch {
             unmerged.insert(offer.local.objectID)
@@ -236,9 +311,14 @@ private struct LogUnavailable: View {
 /// After accepting a share: a log started on this phone for a baby with the
 /// same name as a shared one is almost certainly about the same child. So is
 /// one started without a name, which is called "Baby", when the birthdays match.
-struct MergeOffer {
+struct MergeOffer: Equatable {
     let local: Baby
     let shared: Baby
+
+    /// Both logs are still here, and nobody has answered since.
+    var stands: Bool {
+        [local, shared].allSatisfy { !$0.isDeleted && $0.managedObjectContext != nil } && !Prefs.defaults.bool(forKey: Self.declinedKey(local))
+    }
 
     /// The first pair not to be skipped. Every shared baby is looked at: twins come as two.
     static func find(in babies: [Baby], isShared: (Baby) -> Bool, skipping: (Baby) -> Bool) -> MergeOffer? {
@@ -273,7 +353,7 @@ struct MainTabs: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var baby: Baby
     @State private var tab = DebugLaunch.initialTab ?? "today"
-    @State private var showingWhatsNew = Changelog.shouldShow && !DebugLaunch.isDemo
+    @State private var showingWhatsNew = DebugLaunch.isDemo ? DebugLaunch.argument("-open") == "whats-new" : Changelog.shouldShow
 
     var body: some View {
         TabView(selection: $tab) {
@@ -293,7 +373,7 @@ struct MainTabs: View {
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag("settings")
         }
-        .task(id: baby.birthDate) { CareSchedule.scheduleReminders(for: baby, in: context) }
+        .task(id: baby.birthDate) { VisitReminders.refresh(in: context) }
         .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
     }

@@ -13,10 +13,23 @@ struct WidgetLogBottleIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log last bottle amount"
     static var isDiscoverable = false
 
+    /// What the button showed: a widget can be behind on both. The baby is nil
+    /// while there is one, and both are on a button drawn by an earlier build.
+    @Parameter(title: "Baby")
+    var baby: String?
+    @Parameter(title: "Milliliters")
+    var milliliters: Double?
+
+    init() {}
+    init(baby: String?, milliliters: Double) {
+        self.baby = baby
+        self.milliliters = milliliters
+    }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .bottle)
-        draft.amountML = Prefs.lastBottleML
-        logFromWidget(draft)
+        draft.amountML = milliliters ?? Prefs.lastBottleML
+        logFromWidget(draft, baby: baby)
         await FeedAlerts.settle()
         return .result()
     }
@@ -26,10 +39,16 @@ struct WidgetLogPeeIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log a pee"
     static var isDiscoverable = false
 
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .diaper)
         draft.diaper = .wet
-        logFromWidget(draft)
+        logFromWidget(draft, baby: baby)
         return .result()
     }
 }
@@ -38,10 +57,16 @@ struct WidgetLogPoopIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log a poop"
     static var isDiscoverable = false
 
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .diaper)
         draft.diaper = .dirty
-        logFromWidget(draft)
+        logFromWidget(draft, baby: baby)
         return .result()
     }
 }
@@ -54,12 +79,17 @@ struct WidgetToggleSleepIntent: LiveActivityIntent {
     /// widget last drawn by a build whose button flipped whatever was saved.
     @Parameter(title: "Asleep")
     var asleep: Bool?
+    @Parameter(title: "Baby")
+    var baby: String?
 
     init() {}
-    init(asleep: Bool) { self.asleep = asleep }
+    init(asleep: Bool, baby: String?) {
+        self.asleep = asleep
+        self.baby = baby
+    }
 
     func perform() async throws -> some IntentResult {
-        setSleepFromWidget(asleep)
+        setSleepFromWidget(asleep, baby: baby)
         return .result()
     }
 }
@@ -76,9 +106,14 @@ struct WidgetSetSleepIntent: SetValueIntent, LiveActivityIntent {
 
     @Parameter(title: "Asleep")
     var value: Bool
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
 
     func perform() async throws -> some IntentResult {
-        setSleepFromWidget(value)
+        setSleepFromWidget(value, baby: baby)
         return .result()
     }
 }
@@ -89,12 +124,17 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
 
     @Parameter(title: "Nursing")
     var value: Bool
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
 
     func perform() async throws -> some IntentResult {
         let context = PersistenceController.shared.container.viewContext
         context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
             WidgetTap.save {
+                let baby = try Logbook.shared.babyForTap(on: self.baby, in: context)
                 if value {
                     try Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
                 } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {

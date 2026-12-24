@@ -27,13 +27,14 @@ enum EntryInput {
 
     /// One keystroke in a number field: what it should show, and the value it
     /// now stands for. An emptied field is zero, not the number that was there
-    /// before; a keystroke that makes no number is taken back.
-    static func typed(_ text: String, replacing old: String, maximum: Double) -> (text: String, value: Double) {
+    /// before; a keystroke that makes no number, or one no field could mean, is
+    /// taken back. Whether the number can be saved is for `Quantity` to say.
+    static func typed(_ text: String, replacing old: String) -> (text: String, value: Double) {
         if text.trimmingCharacters(in: .whitespaces).isEmpty { return ("", 0) }
-        guard let value = number(text) else {
-            return number(old).map { (old, min($0, maximum)) } ?? ("", 0)
+        guard let value = number(text), value < 100_000 else {
+            return number(old).map { (old, $0) } ?? ("", 0)
         }
-        return value > maximum ? (VolumeUnit.trim(maximum), maximum) : (text, value)
+        return (text, value)
     }
 
     // MARK: Temperature
@@ -51,6 +52,12 @@ enum EntryInput {
     /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
     static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
         tenths(displayed) >= (imperial ? 100.4 : 38)
+    }
+
+    /// Whether what was typed is a fever on the scale it was read from. 38.5
+    /// typed into a Mina set to °F is one as well.
+    static func isFever(typed displayed: Double) -> Bool {
+        BodyUnit.allCases.contains { Quantity.temperature($0).takes(displayed) && isFever(displayed, imperial: $0.isImperial) }
     }
 
     // MARK: Times
@@ -155,7 +162,8 @@ struct GrowthInput: Equatable {
 
     let unit: BodyUnit
     var fields: Fields
-    private let shown: Fields
+    /// The fields when the sheet opened.
+    let shown: Fields
     private let stored: (grams: Double, length: Double, head: Double)
 
     init(grams: Double = 0, lengthCM: Double = 0, headCM: Double = 0, unit: BodyUnit) {
@@ -184,6 +192,29 @@ struct GrowthInput: Equatable {
     }
     var lengthCM: Double { fields.length == shown.length ? stored.length : Measure.cm(fromDisplay: fields.length, unit: unit) }
     var headCM: Double { fields.head == shown.head ? stored.head : Measure.cm(fromDisplay: fields.head, unit: unit) }
+
+    var ounces: Quantity { .ounces(alone: fields.pounds == 0) }
+
+    /// Whether every field can be saved: each is within its limit, or as it was.
+    var isWithinLimits: Bool {
+        let weight = unit.isImperial
+            ? Quantity.pounds.takes(fields.pounds, opened: shown.pounds) && ounces.takes(fields.ounces, opened: shown.ounces)
+            : Quantity.kilograms.takes(fields.kilograms, opened: shown.kilograms)
+        return weight && Quantity.length(unit).takes(fields.length, opened: shown.length) && Quantity.head(unit).takes(fields.head, opened: shown.head)
+    }
+
+    /// A weight typed in ounces only, the way the log will show it: "118 oz is 7 lb 6 oz."
+    var ouncesInPounds: String? {
+        guard unit.isImperial, fields.pounds == 0, fields.ounces >= 16, ounces.takes(fields.ounces) else { return nil }
+        return Measure.weight(grams: grams, unit: unit).map { "\(VolumeUnit.trim(fields.ounces)) oz is \($0)." }
+    }
+
+    /// Pounds that may be kilograms: "3.25 lb is 1.47 kg." Nobody types
+    /// kilograms into both fields.
+    func poundsInKilograms(birthDate: Date?, on date: Date, calendar: Calendar = .current) -> String? {
+        guard fields.ounces == 0 else { return nil }
+        return Quantity.pounds.inOtherUnit(fields.pounds, opened: shown.pounds, birthDate: birthDate, on: date, calendar: calendar)
+    }
 
     /// Nothing measured: not an entry yet.
     var isEmpty: Bool { grams <= 0 && lengthCM <= 0 && headCM <= 0 }

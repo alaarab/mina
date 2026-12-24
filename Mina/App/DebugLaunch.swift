@@ -5,8 +5,10 @@ import UIKit
 /// Debug-only launch arguments: `-seed-demo` fills a fresh store with a
 /// realistic day (`-seed-empty` makes the baby and nothing else, for the empty
 /// states), `-tab calendar|guide|settings` opens on that tab, `-open
-/// bottle|ask|history` opens a sheet or screen. Used for screenshots and quick
-/// manual checks in the simulator.
+/// bottle|ask|history|whats-new` opens a sheet or screen, `-sharing-error x`
+/// fails an invite. `-fresh-install` starts with the setup, on an empty log that
+/// lasts until Mina quits. Used for screenshots, UI tests and quick manual checks
+/// in the simulator.
 enum DebugLaunch {
     /// Screenshot runs skip the notification prompt so it doesn't cover the UI.
     static var isDemo: Bool {
@@ -34,6 +36,7 @@ enum DebugLaunch {
 
     static func seedIfRequested(logbook: Logbook, context: NSManagedObjectContext) {
         #if DEBUG
+        if let message = argument("-sharing-error") { Task { @MainActor in ShareManager.shared.error = message } }
         guard ProcessInfo.processInfo.arguments.contains("-seed-demo"),
               logbook.currentBaby(in: context) == nil else { return }
         let clock = Date.now

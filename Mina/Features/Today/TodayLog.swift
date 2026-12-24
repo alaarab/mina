@@ -36,6 +36,21 @@ enum TodayLog {
         Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), now: now)
     }
 
+    /// What Today says without a feed in its two days. "No feeds logged yet",
+    /// after a weekend nobody logged, read as if the log was gone.
+    static func noFeedTitle(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
+        guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
+        return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+    }
+
+    /// The same for the timeline: the first entry ever, or only none lately.
+    static func isNew(_ baby: Baby, in context: NSManagedObjectContext) -> Bool {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", baby)
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.isEmpty ?? false
+    }
+
     static func firstDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today
@@ -82,5 +97,18 @@ extension EntryDraft {
             draft.endedAt = draft.startedAt.addingTimeInterval(entry.duration(now: now) ?? 0)
         }
         return (draft, isRunning)
+    }
+
+    /// Ticked in the Guide or on Visits & vaccines. Those lists know it by these
+    /// words alone: with others in the editor, a vaccine she had goes back to
+    /// not done, and the next tap there logs it again with that day's date.
+    var isTick: Bool {
+        switch kind {
+        case .vaccine, .checkup: return CareSchedule.items.contains { $0.kind == kind && $0.title == label }
+        case .milestone:
+            return Guidance.stages.contains { $0.milestones.contains(label) }
+                || Development.checklists.contains { list in list.milestones.contains { $0.items.contains { list.label($0) == label } } }
+        default: return false
+        }
     }
 }

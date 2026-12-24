@@ -10,10 +10,10 @@ what an attacker gets in the three cases worth worrying about.
 | --- | --- |
 | Entries, baby name and birthday | `Mina.sqlite` / `Mina-shared.sqlite` in the App Group container `group.com.alaarab.mina`, and in the user's own iCloud (CloudKit container `iCloud.com.alaarab.mina`) |
 | Photos on notes and milestones | The same stores (the full picture as an external file next to the SQLite, the thumbnail in the row) and the same private or shared CloudKit database, where the full picture is a `CKAsset` |
-| Settings: units, your name, partner alerts on/off, device id, last bottle | `UserDefaults` in the same App Group |
+| Settings: units, your name, partner alerts on/off, device id, last bottle | `UserDefaults` in the same App Group, and the device id once more in a file there |
 | What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit, whether this phone may only view the log, and whether a tap on the watch wasn't saved because of that | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails | The phone's own Spotlight index, rebuilt after changes |
-| Automatic backups: a daily copy of the entries for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks; Settings can delete them all at once |
+| Automatic backups: a daily copy of the entries for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's, stay until deleted. Settings can delete them all at once |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
 | Nanit sign-in token, if a camera is connected | Keychain, service `com.alaarab.mina.nanit` |
 | Nanit password | Nowhere. It is held in memory on the link sheet only for the two calls the login needs, then cleared |
@@ -50,7 +50,10 @@ are `NSFileProtectionCompleteUntilFirstUserAuthentication`, so a phone that has
 not been unlocked since it booted holds them encrypted with keys that are not in
 memory. After the first unlock the files are readable to anything running as the
 app, which is the price of CloudKit importing the partner's entries in the
-background and widgets refreshing on the lock screen. The Nanit token is
+background and widgets refreshing on the lock screen. One small file can be read
+even before that: a copy of the device id, a random UUID that says nothing about
+anyone, so that a widget drawn too early doesn't give the phone a new one. The
+Nanit token is
 `kSecAttrAccessibleAfterFirstUnlock` for the same reason, and
 `kSecAttrSynchronizable = false` so it never rides iCloud Keychain to another
 device. Lock-screen widgets mark their content `.privacySensitive()`, so feed

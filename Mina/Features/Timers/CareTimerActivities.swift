@@ -7,6 +7,9 @@ import Foundation
 @MainActor
 enum CareTimerActivities {
     private static let jobs = SerialTasks()
+    /// An iCloud catch-up merges a hundred times in a row, and one logged feed
+    /// writes several settings.
+    private static let bursts = Throttle(interval: 1)
     private static var observers: [NSObjectProtocol] = []
     private static var expiry: Task<Void, Never>?
     /// Timers whose activity has been put up and not taken down here. One of
@@ -19,8 +22,8 @@ enum CareTimerActivities {
         for name in [Notification.Name.NSManagedObjectContextDidSave,
                      .NSManagedObjectContextDidMergeChangesObjectIDs,
                      UserDefaults.didChangeNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: nil) { _ in
-                Task { @MainActor in refresh() }
+            observers.append(center.addObserver(forName: name, object: nil, queue: nil) { [bursts] _ in
+                bursts.call { Task { @MainActor in refresh() } }
             })
         }
         refresh() // Also dismiss pre-upgrade activities when no baby is selected.
@@ -51,7 +54,8 @@ enum CareTimerActivities {
             }
             if let activity = matches.first {
                 shown.insert(snapshot.id)
-                await activity.update(content)
+                // Each update draws the Lock Screen again.
+                if activity.content.state != content.state || activity.content.staleDate != deadline { await activity.update(content) }
                 for duplicate in matches.dropFirst() { await duplicate.end(nil, dismissalPolicy: .immediate) }
             } else if !shown.contains(snapshot.id), ActivityAuthorizationInfo().areActivitiesEnabled {
                 let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)

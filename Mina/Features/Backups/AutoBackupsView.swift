@@ -62,7 +62,7 @@ struct AutoBackupsView: View {
                 } header: {
                     Text("Logs no longer on this phone")
                 } footer: {
-                    Text("Putting one of these back adds its entries to \(baby.displayName)'s log.")
+                    Text("Putting one of these back adds its entries to \(baby.displayName)'s log. They stay until you delete them. When two logs are merged, Mina makes a last backup of your own right before removing it.")
                 }
             }
             if !(copies ?? []).isEmpty || !others.isEmpty {

@@ -7,8 +7,12 @@ import Foundation
 /// can check it without a widget process.
 struct ControlState: Equatable {
     var hasBaby = false
+    /// "Not saved…", right after a tap that wasn't.
+    var problem: String?
     /// Her name when there is more than one baby on this phone, else nil.
     var name: String?
+    /// See `babyToCarry`.
+    var tapBaby: String?
     var nursingSince: Date?
     /// The side she is on right now while the timer runs, and since when.
     var nursingSide: NursingSide?
@@ -25,11 +29,15 @@ struct ControlState: Equatable {
 
     static func load(logbook: Logbook = .shared, context: NSManagedObjectContext = PersistenceController.shared.container.viewContext, now: Date = .now) -> ControlState {
         var state = ControlState()
+        // Nothing redraws a control when the words run out, so only the reload
+        // that comes with the tap says them; the next one shows the log again.
+        state.problem = WidgetTap.problem(at: now, for: 60)?.text
         context.performAndWait {
             context.refreshAllObjects()
-            guard let baby = logbook.currentBaby(in: context) else { return }
+            guard let baby = logbook.currentBaby(in: context), logbook.knowsWhichBaby(in: context) else { return }
             state.hasBaby = true
             state.name = logbook.nameToShow(for: baby, in: context)
+            state.tapBaby = logbook.babyToCarry(baby, in: context)
             if let nursing = logbook.currentNursing(for: baby, at: now, in: context) {
                 state.nursingSince = nursing.startedAt
                 state.nursingSide = Self.currentSide(of: nursing)
@@ -58,6 +66,7 @@ struct ControlState: Equatable {
 
     /// "4 oz": what the bottle button logs.
     var bottleValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         return Self.named(unit.format(ml: lastBottleML), name)
     }
@@ -65,6 +74,7 @@ struct ControlState: Equatable {
     /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
     /// or "Start nursing" when there is no side to suggest.
     var nursingValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         if let since = nursingSideSince ?? nursingSince {
             return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
@@ -74,6 +84,7 @@ struct ControlState: Equatable {
 
     /// "Asleep since 2:15 PM" or "Awake".
     var sleepValue: String {
+        if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         return Self.named(sleepingSince.map { "Asleep since \(Format.time($0))" } ?? "Awake", name)
     }
@@ -94,6 +105,37 @@ extension Logbook {
     func nameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
         let names = Set(((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() })
         return names.count > 1 ? baby.displayName : nil
+    }
+
+    /// False with more than one baby, when the settings that say which one was
+    /// picked can't be read. The first of them is then a guess, and a bottle
+    /// saved on a guess can be the other twin's.
+    func knowsWhichBaby(in context: NSManagedObjectContext) -> Bool {
+        Prefs.selectedBabyID != nil || !Prefs.areMissing || !hasSeveralBabies(in: context)
+    }
+
+    private func hasSeveralBabies(in context: NSManagedObjectContext) -> Bool {
+        ((try? context.fetch(Baby.request())) ?? []).count > 1
+    }
+
+    /// What a button takes along, as a tap on the watch does: the baby it was
+    /// drawn with. A widget can be a while behind the one picked in Mina. Nil
+    /// while there is only one baby.
+    func babyToCarry(_ baby: Baby, in context: NSManagedObjectContext) -> String? {
+        hasSeveralBabies(in: context) ? baby.id?.uuidString : nil
+    }
+
+    /// The baby a tap on a widget or control is for. Throws rather than guess.
+    func babyForTap(on carried: String?, in context: NSManagedObjectContext) throws -> Baby {
+        let babies = try context.fetch(Baby.request())
+        if let carried {
+            guard let baby = UUID(uuidString: carried).flatMap({ self.baby($0, among: babies) }) else { throw LogbookError.notSetUp }
+            return baby
+        }
+        // Drawn when there was one baby, or by an earlier version of Mina.
+        guard knowsWhichBaby(in: context) else { throw LogbookError.ambiguous }
+        guard let baby = persistence.preferredBaby(from: babies) else { throw LogbookError.notSetUp }
+        return baby
     }
 }
 
@@ -162,15 +204,15 @@ extension LogEntry {
 /// state they show, and asking for the one she is already in changes nothing:
 /// her partner ended the nap before this widget heard of it, and one tap must
 /// not start another. Nil flips whatever is saved, as buttons drawn by 1.1.1 do.
-func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
+func setSleepFromWidget(_ asleep: Bool?, baby carried: String? = nil, logbook: Logbook = .shared) {
     let context = logbook.persistence.container.viewContext
     context.performAndWait {
-        guard let baby = logbook.currentBaby(in: context) else { return }
-        let isAsleep = logbook.currentSleep(for: baby, in: context) != nil
-        if asleep == isAsleep {
-            Logbook.widgetsChanged()   // the button was out of date
-        } else {
-            WidgetTap.save {
+        WidgetTap.save {
+            let baby = try logbook.babyForTap(on: carried, in: context)
+            let isAsleep = logbook.currentSleep(for: baby, in: context) != nil
+            if asleep == isAsleep {
+                Logbook.widgetsChanged()   // the button was out of date
+            } else {
                 if isAsleep { _ = try logbook.endSleep(for: baby, in: context) } else { _ = try logbook.startSleep(for: baby, in: context) }
             }
         }
@@ -178,12 +220,11 @@ func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
 }
 
 /// The widget's and Control Center's bottle, pee and poop buttons.
-func logFromWidget(_ draft: EntryDraft, logbook: Logbook = .shared) {
+func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Logbook = .shared) {
     let context = logbook.persistence.container.viewContext
     context.performAndWait {
         WidgetTap.save {
-            guard let baby = logbook.currentBaby(in: context) else { throw LogbookError.notSetUp }
-            try logbook.add(draft, to: baby, in: context)
+            try logbook.add(draft, to: logbook.babyForTap(on: carried, in: context), in: context)
         }
     }
 }
@@ -211,9 +252,9 @@ enum WidgetTap {
     }
 
     /// What to say about the last tap at `date`, and until when.
-    static func problem(at date: Date) -> (text: String, until: Date)? {
+    static func problem(at date: Date, for length: TimeInterval = WidgetTap.shownFor) -> (text: String, until: Date)? {
         guard let stored = Prefs.defaults.dictionary(forKey: key), let at = stored["at"] as? Date else { return nil }
-        let until = at.addingTimeInterval(shownFor)
+        let until = at.addingTimeInterval(length)
         guard date >= at, date < until else { return nil }
         return (stored["viewOnly"] as? Bool == true ? "Not saved. You can only view this log." : "Not saved. Open Mina.", until)
     }

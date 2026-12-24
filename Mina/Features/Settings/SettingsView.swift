@@ -44,6 +44,7 @@ struct SettingsView: View {
     @State private var linkingNanit = false
     @State private var exportURL: URL?
     @State private var csvURL: URL?
+    @State private var exportedAt: Date?
     @State private var importing = false
     @State private var backupMessage: String?
     /// What the file buttons are busy with.
@@ -111,6 +112,8 @@ struct SettingsView: View {
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
+                // "Share the file" days later would be a backup without the days since.
+                if let made = exportedAt, Date.now.timeIntervalSince(made) > 3600 { (exportURL, csvURL, backupMessage, exportedAt) = (nil, nil, nil, nil) }
                 await sync.refreshAccount()
                 notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             }
@@ -247,7 +250,7 @@ struct SettingsView: View {
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
             Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
-                .onChange(of: careReminders) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
+                .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
             Toggle("Sunday evening digest", isOn: $weeklyDigest)
                 .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(in: context) }
         } header: {
@@ -424,7 +427,7 @@ struct SettingsView: View {
         // Widgets, the Watch, the digest and the visit reminders all show her name or go by her age.
         Self.edits.call { [baby, context] in
             Logbook.shared.didChangeEntries(for: baby, in: context)
-            CareSchedule.scheduleReminders(for: baby, in: context)
+            VisitReminders.refresh(in: context)
         }
         return true
     }
@@ -440,7 +443,7 @@ struct SettingsView: View {
 
     private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            let moved = try offer.merge(in: context)
             mergeTitle = "Merged"
             mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
         } catch {
@@ -459,6 +462,7 @@ struct SettingsView: View {
             try Self.write(try Backup.exportData(baby: baby, in: context), for: baby, as: "json")
         } then: { file in
             exportURL = file.url
+            exportedAt = exportedAt ?? .now
             backupMessage = "Ready to share: \(file.size)."
         }
     }
@@ -468,6 +472,7 @@ struct SettingsView: View {
             try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
         } then: { file in
             csvURL = file.url
+            exportedAt = exportedAt ?? .now
             backupMessage = "CSV ready: \(file.size). Photos are only in the file you get from “Export everything to a file”."
         }
     }
@@ -569,6 +574,8 @@ struct ShiftsView: View {
     @ObservedObject var baby: Baby
     @Environment(\.managedObjectContext) private var context
     @State private var blocks: [ShiftBlock] = []
+    /// The schedule as this screen last saved it.
+    @State private var saved: String?
     @State private var error: String?
     /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
@@ -616,11 +623,21 @@ struct ShiftsView: View {
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
             guard value != Shifts.blocks(for: baby) else { return }
-            do { try Shifts.save(value, to: baby, in: context) } catch {
+            do {
+                try Shifts.save(value, to: baby, in: context)
+                saved = baby.shiftsJSON
+            } catch {
                 self.error = error.localizedDescription
                 // Back to the plan both phones have, or this one shows shifts nobody else sees.
                 blocks = Shifts.blocks(for: baby)
             }
+        }
+        // Changed on the other phone. Left as it was, this showed the old plan,
+        // and the next edit here put it back on both.
+        .onChange(of: baby.shiftsJSON) { _, json in
+            guard json != saved else { return }
+            saved = nil
+            blocks = Shifts.blocks(for: baby)
         }
         .errorAlert($error)
     }
@@ -631,10 +648,12 @@ private struct ShiftBlockRow: View {
     let isMine: Bool
     let isStandIn: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Somebody has typed here since it opened. Megan starts out as "Me".
+    @State private var typed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Who", text: $block.name)
+            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) ? "Your partner" : "Who"))
             // Two times and a button don't fit side by side once text is large,
             // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {
@@ -658,6 +677,13 @@ private struct ShiftBlockRow: View {
                     .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
             }
         }
+    }
+
+    /// The other phone signs as "Me" until it has a name. Read here, that would
+    /// be this parent. Only what is typed is saved.
+    private var who: Binding<String> {
+        Binding(get: { Shifts.isYourPartner(block) && !typed ? "" : block.name },
+                set: { if $0 != who.wrappedValue { typed = true; block.name = $0 } })
     }
 
     private var stacked: some View {
@@ -694,6 +720,9 @@ private struct ShiftBlockRow: View {
 extension Shifts {
     /// The name on a new block while this phone has none.
     static let unnamed = "Me"
+
+    /// Another phone's block, without a name anybody here would know.
+    static func isYourPartner(_ block: ShiftBlock) -> Bool { block.deviceID != Prefs.deviceID && isUnnamed(block.name) }
 
     static func tiedToThisPhone(for baby: Baby) -> Set<UUID> {
         Set(blocks(for: baby).filter { $0.deviceID == Prefs.deviceID }.map(\.id))

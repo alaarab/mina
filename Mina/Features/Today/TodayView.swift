@@ -14,8 +14,6 @@ struct TodayView: View {
 
     @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
-    // The sheets hang here, not on `TodayContent`: that is rebuilt at midnight,
-    // which would close a sheet with a half-entered feed in it.
     @State private var sheet: QuickSheet? = DebugLaunch.argument("-open") == "bottle" ? .bottle : nil
     @State private var editing: LogEntry?
     @State private var saved = 0
@@ -23,17 +21,19 @@ struct TodayView: View {
     init(baby: Baby) { _baby = ObservedObject(wrappedValue: baby) }
 
     var body: some View {
-        // Re-render every minute so "1h 20m ago" stays honest; a new day gets a fresh fetch.
+        // Re-render every minute so "1h 20m ago" stays honest. Never with an `id`
+        // that changes with the day: at midnight that closed Ask, and the History
+        // opened from a tile with whatever was being typed there. The fetch has no
+        // end date, so the new day's entries are in it either way.
         TimelineView(.everyMinute) { timeline in
             TodayContent(baby: baby, now: timeline.date, sheet: $sheet, editing: $editing)
-                .id(Calendar.current.startOfDay(for: timeline.date))
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .bottle: BottleSheet(unit: unit) { try save($0) }.minaSheet()
+            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
             case .note: NoteSheet { try save($0) }.minaSheet()
-            case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { try save($0) }.minaSheet()
+            case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             }
         }
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
@@ -328,7 +328,7 @@ private struct TodayContent: View {
                             .foregroundStyle(MinaTheme.textSecondary)
                             .accessibilityLabel(Spoken.sentence([lastFeed.title(unit: unit, now: now), "at \(Format.time(at))"]))
                     } else {
-                        Text("No feeds logged yet")
+                        Text(TodayLog.noFeedTitle(for: baby, now: now, in: context))
                             .font(.mina(.headline))
                         Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
                             .font(.mina(.subheadline))
@@ -538,10 +538,11 @@ private struct TodayContent: View {
         let groups = day.sections
         return VStack(alignment: .leading, spacing: 18) {
             if groups.isEmpty {
+                let isNew = TodayLog.isNew(baby, in: context)
                 VStack(spacing: 6) {
-                    Text("Nothing logged yet")
+                    Text(isNew ? "Nothing logged yet" : "Nothing logged today or yesterday")
                         .font(.mina(.headline))
-                    Text("Tap a button above to log the first one. To log together, share this with your partner in Settings.")
+                    Text(isNew ? "Tap a button above to log the first one. To log together, share this with your partner in Settings." : "Everything from before is in Calendar.")
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textMuted)
                         .multilineTextAlignment(.center)

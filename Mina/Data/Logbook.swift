@@ -115,7 +115,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     var errorDescription: String? {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
-        case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
@@ -123,7 +123,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
-        case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
         case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         }
@@ -640,8 +640,16 @@ final class Logbook: @unchecked Sendable {
     /// This takes seconds with a long log, and widgets, Siri, the watch and
     /// iCloud write on: whatever came in meanwhile moves too, and `local` stays
     /// if the partner's phone has deleted `target`.
+    ///
+    /// `beforeRemoval` gets `local` once all of it is saved in `target`, and
+    /// throws to keep it. The app backs it up there: see `MergeOffer.merge`.
+    ///
+    /// Known and left: a parent who merges on an iPhone and an iPad before
+    /// either has heard from the other has it all twice, with the same ids. And
+    /// a feed both parents logged, each in their own log, stays double if it was
+    /// before yesterday, because Today only asks about the last two days.
     @discardableResult
-    func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
+    func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext, beforeRemoval: (Baby) throws -> Void = { _ in }) throws -> Int {
         guard local != target else { return 0 }
         // What a view-only participant writes never reaches the shared log.
         if persistence.isShared(target), !persistence.container.canUpdateRecord(forManagedObjectWith: target.objectID) { throw LogbookError.viewOnly }
@@ -655,6 +663,7 @@ final class Logbook: @unchecked Sendable {
             let entries = try context.fetch(request)
             // Saved first, or merging again couldn't tell what had been copied.
             for entry in entries where entry.id == nil { entry.id = UUID() }
+            if local.id == nil { local.id = UUID() }   // backups go by it
             try Self.commit(context)
             try requireLog(target, in: context)
             let before = moved
@@ -671,6 +680,8 @@ final class Logbook: @unchecked Sendable {
                 moved += 1
             }
             if target.birthDate == nil { target.birthDate = local.birthDate }
+            // None, or cleared. Any others this can't read are a newer version's.
+            if [nil, "[]"].contains(target.shiftsJSON) { target.shiftsJSON = local.shiftsJSON }
             try Self.commit(context)
             // From here on the shared log is the one to go on with.
             if wasSelected { Prefs.selectedBabyID = target.id }
@@ -678,6 +689,9 @@ final class Logbook: @unchecked Sendable {
         }
         while try copyTheRest() {}
         defer { didChangeEntries(for: target, in: context) }
+        try beforeRemoval(local)
+        // That takes a moment as well.
+        while try copyTheRest() { try beforeRemoval(local) }
         try endLeftovers(in: target, in: context)
         rememberMerge(of: local, into: target)
         context.delete(local)
@@ -716,7 +730,7 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
-    private func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
+    func baby(_ id: UUID, among babies: [Baby]) -> Baby? {
         let merged = Prefs.defaults.dictionary(forKey: Self.mergedKey) as? [String: String] ?? [:]
         var id = id
         for _ in 0...merged.count {
@@ -761,7 +775,7 @@ final class Logbook: @unchecked Sendable {
             if let babyID {
                 guard let named = self.baby(babyID, among: babies) else { throw LogbookError.notSetUp }
                 baby = named
-            } else if babies.count > 1, Prefs.selectedBabyID == nil {
+            } else if Prefs.selectedBabyID == nil, Set(babies.map { $0.displayName.lowercased() }).count > 1 {   // twins, not one baby with two logs
                 throw LogbookError.ambiguous
             } else {
                 guard let chosen = self.persistence.preferredBaby(from: babies) else { throw LogbookError.notSetUp }

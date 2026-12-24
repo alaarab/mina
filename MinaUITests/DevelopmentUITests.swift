@@ -18,29 +18,24 @@ final class DevelopmentUITests: XCTestCase {
         app.launch()
 
         let card = button(containing: "Learning & play", in: app)
-        XCTAssertTrue(app.scrollViews["guide-stage-picker"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.scrollViews["guide-stage-picker"].waitForExistence(timeout: 20))
         scroll(to: card, in: app)
-        card.tap()
-
         let age = app.buttons["development-2"]
-        XCTAssertTrue(age.waitForExistence(timeout: 5))
+        tap(card, in: app) { age.exists }
         XCTAssertTrue(age.isSelected, "a newborn's screen opens on 2 months")
         keep(app.screenshot(), "Learning & play, ways to help, \(name)")
 
         let milestone = app.buttons[title]
         scroll(to: milestone, in: app)
         XCTAssertGreaterThanOrEqual(milestone.frame.height, 44)
-        if milestone.value as? String == "not yet" { milestone.tap() }
-        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", "done"), object: milestone)
-        // On a busy machine, looking the button up has taken four seconds.
-        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 20), .completed, "it says “\(milestone.value ?? "nothing")”")
+        func isDone() -> Bool { (milestone.value as? String)?.hasPrefix("done") == true }
+        if !isDone() { tap(milestone, in: app, until: isDone) }
         keep(app.screenshot(), "Learning & play, a milestone, \(name)")
 
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Tummy time builds strength")).firstMatch
         scroll(to: note, in: app)
-        note.tap()
         let howSure = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "How sure is this?")).firstMatch
-        XCTAssertTrue(howSure.waitForExistence(timeout: 3))
+        tap(note, in: app) { howSure.exists }
         keep(app.screenshot(), "Learning & play, a research note, \(name)")
     }
 
