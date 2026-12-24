@@ -104,6 +104,7 @@ struct BottleSheet: View {
             .keyboardDoneButton()
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(!note.isEmpty)
     }
 
     private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
@@ -245,6 +246,7 @@ struct NursingSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(!note.isEmpty)
     }
 
     private func save() {
@@ -474,6 +476,7 @@ struct EntryEditor: View {
     @State private var original: (side: NursingSide?, minutes: Int, length: TimeInterval, running: Bool)
     /// Nothing can be moved past this: now, or where the entry already was.
     private let latest: Date
+    private let canStillBeAsleep: Bool
 
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
@@ -483,6 +486,7 @@ struct EntryEditor: View {
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
         latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
         let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
@@ -556,16 +560,14 @@ struct EntryEditor: View {
                     }
                 case .sleep:
                     Section("Sleep") {
-                        Toggle("Still asleep", isOn: $ongoing)
+                        if canStillBeAsleep { Toggle("Still asleep", isOn: $ongoing) }
                         if !ongoing {
                             DatePicker("Woke up", selection: $endedAt, in: start...latest, displayedComponents: [.date, .hourAndMinute])
                         }
                     }
                 case .pumping:
                     Section("Pumping") {
-                        Stepper(value: $amountDisplay, in: 0...unit.maximum, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amountDisplay)) \(unit.symbol)").font(.mina(.body, weight: .semibold))
-                        }
+                        VolumeRow(value: $amountDisplay, unit: unit)
                         Picker("Side", selection: Binding(get: { draft.side ?? .both }, set: { draft.side = $0 })) {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
                         }
@@ -578,9 +580,7 @@ struct EntryEditor: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Stepper(value: $amountDisplay, in: 0...unit.maximum * 5, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amountDisplay)) \(unit.symbol)").font(.mina(.body, weight: .semibold))
-                        }
+                        VolumeRow(value: $amountDisplay, unit: unit, maximum: unit.maximum * 5)
                     }
                 case .solid:
                     Section("Food") { TextField("Food", text: $solidFood) }
@@ -636,7 +636,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(preparingPhoto || draft.note != (entry.note ?? ""))
+        .interactiveDismissDisabled(preparingPhoto || hasTyped)
     }
 
     // MARK: Times
@@ -669,9 +669,21 @@ struct EntryEditor: View {
     private var hasValue: Bool {
         switch draft.kind {
         case .bottle: return amountDisplay > 0 || draft.amountML <= 0
+        case .stash: return amountDisplay > 0 || draft.amountML == 0
         case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
         case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
         default: return true
+        }
+    }
+
+    /// Words a swipe down would throw away. A nursing timer keeps its side log
+    /// in the label, which changes by itself, so only typed labels count.
+    private var hasTyped: Bool {
+        if draft.note != (entry.note ?? "") { return true }
+        switch draft.kind {
+        case .solid: return solidFood != SolidMetadata.decode(entry.label).food
+        case .medicine, .milestone, .vaccine, .checkup: return draft.label != (entry.label ?? "")
+        default: return false
         }
     }
 
@@ -713,20 +725,10 @@ struct EntryEditor: View {
             if temperatureChanged { final.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: growth.unit) }
         case .diaper, .note, .medicine, .bath, .milestone, .vaccine, .checkup: break
         }
-        Logbook.shared.apply(final, to: entry)
         do {
-            if entry.isOngoingNursing, !ongoing {
-                try Logbook.shared.endNursing(entry, at: start.addingTimeInterval(length), in: context)
-            } else {
-                try context.save()
-            }
-            // A corrected time moves the feed alarm, not only the widgets.
-            if let baby = entry.baby { Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
+            try Logbook.shared.update(entry, to: final, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1
             dismiss()
-        } catch {
-            context.refresh(entry, mergeChanges: false)
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
 }

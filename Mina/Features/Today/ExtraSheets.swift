@@ -44,10 +44,8 @@ struct ExtraSheet: View {
             Form {
                 switch kind {
                 case .pumping:
-                    Section("Amount") {
-                        Stepper(value: $amount, in: 0...unit.maximum, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amount)) \(unit.symbol)").font(.mina(.title3, weight: .semibold))
-                        }
+                    Section("Pumping") {
+                        VolumeRow(value: $amount, unit: unit)
                         Picker("Side", selection: $side) { ForEach(NursingSide.allCases) { Text($0.title).tag($0) } }
                             .pickerStyle(.segmented)
                     }
@@ -58,9 +56,7 @@ struct ExtraSheet: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        Stepper(value: $amount, in: 0...unit.maximum * 5, step: unit.step) {
-                            Text("\(VolumeUnit.trim(amount)) \(unit.symbol)").font(.mina(.title3, weight: .semibold))
-                        }
+                        VolumeRow(value: $amount, unit: unit, maximum: unit.maximum * 5)
                     }
                 case .solid:
                     Section("Food") {
@@ -111,7 +107,7 @@ struct ExtraSheet: View {
             .keyboardDoneButton()
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty)
+        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != Self.usualMedicine.name)
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
@@ -123,6 +119,7 @@ struct ExtraSheet: View {
         case .solid: return !food.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .medicine: return !medicine.trimmingCharacters(in: .whitespaces).isEmpty
         case .growth: return !growth.isEmpty
+        case .stash: return amount > 0
         case .temperature: return TemperatureFields.range(bodyUnit).contains(EntryInput.tenths(temperature))
         default: return true
         }
@@ -191,6 +188,18 @@ struct MeasureRow: View {
             .multilineTextAlignment(.trailing)
         Text(symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
         Stepper(title, value: $value, in: range, step: step).labelsHidden()
+    }
+}
+
+/// Pumped or stashed milk. Nobody should have to step up to a 40 oz freezer
+/// stash, and 2.25 oz falls between the steps.
+struct VolumeRow: View {
+    @Binding var value: Double
+    let unit: VolumeUnit
+    var maximum: Double?
+
+    var body: some View {
+        MeasureRow(title: "Amount", symbol: unit.symbol, unitName: unit.title.lowercased(), value: $value, range: 0...(maximum ?? unit.maximum), step: unit.step)
     }
 }
 
