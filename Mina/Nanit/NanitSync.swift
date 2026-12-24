@@ -64,6 +64,9 @@ final class NanitSync: ObservableObject {
     let client: NanitClient
     private let logbook: Logbook
     private let isOn: Bool
+    /// Goes up with every Connect and Disconnect, so that a sync which had to wait
+    /// for Nanit can tell that it is about a camera that is no longer linked.
+    private var links = 0
 
     var isLinked: Bool { baby != nil && tokens != nil }
 
@@ -86,6 +89,7 @@ final class NanitSync: ObservableObject {
     // MARK: Linking
 
     func link(tokens: NanitTokens, baby: NanitBaby) {
+        links += 1
         self.tokens = tokens
         self.baby = baby
         Prefs.defaults.set(try? JSONEncoder().encode(baby), forKey: Self.babyKey)
@@ -100,6 +104,7 @@ final class NanitSync: ObservableObject {
     /// also what makes a re-link re-import recent sleeps instead of silently
     /// skipping them as already processed.
     func unlink() {
+        links += 1
         tokens = nil
         baby = nil
         for key in [Self.babyKey, Self.linkedAtKey, Self.processedKey, Self.seenTypesKey, Self.lastSyncKey] { Prefs.defaults.removeObject(forKey: key) }
@@ -112,7 +117,9 @@ final class NanitSync: ObservableObject {
     private func validToken() async throws -> String {
         guard var current = tokens else { throw NanitError.sessionExpired }
         if Date.now.timeIntervalSince(current.issuedAt) > 50 * 60 {
+            let link = links
             current = try await client.refresh(current.refreshToken)
+            guard link == links else { throw CancellationError() }   // or it would be signed in again
             tokens = current
         }
         return current.accessToken
@@ -127,16 +134,18 @@ final class NanitSync: ObservableObject {
         guard isOn, let baby, !syncing else { return }
         syncing = true
         defer { syncing = false }
+        let link = links
         do {
             let token = try await validToken()
             let messages = try await client.messages(babyUID: baby.uid, limit: 100, token: token)
+            guard link == links else { return }
             record(types: messages.map(\.type))
             try apply(NanitEventMapper.sleepEvents(from: messages))
             lastSync = .now
             Prefs.defaults.set(lastSync, forKey: Self.lastSyncKey)
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            if link == links { lastError = error.localizedDescription }
         }
     }
 

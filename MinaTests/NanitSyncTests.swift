@@ -109,6 +109,23 @@ final class NanitSyncTests: XCTestCase {
         XCTAssertEqual(NanitServer.asked, [], "docs/privacy.html: switched off in the App Store version")
         XCTAssertEqual(naps(ada).count, 1)
     }
+
+    // MARK: Disconnecting
+
+    /// Nanit takes its time, and the parent taps Disconnect meanwhile.
+    func testDisconnectingDuringASyncLeavesNothingBehind() async throws {
+        for path in ["/tokens/refresh", "/babies/crib/messages"] {
+            let camera = camera()
+            NanitServer.answers["/tokens/refresh"] = .init(body: #"{"access_token":"access-2","refresh_token":"refresh-2"}"#)
+            says([(1, "ASLEEP", ago(60))])
+            NanitServer.answers[path]?.meanwhile = { MainActor.assumeIsolated { camera.unlink() } }
+            await link(camera, signedInMinutesAgo: 60)
+            XCTAssertNil(camera.tokens, "\(path): still signed in")
+            XCTAssertEqual(naps(ada), [], path)
+            XCTAssertEqual(Prefs.defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("nanit.") }, [], path)
+            XCTAssertNil(camera.lastError)
+        }
+    }
 }
 
 // MARK: - Made-up answers
