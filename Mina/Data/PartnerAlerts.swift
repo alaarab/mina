@@ -55,15 +55,6 @@ final class PartnerAlerts {
         }
     }
 
-    /// Kept so the local path can stay quiet if a future build brings the
-    /// server-side subscription back; nothing sets it today.
-
-    // MARK: Permission
-
-    func requestPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-    }
-
     // MARK: History
 
     private var lastToken: NSPersistentHistoryToken? {
