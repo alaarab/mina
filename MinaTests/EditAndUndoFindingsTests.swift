@@ -78,6 +78,20 @@ final class EditAndUndoFindingsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(entry.startedAt).timeIntervalSince(at(-10)), 0, accuracy: 1)
     }
 
+    /// Left was tapped for right. While that is corrected here, the partner
+    /// switches sides and stops. A timer still running keeps both.
+    func testCorrectingTheFirstSideKeepsBothOnceThePartnerSwitchedAndStopped() throws {
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        let opened = EntryDraft(entry: entry)
+        try logbook.switchNursingSide(entry, at: at(8), in: context)
+        try logbook.endNursing(entry, at: at(14), in: context)
+        var edited = opened
+        edited.side = .right
+        try logbook.update(entry, from: opened, to: edited, in: context)
+        XCTAssertEqual(entry.endedAt, at(14))
+        XCTAssertEqual(entry.side, .both, "she nursed on both")
+    }
+
     // MARK: Attacks that found nothing, to be sure of it
 
     func testANoteOnASleepThePartnerReopenedLeavesHerAsleep() throws {

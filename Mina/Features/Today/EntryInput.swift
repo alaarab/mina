@@ -129,8 +129,9 @@ extension EntryDraft {
         // A timer keeps its side log in the label while it runs, and may have
         // switched, stopped or been set running again since.
         let corrected = side != opened.side, isEdited = corrected || moved
+        // While it ran the editor asked only for the side she started on.
+        if kind == .nursing, now.side == .both, opened.endedAt == nil || now.endedAt == nil { result.side = .both }
         if kind == .nursing, now.endedAt == nil, result.endedAt == nil, isEdited {
-            if now.side == .both { result.side = .both }
             result.label = EntryInput.sideLog(now.label, start: result.startedAt, side: corrected && side != .both ? side?.rawValue : nil)
         } else if kind == .nursing, now.endedAt == nil && result.endedAt != nil || opened.endedAt == nil && now.endedAt != nil && isEdited {
             result.label = "" // The log, or the split, no longer describes the session.
