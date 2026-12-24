@@ -9,6 +9,7 @@ import Foundation
 
 /// Totals for one calendar day. Sleep is clipped to the day, so a nap that
 /// crosses midnight counts on both sides, and an ongoing sleep counts up to now.
+/// Two phones timing the same nap overlap; those hours count once.
 struct DaySummary {
     var foods = 0
     var feeds = 0
@@ -28,7 +29,10 @@ struct DaySummary {
 
     init(entries: [LogEntry], day: Date, now: Date = .now, calendar: Calendar = .current) {
         let start = calendar.startOfDay(for: day)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        // Not start plus a day: where the clocks change at midnight a day can
+        // begin at 1 AM, and adding one lands an hour into the next.
+        let end = calendar.dateInterval(of: .day, for: day)?.end ?? start.addingTimeInterval(86_400)
+        var asleep: [(from: Date, to: Date)] = []
         for entry in entries {
             guard let startedAt = entry.startedAt else { continue }
             let inDay = startedAt >= start && startedAt < end
@@ -53,13 +57,9 @@ struct DaySummary {
                 case .both: wet += 1; dirty += 1
                 }
             case .sleep:
-                let sleepEnd = entry.endedAt ?? now
-                let overlapStart = max(startedAt, start)
-                let overlapEnd = min(sleepEnd, end)
-                if overlapEnd > overlapStart {
-                    sleepSeconds += overlapEnd.timeIntervalSince(overlapStart)
-                    sleeps += 1
-                }
+                // A wake time still ahead of now is a slip in the editor, not sleep she's had.
+                let from = max(startedAt, start), to = min(entry.endedAt ?? now, now, end)
+                if to > from { asleep.append((from, to)) }
             case .note:
                 guard inDay else { continue }
                 notes += 1
@@ -73,6 +73,12 @@ struct DaySummary {
             case .tummyTime, .growth, .medicine, .bath, .temperature, .milestone, .stash, .vaccine, .checkup:
                 continue
             }
+        }
+        var countedTo = Date.distantPast
+        for nap in asleep.sorted(by: { $0.from < $1.from }) {
+            if nap.from >= countedTo { sleeps += 1 }
+            sleepSeconds += max(0, nap.to.timeIntervalSince(max(nap.from, countedTo)))
+            countedTo = max(countedTo, nap.to)
         }
     }
 }
