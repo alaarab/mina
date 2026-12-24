@@ -139,13 +139,15 @@ Each phone has its own quiet setting; the alarm re-arms itself when quiet ends.
 ## Today's goals and the Sunday digest
 
 Today shows goals for her age: feeds, milk by bottle (about 2½ oz per pound a
-day from her latest logged weight, never past 32 oz, since the guide says more
-than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
+day from her latest logged weight, or the guide's own amount for her age if that is
+more and the weight is over four weeks old; never past 32 oz, since the guide says
+more than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
 the gap since the last feed (the wake-to-feed limit in the first two weeks). The rings
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
 guide does. Targets follow the guide's ranges unless you set your own under
-Settings → Daily goals (a pediatrician's plan). The lock-screen widget shows the same
+Settings → Daily goals (a pediatrician's plan). That worry always names the
+guide's number for her age, not yours. The lock-screen widget shows the same
 numbers, and "how is my baby doing today" includes them.
 
 Sunday at 7 PM, one notification: the week's feeds, bottle amount a day, wet
@@ -177,9 +179,14 @@ answered from this log, and gets the Guide's lines for that child's age.
 
 A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
-above the answer, word for word, even if the model fails or refuses. The Guide has
-no line for a fall, a seizure or a double dose, so there it says who to call. The matching
+above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
+
+A question about an emergency (she can't breathe, a seizure, a fall, a swallowed
+battery, too much medicine, a burn) shows the matching lines from the Guide's
+Emergencies above all of that, with 911 and Poison Control to tap. The matching is
+in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
+the Guide has nothing, as for a rash, Ask says who to call.
 
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and
@@ -234,6 +241,10 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
+- **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
+  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. Every
+  line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
+  before changing one.
 - **Learning & play** (Guide): for each checkup age from 2 months to 3 years, ways to help,
   what most children do by then, and short research notes. Each note says what was found,
   how sure it is and what to try, and links its sources.
@@ -323,5 +334,6 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
 - `Mina/Intents` — App Intents and the App Shortcuts phrases.
 - `Mina/Features` — Today, Calendar, Settings, Onboarding.
 - `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`), milestones, play ideas and
-  research notes (`Development.swift`), and the Guide tab.
+  research notes (`Development.swift`), when to call 911 or Poison Control
+  (`Emergencies.swift`), and the Guide tab.
 - `scripts/make-appicon.py` — regenerates the icon.

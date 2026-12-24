@@ -34,8 +34,8 @@ final class LoadedRowsTests: XCTestCase {
         func count(_ path: String, _ work: (NSManagedObjectContext, Baby) throws -> Void) throws {
             let own = persistence.newBackgroundContext()
             try own.performAndWait {
+                own.retainsRegisteredObjects = true   // before anything is loaded: Core Data refuses it after
                 let baby = try XCTUnwrap(own.fetch(Baby.request()).first)
-                own.retainsRegisteredObjects = true
                 try work(own, baby)
                 counts[path] = own.registeredObjects.filter { $0 is LogEntry }.count
             }
@@ -46,7 +46,7 @@ final class LoadedRowsTests: XCTestCase {
         try count("controls") { context, _ in _ = ControlState.load(logbook: logbook, context: context, now: now) }
         try count("widgets and Siri") {
             _ = logbook.entries(for: $1, from: now.addingTimeInterval(-2 * 86_400), in: $0)
-            _ = (logbook.lastFeed(for: $1, in: $0), logbook.lastDirtyDiaper(for: $1, in: $0), logbook.latestWeightGrams(for: $1, in: $0))
+            _ = (logbook.lastFeed(for: $1, in: $0), logbook.lastDirtyDiaper(for: $1, in: $0), logbook.latestWeight(for: $1, in: $0))
         }
         try count("Today") {
             _ = try $0.fetch(TodayLog.request(for: $1, now: now))

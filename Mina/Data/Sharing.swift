@@ -51,7 +51,7 @@ final class ShareManager: ObservableObject {
             share[CKShare.SystemFieldKey.title] = "\(baby.displayName)'s log" as CKRecordValue
             item = Item(share: share)
         } catch {
-            self.error = (error as? ShareError)?.errorDescription ?? error.localizedDescription
+            self.error = (error as? ShareError)?.errorDescription ?? SyncTrouble(error).whySharingFailed
         }
     }
 
@@ -83,7 +83,9 @@ final class ShareManager: ObservableObject {
             return
         }
         // The log takes a while to arrive; until then the first screen says it is coming.
-        Invite.opened()
+        let context = persistence.container.viewContext
+        let sharedBefore = context.performAndWait { ((try? context.fetch(Baby.request())) ?? []).filter(persistence.isShared).compactMap(\.id) }
+        Invite.opened(sharedBefore: sharedBefore)
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
             guard let error else { return }
             Invite.failed()
@@ -127,8 +129,14 @@ final class ShareManager: ObservableObject {
             let results = try await database.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
             // The call itself succeeds when iCloud turns the share down; the
             // refusal is only in the result for that record.
-            _ = try results.saveResults[share.recordID]?.get()
+            let saved = try results.saveResults[share.recordID]?.get() as? CKShare
             objectWillChange.send()
+            // iCloud tells the other phones, not the one that changed it. Until
+            // Core Data was told, the row went on saying "view only".
+            guard let store = persistence.privateStore else { return }
+            persistence.container.persistUpdatedShare(saved ?? share, in: store) { _, _ in
+                Task { @MainActor in self.objectWillChange.send() }
+            }
         } catch {
             for (participant, permission) in before { participant.permission = permission }
             self.error = "Couldn't update the share: \(error.localizedDescription)"
@@ -217,7 +225,7 @@ struct CloudSharingView: UIViewControllerRepresentable {
 /// healthy, and why not when it isn't.
 @MainActor
 final class SyncMonitor: ObservableObject {
-    @Published var lastError: String?
+    @Published private(set) var troubles = SyncTroubles()
     @Published var lastSuccess: Date?
     @Published var accountStatus: CKAccountStatus = .couldNotDetermine
     /// Latest outcome per CloudKit step, so Settings can say which one is stuck.
@@ -249,8 +257,9 @@ final class SyncMonitor: ObservableObject {
         }
         // The private store holds a log you created; the shared store one your partner shared.
         let persistence = PersistenceController.shared
-        let store = event.storeIdentifier == persistence.sharedStore?.identifier ? "Shared log" : "Your log"
+        let store = event.storeIdentifier == persistence.sharedStore?.identifier ? SyncTroubles.shared : "Your log"
         let name = "\(store) \(step)"
+        if name == "Your log Import" { OwnLog.imported(until: event.endDate, failed: event.error != nil) }
         guard let endDate = event.endDate else {
             steps[name] = "running…"
             return
@@ -259,11 +268,11 @@ final class SyncMonitor: ObservableObject {
             let nsError = error as NSError
             var lines = ["\(nsError.domain) \(nsError.code): \(nsError.localizedDescription)"]
             lines += Self.nestedErrors(in: nsError).prefix(6)
-            lastError = "\(name): \(nsError.localizedDescription)"
+            troubles.failed(name, nsError)
             steps[name] = "failed \(Format.time(endDate))"
             details[name] = lines.joined(separator: "\n")
         } else {
-            if lastError?.hasPrefix(name) == true { lastError = nil }
+            troubles.worked(name)
             lastSuccess = endDate
             steps[name] = "ok \(Format.time(endDate))"
             details[name] = nil
@@ -305,10 +314,10 @@ final class SyncMonitor: ObservableObject {
     var statusText: String {
         switch accountStatus {
         case .available:
-            if let lastError { return "Problem: \(lastError)" }
+            if let line = troubles.line { return line }
             if let lastSuccess { return "Synced \(Format.ago(from: lastSuccess))" }
             return "Signed in, waiting for first sync"
-        case .noAccount: return "Sign in to iCloud in Settings to sync"
+        case .noAccount: return "Not signed in. Sign in at the top of the phone's own Settings app"
         case .restricted: return "iCloud is restricted on this phone"
         case .temporarilyUnavailable: return "iCloud is temporarily unavailable"
         default: return "Checking iCloud…"

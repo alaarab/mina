@@ -71,6 +71,9 @@ enum Prefs {
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
     static let selectedBabyKey = "selectedBaby"
+    static let shownBabyKey = "shownBaby"
+    /// Set when Mina is installed, until iCloud has brought all of the parent's own log.
+    static let ownLogArrivingKey = "ownLog.isArriving"
 
     /// `-fresh-install` starts a Debug build on an empty log and without
     /// settings, beside what the simulator already holds: a folder for the log,
@@ -131,6 +134,12 @@ enum Prefs {
     static var selectedBabyID: UUID? {
         get { defaults.string(forKey: selectedBabyKey).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: selectedBabyKey) }
+    }
+
+    /// The baby last on screen, for as long as none has been picked.
+    static var shownBabyID: UUID? {
+        get { defaults.string(forKey: shownBabyKey).flatMap(UUID.init(uuidString:)) }
+        set { defaults.set(newValue?.uuidString, forKey: shownBabyKey) }
     }
 
     static var partnerAlerts: Bool {

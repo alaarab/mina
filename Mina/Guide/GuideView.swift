@@ -34,10 +34,20 @@ struct GuideView: View {
     }
 
     var body: some View {
+        // Left open overnight, she would still be yesterday's age: in the first week
+        // that asks for one wet diaper less than Today does. Each hour from midnight.
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 3600)) { _ in screen }
+    }
+
+    private var screen: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
+                    NavigationLink { EmergenciesView(stage: currentStage) } label: {
+                        GuideLinkCard(title: "Emergencies", detail: "When to call 911 or Poison Control", symbol: "cross.case.fill", color: MinaTheme.danger)
+                    }
+                    .buttonStyle(.plain)
                     headlineCard
                     NavigationLink { DevelopmentView(baby: baby) } label: {
                         GuideLinkCard(title: "Learning & play", detail: "Ways to help, milestones and the research", symbol: "sparkles", color: MinaTheme.accent)
@@ -84,7 +94,7 @@ struct GuideView: View {
     /// Each milestone is a checkbox; ticking it logs the date, so the guide doubles as her baby book.
     /// Only the first tap ticks: a second one that unticked would delete the date, note and photo from both phones.
     private var milestoneSection: some View {
-        let done = Dictionary(milestones.compactMap { entry in entry.label.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
+        let done = Tick.all(.milestone, among: Array(milestones))
         return VStack(alignment: .leading, spacing: 10) {
             Text("Dated memories, not a developmental screening test. Discuss concerns or lost skills with her clinician.")
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
@@ -95,9 +105,9 @@ struct GuideView: View {
                 Text("tap when she does it").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
             ForEach(Array(stage.milestones.enumerated()), id: \.offset) { _, item in
-                let entry = done[item]
-                MilestoneRow(title: item, entry: entry) {
-                    if let entry { editing = entry; return }
+                let tick = done[item]
+                MilestoneRow(title: item, tick: tick) {
+                    if let tick { editing = tick.entry; return }
                     do { try Logbook.shared.tickMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
                 }
             }
@@ -276,25 +286,25 @@ struct GuidePill: View {
 /// A milestone as a checkbox, with the date once she has done it.
 struct MilestoneRow: View {
     let title: String
-    let entry: LogEntry?
+    let tick: Tick?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: entry == nil ? "circle" : "checkmark.circle.fill")
+                Image(systemName: tick == nil ? "circle" : "checkmark.circle.fill")
                     .font(.body)
-                    .foregroundStyle(entry == nil ? MinaTheme.textMuted : MinaTheme.warning)
+                    .foregroundStyle(tick == nil ? MinaTheme.textMuted : MinaTheme.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textSecondary)
-                        .strikethrough(entry != nil, color: MinaTheme.textMuted)
+                        .strikethrough(tick != nil, color: MinaTheme.textMuted)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let date = entry?.startedAt {
-                        Text(date.formatted(date: .abbreviated, time: .omitted))
+                    if let tick {
+                        Text(tick.text)
                             .font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.textMuted)
                     }
                 }
@@ -307,8 +317,8 @@ struct MilestoneRow: View {
         // No `accessibilityElement` here: that puts another element in the
         // button's place, without its action.
         .accessibilityLabel(title)
-        .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
-        .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
-        .accessibilityAddTraits(entry == nil ? [] : .isSelected)
+        .accessibilityValue(tick.map { "done, \($0.text)" } ?? "not yet")
+        .accessibilityHint(tick == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
+        .accessibilityAddTraits(tick == nil ? [] : .isSelected)
     }
 }

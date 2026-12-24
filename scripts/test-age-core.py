@@ -46,6 +46,7 @@ SIMULATOR_ONLY = {
     },
     'MinaTests/PhotoUndoOnDiskTests.swift': 'opens a store file',
     'MinaTests/StoreRetryTests.swift': 'opens a store file',
+    'MinaTests/SyncTroubleTests.swift': {'func testTheNumbersAreCloudKitsOwn(': "compares with CloudKit's own"},
     'MinaTests/UpdateFrom111Tests.swift': {'func testAnswersAreStillReadAloud(': 'asks the voice'},
 }
 

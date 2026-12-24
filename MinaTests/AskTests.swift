@@ -139,7 +139,7 @@ final class AskTests: XCTestCase {
         var entries = [
             looseEntry(.temperature, at: ago(days: 3, hour: 18)) { $0.temperatureC = 38.4; $0.note = "after a nap" },
             looseEntry(.note, at: ago(days: 4, hour: 9)) { $0.note = "Rash on her cheek" },
-            looseEntry(.growth, at: ago(days: 30, hour: 9)) { $0.weightGrams = 4000 },
+            looseEntry(.growth, at: ago(days: 20, hour: 9)) { $0.weightGrams = 4000 },
             looseEntry(.solid, at: ago(days: 1, hour: 9)) { $0.label = SolidMetadata.encode(food: "Oatmeal", allergens: ["Wheat"]) },
         ]
         for day in 0...2 { for hour in 0..<3 { entries.append(looseEntry(.diaper, at: ago(days: day, hour: hour))) } }
@@ -148,7 +148,7 @@ final class AskTests: XCTestCase {
         XCTAssertTrue(text.contains("Temperature · \(Measure.temperature(celsius: 38.4)); after a nap"), text)
         XCTAssertTrue(text.contains("Rash on her cheek"), text)
         XCTAssertTrue(text.contains("Oatmeal; allergens: Wheat"), text)
-        XCTAssertTrue(text.contains("20 oz of milk"), "150 ml a kilo from the last weight, however old")
+        XCTAssertTrue(text.contains("20 oz of milk"), "150 ml a kilo from the last weight, though it is older than the days Ask reads")
     }
 
     func testAPediatriciansTargetBeatsTheGuide() {
@@ -248,7 +248,7 @@ final class AskTests: XCTestCase {
                 XCTAssertFalse(reply.help.isEmpty, starter)
                 XCTAssertEqual(reply.help, AskSafety.help(for: starter, stage: stage))
                 XCTAssertTrue(reply.list.isEmpty)
-                XCTAssertTrue(reply.text.contains(AskSafety.ifWorried), reply.text)
+                XCTAssertTrue(reply.text.contains(reply.emergencies.isEmpty ? AskSafety.ifWorried : Emergencies.ifInDanger), reply.text)
             }
         }
     }

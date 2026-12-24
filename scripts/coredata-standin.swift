@@ -119,7 +119,9 @@ open class NSManagedObjectContext: NSObject {
 
     /// What fetches took out of the store since the first was turned on, for the
     /// tests that count it. Without that, Core Data lets go of what nobody holds.
-    var retainsRegisteredObjects = false { didSet { registeredObjects = [] } }
+    /// Core Data raises when it is changed with something loaded, and so does this.
+    var retainsRegisteredObjects = false { didSet { precondition(!hasLoaded, "set it before the first fetch"); registeredObjects = [] } }
+    private var hasLoaded = false
     private(set) var registeredObjects: Set<NSManagedObject> = []
 
     init(concurrencyType: NSManagedObjectContextConcurrencyType) {}
@@ -179,6 +181,7 @@ open class NSManagedObjectContext: NSObject {
 
     func fetch<T: NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] {
         let found = matching(request)
+        if !found.isEmpty { hasLoaded = true }
         if retainsRegisteredObjects { registeredObjects.formUnion(found) }
         return found
     }

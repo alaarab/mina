@@ -19,7 +19,7 @@ enum Quiet {
             switch self {
             case .hour: return "1 hour"
             case .threeHours: return "3 hours"
-            case .morning: return "Until \(morningHour) AM"
+            case .morning: return "Until \(Format.time(until(from: .now)))"
             case .indefinite: return "Until I turn it back on"
             }
         }
@@ -91,6 +91,13 @@ enum Quiet {
     static func pause(_ pause: Pause, now: Date = .now) {
         until = pause.until(from: now)
         // Not a plain cancel: an alarm due after the pause ends still has to ring.
+        FeedAlerts.refresh()
+    }
+
+    /// The switch in Settings. On means tonight too, even if alerts were turned
+    /// back on earlier in the night.
+    static func hoursSwitched(on: Bool) {
+        if on { Prefs.defaults.removeObject(forKey: hoursSkippedUntilKey) }
         FeedAlerts.refresh()
     }
 

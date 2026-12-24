@@ -25,7 +25,8 @@ final class WetDiaperGuidanceTests: XCTestCase {
     }
 
     func testOtherAgesKeepTheirStage() {
-        XCTAssertEqual(Guidance.stage(forAgeDays: 100).wetDiapers(ageDays: 100), 5)
+        // The AAP names fewer than six as a sign of dehydration in infants, not only newborns.
+        for days in [20, 45, 60, 100, 182] { XCTAssertEqual(Guidance.stage(forAgeDays: days).wetDiapers(ageDays: days), 6) }
         XCTAssertEqual(Guidance.stage(forAgeDays: 4).wetDiapers(ageDays: nil), 4, "reading ahead shows the stage's own range")
         XCTAssertNil(Guidance.stage(forAgeDays: 200).wetDiapers(ageDays: 200))
     }
