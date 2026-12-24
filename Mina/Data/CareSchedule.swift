@@ -2,6 +2,28 @@ import CoreData
 import Foundation
 import UserNotifications
 
+/// A milestone, visit or vaccine that is ticked off. Ticked on two phones before
+/// they synced it is two entries, and both have to go for the tick to go. The
+/// earliest counts, on every screen and in the report: a tick gets that day's
+/// date, and is put back to the real day on one of them.
+struct Tick {
+    let entry: LogEntry
+    /// "Dec 3, 2026", or "Dec 3, 2026 · logged twice".
+    let text: String
+
+    init?(_ copies: [LogEntry]) {
+        guard let first = copies.min(by: { ($0.startedAt ?? .distantFuture) < ($1.startedAt ?? .distantFuture) }) else { return nil }
+        entry = first
+        text = (first.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted)
+            + (copies.count == 1 ? "" : copies.count == 2 ? " · logged twice" : " · logged \(copies.count) times")
+    }
+
+    /// Every one of a kind, by its label.
+    static func all(_ kind: EntryKind, among entries: [LogEntry]) -> [String: Tick] {
+        Dictionary(grouping: entries.filter { $0.kind == kind && $0.label != nil }) { $0.label ?? "" }.compactMapValues { Tick($0) }
+    }
+}
+
 /// Planning dates for routine U.S. well-child care and the common childhood
 /// immunization series. Sources are the AAP's Bright Futures periodicity
 /// schedule and its immunization schedule; the clinician remains authoritative.
@@ -61,15 +83,9 @@ enum CareSchedule {
         set { Prefs.defaults.set(newValue, forKey: remindersKey) }
     }
 
-    /// The entry that ticks this item, and what its row says. Ticked on two phones
-    /// before they synced there are two, and both have to go for the tick to go.
-    /// The earliest counts, as in the report: a tick gets that day's date, and
-    /// is put back to the day of the visit, on one of them.
+    /// The entry that ticks this item, and what its row says.
     static func done(_ item: Item, among entries: [LogEntry]) -> (entry: LogEntry, text: String)? {
-        let ticks = entries.filter { $0.kind == item.kind && $0.label == item.title }
-        guard let first = ticks.min(by: { ($0.startedAt ?? .distantFuture) < ($1.startedAt ?? .distantFuture) }) else { return nil }
-        let times = ticks.count == 1 ? "" : ticks.count == 2 ? " · logged twice" : " · logged \(ticks.count) times"
-        return (first, "Done \((first.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted))" + times)
+        Tick(entries.filter { $0.kind == item.kind && $0.label == item.title }).map { ($0.entry, "Done \($0.text)") }
     }
 
     static func isDone(_ item: Item, baby: Baby, in context: NSManagedObjectContext) -> Bool {

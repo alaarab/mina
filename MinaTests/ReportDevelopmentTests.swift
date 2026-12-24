@@ -83,11 +83,11 @@ final class ReportDevelopmentTests: XCTestCase {
         let list = try XCTUnwrap(Development.checklists.first { $0.month == 4 })
         let items = list.milestones.flatMap(\.items)
         for item in items { try tick(list.label(item), at(18)) }
-        // The other parent's phone ticked one too.
+        // The other parent's phone ticked one too, and knew it was the day before.
         try tick(list.label(items[0]), at(17))
         let section = try XCTUnwrap(try development(now: at(20)))
         XCTAssertEqual(section.lines.count, 1 + items.count)
-        XCTAssertEqual(section.lines.filter { $0.hasSuffix(items[0]) }, ["Ticked \(written(try at(18))): \(items[0])"])
+        XCTAssertEqual(section.lines.filter { $0.hasSuffix(items[0]) }, ["Ticked \(written(try at(17))): \(items[0])"])
     }
 
     func testOtherMilestonesStayWithTheNotes() throws {
