@@ -107,6 +107,7 @@ struct TrendsView: View {
         let recent = stats.suffix(8)
         let longest = recent.map(\.longestSleep).max() ?? 0
         let showsFood = recent.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6
+        let sleepNote = average.sleepNote.map { $0 + " " } ?? ""
         func value(_ number: Double) -> String { average.days > 0 ? String(format: "%.1f", number) : "–" }
         func detail(_ text: String) -> String { average.days > 0 ? text : "no full day yet" }
         return VStack(alignment: .leading, spacing: 10) {
@@ -128,7 +129,7 @@ struct TrendsView: View {
                 }
             }
             Text(average.days == 0 ? "Averages start after the first full day of logging."
-                 : "Averaged over \(Format.count(average.days, "full day")) of logging. Today, the paler bar, counts once it's over.")
+                 : "Averaged over \(Format.count(average.days, "full day")) of logging. \(sleepNote)Today, the paler bar, counts once it's over.")
                 .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
         }
     }

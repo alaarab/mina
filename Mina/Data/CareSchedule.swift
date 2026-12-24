@@ -61,6 +61,17 @@ enum CareSchedule {
         set { Prefs.defaults.set(newValue, forKey: remindersKey) }
     }
 
+    /// The entry that ticks this item, and what its row says. Ticked on two phones
+    /// before they synced there are two, and both have to go for the tick to go.
+    /// The earliest counts, as in the report: a tick gets that day's date, and
+    /// is put back to the day of the visit, on one of them.
+    static func done(_ item: Item, among entries: [LogEntry]) -> (entry: LogEntry, text: String)? {
+        let ticks = entries.filter { $0.kind == item.kind && $0.label == item.title }
+        guard let first = ticks.min(by: { ($0.startedAt ?? .distantFuture) < ($1.startedAt ?? .distantFuture) }) else { return nil }
+        let times = ticks.count == 1 ? "" : ticks.count == 2 ? " · logged twice" : " · logged \(ticks.count) times"
+        return (first, "Done \((first.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted))" + times)
+    }
+
     static func isDone(_ item: Item, baby: Baby, in context: NSManagedObjectContext) -> Bool {
         Logbook.shared.labelled(item.title, kind: item.kind, for: baby, in: context) != nil
     }
