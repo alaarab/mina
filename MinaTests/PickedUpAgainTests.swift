@@ -28,7 +28,7 @@ final class PickedUpAgainTests: XCTestCase {
     }
 
     private func stats(now: Date) throws -> [DayStat] {
-        let from = try XCTUnwrap(calendar.date(byAdding: .day, value: -14, to: calendar.startOfDay(for: now)))
+        let from = try XCTUnwrap(calendar.date(byAdding: .day, value: -15, to: calendar.startOfDay(for: now)))
         return TrendMath.stats(entries: logbook.entries(for: baby, from: from, in: context), days: 14, now: now, calendar: calendar)
     }
 
@@ -46,7 +46,7 @@ final class PickedUpAgainTests: XCTestCase {
         XCTAssertEqual(report.rows.filter { !$0[0].hasSuffix("*") }.map { $0[1] }, ["8", "8", "8"])
     }
 
-    /// However long the gap was: Trends reads two weeks and the digest a day more.
+    /// However long the gap was.
     func testTheDigestSaysTheSameAsTrends() throws {
         for gap in [1, 3, 12, 13, 14] {
             try setUpWithError()
@@ -60,6 +60,22 @@ final class PickedUpAgainTests: XCTestCase {
             XCTAssertEqual(week.nights, trends.days, "a gap of \(gap)")
             XCTAssertEqual(week.bottleMLPerDay, 720, "a gap of \(gap)")
             XCTAssertEqual(trends.bottleML, 720, "a gap of \(gap)")
+        }
+    }
+
+    /// Back in the morning after a week or two, that day has most of a day in it. Trends
+    /// looked back a day less than the others and left it out where they counted it.
+    func testTheFirstMorningBackCountsOnEveryScreenOrNone() throws {
+        for gap in 6...16 {
+            try setUpWithError()
+            try bottles(16 - gap - 1)
+            try bottles(16, from: 9)
+            for day in 17...19 { try bottles(day) }
+            let now = try at(20, 18)
+            let trends = DayAverages(Array(try stats(now: now).dropLast().suffix(7)))
+            let week = try XCTUnwrap(WeeklyDigest.weeks(until: now, in: context, logbook: logbook, now: now, calendar: calendar).first).this
+            XCTAssertEqual(week.nights, trends.days, "a gap of \(gap)")
+            XCTAssertEqual(week.bottleMLPerDay, trends.bottleML, accuracy: 0.001, "a gap of \(gap)")
         }
     }
 

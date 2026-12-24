@@ -100,10 +100,7 @@ final class MadeUpLogTests: XCTestCase {
         XCTAssertEqual(numbers(widget), numbers(today.summary), "the widgets, \(name)")
         XCTAssertEqual(widget.coveredFrom, tiles.coveredFrom, "the widgets' goals, \(name)")
 
-        // The digest covers the same seven days Trends averages. They can differ
-        // on whether a day was logged in full, but only on the first one back
-        // after a gap of a week, as Trends looks two weeks back and the digest a
-        // day more. No log here has such a gap.
+        // The digest covers the same seven days Trends averages.
         let week = Array(stats.dropLast().suffix(7)), average = DayAverages(week)
         let digest = try XCTUnwrap(WeeklyDigest.weeks(until: now, in: log.context, logbook: log.logbook, now: now, calendar: calendar).first { $0.name == baby.displayName }?.this)
         XCTAssertEqual(digest.feeds, week.reduce(0) { $0 + $1.summary.feeds }, name)
@@ -319,7 +316,7 @@ private struct MadeUpLog {
 
     /// The fourteen days Trends draws, from what it fetches for them.
     func stats(of baby: Baby) -> [DayStat] {
-        let from = calendar.date(byAdding: .day, value: -14, to: calendar.startOfDay(for: now))!
+        let from = calendar.date(byAdding: .day, value: -15, to: calendar.startOfDay(for: now))!
         return TrendMath.stats(entries: logbook.entries(for: baby, from: from, in: context), days: 14, now: now, calendar: calendar)
     }
 }

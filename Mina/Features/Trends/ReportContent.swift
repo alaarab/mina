@@ -130,14 +130,13 @@ struct ReportContent: Equatable {
 
         let items = list.milestones.flatMap(\.items)
         let itemByLabel = Dictionary(items.map { (list.label($0), $0) }, uniquingKeysWith: { first, _ in first })
-        var ticked: Set<String> = []
+        let ticks = Tick.all(.milestone, among: milestones).filter { itemByLabel[$0.key] != nil }
+        let ticked = Set(ticks.keys)
         // Which age: Mina has her birthday and no due date.
         var lines = ["Counted from her birthday, she \(reaches > today ? "reaches" : "reached") \(list.age) on \(date(reaches))."]
-        for entry in milestones {
-            // Ticked on two phones, it's still one milestone; Learning & play shows the newest too.
-            guard let label = entry.label, let item = itemByLabel[label], ticked.insert(label).inserted else { continue }
-            lines.append("Ticked \(date(entry.startedAt ?? today)): \(item)")
-        }
+        // Newest first, and those of one moment in the same order each time.
+        let dated = ticks.map { (label: $0.key, at: $0.value.entry.startedAt ?? today) }.sorted { ($0.at, $0.label) > ($1.at, $1.label) }
+        lines += dated.map { "Ticked \(date($0.at)): \(itemByLabel[$0.label] ?? "")" }
         let rest = items.filter { !ticked.contains(list.label($0)) }
         if !rest.isEmpty {
             let why = ticked.isEmpty ? "None of these is ticked in Mina, so this page can't say which she does."
