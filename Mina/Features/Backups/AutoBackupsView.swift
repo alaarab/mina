@@ -8,6 +8,7 @@ struct AutoBackupsView: View {
     @ObservedObject var baby: Baby
     @State private var copies: [AutoBackup.Copy]?
     @State private var others: [AutoBackup.Copy] = []
+    @State private var shortage: String?
     @State private var inLog: Int?
     @State private var found: Found?
     @State private var working = false
@@ -49,6 +50,7 @@ struct AutoBackupsView: View {
                         : "No copies yet. Mina makes one a day, soon after you open it.").foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(copies ?? []) { row($0) }
+                if let shortage { Text(shortage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
             } header: {
                 Text("\(baby.displayName)'s log")
             } footer: {
@@ -133,6 +135,7 @@ struct AutoBackupsView: View {
             (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try Logbook.shared.entryIDs(for: baby, in: context).count)
         }
         copies = baby.id.map(AutoBackup().copies(of:)) ?? []
+        shortage = PersistenceController.shared.isShared(baby) ? nil : AutoBackup().shortage
         // A log that couldn't be opened is not a log that is gone.
         others = log.map { AutoBackup().copies(notOf: $0.babies) } ?? []
         inLog = log?.entries
