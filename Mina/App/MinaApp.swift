@@ -222,7 +222,11 @@ struct RootView: View {
 
     private func showWaiting() async {
         guard let next = waiting else { return }
-        do { try await Screen.uncovered() } catch { return }
+        do {
+            // Said with how many entries there are, and all of them have to move.
+            if case .offer = next { while !OwnLog.isHere() { try await Task.sleep(for: .seconds(1)) } }
+            try await Screen.uncovered()
+        } catch { return }
         switch next {
         case .sharing(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):

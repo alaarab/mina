@@ -251,6 +251,7 @@ final class SyncMonitor: ObservableObject {
         let persistence = PersistenceController.shared
         let store = event.storeIdentifier == persistence.sharedStore?.identifier ? "Shared log" : "Your log"
         let name = "\(store) \(step)"
+        if name == "Your log Import" { OwnLog.imported(until: event.endDate, failed: event.error != nil) }
         guard let endDate = event.endDate else {
             steps[name] = "running…"
             return
