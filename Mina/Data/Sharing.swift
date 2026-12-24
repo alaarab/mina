@@ -51,7 +51,7 @@ final class ShareManager: ObservableObject {
             share[CKShare.SystemFieldKey.title] = "\(baby.displayName)'s log" as CKRecordValue
             item = Item(share: share)
         } catch {
-            self.error = (error as? ShareError)?.errorDescription ?? error.localizedDescription
+            self.error = (error as? ShareError)?.errorDescription ?? SyncTrouble(error).whySharingFailed
         }
     }
 
@@ -219,7 +219,7 @@ struct CloudSharingView: UIViewControllerRepresentable {
 /// healthy, and why not when it isn't.
 @MainActor
 final class SyncMonitor: ObservableObject {
-    @Published var lastError: String?
+    @Published private(set) var troubles = SyncTroubles()
     @Published var lastSuccess: Date?
     @Published var accountStatus: CKAccountStatus = .couldNotDetermine
     /// Latest outcome per CloudKit step, so Settings can say which one is stuck.
@@ -251,7 +251,7 @@ final class SyncMonitor: ObservableObject {
         }
         // The private store holds a log you created; the shared store one your partner shared.
         let persistence = PersistenceController.shared
-        let store = event.storeIdentifier == persistence.sharedStore?.identifier ? "Shared log" : "Your log"
+        let store = event.storeIdentifier == persistence.sharedStore?.identifier ? SyncTroubles.shared : "Your log"
         let name = "\(store) \(step)"
         guard let endDate = event.endDate else {
             steps[name] = "running…"
@@ -261,11 +261,11 @@ final class SyncMonitor: ObservableObject {
             let nsError = error as NSError
             var lines = ["\(nsError.domain) \(nsError.code): \(nsError.localizedDescription)"]
             lines += Self.nestedErrors(in: nsError).prefix(6)
-            lastError = "\(name): \(nsError.localizedDescription)"
+            troubles.failed(name, nsError)
             steps[name] = "failed \(Format.time(endDate))"
             details[name] = lines.joined(separator: "\n")
         } else {
-            if lastError?.hasPrefix(name) == true { lastError = nil }
+            troubles.worked(name)
             lastSuccess = endDate
             steps[name] = "ok \(Format.time(endDate))"
             details[name] = nil
@@ -307,10 +307,10 @@ final class SyncMonitor: ObservableObject {
     var statusText: String {
         switch accountStatus {
         case .available:
-            if let lastError { return "Problem: \(lastError)" }
+            if let line = troubles.line { return line }
             if let lastSuccess { return "Synced \(Format.ago(from: lastSuccess))" }
             return "Signed in, waiting for first sync"
-        case .noAccount: return "Sign in to iCloud in Settings to sync"
+        case .noAccount: return "Not signed in. Sign in at the top of the phone's own Settings app"
         case .restricted: return "iCloud is restricted on this phone"
         case .temporarilyUnavailable: return "iCloud is temporarily unavailable"
         default: return "Checking iCloud…"
