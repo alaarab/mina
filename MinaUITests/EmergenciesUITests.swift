@@ -17,8 +17,9 @@ final class EmergenciesUITests: XCTestCase {
         keep(app.screenshot(), "Emergencies, top, region GB")
     }
 
-    /// The card is on the screen before anything is scrolled, and the lines down
-    /// to the last can be reached. The numbers are only looked at: a tap would ask to dial.
+    /// The card is on the screen before anything is scrolled, and so are the numbers on
+    /// the next one. From its list, one tap leads to a topic's lines, and the lines down to
+    /// the last can be reached. The numbers are only looked at: a tap would ask to dial.
     private func open(size: String, name: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -29,7 +30,17 @@ final class EmergenciesUITests: XCTestCase {
         XCTAssertTrue(card.isHittable, "no scrolling to find it")
         tap(card, in: app) { app.navigationBars["Emergencies"].exists }
         keep(app.screenshot(), "Emergencies, top, \(name)")
-        for label in ["Call 911", "Call Poison Control: 1-800-222-1222", "Signs she's ill, in her first month", "Her vomit is green.", "Have the package in your hand when you call.", "Other reasons to call 911", "When to get help at her age"] {
+        let number = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Call 911")).firstMatch
+        XCTAssertTrue(number.exists && number.isHittable, "before anything there is to read")
+        let burn = app.buttons.matching(NSPredicate(format: "label == %@", "A burn")).firstMatch
+        scroll(to: burn, in: app)
+        keep(app.screenshot(), "Emergencies, the list, \(name)")
+        let deep = app.staticTexts.matching(NSPredicate(format: "label == %@", "The burn is deep or large.")).firstMatch
+        tap(burn, in: app) { deep.isHittable }
+        keep(app.screenshot(), "Emergencies, a burn, \(name)")
+        let list = app.staticTexts.matching(NSPredicate(format: "label == %@", "What's happening?")).firstMatch
+        for _ in 0..<60 where !list.isHittable { app.swipeDown(velocity: .fast) }
+        for label in ["Call Poison Control: 1-800-222-1222", "Her vomit is green.", "Have the package in your hand when you call.", "She's bleeding and you can't stop it."] {
             scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch, in: app)
             keep(app.screenshot(), "Emergencies, \(label.prefix(24)), \(name)")
         }
