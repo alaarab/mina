@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var name: String
     @State private var birthDate: Date
     @State private var preparingShare = false
+    @State private var askingName = false
     @AppStorage(Prefs.partnerAlertsKey, store: Prefs.defaults) private var partnerAlerts = true
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var feedReminders = false
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var feedAlarm = false
@@ -83,6 +84,7 @@ struct SettingsView: View {
             .minaCanvas()
             .sheet(isPresented: $linkingNanit) { NanitLinkSheet().minaSheet() }
             .sheet(isPresented: $addingBaby) { AddBabySheet().minaSheet() }
+            .sheet(isPresented: $askingName, onDismiss: presentShare) { YourNameSheet(baby: baby).minaSheet() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls): if let url = urls.first { importFile(url) }
@@ -147,7 +149,7 @@ struct SettingsView: View {
         Section {
             Label(sharing.describe(share, baby: baby), systemImage: "person.2.fill")
             Button {
-                presentShare()
+                if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
             } label: {
                 HStack {
                     Text(share == nil ? "Share with your partner" : "Manage sharing")
@@ -171,7 +173,7 @@ struct SettingsView: View {
                     Label("Let everyone on the share make changes", systemImage: "pencil")
                 }
             }
-            LabeledContent("Your name") { TextField("Optional", text: $yourName).multilineTextAlignment(.trailing) }
+            YourNameField(baby: baby, name: $yourName)
             LabeledContent("iCloud", value: sync.statusText)
                 .font(.mina(.subheadline))
             if !sync.stepsText.isEmpty {
