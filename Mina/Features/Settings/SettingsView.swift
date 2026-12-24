@@ -184,7 +184,7 @@ struct SettingsView: View {
                 Button {
                     Task { await sharing.grantWriteToEveryone(for: baby) }
                 } label: {
-                    Label("Let everyone on the share make changes", systemImage: "pencil")
+                    Label("Let everyone make changes", systemImage: "pencil")
                 }
             }
             YourNameField(baby: baby, name: $yourName)
@@ -252,12 +252,12 @@ struct SettingsView: View {
     private var shiftsSection: some View {
         Section {
             NavigationLink { ShiftsView(baby: baby) } label: {
-                LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : Format.count(Shifts.blocks(for: baby).count, "block"))
+                LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count)")
             }
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nThe other phone may still ring as a backup, 30 minutes after a feed was due with nothing logged. If it shouldn't, turn its feed alarm and reminder off.")
+            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off.")
         }
     }
 
@@ -365,12 +365,12 @@ struct SettingsView: View {
         Section {
             NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
             if let exportURL {
-                ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share JSON backup", systemImage: "square.and.arrow.up") }
+                ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share the file", systemImage: "square.and.arrow.up") }
             }
             Button { export() } label: { Label("Export everything to a file", systemImage: "arrow.up.doc") }
                 .disabled(working != nil)
             if let csvURL {
-                ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share CSV", systemImage: "tablecells") }
+                ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share the spreadsheet (CSV)", systemImage: "tablecells") }
             }
             Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
                 .disabled(working != nil)
@@ -379,9 +379,9 @@ struct SettingsView: View {
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
             if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
         } header: {
-            Text("Backup")
+            Text("Backups of the log")
         } footer: {
-            Text("Deleted something by mistake? Automatic backups can put it back. They are only on this phone, so export a file now and then and keep it somewhere else.\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
+            Text("Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
         }
     }
 
@@ -459,7 +459,7 @@ struct SettingsView: View {
             try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
         } then: { file in
             csvURL = file.url
-            backupMessage = "CSV ready: \(file.size). Photos remain in the JSON backup."
+            backupMessage = "CSV ready: \(file.size). Photos are only in the file you get from “Export everything to a file”."
         }
     }
 
@@ -575,15 +575,15 @@ struct ShiftsView: View {
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
                 Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
-                    Label("Add a block", systemImage: "plus")
+                    Label("Add a shift", systemImage: "plus")
                 }
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("Blocks can cross midnight. Tap the phone icon on your own block so it follows your phone even if you rename yourself. Anything outside a block goes to both phones.")
+                Text("A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
-                Toggle("Tell me if my alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
+                Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
             } footer: {
                 Text("Today says so when it's your turn, or soon will be, and nothing would ring on this phone.")
             }
@@ -702,7 +702,7 @@ extension Shifts {
     }
 
     /// Without the name in it, or it would change at every letter typed above it.
-    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this block. If it's your partner's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something."
+    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this shift. If it's your partner's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something."
 }
 
 
@@ -734,9 +734,9 @@ struct GoalsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Set my own targets", isOn: $useCustom)
+                Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: targets follow her age from the guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper targets follow your own plan; sleep guidance continues until her third birthday. Set custom targets with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
