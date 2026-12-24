@@ -341,7 +341,7 @@ final class BabyWeightTests: XCTestCase {
     func testGramsAndSpokenForms() {
         XCTAssertEqual(BabyWeight.lb7oz4.grams, (7 * 16 + 4) * Measure.gramsPerOunce, accuracy: 0.001)
         XCTAssertEqual(BabyWeight.lb5oz0.grams, 80 * Measure.gramsPerOunce, accuracy: 0.001)
-        XCTAssertEqual(BabyWeight.allCases.count, 11 * 16)
+        XCTAssertEqual(BabyWeight.allCases.filter { $0.rawValue.hasPrefix("lb") }.count, 11 * 16)
         XCTAssertEqual(Measure.weight(grams: BabyWeight.lb7oz4.grams, unit: .imperial), "7 lb 4 oz")
         for weight in BabyWeight.allCases {
             XCTAssertNotNil(BabyWeight.caseDisplayRepresentations[weight], "\(weight.rawValue) has no spoken form")

@@ -40,6 +40,12 @@ enum FeedAlarmPlan {
         case none      // the partner tapped "I'm on", phone in hand
         case ifArmed   // not this phone's feed; it only keeps what it had
         case wanted    // on now, or when she was fed
+
+        /// Counting the shift she was fed in, not only the one now: the 1:50
+        /// bottle is often logged at 2:10, after the handover.
+        init(takenOver: Bool, onDutyNow: Bool, onDutyWhenFed: Bool) {
+            self = takenOver ? .none : onDutyNow || onDutyWhenFed ? .wanted : .ifArmed
+        }
     }
 
     /// What this phone remembers about the alarm it last scheduled.
