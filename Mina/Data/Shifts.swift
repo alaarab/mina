@@ -60,6 +60,13 @@ enum Shifts {
         return true   // nobody claimed it: everyone is on
     }
 
+    /// What decides who is on: the tap on "I'm on", else the schedule. The same
+    /// text for as long as neither changes, whatever time is asked about.
+    static func hands(for baby: Baby) -> String {
+        if let device = baby.onDutyDeviceID { return "\(device) \(baby.onDutyName ?? "")" }
+        return blocks(for: baby).map { "\($0.startMinute)-\($0.endMinute) \($0.deviceID ?? "") \($0.name)" }.joined(separator: "\n")
+    }
+
     /// When this phone is next the only one on: now, or when its next block
     /// starts. Nil with no turn of its own coming up.
     static func nextTurn(for baby: Baby, from now: Date = .now, calendar: Calendar = .current) -> Date? {
