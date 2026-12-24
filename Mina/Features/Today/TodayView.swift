@@ -30,10 +30,10 @@ struct TodayView: View {
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .bottle: BottleSheet(unit: unit) { try save($0) }.minaSheet()
+            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
             case .note: NoteSheet { try save($0) }.minaSheet()
-            case .extra(let kind): ExtraSheet(kind: kind, unit: unit) { try save($0) }.minaSheet()
+            case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             }
         }
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
