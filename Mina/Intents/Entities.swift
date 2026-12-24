@@ -23,6 +23,8 @@ struct LogEntryEntity: AppEntity, Identifiable {
     @Property(title: "Logged by") var loggedBy: String?
     /// The row thumbnail, for Spotlight only; the full picture never leaves the store.
     let thumbnail: Data?
+    /// Whose it is, for Spotlight, on a phone with more than one baby.
+    var babyName: String?
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(summary)", subtitle: "\(time.formatted(date: .abbreviated, time: .shortened))")
@@ -37,6 +39,34 @@ struct LogEntryEntity: AppEntity, Identifiable {
         summary = entry.title(unit: unit)
         milliliters = entry.amountML
         loggedBy = entry.loggedBy
+    }
+
+    /// What Spotlight should find: the newest entries of the log Mina shows. Nil
+    /// when the log can't be opened yet, and then the index stays as it is. One
+    /// that was deleted or is no longer shared is empty: its notes were still
+    /// found. Asked like Siri, with twins and nobody picked, there was no answer
+    /// and a picture deleted since stayed in the index.
+    static func forSearch(in logbook: Logbook = .shared) async -> [LogEntryEntity]? {
+        let unit = Prefs.unit, persistence = logbook.persistence, context = persistence.newBackgroundContext()
+        return await context.perform {
+            guard let babies = try? context.fetch(Baby.request()) else { return nil }
+            guard let baby = persistence.preferredBaby(from: babies) else { return persistence.loadError == nil ? [] : nil }
+            let isOneOfSeveral = FeedAlerts.oneLogEach(babies, shown: baby, isShared: persistence.isShared).count > 1
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@", baby)
+            request.fetchLimit = 300
+            return (try? context.fetch(request))?.map { entry in
+                var entity = LogEntryEntity(entry: entry, unit: unit)
+                entity.summary = entry.surfaceTitle(unit: unit, now: .now, timed: false)
+                if isOneOfSeveral { entity.babyName = baby.displayName }
+                return entity
+            }
+        }
+    }
+
+    /// The second line of a result in Spotlight.
+    var searchDescription: String {
+        (babyName.map { "\($0): " } ?? "") + "\(kind) at \(time.formatted(date: .abbreviated, time: .shortened))"
     }
 }
 
@@ -118,7 +148,12 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         dirty = summary.dirty
         sleepHours = (summary.sleepSeconds / 360).rounded() / 10
         sleepText = summary.sleepSeconds > 0 ? Format.spokenDuration(summary.sleepSeconds) : "none logged"
-        var parts = [Format.count(summary.feeds, "feed")]
+        guard summary.feeds + summary.foods + summary.diapers > 0 || summary.sleepSeconds > 0 else {
+            spoken = "\(babyName) had no feeds, diapers or sleep logged."   // "0 feeds" is a baby who went without
+            return
+        }
+        var parts = summary.feeds > 0 || summary.foods == 0 ? [Format.count(summary.feeds, "feed")] : []
+        if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
         if summary.bottleML > 0 { parts.append("\(unit.format(ml: summary.bottleML)) by bottle") }
         if summary.nursingSeconds > 0 { parts.append("\(Format.count(Int(summary.nursingSeconds / 60), "minute")) nursing") }
         parts.append("\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")")
@@ -207,28 +242,25 @@ struct RecentEntriesIntent: AppIntent {
 enum EntryIndex {
     private static let rebuilds = SerialTasks()
     private static let coalesce = Throttle(interval: 5)
+    /// A picture deleted just after it was added waits up to five seconds. Home
+    /// before that, and Mina was suspended with it still in Search.
+    private static let awake = BackgroundTime("Taking what was deleted out of Search")
 
     static func refresh() {
         guard #available(iOS 18.0, *) else { return }
-        coalesce.call { rebuilds.enqueue { await rebuild() } }
+        awake.begin()
+        coalesce.call {
+            awake.claim()
+            rebuilds.enqueue {
+                await rebuild()
+                awake.end()
+            }
+        }
     }
 
     @available(iOS 18.0, *)
     private static func rebuild() async {
-        let unit = Prefs.unit
-        var entities: [LogEntryEntity] = []
-        do {
-            entities = try await Logbook.shared.perform { context, baby in
-                let request = LogEntry.request()
-                request.predicate = NSPredicate(format: "baby == %@", baby)
-                request.fetchLimit = 300
-                return try context.fetch(request).map { LogEntryEntity(entry: $0, unit: unit) }
-            }
-        } catch {
-            // A log that was deleted or is no longer shared leaves the index too;
-            // its notes were still found in Search. One that can't be opened yet stays.
-            guard case LogbookError.notSetUp = error, PersistenceController.shared.loadError == nil else { return }
-        }
+        guard let entities = await LogEntryEntity.forSearch() else { return }
         try? await CSSearchableIndex.default().deleteAllSearchableItems()
         if !entities.isEmpty { try? await CSSearchableIndex.default().indexAppEntities(entities) }
     }
@@ -239,8 +271,8 @@ extension LogEntryEntity: IndexedEntity {
     var attributeSet: CSSearchableItemAttributeSet {
         let attributes = CSSearchableItemAttributeSet(contentType: .text)
         attributes.title = summary
-        attributes.contentDescription = "\(kind) at \(time.formatted(date: .abbreviated, time: .shortened))"
-        attributes.keywords = [kind, "baby", "log"]
+        attributes.contentDescription = searchDescription
+        attributes.keywords = [kind, "baby", "log"] + (babyName.map { [$0] } ?? [])
         attributes.thumbnailData = thumbnail
         return attributes
     }
