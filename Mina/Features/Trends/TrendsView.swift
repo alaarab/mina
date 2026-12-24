@@ -4,37 +4,7 @@ import SwiftUI
 
 /// Fourteen days of charts, a seven-day average, the growth entries, and the
 /// one-page PDF those all fold into for the pediatrician. `TrendMath` turns the
-/// fetched entries into a row per day; everything below it just draws.
-
-// MARK: Day rows
-
-/// One row per day for the charts and the report.
-struct DayStat: Identifiable {
-    let day: Date
-    let summary: DaySummary
-    let longestSleep: TimeInterval
-    var id: Date { day }
-}
-
-enum TrendMath {
-    static func stats(entries: [LogEntry], days: Int, now: Date = .now, calendar: Calendar = .current) -> [DayStat] {
-        let today = calendar.startOfDay(for: now)
-        return (0..<days).reversed().compactMap { offset -> DayStat? in
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: today),
-                  let end = calendar.date(byAdding: .day, value: 1, to: day) else { return nil }
-            let summary = DaySummary(entries: entries, day: day, now: now, calendar: calendar)
-            let longest = entries
-                .filter { $0.kind == .sleep && $0.endedAt != nil && ($0.startedAt ?? .distantPast) >= day && ($0.startedAt ?? .distantPast) < end }
-                .map { $0.duration(now: now) ?? 0 }
-                .max() ?? 0
-            return DayStat(day: day, summary: summary, longestSleep: longest)
-        }
-    }
-
-    static func average(_ values: [Double]) -> Double {
-        values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
-    }
-}
+/// fetched entries into a row per day; everything here just draws.
 
 // MARK: Screen
 
@@ -70,7 +40,7 @@ struct TrendsView: View {
                             .foregroundStyle(MinaTheme.textSecondary)
                             .minaCard(padding: 12)
                     }
-                    weekSummary(week)
+                    weekSummary(stats)
                     if stats.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6 {
                         foodChart(stats)
                     }
@@ -108,31 +78,36 @@ struct TrendsView: View {
 
     // MARK: Subviews
 
-    private func weekSummary(_ week: [DayStat]) -> some View {
-        let feeds = TrendMath.average(week.map { Double($0.summary.feeds) })
-        let ml = TrendMath.average(week.map(\.summary.bottleML))
-        let sleep = TrendMath.average(week.map(\.summary.sleepSeconds))
-        let wet = TrendMath.average(week.map { Double($0.summary.wet) })
-        let dirty = TrendMath.average(week.map { Double($0.summary.dirty) })
-        let longest = week.map(\.longestSleep).max() ?? 0
+    /// The seven days before today. Today joins once it's over; until then its
+    /// half-finished totals would pull every average down.
+    private func weekSummary(_ stats: [DayStat]) -> some View {
+        let average = DayAverages(Array(stats.dropLast().suffix(7)))
+        let recent = stats.suffix(8)
+        let longest = recent.map(\.longestSleep).max() ?? 0
+        let showsFood = recent.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6
+        func value(_ number: Double) -> String { average.days > 0 ? String(format: "%.1f", number) : "–" }
+        func detail(_ text: String) -> String { average.days > 0 ? text : "no full day yet" }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Last 7 days, per day").font(.mina(.headline))
-            StatTiles(columns: week.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6 ? 4 : 3) {
-                if week.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6 {
+            StatTiles(columns: showsFood ? 4 : 3) {
+                if showsFood {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                        StatTile(title: "Food", value: String(format: "%.1f", TrendMath.average(week.map { Double($0.summary.foods) })), color: EntryKind.solid.color, detail: "meals & snacks logged", expect: nil)
+                        StatTile(title: "Food", value: value(average.foods), color: EntryKind.solid.color, detail: "meals & snacks logged", expect: nil)
                     }
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Feeds", value: String(format: "%.1f", feeds), color: MinaTheme.bottle, detail: ml > 0 ? "\(unit.format(ml: ml)) by bottle" : "no bottles", expect: nil)
+                    StatTile(title: "Feeds", value: value(average.feeds), color: MinaTheme.bottle, detail: detail(average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                    StatTile(title: "Diapers", value: String(format: "%.1f", wet + dirty), color: MinaTheme.diaper, detail: String(format: "%.1f wet · %.1f dirty", wet, dirty), expect: nil)
+                    StatTile(title: "Diapers", value: value(average.diapers), color: MinaTheme.diaper, detail: detail(String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
-                    StatTile(title: "Sleep", value: sleep > 0 ? Format.duration(sleep) : "0m", color: MinaTheme.sleep, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
+                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleep, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
                 }
             }
+            Text(average.days == 0 ? "Averages start after the first full day of logging."
+                 : "Averaged over \(Format.count(average.days, "full day")) of logging. Today counts once it's over.")
+                .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
         }
     }
 
