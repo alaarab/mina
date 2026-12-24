@@ -91,4 +91,21 @@ final class LongLogTests: XCTestCase {
         XCTAssertEqual(newborn.map(\.item.id), CareSchedule.items.dropFirst().map(\.id))
         for (item, fire) in newborn { XCTAssertEqual(CareSchedule.reminderDate(for: item, birthDate: .now), fire) }
     }
+
+    /// Nursing told to Siri on 1.1.1 was never a timer. There can be hundreds of
+    /// them, and each had the Lock Screen looked at when the first real one ended.
+    func testOnlyTimersAreSaidToHaveEnded() throws {
+        let baby = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
+        for index in 0..<5 {
+            let old = try logbook.add(EntryDraft(kind: .nursing, startedAt: start.addingTimeInterval(Double(index) * 3600)), to: baby, in: context)
+            old.endedAt = nil
+        }
+        try context.save()
+        let timer = try logbook.startNursing(side: .left, for: baby, at: start.addingTimeInterval(86_400), in: context)
+        var ended: [UUID] = []
+        Logbook.timerChanged = { if $1 { ended.append($0.id) } }
+        try logbook.endNursing(timer, at: start.addingTimeInterval(87_000), in: context)
+        XCTAssertEqual(ended, [timer.id])
+        XCTAssertTrue(logbook.entries(for: baby, from: .distantPast, in: context).allSatisfy { $0.endedAt != nil })
+    }
 }
