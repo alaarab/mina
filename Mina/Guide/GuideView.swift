@@ -304,10 +304,11 @@ struct MilestoneRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        // No `accessibilityElement` here: that puts another element in the
+        // button's place, without its action.
         .accessibilityLabel(title)
         .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
         .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
-        .accessibilityAddTraits(entry == nil ? .isButton : [.isButton, .isSelected])
+        .accessibilityAddTraits(entry == nil ? [] : .isSelected)
     }
 }
