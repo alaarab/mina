@@ -52,7 +52,7 @@ enum FeedAlarm {
     /// Makes the system's alarms match what the log asks for. Called only by
     /// `FeedAlerts`, one run at a time: two overlapping runs would each schedule
     /// an alarm, and the loser's would ring with no stored id to cancel it by.
-    static func update(for babies: [FeedAlerts.Outlook], forgetting gone: [String], settingsChanged: Bool, now: Date) async {
+    static func update(for babies: [FeedAlerts.Outlook], forgetting gone: [String], settingsChanged: Bool, logOpened: Bool, now: Date) async {
         #if canImport(AlarmKit)
         guard #available(iOS 26.0, *) else { return }
         // Ask while the parent is looking at the switch. The first alarm may be
@@ -60,7 +60,7 @@ enum FeedAlarm {
         if settingsChanged, isOn { _ = try? await AlarmManager.shared.requestAuthorization() }
         let blocked = isOn && AlarmManager.shared.authorizationState == .denied
         if Prefs.defaults.bool(forKey: blockedKey) != blocked { Prefs.defaults.set(blocked, forKey: blockedKey) }
-        await FeedAlarmSlot.sync(babies, forgetting: gone, with: .alarmKit, settingsChanged: settingsChanged, now: now)
+        await FeedAlarmSlot.sync(babies, forgetting: gone, with: .alarmKit, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
         #endif
     }
 }

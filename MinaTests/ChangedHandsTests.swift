@@ -1,0 +1,299 @@
+import CoreData
+import UserNotifications
+import XCTest
+@testable import Mina
+
+/// "I'm on" and "Hand off" move a feed from one parent's phone to the other's,
+/// also after it was due. Ala is on from 9 PM to 2 AM and Kiley until 7, and she
+/// was fed at 12:30, for 3:30.
+final class ChangedHandsTests: XCTestCase {
+    private var logbook: Logbook!
+    private var baby: Baby!
+    private var alarms: [UUID: Date] = [:]
+    private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+
+    override func setUpWithError() throws {
+        clear()
+        FeedAlarm.isOn = true
+        FeedAlarm.gapMinutes = 180
+        logbook = Logbook(persistence: PersistenceController(inMemory: true))
+        baby = try logbook.createBaby(name: "Mina", birthDate: at(0, 0).addingTimeInterval(-20 * 86_400), in: context)
+    }
+
+    override func tearDown() {
+        clear()
+        alarms = [:]
+        baby = nil
+        logbook = nil
+    }
+
+    private func clear() {
+        for key in Prefs.defaults.dictionaryRepresentation().keys where key.hasPrefix("feedAlarm") || key.hasPrefix("feedReminder") { Prefs.defaults.removeObject(forKey: key) }
+        for key in [Prefs.nameKey, Prefs.selectedBabyKey] { Prefs.defaults.removeObject(forKey: key) }
+    }
+
+    private func at(_ hour: Int, _ minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
+    }
+
+    // MARK: One phone
+
+    private enum Phone { case alas, kileys }
+
+    private func tonight(on phone: Phone) throws {
+        Prefs.defaults.set(phone == .alas ? "Ala" : "Kiley", forKey: Prefs.nameKey)
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([
+            ShiftBlock(name: "Ala", deviceID: phone == .alas ? Prefs.deviceID : "alas-phone", startMinute: 21 * 60, endMinute: 2 * 60),
+            ShiftBlock(name: "Kiley", deviceID: phone == .kileys ? Prefs.deviceID : "kileys-phone", startMinute: 2 * 60, endMinute: 7 * 60),
+        ]), encoding: .utf8)
+        try context.save()
+    }
+
+    private func bottle(_ fed: Date, logged: Date? = nil, on device: String = Prefs.deviceID) throws {
+        let entry = try logbook.add(EntryDraft(kind: .bottle, startedAt: fed), to: baby, in: context)
+        entry.deviceID = device
+        entry.createdAt = logged ?? fed
+        try context.save()
+    }
+
+    private func imOn(_ name: String?, on device: String? = nil, since: Date? = nil) throws {
+        baby.onDutyName = name
+        baby.onDutyDeviceID = name == nil ? nil : device
+        baby.onDutySince = since
+        try context.save()
+    }
+
+    private var system: AlarmSystem {
+        AlarmSystem(held: { Array(self.alarms.keys) }, cancel: { self.alarms[$0] = nil }, schedule: { id, date, _ in
+            self.alarms[id] = date
+            return true
+        })
+    }
+    private var slot: FeedAlarmSlot { FeedAlarmSlot(babyID: baby.id!.uuidString) }
+
+    @discardableResult
+    private func refresh(_ now: Date, onScreen: Bool = false) async throws -> [Date] {
+        var babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now))
+        if onScreen { for index in babies.indices { babies[index].alarm.isAttended = true } }
+        await FeedAlarmSlot.sync(babies, forgetting: [], with: system, settingsChanged: false, now: now)
+        FeedAlarmSlot.remember(babies, logOpened: true)
+        return alarms.values.sorted()
+    }
+
+    // MARK: Whether the partner's phone knew
+
+    func testATapOnImOnCoversWhatWasLoggedByThen() async throws {
+        try tonight(on: .alas)
+        try bottle(at(0, 30))
+        try imOn("Kiley", on: "kileys-phone", since: at(1, 0))
+        let known = try await refresh(at(1, 1))
+        XCTAssertEqual(known, [], "Kiley had the phone in hand")
+
+        // Given before the tap, written down after it.
+        try bottle(at(0, 50), logged: at(1, 10))
+        let later = try await refresh(at(1, 11))
+        XCTAssertEqual(later, [at(4, 20)])
+
+        try bottle(at(1, 20), on: "kileys-phone")
+        let hers = try await refresh(at(1, 21))
+        XCTAssertEqual(hers, [], "her phone knows of what was logged on it")
+    }
+
+    // MARK: Handed over after it rang
+
+    func testAHandedOverFeedRingsOnceAndNotForAParentWhoIsUp() async throws {
+        try tonight(on: .kileys)
+        try bottle(at(0, 30), on: "alas-phone")
+        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        let before = try await refresh(at(0, 41))
+        XCTAssertEqual(before, [])
+        try imOn(nil)
+        let handed = try await refresh(at(3, 33))
+        XCTAssertEqual(handed, [at(3, 35)])
+        let again = try await refresh(at(3, 34))
+        XCTAssertEqual(again, [at(3, 35)], "a refresh doesn't put it off")
+        slot.stop(with: system, now: at(3, 36))
+        for now in [at(3, 37), at(4, 10)] {
+            let stopped = try await refresh(now)
+            XCTAssertEqual(stopped, [], "once is enough")
+        }
+
+        // With Mina open, Today says it.
+        try bottle(at(0, 35), on: "alas-phone")
+        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        try await refresh(at(3, 38))
+        try imOn(nil)
+        let open = try await refresh(at(3, 39), onScreen: true)
+        XCTAssertEqual(open, [])
+        let closed = try await refresh(at(3, 50))
+        XCTAssertEqual(closed, [], "nor once it's closed again")
+    }
+
+    func testAFeedKileyLoggedHoursAgoDoesNotMeanSheIsUpNow() async throws {
+        try tonight(on: .kileys)
+        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        try bottle(at(0, 30))
+        let backup = try await refresh(at(0, 31))
+        XCTAssertEqual(backup, [at(4, 0)], "Ala's phone may not have heard of it")
+        try imOn(nil)
+        let handed = try await refresh(at(3, 33))
+        XCTAssertEqual(handed, [at(3, 35)], "sooner than the backup")
+    }
+
+    /// Ala stopped it and handed over, and Kiley's phone never hears.
+    func testHandingOverAStoppedAlarmLeavesABackupHere() async throws {
+        try tonight(on: .alas)
+        try imOn("Ala", on: Prefs.deviceID, since: at(0, 0))
+        try bottle(at(0, 30))
+        let mine = try await refresh(at(0, 31))
+        XCTAssertEqual(mine, [at(3, 30)])
+        slot.stop(with: system, now: at(3, 31))
+        let stopped = try await refresh(at(3, 31), onScreen: true)
+        XCTAssertEqual(stopped, [])
+        try imOn(nil)
+        for now in [at(3, 32), at(3, 50)] {
+            let backup = try await refresh(now, onScreen: true)
+            XCTAssertEqual(backup, [at(4, 0)])
+        }
+        slot.stop(with: system, now: at(4, 1))
+        for now in [at(4, 2), at(4, 20)] {
+            let done = try await refresh(now)
+            XCTAssertEqual(done, [], "stopped for good")
+        }
+    }
+
+    func testAShiftHandedBackUnfedRingsAgain() async throws {
+        try tonight(on: .kileys)
+        try bottle(at(0, 30), on: "alas-phone")
+        try await refresh(at(0, 41))
+        slot.stop(with: system, now: at(3, 31))
+        try imOn("Ala", on: "alas-phone", since: at(3, 35))
+        let hers = try await refresh(at(3, 36))
+        XCTAssertEqual(hers, [])
+        try imOn(nil)
+        let back = try await refresh(at(3, 45))
+        XCTAssertEqual(back, [at(3, 47)])
+    }
+
+    // MARK: One parent, two phones
+
+    func testImOnCountsOnEveryPhoneOfThatParentUntilItIsHandedOff() throws {
+        try tonight(on: .kileys)
+        try imOn("Kiley ", on: "kileys-old-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "alas-phone")
+        let need = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(0, 41))).alarm
+        XCTAssertEqual(FeedAlarmPlan.step(for: need, armed: .init(), now: at(0, 41)), .arm(at(3, 30)), "on time, not Ala's backup")
+        XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(0, 41)), at(0, 41))
+        XCTAssertTrue(Shifts.tookOver(baby), "Today offers Hand off, not I'm on")
+
+        try Shifts.handOff(baby, in: context, checking: { _ in })
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(1, 0)), "handed off on this one: Ala's block")
+        XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
+
+        try imOn("Ala", on: "alas-phone", since: at(2, 30))
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
+        // A phone without a name can only go by its own id.
+        Prefs.defaults.removeObject(forKey: Prefs.nameKey)
+        try imOn("Me", on: "another-phone", since: at(2, 30))
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
+    }
+
+    // MARK: Part of the log can't be opened
+
+    func testALogThatCannotBeReadKeepsItsAlarm() async throws {
+        let olivia = try logbook.createBaby(name: "Olivia", birthDate: at(0, 0), in: context)
+        try bottle(at(0, 30))
+        try logbook.add(EntryDraft(kind: .bottle, startedAt: at(0, 0)), to: olivia, in: context)
+        try await refresh(at(0, 31))
+        XCTAssertEqual(alarms.values.sorted(), [at(3, 0), at(3, 30)])
+
+        // The shared log, Olivia's, doesn't open; Mina is fed meanwhile.
+        try bottle(at(1, 0))
+        func update(logOpened: Bool, now: Date) async throws {
+            let babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now)).filter { $0.babyName == "Mina" }
+            let gone = FeedAlarmSlot.gone(from: babies, logOpened: logOpened)
+            await FeedAlarmSlot.sync(babies, forgetting: gone, with: system, settingsChanged: false, logOpened: logOpened, now: now)
+            FeedAlarmSlot.remember(babies, logOpened: logOpened)
+        }
+        try await update(logOpened: false, now: at(1, 1))
+        try await update(logOpened: false, now: at(1, 2))
+        XCTAssertEqual(alarms.values.sorted(), [at(3, 0), at(4, 0)], "Olivia's stays, Mina's moves")
+        XCTAssertEqual(Set(FeedAlarmSlot.known), [baby.id!.uuidString, olivia.id!.uuidString])
+
+        try await update(logOpened: true, now: at(1, 3))
+        XCTAssertEqual(alarms.values.sorted(), [at(4, 0)], "with all of it open, hers is gone")
+        XCTAssertEqual(FeedAlarmSlot.known, [baby.id!.uuidString])
+    }
+
+    /// Updated from 1.1.1, which knew of one alarm and not whose it was.
+    func testAnAlarmFromBeforeTheUpdateWaitsForTheWholeLog() async throws {
+        let old = UUID()
+        alarms = [old: at(3, 0)]
+        Prefs.defaults.set(old.uuidString, forKey: "feedAlarmID")
+        Prefs.defaults.set(at(0, 0), forKey: "feedAlarmArmedForFeed")
+        let babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: at(0, 31)))
+        await FeedAlarmSlot.sync(babies, forgetting: [], with: system, settingsChanged: false, logOpened: false, now: at(0, 31))
+        XCTAssertEqual(alarms, [old: at(3, 0)])
+        XCTAssertEqual(Prefs.defaults.string(forKey: "feedAlarmID"), old.uuidString)
+    }
+
+    // MARK: Phones with only the reminder
+
+    private func request(_ now: Date) throws -> UNNotificationRequest? {
+        Prefs.defaults.set(true, forKey: Reminders.feedKey)
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+        return Reminders.feedRequest(for: outlook, alarmRings: false, now: now)
+    }
+
+    /// When the one this phone would have pending comes.
+    private func reminder(_ now: Date) throws -> Date? {
+        try (request(now)?.trigger as? UNTimeIntervalNotificationTrigger).map { now.addingTimeInterval($0.timeInterval) }
+    }
+
+    /// A steady three hours, up to 9:30 PM.
+    private func rhythm() throws { for hours in [12.0, 9, 6, 3] { try bottle(at(0, 30).addingTimeInterval(-hours * 3600), on: "alas-phone") } }
+
+    func testTheReminderBacksUpWhatWasLoggedHereInThePartnersShift() throws {
+        try tonight(on: .alas)
+        try rhythm()
+        try bottle(at(2, 30), on: "kileys-phone")
+        XCTAssertNil(try reminder(at(2, 31)), "her phone knows of it")
+        try bottle(at(2, 35), logged: at(2, 45))
+        let due = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(2, 45))?.reminder?.expectedAt)
+        XCTAssertEqual(try reminder(at(2, 45)), due.addingTimeInterval(FeedAlarmPlan.backupDelay))
+        XCTAssertEqual(try reminder(at(2, 50)), due.addingTimeInterval(FeedAlarmPlan.backupDelay))
+    }
+
+    func testTheReminderBacksUpAFeedLoggedSinceThePartnerSaidImOn() throws {
+        try tonight(on: .alas)
+        try rhythm()
+        try imOn("Kiley", on: "kileys-phone", since: at(0, 0))
+        try bottle(at(0, 30), logged: at(0, 40))
+        XCTAssertEqual(try reminder(at(0, 41)), at(4, 0))
+        try imOn("Kiley", on: "kileys-phone", since: at(1, 0))
+        XCTAssertNil(try reminder(at(1, 1)), "tapped again, phone in hand")
+    }
+
+    func testTheReminderComesOnceWhenAFeedAlreadyDueIsHandedOver() throws {
+        try tonight(on: .kileys)
+        try rhythm()
+        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "alas-phone")
+        XCTAssertNil(try reminder(at(0, 41)))
+        try imOn(nil)
+        let content = try XCTUnwrap(request(at(3, 33))).content
+        XCTAssertEqual(content.title, "Mina is probably getting hungry")
+        XCTAssertTrue(content.body.contains("3h 5m ago"), content.body)
+        XCTAssertEqual(try reminder(at(3, 34)), at(3, 35))
+        XCTAssertNil(try reminder(at(3, 36)))
+        XCTAssertNil(try reminder(at(3, 50)), "once is enough")
+    }
+
+    func testTheReminderFollowsAParentToANewPhone() throws {
+        try tonight(on: .kileys)
+        try rhythm()
+        try imOn("Kiley", on: "kileys-old-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "alas-phone")
+        XCTAssertEqual(try reminder(at(0, 41)), at(3, 30))
+    }
+}

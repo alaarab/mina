@@ -8,7 +8,7 @@ struct AutoBackupsView: View {
     @ObservedObject var baby: Baby
     @State private var copies: [AutoBackup.Copy]?
     @State private var others: [AutoBackup.Copy] = []
-    @State private var shortage: String?
+    @State private var problem: String?
     @State private var inLog: Int?
     @State private var found: Found?
     @State private var working = false
@@ -50,7 +50,7 @@ struct AutoBackupsView: View {
                         : "No copies yet. Mina makes one a day, soon after you open it.").foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(copies ?? []) { row($0) }
-                if let shortage { Text(shortage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
+                if let problem { Text(problem).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
             } header: {
                 Text("\(baby.displayName)'s log")
             } footer: {
@@ -132,10 +132,13 @@ struct AutoBackupsView: View {
 
     @MainActor private func load() async {
         let log = PersistenceController.shared.loadError != nil ? nil : try? await Logbook.shared.perform(babyID: baby.id) { context, baby in
-            (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try Logbook.shared.entryIDs(for: baby, in: context).count)
+            let entries = LogEntry.request()
+            entries.predicate = NSPredicate(format: "baby == %@", baby)
+            return (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try context.count(for: entries))
         }
         copies = baby.id.map(AutoBackup().copies(of:)) ?? []
-        shortage = PersistenceController.shared.isShared(baby) ? nil : AutoBackup().shortage
+        problem = PersistenceController.shared.isShared(baby) ? nil
+            : AutoBackup().shortage ?? baby.id.flatMap { AutoBackup().failingSince($0) }.map(AutoBackupWords.failing)
         // A log that couldn't be opened is not a log that is gone.
         others = log.map { AutoBackup().copies(notOf: $0.babies) } ?? []
         inLog = log?.entries
@@ -168,6 +171,7 @@ struct AutoBackupsView: View {
             do {
                 status = try await work().map { Status(copy: copy.id, text: $0) }
             } catch {
+                await load()   // Some of it can be back.
                 status = Status(copy: copy.id, text: AutoBackupWords.failure(error), failed: true)
             }
             working = false
@@ -196,8 +200,16 @@ enum AutoBackupWords {
             + (lostPictures > 0 ? " \(Format.count(lostPictures, "picture")) could not be brought back." : "")
     }
 
-    /// Nothing is half done: a save that fails is taken back whole.
+    static func failing(since date: Date) -> String {
+        "Making a copy hasn't worked since \(date.formatted(date: .abbreviated, time: .omitted)). Mina tries again each day you open it. Until it works, you can export a file in Settings."
+    }
+
+    /// No entry is half back: a save that fails is taken back whole.
     static func failure(_ error: Error) -> String {
+        if let stopped = error as? Backup.Stopped {
+            return "Put back \(Format.count(stopped.added, "entry", "entries")), then it stopped. "
+                + (isOutOfSpace(stopped.cause) ? "This phone is out of storage. Free up some space, then tap the copy again for the rest." : "Tap the copy again for the rest.")
+        }
         if isOutOfSpace(error) { return "The log hasn't changed. This phone is out of storage. Free up some space, then tap the copy again." }
         if let own = (error as? LocalizedError)?.errorDescription { return "The log hasn't changed. \(own)" }
         return "The log hasn't changed. Mina couldn't use this copy, so try another one. \(error.localizedDescription)"

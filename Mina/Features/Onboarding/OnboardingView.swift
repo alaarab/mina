@@ -51,6 +51,9 @@ struct OnboardingView: View {
             .minaCanvas()
             .errorAlert($error)
         }
+        // Mina is new on this phone, not updated: nothing for "What's new" to open over the
+        // log with, whether it is started here or arrives from the partner.
+        .onAppear { Changelog.markSeen() }
         // Signing in to iCloud happens in Settings; notice it on the way back.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await sync.refreshAccount() } }
@@ -154,7 +157,6 @@ struct OnboardingView: View {
             try Logbook.shared.createBaby(name: trimmedName.isEmpty ? "Baby" : trimmedName, birthDate: birthDate, in: context)
             created = true
             FirstBottle.start(birthDate: birthDate)
-            Changelog.markSeen()
         } catch { self.error = error.localizedDescription }
     }
 }

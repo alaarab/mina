@@ -30,6 +30,13 @@ enum Shifts {
         block.deviceID == Prefs.deviceID || isMyName(block.name)
     }
 
+    /// This parent tapped "I'm on", here or on another phone of theirs. By name
+    /// too, like the blocks: tapped on a phone since replaced, it rang nowhere.
+    static func tookOver(_ baby: Baby) -> Bool {
+        guard let device = baby.onDutyDeviceID else { return false }
+        return device == Prefs.deviceID || isMyName(baby.onDutyName ?? "")
+    }
+
     /// The block covering `date`, if any.
     static func scheduled(for baby: Baby, at date: Date = .now, calendar: Calendar = .current) -> ShiftBlock? {
         let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
@@ -38,7 +45,7 @@ enum Shifts {
 
     /// True if this phone should ring and be alerted right now.
     static func thisPhoneIsOn(for baby: Baby, at date: Date = .now) -> Bool {
-        if let device = baby.onDutyDeviceID { return device == Prefs.deviceID }
+        if baby.onDutyDeviceID != nil { return tookOver(baby) }
         if let block = scheduled(for: baby, at: date) {
             return isMine(block)
         }
@@ -48,7 +55,7 @@ enum Shifts {
     /// When this phone is next the only one on: now, or when its next block
     /// starts. Nil with no turn of its own coming up.
     static func nextTurn(for baby: Baby, from now: Date = .now, calendar: Calendar = .current) -> Date? {
-        if let device = baby.onDutyDeviceID { return device == Prefs.deviceID ? now : nil }
+        if baby.onDutyDeviceID != nil { return tookOver(baby) ? now : nil }
         if let block = scheduled(for: baby, at: now, calendar: calendar), isMine(block) { return now }
         return blocks(for: baby).filter(isMine).compactMap { block in
             calendar.nextDate(after: now, matching: DateComponents(hour: block.startMinute / 60, minute: block.startMinute % 60), matchingPolicy: .nextTime)

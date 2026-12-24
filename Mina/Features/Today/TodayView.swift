@@ -302,7 +302,7 @@ private struct TodayContent: View {
                     }
                     .accessibilityElement(children: .combine)
                 } trailing: {
-                    if baby.onDutyDeviceID == Prefs.deviceID {
+                    if Shifts.tookOver(baby) {
                         Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to both phones")
