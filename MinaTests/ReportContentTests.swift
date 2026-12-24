@@ -47,7 +47,7 @@ final class ReportContentTests: XCTestCase {
         let content = try report(now: at(21, 8))
         XCTAssertEqual(content.rows.count, 8)
         for row in content.rows + [try XCTUnwrap(content.average)] { XCTAssertEqual(row.count, ReportContent.columns.count) }
-        XCTAssertEqual(Array(content.rows[4].dropFirst()), ["1", "0", "120 ml", "–", "0", "0", "–", "–"], "the 18th: no sleep logged, not <1m")
+        XCTAssertEqual(Array(content.rows[4].dropFirst()), ["1", "–", "120 ml", "–", "–", "–", "–", "–"], "the 18th: no sleep logged, not <1m, and no diapers, not 0")
         XCTAssertEqual(Array(content.rows[5].dropFirst()), Array(repeating: "–", count: 8), "the 19th: nobody logged")
         XCTAssertEqual(content.rows.map { $0[0].hasSuffix("*") }, [true, true, true, true, false, true, false, true])
         XCTAssertEqual(content.average?[1], "1.0")

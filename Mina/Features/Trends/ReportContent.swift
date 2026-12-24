@@ -37,17 +37,20 @@ struct ReportContent: Equatable {
         // A name can hold a slash, which would point the file at a folder that isn't there.
         fileName = babyName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-") + "-week.pdf"
 
+        // None logged is not none. A family that writes down no diapers had "0" wet
+        // ones every day, which is a reason to call. A day with one of the other
+        // kind has a zero, if both kinds are written down.
+        let (wet, dirty) = (stats.contains { $0.summary.wet > 0 }, stats.contains { $0.summary.dirty > 0 })
+        func count(_ number: Int, isKnown: Bool = false) -> String { number > 0 || isKnown ? "\(number)" : Self.blank }
         rows = stats.map { stat in
             let s = stat.summary
             let day = stat.day.formatted(.dateTime.weekday(.abbreviated).day()) + (stat.isFull ? "" : "*")
-            // A day nobody logged is blank, not a day without a feed.
-            guard s.feeds + s.foods + s.diapers > 0 || s.sleepSeconds > 0 else { return [day] + Array(repeating: Self.blank, count: Self.columns.count - 1) }
-            return [day, "\(s.feeds)", "\(s.foods)", s.bottleML > 0 ? unit.format(ml: s.bottleML) : Self.blank, Self.duration(s.nursingSeconds),
-                    "\(s.wet)", "\(s.dirty)", Self.duration(s.sleepSeconds), Self.duration(stat.longestSleep)]
+            return [day, count(s.feeds), count(s.foods), s.bottleML > 0 ? unit.format(ml: s.bottleML) : Self.blank, Self.duration(s.nursingSeconds),
+                    count(s.wet, isKnown: wet && s.diapers > 0), count(s.dirty, isKnown: dirty && s.diapers > 0), Self.duration(s.sleepSeconds), Self.duration(stat.longestSleep)]
         }
         let typical = DayAverages(stats)
         if typical.days > 0 {
-            func number(_ value: Double) -> String { String(format: "%.1f", value) }
+            func number(_ value: Double) -> String { value > 0 ? String(format: "%.1f", value) : Self.blank }
             average = ["Average", number(typical.feeds), number(typical.foods), typical.bottleML > 0 ? unit.format(ml: typical.bottleML) : Self.blank, Self.duration(typical.nursingSeconds),
                        number(typical.wet), number(typical.dirty), Self.duration(typical.sleepSeconds), Self.blank]
         } else {
@@ -55,7 +58,9 @@ struct ReportContent: Equatable {
         }
         let remarks = [
             stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil,
+            rows.contains { $0.contains(Self.blank) } ? "\(Self.blank) None logged, which may not mean there was none." : nil,
             typical.sleepNote,
+            typical.diaperNote,
             // A night from 9 PM is three hours of the first day's sleep and nine of its longest.
             stats.contains { $0.longestSleep > $0.summary.sleepSeconds } ? "Sleep is what fell on that day. Longest is a whole stretch, on the day it began, so it can be more." : nil,
         ].compactMap { $0 }
