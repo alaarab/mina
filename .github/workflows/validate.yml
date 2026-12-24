@@ -41,9 +41,9 @@ jobs:
         run: python3 scripts/test-age-core.py
 
   ios:
-    name: App build and all simulator tests
+    name: Release archive, app build and all simulator tests
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
@@ -52,6 +52,28 @@ jobs:
           xcodegen generate
       - name: Foundation tests
         run: python3 scripts/test-age-core.py
+      # In this job and not one of its own: GitHub drops a job that waits a
+      # quarter of an hour for a Mac, and a second Mac rarely came.
+      - name: Build Release archive (unsigned)
+        id: archive
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Mina.xcodeproj -scheme Mina -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mina.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            DEVELOPMENT_TEAM=MINATEST01 2>&1 | tee "$RUNNER_TEMP/mina-archive.log"
+      - name: Check archive
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: scripts/check-archive.sh --project-build-number "$RUNNER_TEMP/Mina.xcarchive"
+      - name: Archive build log
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-archive-log
+          path: ${{ runner.temp }}/mina-archive.log
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Build app, widgets and watch and run simulator tests
         if: ${{ !cancelled() }} # a Mac is hard to get: one run tells about both
         run: |
@@ -76,35 +98,3 @@ jobs:
             ${{ runner.temp }}/Mina.xcresult
             ${{ runner.temp }}/mina-xcode.log
           retention-days: 1
-
-  release-archive:
-    name: Release archive (unsigned)
-    # One Mac at a time. Two asked for at once, and GitHub drops the one that
-    # waits a quarter of an hour. This runs whatever the tests say.
-    needs: ios
-    if: ${{ !cancelled() }}
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Generate project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-      - name: Build Release archive
-        run: |
-          set -o pipefail
-          xcodebuild archive -project Mina.xcodeproj -scheme Mina -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mina.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
-            DEVELOPMENT_TEAM=MINATEST01 2>&1 | tee "$RUNNER_TEMP/mina-archive.log"
-      - name: Check archive
-        run: scripts/check-archive.sh --project-build-number "$RUNNER_TEMP/Mina.xcarchive"
-      - name: Archive build log
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: release-archive-log
-          path: ${{ runner.temp }}/mina-archive.log
-          retention-days: 1
-          if-no-files-found: ignore
