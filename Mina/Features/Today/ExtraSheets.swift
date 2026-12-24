@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 
 /// One sheet for the less frequent kinds: pumping, growth, medicine, tummy
@@ -8,6 +9,7 @@ struct ExtraSheet: View {
     let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.managedObjectContext) private var context
     @State private var opened = Date.now
     /// Nil until a time is picked.
     @State private var chosen: Date?
@@ -17,15 +19,16 @@ struct ExtraSheet: View {
     @State private var minutes = 5
     @State private var growth: GrowthInput
     @State private var temperature: Double
-    @State private var medicine = Self.usualMedicine.name
-    @State private var dose = Self.usualMedicine.dose
+    @State private var medicine = ""
+    /// The name filled in when the sheet opened.
+    @State private var suggestedMedicine: String?
+    @State private var dose = ""
     @State private var stashAdding = true
     @State private var food = ""
     @State private var allergens: Set<String> = []
     @State private var saved = false
     @State private var error: String?
 
-    private static let usualMedicine = (name: "Vitamin D", dose: "400 IU")
     private static let commonAllergens = ["Milk", "Egg", "Peanut", "Tree nut", "Soy", "Wheat", "Sesame", "Fish", "Shellfish"]
 
     private let bodyUnit = Prefs.bodyUnit
@@ -74,10 +77,6 @@ struct ExtraSheet: View {
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
-                            // Vitamin D's dose must not end up on the Tylenol.
-                            .onChange(of: medicine) { _, name in
-                                if dose == Self.usualMedicine.dose, !name.hasPrefix(Self.usualMedicine.name) { dose = "" }
-                            }
                         TextField("Dose", text: $dose)
                     }
                 case .tummyTime:
@@ -107,7 +106,17 @@ struct ExtraSheet: View {
             .keyboardDoneButton()
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != Self.usualMedicine.name)
+        .onAppear(perform: suggestMedicine)
+        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
+    }
+
+    private func suggestMedicine() {
+        guard kind == .medicine, suggestedMedicine == nil else { return }
+        // The baby on Today, chosen the way RootView chooses it.
+        let baby = PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? [])
+        let name = MedicineName.suggested(for: baby, in: context)
+        suggestedMedicine = name
+        medicine = name
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
@@ -155,6 +164,34 @@ struct ExtraSheet: View {
             saved = true
             dismiss()
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+// MARK: Medicine
+
+/// What a new medicine entry starts with: the name of the last one given.
+/// Never a dose. That is for the parent to read off the bottle each time.
+enum MedicineName {
+    static let first = "Vitamin D"
+
+    static func suggested(for baby: Baby?, in context: NSManagedObjectContext) -> String {
+        guard let baby else { return first }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue)
+        request.fetchLimit = 1
+        guard let last = (try? context.fetch(request))?.first else { return first }
+        return name(in: last.label ?? "")
+    }
+
+    /// The name in "Vitamin D · 400 IU". The editor has one field for name and
+    /// dose, so "Tylenol 2.5 ml" is in the log too: the name stops at the first
+    /// word that starts with a number.
+    static func name(in label: String) -> String {
+        (label.components(separatedBy: " · ").first ?? "")
+            .split(whereSeparator: \.isWhitespace)
+            .prefix { word in word.first { $0.isLetter || $0.isNumber }?.isNumber != true }
+            .joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—("))
     }
 }
 
