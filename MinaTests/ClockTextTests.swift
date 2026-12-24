@@ -14,4 +14,11 @@ final class ClockTextTests: XCTestCase {
         let message = NotificationAsk.Reason.digest.message
         XCTAssertTrue(message.hasPrefix("On Sundays at \(Format.time(WeeklyDigest.nextFireDate())), "), message)
     }
+    /// Settings said "from 10 PM to 6 AM", and "4 oz bottle at 2:15 PM".
+    func testAnHourIsWrittenInThePhonesTime() {
+        let day = Calendar.current.startOfDay(for: .now)
+        func at(_ hour: Int, _ minute: Int) -> String { Format.time(Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)!) }
+        XCTAssertEqual(Format.time(hour: 14, minute: 15), at(14, 15))
+        XCTAssertEqual(NightMode.hours, "\(at(22, 0)) to \(at(6, 0))")
+    }
 }
