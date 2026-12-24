@@ -23,6 +23,9 @@ private struct AskMessage: Identifiable {
     var fromGuide = false
     var streaming = false
     var error: String?
+    /// When the log was read for it. Mina can be opened on this chat hours later,
+    /// and "she ate 20 minutes ago" looks the same then.
+    var readAt: Date?
 
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
@@ -326,7 +329,7 @@ struct AskView: View {
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: help, notes: development?.notes ?? [], streaming: true)
+        let reply = AskMessage(role: .mina, text: "", help: help, notes: development?.notes ?? [], streaming: true, readAt: .now)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
@@ -369,7 +372,10 @@ struct AskView: View {
         answering = nil
         for index in messages.indices where messages[index].streaming {
             messages[index].streaming = false
-            if messages[index].text.isEmpty { messages[index].text = Self.stopped }
+            if messages[index].text.isEmpty {
+                messages[index].text = Self.stopped
+                messages[index].readAt = nil
+            }
         }
     }
 
@@ -406,6 +412,11 @@ private struct AskMessageRow: View {
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.notYet.isEmpty { AskGuideCard(title: "If she isn't doing it yet", symbol: "star.fill", lines: message.notYet) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
+                    if let readAt = message.readAt, !message.streaming, !message.text.isEmpty {
+                        Text("From the log as it was at \(Format.time(readAt))")
+                            .font(.mina(.caption))
+                            .foregroundStyle(MinaTheme.textSecondary)
+                    }
                     if !message.list.isEmpty { AskHelpCard(lines: message.list) }
                     if message.streaming { AskCaret() }
                     if let error = message.error {

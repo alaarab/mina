@@ -91,7 +91,8 @@ enum AskContext {
     static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil) -> String {
         let history = history(turns)
         return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + "\n\nDATA:\n" + data
-            + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT:\n" + history)
+            // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
+            + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }
 
     /// The last few turns as text, so "and last week?" still lands. Every
@@ -191,11 +192,12 @@ enum AskContext {
         var lines: [String] = []
         if everyDay {
             lines.append("Daily totals, oldest first:")
+            // Named, not left to be worked out: just after midnight, "yesterday" is the day that felt like today.
             lines += stats[first...].dropLast().map { stat in
-                "\(day(stat.day)): " + (hasEntries(stat) ? row(stat, unit: unit) + (stat.isFull ? "" : " (partly logged)") : "nothing logged")
+                (stat.day == before.last?.day ? "Yesterday, " : "") + "\(day(stat.day)): " + (hasEntries(stat) ? row(stat, unit: unit) + (stat.isFull ? "" : " (partly logged)") : "nothing logged")
             }
         }
-        lines.append("Today so far, \(day(today.day)): \(hasEntries(today) ? row(today, unit: unit) : "nothing logged yet")")
+        lines.append("Today so far, \(day(today.day)), which began \(Format.ago(from: today.day, to: now)): \(hasEntries(today) ? row(today, unit: unit) : "nothing logged yet")")
         lines.append("This week, the 7 days before today: \(average(before.suffix(7), unit: unit) ?? "no fully logged day, so no average").")
         if let average = average(before.dropLast(7), unit: unit) { lines.append("Last week, the 7 days before those: \(average).") }
         if let longest = stats.suffix(8).filter({ $0.longestSleep > 0 }).max(by: { $0.longestSleep < $1.longestSleep }) {

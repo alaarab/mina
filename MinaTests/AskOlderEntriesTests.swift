@@ -90,6 +90,29 @@ final class AskOlderEntriesTests: XCTestCase {
         XCTAssertTrue(try data().contains("No temperature is logged."))
     }
 
+    // MARK: Just after midnight, and hours later
+
+    /// At ten past midnight "how much did she sleep yesterday?" is about the day
+    /// that just ended, and today being empty is no news.
+    func testJustAfterMidnightTheDayThatEndedIsYesterday() throws {
+        let midnight = Calendar.current.startOfDay(for: now)
+        let entries = [looseEntry(.sleep, at: midnight.addingTimeInterval(-5 * 3600), until: midnight.addingTimeInterval(-3600)),
+                       looseEntry(.sleep, at: midnight.addingTimeInterval(-30 * 3600), until: midnight.addingTimeInterval(-28 * 3600))]
+        let text = AskContext.build(babyName: "Mina", birthDate: baby.birthDate, entries: entries, unit: .ounces, now: midnight.addingTimeInterval(600))
+        XCTAssertTrue(try XCTUnwrap(line("Yesterday, ", in: text)).contains("slept 4h"), text)
+        XCTAssertEqual(text.components(separatedBy: "\nYesterday, ").count, 2, "one day only")
+        let today = try XCTUnwrap(line("Today so far", in: text))
+        XCTAssertTrue(today.contains("which began 10m ago") && today.hasSuffix("nothing logged yet"), today)
+    }
+
+    /// Ask left open from 1 AM still has "she ate 20 minutes ago" in it at 4.
+    func testAnEarlierAnswerIsMarkedAsOld() {
+        XCTAssertTrue(AskContext.prompt(data: "", after: [("when did she eat", "20 minutes ago")]).contains("EARLIER IN THIS CHAT (its times and numbers are old, use DATA):\nParent: when did she eat\nYou: 20 minutes ago"))
+        XCTAssertFalse(AskContext.prompt(data: "", after: []).contains("EARLIER"))
+    }
+
+    // MARK: Room
+
     /// Everything filled in at once. Past about this size the model refuses to
     /// answer at all, so whatever is added has to come off something else.
     func testAFullLogStillFitsTheModel() {
