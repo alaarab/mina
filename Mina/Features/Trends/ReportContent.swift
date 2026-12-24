@@ -28,7 +28,12 @@ struct ReportContent: Equatable {
         func moment(_ entry: LogEntry) -> String { (entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened) }
 
         title = [babyName, age].filter { !$0.isEmpty }.joined(separator: ", ")
-        period = "Log for \(stats.first.map { date($0.day) } ?? "") to \(stats.last.map { date($0.day) } ?? "")"
+        // The day her age is counted from, for the clinician to check whose page this
+        // is. Not for a baby still "Arriving soon".
+        let born = birthDate.flatMap { ChildAge.days(birthDate: $0, on: stats.last?.day ?? .now, calendar: calendar) < 0 ? nil : $0 }
+            .map { "Born " + $0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: calendar.timeZone)) }
+        let covered = "Log for \(stats.first.map { date($0.day) } ?? "") to \(stats.last.map { date($0.day) } ?? "")"
+        period = [born, covered].compactMap { $0 }.joined(separator: " · ")
         // A name can hold a slash, which would point the file at a folder that isn't there.
         fileName = babyName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-") + "-week.pdf"
 
@@ -50,16 +55,18 @@ struct ReportContent: Equatable {
         }
         let remarks = [
             stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil,
+            typical.sleepNote,
             // A night from 9 PM is three hours of the first day's sleep and nine of its longest.
             stats.contains { $0.longestSleep > $0.summary.sleepSeconds } ? "Sleep is what fell on that day. Longest is a whole stretch, on the day it began, so it can be more." : nil,
         ].compactMap { $0 }
         footnote = remarks.isEmpty ? nil : remarks.joined(separator: " ")
 
-        func hasNote(_ entry: LogEntry) -> Bool { !(entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        func note(_ entry: LogEntry) -> String { (entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        func hasNote(_ entry: LogEntry) -> Bool { !note(entry).isEmpty }
         /// With what a parent wrote next to it, often the reason for the visit.
         func text(_ entry: LogEntry, _ details: [String] = []) -> String {
-            let note = entry.kind != .note && hasNote(entry) ? [(entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)] : []
-            return ([entry.title(unit: unit)] + details + note).joined(separator: " · ")
+            let notes = entry.kind != .note && hasNote(entry) ? [note(entry)] : []
+            return ([entry.title(unit: unit)] + details + notes).joined(separator: " · ")
         }
 
         /// Newest first, and honest about what didn't fit.
@@ -79,6 +86,15 @@ struct ReportContent: Equatable {
         // about whoever pumped, not about her, so it stays in Mina.
         let elsewhere: Set<EntryKind> = [.note, .solid, .medicine, .temperature, .growth, .checkup, .vaccine, .pumping, .stash]
         let asides = entries.filter { hasNote($0) && !elsewhere.contains($0.kind) && ($0.kind != .milestone || ticked.contains($0.label ?? "")) }
+        // Ticked or typed on both phones before they synced, a visit is two entries.
+        // One on the schedule comes once, whatever the day; a "Weight check" of
+        // another day is another one.
+        let visits = entries.filter { $0.kind == .checkup || $0.kind == .vaccine }
+        func copies(_ visit: LogEntry) -> [LogEntry] {
+            guard let label = visit.label, !label.isEmpty, let day = visit.startedAt else { return [visit] }
+            let isScheduled = CareSchedule.items.contains { $0.kind == visit.kind && $0.title == label }
+            return visits.filter { $0.kind == visit.kind && $0.label == label && (isScheduled || $0.startedAt.map { calendar.isDate($0, inSameDayAs: day) } ?? false) }
+        }
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
             section("Growth", growth, limit: 10, footnote: "Percentiles use WHO girls' standards and are not a diagnosis.") { entry in
@@ -91,7 +107,11 @@ struct ReportContent: Equatable {
                 return "\(moment(entry)): \(text(entry, allergens.isEmpty ? [] : [allergens.joined(separator: ", ")]))"
             },
             section("Medicine and temperature\(since)", entries.filter { $0.kind == .medicine || $0.kind == .temperature }, limit: 20) { "\(moment($0)): \(text($0))" },
-            section("Checkups and vaccines\(since)", entries.filter { $0.kind == .checkup || $0.kind == .vaccine }, limit: 20) { "\(date($0.startedAt)): \(text($0))" },
+            section("Checkups and vaccines\(since)", visits.filter { copies($0).last === $0 }, limit: 20) { visit in
+                // Newest first, so the earliest is the last, and its note comes first.
+                let written = copies(visit).reversed().map(note).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+                return "\(date(visit.startedAt)): \(([visit.title(unit: unit)] + written).joined(separator: " · "))"
+            },
             section("Notes and milestones\(since)", notes, limit: 15) { "\(date($0.startedAt)): \(text($0))" },
             section("Notes on feeds, diapers, sleep and the rest\(since)", asides, limit: 15) { "\(moment($0)): \(text($0))" },
         ].compactMap { $0 }

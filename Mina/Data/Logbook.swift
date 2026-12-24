@@ -425,7 +425,8 @@ final class Logbook: @unchecked Sendable {
                 ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
             }
         }
-        let timers = ends.compactMap { TimerSnapshot($0.0) }
+        // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
+        let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
