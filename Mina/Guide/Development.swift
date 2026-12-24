@@ -262,9 +262,9 @@ enum Development {
                       ("Gilkerson et al., Pediatrics 2018", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6192025/")]
         ),
         Note(
-            id: "parentese", title: "That sing-song voice helps", months: 0...18, evidence: .trial,
-            found: "Speaking slowly, in a higher voice with stretched-out sounds, is called parentese. In a trial with 71 families, some parents were coached on using it when their babies were 6, 10 and 14 months old. They took more turns talking with their babies, whose language was further along at 18 months.",
-            howSure: "It was a small trial, in homes where only English was spoken. The coaching may have changed other things parents did too.",
+            id: "parentese", title: "Use a sing-song voice", months: 0...18, evidence: .trial,
+            found: "Speaking slowly, in a higher voice with stretched-out sounds, is called parentese. In a trial with 71 families, some parents were coached on using it and on taking turns, when their babies were 6, 10 and 14 months old. They did more of both, and their babies were saying more words at 18 months.",
+            howSure: "It was a small trial, in homes where only English was spoken. The coaching covered more than the voice, so the voice alone may not be what helped.",
             tryThis: "Slow down, let your voice rise and fall, and pause so she can answer.",
             sources: [("Ferjan Ramírez et al., PNAS 2020", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7035517/")]
         ),
@@ -309,7 +309,7 @@ enum Development {
         ),
         Note(
             id: "allergens", title: "Don't put off peanut and egg", months: 4...12, evidence: .trial,
-            found: "A trial followed 640 babies with severe eczema, egg allergy or both. Among those with a negative skin test, 1.9% of the babies who ate peanut regularly were allergic at age 5, against 13.7% of those who avoided it. The AAP says waiting longer can raise the chance of an allergy.",
+            found: "A trial followed 640 babies with severe eczema, egg allergy or both. Among those with a negative skin test, 1.9% of those assigned to eat peanut regularly were allergic at age 5, against 13.7% of those assigned to avoid it. The AAP says waiting longer can raise the chance of an allergy.",
             howSure: "The trial was large, but only included babies at high risk. For other babies, this is expert advice.",
             tryThis: "Wait until she's ready for solids, usually around 6 months, and has managed a few first foods. Then thin a little smooth peanut butter into cereal, fruit or yogurt. Never give whole nuts. Offer one new food at a time, at least a day apart. If she gets a rash, vomiting or diarrhea, stop that food and call her clinician. Trouble breathing needs urgent medical help. If she has severe eczema or has ever reacted to a food, ask her clinician first, ideally by the 4-month visit.",
             sources: [("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
