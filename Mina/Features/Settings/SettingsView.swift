@@ -388,6 +388,7 @@ struct AddBabySheet: View {
     @State private var name = ""
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
     @State private var error: String?
+    @State private var added = false
 
     var body: some View {
         NavigationStack {
@@ -405,11 +406,16 @@ struct AddBabySheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
+                        guard !added else { return }
                         do {
                             let baby = try Logbook.shared.createBaby(name: name.trimmingCharacters(in: .whitespaces), birthDate: birthDate, in: context)
+                            added = true
                             Prefs.selectedBabyID = baby.id
                             dismiss()
-                        } catch { self.error = error.localizedDescription }
+                        } catch {
+                            context.rollback()
+                            self.error = error.localizedDescription
+                        }
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
