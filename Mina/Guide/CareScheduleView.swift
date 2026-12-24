@@ -21,7 +21,7 @@ struct CareScheduleView: View {
         ScrollViewReader { proxy in
             List {
                 Section {
-                    Text("A planning checklist based on U.S. CDC and AAP schedules. Timing and needed doses vary; confirm every item with her clinician.")
+                    Text("A planning checklist based on the American Academy of Pediatrics' schedule. The CDC's can differ, and not every vaccine is named here. Timing and needed doses vary; confirm every item with her clinician.")
                         .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(CareSchedule.items) { item in
