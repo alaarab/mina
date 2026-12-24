@@ -26,6 +26,7 @@ struct FeedAlarmSlot {
         case ringsAt = "feedAlarmRingsAt"
         case isBackup = "feedAlarmIsBackup"        // for a feed due in the partner's shift
         case turn = "feedAlarmTurn"                // whose that feed was at the last look
+        case hands = "feedAlarmHands"              // what decided that
         case dismissedAt = "feedAlarmDismissedAt"  // stopped, and no feed logged since
         case isStopped = "feedAlarmIsStopped"      // the last one; a backup may have been set after it
     }
@@ -109,17 +110,20 @@ struct FeedAlarmSlot {
         let armed = FeedAlarmPlan.Armed(
             feed: armedFor,
             entry: value(.entry) as? String,
-            // 1.1.1 and earlier didn't store the time; it was this feed's.
-            ringsAt: ringsAt ?? need.due,
+            // 1.1.1 and earlier didn't store the time; it was this feed's, unless it
+            // was stopped.
+            ringsAt: ringsAt ?? (isStopped ? nil : need.due),
             isScheduled: isScheduled,
             isBackup: value(.isBackup) as? Bool ?? false,
             turn: (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)),
+            hands: value(.hands) as? String,
             isDismissed: isStopped)
         if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
         let turn = FeedAlarmPlan.turn(for: need, armed: armed, now: now)
         let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
         if step == .keep {
             if armed.turn != turn { set(turn?.rawValue, for: .turn) }
+            if armed.hands != need.hands { set(need.hands, for: .hands) }
             return
         }
         if let alarmID { system.cancel(alarmID) }
@@ -142,6 +146,7 @@ struct FeedAlarmSlot {
         set(need.feed, for: .armedFor)
         set(need.entry, for: .entry)
         set(turn?.rawValue, for: .turn)
+        set(need.hands, for: .hands)
         set(false, for: .isStopped)
     }
 

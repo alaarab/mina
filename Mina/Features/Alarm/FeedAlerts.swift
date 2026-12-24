@@ -107,6 +107,7 @@ enum FeedAlerts {
         outlook.babyName = baby.displayName
         outlook.alarm.feed = feeds.first
         outlook.alarm.entry = recent.first?.id?.uuidString
+        outlook.alarm.hands = Shifts.hands(for: baby)
         let onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
         let loggedHere = recent.first?.isFromPartner == false
         let loggedAt = recent.first?.createdAt ?? feeds.first ?? .distantPast

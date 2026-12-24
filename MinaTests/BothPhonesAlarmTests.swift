@@ -201,6 +201,80 @@ final class BothPhonesAlarmTests: XCTestCase {
         }
     }
 
+    /// A few minutes either way can make it a feed of the other's shift. Nobody
+    /// handed anything over, and the parent it woke is still the one it woke.
+    func testATimeCorrectedAcrossTheHandoverDoesNotRingAgain() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            // Fed at 10:55 PM it comes due in Ala's shift, and at 11:03 in Kiley's.
+            for (logged, corrected, isKileysShift) in [((22, 55), (23, 3), true), ((22, 55), (23, 3), false), ((23, 3), (22, 55), true)] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(19, 55))
+                if !isKileysShift {
+                    let block = ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)
+                    for phone in [alas!, kileys!] { phone.baby.shiftsJSON = String(data: try JSONEncoder().encode([block]), encoding: .utf8) }
+                }
+                let first = yesterday(logged.0, logged.1), second = yesterday(corrected.0, corrected.1)
+                let (woken, other): (Phone, Phone) = first < second ? (alas, kileys) : (kileys, alas)
+                let id = try await alas.bottle(first, at: yesterday(23, 5))
+                try await kileys.hears(from: alas, at: yesterday(23, 6))
+                try await woken.stop(first.addingTimeInterval(3 * 3600 + 60))
+                for (minute, fed) in [(10, second), (20, first), (30, second)] {
+                    try await other.correct(id, to: fed, at: at(2, minute))
+                    try await woken.hears(from: other, at: at(2, minute + 1))
+                }
+                woken.pass(at(4, 0))
+                XCTAssertEqual(woken.rang.map(Format.time), [Format.time(first.addingTimeInterval(3 * 3600))], "\(kind), \(woken.name)'s, \(isKileysShift ? "Kiley" : "nobody") on after 2")
+            }
+        }
+    }
+
+    /// Fed earlier than was logged, or later but still due by the time it rang:
+    /// the parent it woke has seen to that already.
+    func testAStoppedAlarmRingsAgainOnlyIfSheWasNotDueYet() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for scheduled in [true, false] {
+                try startTheNight(kind, scheduled: scheduled)
+                var id = try await alas.bottle(at(0, 30), at: at(0, 40))
+                try await kileys.hears(from: alas, at: at(0, 41))
+                try await kileys.stop(at(3, 31))
+                try await alas.correct(id, to: at(0, 5), at: at(3, 50))
+                try await kileys.hears(from: alas, at: at(3, 51))
+                try await alas.bottle(at(0, 33), at: at(4, 0))
+                try await kileys.hears(from: alas, at: at(4, 1))
+                XCTAssertEqual(minutes(kileys, until: at(6, 0)), rings((3, 30)), "\(kind), \(scheduled): fed earlier")
+
+                // The backup comes at 4:35, when she has been due since 4:26.
+                try startTheNight(kind, scheduled: scheduled)
+                try await alas.takeOver(at(3, 23))
+                id = try await alas.bottle(at(0, 30), at: at(3, 35))
+                try await alas.handOff(at(4, 5))
+                try await alas.stop(at(4, 36))
+                try await alas.correct(id, to: at(1, 26), at: at(4, 49))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((4, 35)), "\(kind), \(scheduled): fed later")
+
+                // Kiley fed her as well, and iCloud only says so now. A feed that
+                // comes due after that rings.
+                try await kileys.bottle(at(1, 30), at: at(1, 40))
+                try await alas.hears(from: kileys, at: at(5, 0))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((4, 35)), "\(kind), \(scheduled): fed by Kiley")
+                try await alas.bottle(at(5, 10), at: at(5, 20))
+                XCTAssertEqual(minutes(alas, until: at(9, 0)).count, 2, "\(kind), \(scheduled): fed again")
+            }
+        }
+    }
+
+    func testATimeCorrectedAcrossTheHandoverLeavesTheSnooze() async throws {
+        let id = try await alas.bottle(yesterday(22, 55), at: yesterday(23, 0))
+        try await kileys.hears(from: alas, at: yesterday(23, 1))
+        alas.pass(at(1, 55))
+        alas.snooze(at(1, 56))
+        try await kileys.correct(id, to: yesterday(23, 3), at: at(1, 58))
+        try await alas.hears(from: kileys, at: at(1, 59))
+        alas.pass(at(4, 0))
+        XCTAssertEqual(alas.rang, [at(1, 55)])
+        XCTAssertEqual(alas.rangAfterSnooze, [at(2, 6)])
+    }
+
     /// Corrected before it rang, to a time that has already gone by.
     func testACorrectedTimeThatHasPassedRingsSoon() async throws {
         try startTheNight(scheduled: false)

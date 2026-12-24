@@ -302,6 +302,18 @@ final class ChangedHandsTests: XCTestCase {
         XCTAssertEqual(Prefs.defaults.string(forKey: "feedAlarmID"), old.uuidString)
     }
 
+    /// 1.1.1 wrote down that an alarm was stopped, but not when it had rung.
+    func testAnAlarmStoppedBeforeTheUpdateLetsTheNextFeedRing() async throws {
+        try bottle(at(0, 30))
+        Prefs.defaults.set(at(0, 30), forKey: "feedAlarmArmedForFeed")
+        Prefs.defaults.set(at(3, 31), forKey: "feedAlarmDismissedAt")
+        let stopped = try await refresh(at(3, 32))
+        XCTAssertEqual(stopped, [])
+        try bottle(at(3, 40))
+        let next = try await refresh(at(3, 45))
+        XCTAssertEqual(next, [at(6, 40)])
+    }
+
     // MARK: Phones with only the reminder
 
     private func request(_ now: Date) throws -> UNNotificationRequest? {
