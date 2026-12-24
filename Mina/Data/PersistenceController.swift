@@ -41,8 +41,11 @@ final class PersistenceController: ObservableObject {
             files = [URL(fileURLWithPath: "/dev/null")]
         } else {
             let directory = folder ?? Self.storeDirectory()
-            if folder == nil { Self.moveLegacyStores(into: directory) }
             files = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
+            if folder == nil {
+                Self.moveLegacyStores(into: directory)
+                Prefs.startUnits(newInstall: !FileManager.default.fileExists(atPath: files[0].path))
+            }
         }
         container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
         container.persistentStoreDescriptions = files.map(describe)
