@@ -52,6 +52,10 @@ struct SettingsView: View {
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
     @State private var saveError: String?
+    @State private var mergeOffer: MergeOffer?
+    /// How it went, or why not here.
+    @State private var mergeMessage: String?
+    @State private var mergeTitle = ""
 
     private let persistence = PersistenceController.shared
 
@@ -97,6 +101,13 @@ struct SettingsView: View {
             }
             .errorAlert($sharing.error, title: "Sharing problem")
             .errorAlert($saveError)
+            .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
+                Button("Merge into the shared log") { merge(offer) }
+                Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
+            } message: { offer in
+                Text(offer.question(entries: Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
+            }
+            .errorAlert($mergeMessage, title: mergeTitle)
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -138,6 +149,9 @@ struct SettingsView: View {
                 .onChange(of: baby.birthDate) { _, value in
                     if let value, value != birthDate { birthDate = value }
                 }
+            if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
+                Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.local.displayName)", systemImage: "arrow.triangle.merge") }
+            }
             Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
         }
     }
@@ -406,6 +420,26 @@ struct SettingsView: View {
         return true
     }
 
+    private func askToMerge(_ offer: MergeOffer) {
+        if offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) {
+            mergeTitle = "Merge on your partner's phone"
+            mergeMessage = MergeOffer.partnersTurn
+        } else {
+            mergeOffer = offer
+        }
+    }
+
+    private func merge(_ offer: MergeOffer) {
+        do {
+            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            mergeTitle = "Merged"
+            mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
+        } catch {
+            mergeTitle = "Couldn't merge"
+            mergeMessage = error.localizedDescription
+        }
+    }
+
     private func presentShare() {
         preparingShare = true
         Task { await sharing.present(for: baby); preparingShare = false }
@@ -465,6 +499,12 @@ struct SettingsView: View {
     }
 }
 
+extension ShareManager {
+    /// Whether somebody else has joined the log this phone shared.
+    func partnerIsOn(_ log: Baby) -> Bool {
+        participants(of: existingShare(for: log)).contains { !$0.isOwner && $0.accepted }
+    }
+}
 
 // MARK: Another baby
 
