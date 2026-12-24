@@ -490,15 +490,18 @@ struct EntryEditor: View {
         _opened = State(initialValue: draft)
         let amount = Prefs.unit.display(ml: abs(draft.amountML))
         _amountDisplay = State(initialValue: amount)
-        latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        // Read once: a session that ends a moment after `latest` has to start
+        // a moment earlier, and would look corrected.
+        let now = Date.now
+        latest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
-        let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
+        let length = max(0, (draft.endedAt ?? (running ? now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
         _minutes = State(initialValue: minutes)
         _original = State(initialValue: (minutes: minutes, length: length, running: running, amount: amount))
         _ongoing = State(initialValue: running)
-        _endedAt = State(initialValue: draft.endedAt ?? .now)
+        _endedAt = State(initialValue: draft.endedAt ?? now)
         _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
         _temperature = State(initialValue: EntryInput.reading(celsius: draft.temperatureC, imperial: Prefs.bodyUnit.isImperial))
         _stashAdding = State(initialValue: draft.amountML >= 0)

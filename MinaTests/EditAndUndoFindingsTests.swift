@@ -61,6 +61,23 @@ final class EditAndUndoFindingsTests: XCTestCase {
         }
     }
 
+    /// Stopping a timer in the editor without touching its start. The editor
+    /// reads the clock twice, so `start` comes out a few microseconds early,
+    /// counts as corrected, and replaces the start the partner corrected.
+    func testStoppingInTheEditorKeepsAStartThePartnerCorrected() throws {
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        let opened = EntryDraft(entry: entry)
+        entry.startedAt = at(-10)
+        entry.label = EntryInput.sideLog(entry.label ?? "", start: at(-10), side: nil)
+        try context.save()
+        // `EntryEditor.init`: `latest` first, `length` a moment later.
+        let latest = at(20), length = at(20).addingTimeInterval(0.000005).timeIntervalSince(start)
+        var edited = opened
+        edited.startedAt = EntryInput.finishedStart(opened.startedAt, length: length, now: latest)
+        try logbook.update(entry, from: opened, to: edited, stopNursingAt: edited.startedAt.addingTimeInterval(length), in: context)
+        XCTAssertEqual(try XCTUnwrap(entry.startedAt).timeIntervalSince(at(-10)), 0, accuracy: 1)
+    }
+
     // MARK: Attacks that found nothing, to be sure of it
 
     func testANoteOnASleepThePartnerReopenedLeavesHerAsleep() throws {

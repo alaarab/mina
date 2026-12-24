@@ -89,7 +89,10 @@ extension EntryDraft {
         func take<Value: Equatable>(_ field: WritableKeyPath<EntryDraft, Value>) {
             if self[keyPath: field] != opened[keyPath: field] { result[keyPath: field] = self[keyPath: field] }
         }
-        take(\.startedAt)
+        // Counting back from now and forth again can miss by a microsecond,
+        // which nobody typed.
+        let moved = abs(startedAt.timeIntervalSince(opened.startedAt)) >= 0.001
+        if moved { result.startedAt = startedAt }
         take(\.amountML)
         take(\.side)
         take(\.diaper)
@@ -125,7 +128,7 @@ extension EntryDraft {
 
         // A timer keeps its side log in the label while it runs, and may have
         // switched, stopped or been set running again since.
-        let corrected = side != opened.side, isEdited = corrected || startedAt != opened.startedAt
+        let corrected = side != opened.side, isEdited = corrected || moved
         if kind == .nursing, now.endedAt == nil, result.endedAt == nil, isEdited {
             if now.side == .both { result.side = .both }
             result.label = EntryInput.sideLog(now.label, start: result.startedAt, side: corrected && side != .both ? side?.rawValue : nil)
