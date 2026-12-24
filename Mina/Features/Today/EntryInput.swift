@@ -209,6 +209,13 @@ struct GrowthInput: Equatable {
         return Measure.weight(grams: grams, unit: unit).map { "\(VolumeUnit.trim(fields.ounces)) oz is \($0)." }
     }
 
+    /// Pounds that may be kilograms: "3.25 lb is 1.47 kg." Nobody types
+    /// kilograms into both fields.
+    func poundsInKilograms(birthDate: Date?, on date: Date, calendar: Calendar = .current) -> String? {
+        guard fields.ounces == 0 else { return nil }
+        return Quantity.pounds.inOtherUnit(fields.pounds, opened: shown.pounds, birthDate: birthDate, on: date, calendar: calendar)
+    }
+
     /// Nothing measured: not an entry yet.
     var isEmpty: Bool { grams <= 0 && lengthCM <= 0 && headCM <= 0 }
 

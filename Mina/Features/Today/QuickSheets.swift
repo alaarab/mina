@@ -27,22 +27,28 @@ enum QuickSheet: Identifiable {
 
 struct BottleSheet: View {
     let unit: VolumeUnit
+    let birthDate: Date?
     let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var amount: Double
+    /// The last bottle, which is what the sheet opens with.
+    @State private var opened: Double
     @State private var when = Date.now
     @State private var note = ""
     @State private var saved = false
     @State private var error: String?
 
-    init(unit: VolumeUnit, onSave: @escaping (EntryDraft) throws -> Void) {
+    init(unit: VolumeUnit, birthDate: Date?, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
+        self.birthDate = birthDate
         self.onSave = onSave
         let last = unit.display(ml: Prefs.lastBottleML)
         // 600 ml is a little over 20 oz, once the units were changed.
-        _amount = State(initialValue: min((last / unit.step).rounded() * unit.step, unit.maximum))
+        let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
+        _amount = State(initialValue: amount)
+        _opened = State(initialValue: amount)
     }
 
     var body: some View {
@@ -63,7 +69,7 @@ struct BottleSheet: View {
                 }
                 .padding(.top, 12)
 
-                LimitNotice(text: milk.problem(amount)).multilineTextAlignment(.center)
+                LimitNotice(text: milk.problem(amount) ?? milk.inOtherUnit(amount, opened: opened, birthDate: birthDate, on: when)).multilineTextAlignment(.center)
 
                 ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
@@ -377,7 +383,8 @@ struct LimitNotice: View {
                 .font(.mina(.footnote))
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(Spoken.text(text))
+                // "48 in is 122 cm" would be read as the word "in".
+                .accessibilityLabel(Spoken.text(text.replacingOccurrences(of: #"(\d) in\b"#, with: "$1 inches", options: .regularExpression)))
         }
     }
 }
@@ -555,7 +562,8 @@ struct EntryEditor: View {
                             Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                             Stepper("Amount", value: $amountDisplay, in: amount.steps(from: amountDisplay), step: amount.step).labelsHidden()
                         }
-                        LimitNotice(text: amount.problem(amountDisplay, opened: original.amount))
+                        LimitNotice(text: amount.problem(amountDisplay, opened: original.amount)
+                            ?? amount.inOtherUnit(amountDisplay, opened: original.amount, birthDate: entry.baby?.birthDate, on: start))
                         ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
@@ -626,7 +634,7 @@ struct EntryEditor: View {
                 case .medicine:
                     Section("Medicine") { TextField("Name and dose", text: $draft.label) }
                 case .growth:
-                    GrowthFields(growth: $growth)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature)
                 case .milestone:

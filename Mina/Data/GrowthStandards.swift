@@ -28,11 +28,7 @@ enum GrowthStandards {
     }
 
     static func results(for entry: LogEntry, birthDate: Date?, calendar: Calendar = .current) -> [Result] {
-        guard let birthDate, let measuredAt = entry.startedAt else { return [] }
-        // Calendar anniversaries preserve the exact 24-month boundary,
-        // including birthdays spanning a leap day. Future birthdays have no percentile.
-        guard let months = ChildAge.months(birthDate: birthDate, on: measuredAt, calendar: calendar), months <= 24 else { return [] }
-        let days = ChildAge.days(birthDate: birthDate, on: measuredAt, calendar: calendar)
+        guard let measuredAt = entry.startedAt, let (days, months) = age(birthDate: birthDate, on: measuredAt, calendar: calendar) else { return [] }
         var output: [Result] = []
         if entry.weightGrams > 0, let p = percentile(value: entry.weightGrams / 1000, ageDays: days, ageMonths: months, kind: .weight) {
             output.append(.init(kind: .weight, percentile: p))
@@ -46,29 +42,54 @@ enum GrowthStandards {
         return output
     }
 
+    /// Nil without a birthday, before it, and past the charts.
+    private static func age(birthDate: Date?, on date: Date, calendar: Calendar) -> (days: Int, months: Double)? {
+        // Calendar anniversaries preserve the exact 24-month boundary,
+        // including birthdays spanning a leap day. Future birthdays have no percentile.
+        guard let birthDate, let months = ChildAge.months(birthDate: birthDate, on: date, calendar: calendar), months <= 24 else { return nil }
+        return (ChildAge.days(birthDate: birthDate, on: date, calendar: calendar), months)
+    }
+
+    /// Whether a number is far off the chart for her age that day, and well on it
+    /// read in the other unit. Far off is past 3 standard deviations from the
+    /// median and well on it is within 2, the outer and inner lines of WHO's own
+    /// charts. A number within 2, read off in the other unit, is more than 3.2 off
+    /// at any age: every one of those is found, and nothing from the 3rd to the
+    /// 97th percentile is ever taken for the other unit. In kg or cm.
+    static func fits(_ other: Double, butNot typed: Double, kind: MeasureKind, birthDate: Date?, on date: Date, calendar: Calendar = .current) -> Bool {
+        guard typed > 0, other > 0, let (days, months) = age(birthDate: birthDate, on: date, calendar: calendar),
+              let chart = row(ageDays: days, ageMonths: months, kind: kind) else { return false }
+        return abs(deviation(typed, at: chart)) > 3 && abs(deviation(other, at: chart)) <= 2
+    }
+
     /// WHO counts a month as 30.4375 days.
     static func percentile(value: Double, ageMonths: Double, kind: MeasureKind) -> Double? {
         percentile(value: value, ageDays: Int((ageMonths * 30.4375).rounded()), ageMonths: ageMonths, kind: kind)
     }
 
+    static func percentile(value: Double, ageDays: Int, ageMonths: Double, kind: MeasureKind) -> Double? {
+        guard value > 0, let chart = row(ageDays: ageDays, ageMonths: ageMonths, kind: kind) else { return nil }
+        return min(99.9, max(0.1, normalCDF(deviation(value, at: chart)) * 100))
+    }
+
     /// She changes too fast at first for a line from one month to the next: a
     /// newborn loses weight before she gains, so at one week it put an exactly
     /// average girl at the 41st percentile.
-    static func percentile(value: Double, ageDays: Int, ageMonths: Double, kind: MeasureKind) -> Double? {
+    private static func row(ageDays: Int, ageMonths: Double, kind: MeasureKind) -> LMS? {
         let byWeek: [LMS], byMonth: [LMS]
         switch kind {
         case .weight: byWeek = weightByWeek; byMonth = weight
         case .length: byWeek = lengthByWeek; byMonth = length
         case .head: byWeek = headByWeek; byMonth = head
         }
-        guard value > 0, ageDays >= 0, ageMonths >= 0, ageMonths <= Double(byMonth.count - 1) else { return nil }
+        guard ageDays >= 0, ageMonths >= 0, ageMonths <= Double(byMonth.count - 1) else { return nil }
         let lastDay = (byWeek.count - 1) * 7
-        if ageDays <= lastDay { return percentile(value: value, at: between(byWeek, Double(ageDays) / 7)) }
-        guard ageMonths < 4 else { return percentile(value: value, at: between(byMonth, ageMonths)) }
+        if ageDays <= lastDay { return between(byWeek, Double(ageDays) / 7) }
+        guard ageMonths < 4 else { return between(byMonth, ageMonths) }
         // Week 13 is month 3, give or take a day depending on the birthday. Going
         // on from week 13 itself keeps that day from showing as a jump.
         let gone = Double(ageDays - lastDay), left = (4 - ageMonths) * 30.4375
-        return percentile(value: value, at: mix(byWeek[byWeek.count - 1], byMonth[4], gone / (gone + left)))
+        return mix(byWeek[byWeek.count - 1], byMonth[4], gone / (gone + left))
     }
 
     /// The row at a place between two rows of a table.
@@ -81,10 +102,10 @@ enum GrowthStandards {
         LMS(l: a.l + (b.l - a.l) * fraction, m: a.m + (b.m - a.m) * fraction, s: a.s + (b.s - a.s) * fraction)
     }
 
-    private static func percentile(value: Double, at row: LMS) -> Double {
+    /// How many standard deviations a value is from the median.
+    private static func deviation(_ value: Double, at row: LMS) -> Double {
         let (l, m, s) = (row.l, row.m, row.s)
-        let z = abs(l) < 0.000_001 ? log(value / m) / s : (pow(value / m, l) - 1) / (l * s)
-        return min(99.9, max(0.1, normalCDF(z) * 100))
+        return abs(l) < 0.000_001 ? log(value / m) / s : (pow(value / m, l) - 1) / (l * s)
     }
 
     /// Abramowitz-Stegun normal CDF approximation; error is below 0.00008,
