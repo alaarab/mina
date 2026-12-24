@@ -403,16 +403,22 @@ final class Logbook: @unchecked Sendable {
     /// Sets the end and turns the raw side log into "left 8m · right 6m". The
     /// side she finished on goes last: `lastSide(of:)` has nothing else to go by.
     private func finishNursing(_ entry: LogEntry, at date: Date) {
-        let log = Self.sideLog(of: entry)
-        let end = max(date, entry.startedAt ?? date)
-        var totals: [NursingSide: TimeInterval] = [:]
+        var log = Self.sideLog(of: entry)
+        let start = entry.startedAt ?? date, end = max(date, start)
+        if !log.isEmpty { log[0].since = start }
+        var totals: [NursingSide: TimeInterval] = [:], last: NursingSide?
         for (index, segment) in log.enumerated() {
-            let until = index + 1 < log.count ? log[index + 1].since : end
-            totals[segment.side, default: 0] += max(0, until.timeIntervalSince(segment.since))
+            let next = index + 1 < log.count ? log[index + 1].since : nil
+            // An end set by hand can come before the last switch, and a corrected
+            // start after the first. She was never on that side in this session.
+            guard segment.since <= end, next.map({ $0 > start }) ?? true else { continue }
+            totals[segment.side, default: 0] += min(next ?? end, end).timeIntervalSince(max(segment.since, start))
+            last = segment.side
         }
         entry.endedAt = end
-        let order: [NursingSide] = log.last?.side == .left ? [.right, .left] : [.left, .right]
-        entry.label = end == entry.startedAt || log.isEmpty ? nil
+        if entry.side == .both, totals.count == 1 { entry.side = last }
+        let order: [NursingSide] = last == .left ? [.right, .left] : [.left, .right]
+        entry.label = end == start || log.isEmpty ? nil
             : order.compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
     }
 

@@ -74,12 +74,12 @@ struct DeletedEntry {
 /// The timers a "Woke up" or "Done" is about to stop. It ends whatever the
 /// other phone left open as well as the one on screen, so this takes them all.
 struct StoppedTimers {
-    fileprivate let timers: [(entry: LogEntry, label: String?)]
+    fileprivate let timers: [(entry: LogEntry, side: NursingSide?, label: String?)]
 
     init(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, kind.rawValue)
-        timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.label) }
+        timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.side, $0.label) }
     }
 }
 
@@ -96,13 +96,14 @@ extension Logbook {
     }
 
     /// Sets timers that were stopped by mistake running again, as if they never
-    /// stopped. Only the end and the side log go back: a note the partner has
+    /// stopped. Only the end, the side and its log go back: a note the partner has
     /// added since stays.
     func resume(_ stopped: StoppedTimers, for baby: Baby, in context: NSManagedObjectContext) throws {
         let timers = stopped.timers.filter { $0.entry.managedObjectContext != nil && $0.entry.endedAt != nil }
         guard !timers.isEmpty else { return }
-        for (entry, label) in timers {
+        for (entry, side, label) in timers {
             entry.endedAt = nil
+            entry.side = side
             entry.label = label
         }
         try Self.commit(context)
