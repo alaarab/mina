@@ -94,13 +94,13 @@ final class AgeCoreTests: XCTestCase {
     func testOlderFeedPredictionsNeedLogEvidenceAndNapEstimateStops() throws {
         let now = Date(timeIntervalSince1970: 1_780_000_000)
         let toddler = Guidance.stage(forAgeDays: 800)
-        XCTAssertNil(Predictor.nextFeed(feedTimes: [now], stage: toddler))
+        XCTAssertNil(Predictor.nextFeed(feedTimes: [now], stage: toddler, now: now))
         let times = [0.0, 3, 6, 9].map { now.addingTimeInterval(-$0 * 3600) }
-        XCTAssertEqual(Predictor.nextFeed(feedTimes: times, stage: toddler)?.interval, 3 * 3600)
-        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 800, stage: toddler))
-        XCTAssertNotNil(Predictor.nextNap(lastWake: now, ageDays: 182))
-        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 183))
+        XCTAssertEqual(Predictor.nextFeed(feedTimes: times, stage: toddler, now: now)?.interval, 3 * 3600)
+        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 800, now: now, stage: toddler))
+        XCTAssertNotNil(Predictor.nextNap(lastWake: now, ageDays: 182, now: now))
+        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 183, now: now))
         // A short February can put the calendar six-month boundary before day 183.
-        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 181, stage: Guidance.stage(forAgeDays: 183)))
+        XCTAssertNil(Predictor.nextNap(lastWake: now, ageDays: 181, now: now, stage: Guidance.stage(forAgeDays: 183)))
     }
 }

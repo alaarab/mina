@@ -297,7 +297,7 @@ final class PredictorTests: XCTestCase {
         XCTAssertEqual(Predictor.nextNap(lastWake: wake, ageDays: 40, now: wake)?.expectedAt, wake.addingTimeInterval(75 * 60))
         XCTAssertNil(Predictor.nextNap(lastWake: nil, ageDays: 40))
         XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(35 * 60), now: wake), "in 35m")
-        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "20m ago")
+        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "was expected 20m ago")
     }
 }
 
