@@ -1,8 +1,8 @@
 // Compiled only by scripts/test-age-core.py, in place of the Apple frameworks
-// that Mina's log maths touches in passing (a row's colour, a fetch request it
-// never runs). Just enough for the real sources to type-check: nothing here
-// stores, fetches, schedules or draws, so a test that needs any of that belongs
-// in the simulator run.
+// that Mina's log touches in passing (a row's colour, a widget to reload). Just
+// enough for the real sources to type-check: nothing here schedules or draws, so
+// a test that needs that belongs in the simulator run. Storing and fetching are
+// in coredata-standin.swift.
 import Foundation
 
 // MARK: SwiftUI
@@ -22,54 +22,39 @@ struct AppStorage<Value> {
     init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) { self.wrappedValue = wrappedValue }
 }
 
-// MARK: Core Data
+// MARK: The app's own, as far as the log's code calls it
 
-open class NSManagedObject: NSObject {
-    public init(entity: NSEntityDescription, insertInto context: NSManagedObjectContext?) {}
+/// Its setup is all store files and CloudKit; the script adds the methods that aren't.
+final class PersistenceController {
+    static let shared = PersistenceController(inMemory: true)
+    static let isExtension = false
+    let container = NSPersistentCloudKitContainer()
+    let loadError: Error? = nil
+    let sharedStore: NSPersistentStore? = nil
+    var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
+    init(inMemory: Bool) {}
+    func newBackgroundContext() -> NSManagedObjectContext { container.newBackgroundContext() }
 }
 
-public final class NSManagedObjectContext { func save() throws {} }
+@MainActor final class WatchBridge { static let shared = WatchBridge() }
 
-public class NSPropertyDescription { var name = ""; var isOptional = false }
+enum EntryIndex { static func refresh() {} }
+enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { fatalError("photos need the simulator") } }
 
-public final class NSEntityDescription: NSPropertyDescription {
-    var managedObjectClassName = ""
-    var properties: [NSPropertyDescription] = []
-}
+// MARK: WidgetKit and App Intents
 
-enum NSAttributeType { case UUIDAttributeType, stringAttributeType, dateAttributeType, doubleAttributeType, binaryDataAttributeType }
+enum LogNursingIntent {}
+enum UndoLastEntryIntent {}
 
-final class NSAttributeDescription: NSPropertyDescription {
-    var attributeType = NSAttributeType.stringAttributeType
-    var defaultValue: Any?
-    var allowsExternalBinaryDataStorage = false
-}
+final class WidgetCenter { static let shared = WidgetCenter(); func reloadAllTimelines() {} }
+final class ControlCenter { static let shared = ControlCenter(); func reloadAllControls() {} }
 
-enum NSDeleteRule { case cascadeDeleteRule, nullifyDeleteRule }
-
-final class NSRelationshipDescription: NSPropertyDescription {
-    var destinationEntity: NSEntityDescription?
-    var inverseRelationship: NSRelationshipDescription?
-    var minCount = 0, maxCount = 0
-    var deleteRule = NSDeleteRule.nullifyDeleteRule
-}
-
-final class NSManagedObjectModel {
-    var entities: [NSEntityDescription] = []
-    var entitiesByName: [String: NSEntityDescription] { Dictionary(uniqueKeysWithValues: entities.map { ($0.name, $0) }) }
-}
-
-class NSPredicate { init(format: String, _ arguments: Any...) {} }
-final class NSCompoundPredicate: NSPredicate { init(andPredicateWithSubpredicates: [NSPredicate]) { super.init(format: "") } }
-struct NSSortDescriptor { init(key: String, ascending: Bool) {} }
-
-final class NSFetchRequest<Result> {
-    var predicate: NSPredicate?
-    var sortDescriptors: [NSSortDescriptor]?
-    var fetchLimit = 0
-    init(entityName: String) {}
-}
+struct LocalizedStringResource: ExpressibleByStringLiteral { init(stringLiteral: String) {} }
+protocol CustomLocalizedStringResourceConvertible { var localizedStringResource: LocalizedStringResource { get } }
 
 // MARK: Alerts, which never fire from here
 
 enum FeedAlerts { static func refresh(settingsChanged: Bool = false) {} }
+enum FeedAlarm {}
+enum PartnerAlerts {}
+enum NanitSync {}

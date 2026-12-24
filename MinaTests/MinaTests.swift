@@ -1020,14 +1020,14 @@ final class ControlStateTests: XCTestCase {
 
         let nursing = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
         try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: baby, in: context)
-        var running = ControlState.load(logbook: logbook, context: context)
+        var running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(60))
         XCTAssertEqual(running.nursingSince, start)
         XCTAssertEqual(running.nursingSide, .left)
         XCTAssertEqual(running.nursingValue, "Left since \(Format.time(start))")
         XCTAssertEqual(running.sleepValue, "Asleep since \(Format.time(start))")
 
         try logbook.switchNursingSide(nursing, at: start.addingTimeInterval(300), in: context)
-        running = ControlState.load(logbook: logbook, context: context)
+        running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(360))
         XCTAssertEqual(running.nursingSide, .right, "the side shown is the one she is on now, not the entry's 'both'")
 
         try logbook.endNursing(nursing, at: start.addingTimeInterval(600), in: context)

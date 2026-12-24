@@ -11,7 +11,7 @@ what an attacker gets in the three cases worth worrying about.
 | Entries, baby name and birthday | `Mina.sqlite` / `Mina-shared.sqlite` in the App Group container `group.com.alaarab.mina`, and in the user's own iCloud (CloudKit container `iCloud.com.alaarab.mina`) |
 | Photos on notes and milestones | The same stores (the full picture as an external file next to the SQLite, the thumbnail in the row) and the same private or shared CloudKit database, where the full picture is a `CKAsset` |
 | Settings: units, your name, partner alerts on/off, device id, last bottle | `UserDefaults` in the same App Group |
-| What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own |
+| What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails | The phone's own Spotlight index, rebuilt after changes |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
 | Nanit sign-in token, if a camera is connected | Keychain, service `com.alaarab.mina.nanit` |
@@ -72,7 +72,8 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
 
 - Ask runs on Apple's on-device model. Each question hands it her name, age and
   two weeks of the log, notes included. Mina has no other model to fall back to,
-  so a phone without Apple Intelligence gets no answer rather than a server's. Dictation sets `requiresOnDeviceRecognition`
+  so a phone without Apple Intelligence gets the guide's own lines, looked up on
+  the phone, rather than a server's answer. Dictation sets `requiresOnDeviceRecognition`
   and is refused on a phone that can't do that, and no audio is saved.
 - Errors from Nanit are scrubbed before they reach the UI: any value under a key
   that looks secret, and any bare 20-character token-shaped run, becomes `***`.

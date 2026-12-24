@@ -11,11 +11,15 @@ private struct AskMessage: Identifiable {
     var text: String
     /// The guide's own lines when the question was about a warning sign.
     var help: [String] = []
+    /// The guide's whole list, when there was no model and no line matched.
+    var list: [String] = []
+    /// The whole reply came from the guide, not the model.
+    var fromGuide = false
     var streaming = false
     var error: String?
 
-    /// What the speaker reads: the guide first, then the answer.
-    var aloud: String { (help + [text]).joined(separator: " ") }
+    /// What the speaker reads, in the order it's shown.
+    var aloud: String { (help + [text] + list).joined(separator: " ") }
 }
 
 struct AskView: View {
@@ -29,6 +33,8 @@ struct AskView: View {
     /// What was in the composer when dictation began; the spoken words follow it.
     @State private var typed = ""
     @State private var messages: [AskMessage] = []
+    /// Why there are no answers from the log on this phone right now. Ask still
+    /// looks things up in the guide then, and says that's all it is doing.
     @State private var unavailable: String?
     @State private var revision = 0
     @State private var answering: Task<Void, Never>?
@@ -75,8 +81,8 @@ struct AskView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    if let unavailable { notice("Answers from her log need Apple Intelligence. \(unavailable)") }
                     if messages.isEmpty { emptyState }
-                    if let unavailable { notice(unavailable + " What's typical at her age and when to get help are in the Guide tab.") }
                     ForEach(messages) { message in
                         AskMessageRow(message: message).id(message.id)
                     }
@@ -100,15 +106,16 @@ struct AskView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("On-device · Apple Intelligence", systemImage: "sparkles")
+            Label(unavailable == nil ? "On-device · Apple Intelligence" : "When to get help", systemImage: unavailable == nil ? "sparkles" : "phone.fill")
                 .font(.mina(.caption, weight: .semibold))
-                .foregroundStyle(MinaTheme.accent)
-            Text("Answers come from Apple's on-device model using only this log and the guide. Nothing leaves your phone.")
+                .foregroundStyle(unavailable == nil ? MinaTheme.accent : MinaTheme.danger)
+            Text(unavailable == nil ? "Answers come from Apple's on-device model using only this log and the guide. Nothing leaves your phone."
+                 : "You can still type or say what's worrying you, and Mina shows the Guide's lines about it. Nothing leaves your phone. \(AskSafety.ifWorried)")
                 .font(.mina(.footnote))
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             AskFlow(spacing: 8) {
-                ForEach(starters, id: \.self) { starter in
+                ForEach(unavailable == nil ? starters : AskSafety.starters, id: \.self) { starter in
                     Button { ask(starter) } label: {
                         Text(starter)
                             .font(.mina(.subheadline))
@@ -120,7 +127,6 @@ struct AskView: View {
                             .overlay(Capsule().strokeBorder(MinaTheme.border, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .disabled(unavailable != nil)
                     .accessibilityLabel("Ask: \(starter)")
                 }
             }
@@ -129,9 +135,9 @@ struct AskView: View {
     }
 
     private func notice(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.circle")
+        Label(text, systemImage: "info.circle")
             .font(.mina(.footnote))
-            .foregroundStyle(MinaTheme.danger)
+            .foregroundStyle(MinaTheme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .minaCard(padding: 12)
@@ -141,7 +147,7 @@ struct AskView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
-            TextField("Ask about her log…", text: $question, axis: .vertical)
+            TextField(unavailable == nil ? "Ask about her log…" : "What's worrying you?", text: $question, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($composing)
                 .font(.mina(.body))
@@ -150,7 +156,6 @@ struct AskView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                .disabled(unavailable != nil)
                 .accessibilityLabel("Question")
             HStack(alignment: .bottom, spacing: 4) {
                 Button { newChat() } label: {
@@ -189,7 +194,7 @@ struct AskView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .disabled(unavailable != nil || streaming)
+                .disabled(streaming)
                 .accessibilityLabel(dictation.listening ? "Stop dictating" : "Dictate a question")
 
                 Spacer(minLength: 4)
@@ -234,7 +239,7 @@ struct AskView: View {
 
     private var sendEnabled: Bool {
         if streaming { return true }
-        return unavailable == nil && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: - Asking
@@ -248,16 +253,16 @@ struct AskView: View {
             case .available: unavailable = nil
             case .unavailable(let reason):
                 switch reason {
-                case .deviceNotEligible: unavailable = "This device can't run Apple's on-device model. It needs an iPhone 15 Pro or newer, or an iPad with Apple Intelligence."
-                case .appleIntelligenceNotEnabled: unavailable = "Turn on Apple Intelligence in Settings to ask questions."
-                case .modelNotReady: unavailable = "Apple's model is still downloading. Try again in a bit."
-                @unknown default: unavailable = "Apple's on-device model isn't available right now."
+                case .deviceNotEligible: unavailable = "It takes an iPhone 15 Pro or newer, or an iPad that can run it."
+                case .appleIntelligenceNotEnabled: unavailable = "You can turn it on in Settings."
+                case .modelNotReady: unavailable = "Its model is still downloading, so try again in a bit."
+                @unknown default: unavailable = "It isn't available right now."
                 }
             }
             return
         }
         #endif
-        unavailable = "Asking questions needs iOS 26 and Apple Intelligence."
+        unavailable = "It comes with iOS 26, on an iPhone 15 Pro or newer or an iPad that can run it."
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
@@ -271,22 +276,30 @@ struct AskView: View {
         return AskContext.instructions + "\n\nDATA:\n" + data + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT:\n" + history)
     }
 
-    /// Question and answer pairs so far. A question that got no answer is left out.
+    /// Question and answer pairs so far, for the model. A question that got no
+    /// answer, or only the guide's lines before there was a model, is left out.
     private var turns: [(question: String, answer: String)] {
         zip(messages, messages.dropFirst())
-            .filter { $0.role == .you && $1.role == .mina && !$1.text.isEmpty && $1.text != Self.stopped }
+            .filter { $0.role == .you && $1.role == .mina && !$1.text.isEmpty && $1.text != Self.stopped && !$1.fromGuide }
             .map { (question: $0.text, answer: $1.text) }
     }
 
     private func ask(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !streaming, unavailable == nil else { return }
+        guard !trimmed.isEmpty, !streaming else { return }
         dictation.stop()
         speaker.stop()
         question = ""
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
+        guard unavailable == nil else {
+            let found = AskSafety.guideReply(for: trimmed, stage: baby.guideStage())
+            let reply = AskMessage(role: .mina, text: found.text, help: found.help, list: found.list, fromGuide: true)
+            messages.append(reply)
+            if speaks { speaker.speak(reply.aloud) }
+            return
+        }
         let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), streaming: true)
         messages.append(reply)
         answering = Task { @MainActor in
@@ -303,12 +316,12 @@ struct AskView: View {
                     }
                     finish(reply.id)
                 } catch {
-                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)")
+                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)\n\(AskSafety.ifWorried)")
                 }
                 return
             }
             #endif
-            finish(reply.id, error: "Asking questions needs iOS 26 and Apple Intelligence.")
+            finish(reply.id, error: "Answers from her log need iOS 26 and Apple Intelligence.")
         }
     }
 
@@ -365,6 +378,7 @@ private struct AskMessageRow: View {
                 } else {
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
+                    if !message.list.isEmpty { AskHelpCard(lines: message.list) }
                     if message.streaming { AskCaret() }
                     if let error = message.error {
                         Label(error, systemImage: "exclamationmark.triangle")
