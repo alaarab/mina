@@ -99,6 +99,17 @@ extension Logbook {
     }
 }
 
+extension Format {
+    /// A day's sleep for a line of totals. Zero means nobody logged any, which
+    /// "<1m" would turn into a nap that ended at once.
+    static func sleepTotal(_ seconds: TimeInterval) -> String {
+        seconds > 0 ? "\(duration(seconds)) sleep" : "no sleep logged"
+    }
+
+    /// The same against a goal, where the zero speaks for itself.
+    static func sleepProgress(_ seconds: TimeInterval) -> String { seconds > 0 ? duration(seconds) : "0h" }
+}
+
 extension LogEntry {
     /// An entry can be open without being the timer that is going: a partner's
     /// phone that was offline sends a nap this one has already ended, and

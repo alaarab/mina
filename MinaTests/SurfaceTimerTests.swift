@@ -5,6 +5,24 @@ import XCTest
 /// Widgets, controls, the watch, Siri and partner alerts all have to agree on
 /// whether she is asleep or nursing right now: only the newest timer runs, and
 /// one left on for more than a day was forgotten.
+final class SleepTotalWordingTests: XCTestCase {
+    private func spoken(sleep: TimeInterval) -> DaySummaryEntity {
+        var summary = DaySummary()
+        summary.feeds = 5; summary.wet = 4; summary.dirty = 2; summary.diapers = 6
+        summary.sleepSeconds = sleep
+        return DaySummaryEntity(day: Date(timeIntervalSince1970: 1_780_000_000), summary: summary, unit: .ounces, babyName: "Mina")
+    }
+
+    func testADayWithoutLoggedSleepSaysSo() {
+        XCTAssertEqual(spoken(sleep: 0).spoken, "Mina had 5 feeds, 4 wet and 2 dirty diapers. No sleep was logged.")
+        XCTAssertEqual(spoken(sleep: 0).sleepText, "none logged")
+        XCTAssertEqual(spoken(sleep: 4 * 3600).spoken, "Mina had 5 feeds, 4 wet and 2 dirty diapers, 4 hours of sleep.")
+        XCTAssertEqual(Format.sleepTotal(0), "no sleep logged")
+        XCTAssertEqual(Format.sleepTotal(20), "<1m sleep", "she has only just dropped off")
+        XCTAssertEqual(Format.sleepProgress(0) + "/15h", "0h/15h")
+    }
+}
+
 final class SurfaceTimerTests: XCTestCase {
     private var logbook: Logbook!
     private var baby: Baby!
