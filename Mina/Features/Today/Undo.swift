@@ -8,8 +8,41 @@ import UIKit
 
 struct UndoOffer: Identifiable {
     let id = UUID()
+    let made = Date.now
     let message: String
     let undo: () throws -> Void
+
+    /// The bar's time goes on while another tab or screen covers it. Counted
+    /// from when it came back, "Woke up" was offered for undoing hours later.
+    /// VoiceOver and Switch Control take longer to get to the button.
+    func secondsLeft(assisted: Bool, at now: Date = .now) -> TimeInterval {
+        max(0, made.addingTimeInterval(assisted ? 30 : 8).timeIntervalSince(now))
+    }
+
+    /// Puts things back; nil when that worked. A failure brings a fresh offer
+    /// with it, because a deleted entry is nowhere but in here now. A refusal
+    /// doesn't: it would be refused again.
+    func run() -> (reason: String, again: UndoOffer?)? {
+        do {
+            try undo()
+            return nil
+        } catch {
+            return (error.localizedDescription, error is UndoRefusal ? nil : UndoOffer(message: message, undo: undo))
+        }
+    }
+}
+
+/// Why an Undo is left alone: it would no longer undo only that tap.
+enum UndoRefusal: LocalizedError {
+    case newerTimer(EntryKind)
+    case changedSince
+
+    var errorDescription: String? {
+        switch self {
+        case .newerTimer(let kind): return "Another \(kind == .sleep ? "sleep" : "nursing session") has been logged since. To correct this one, tap it in the list."
+        case .changedSince: return "It has been changed since. To correct or delete it, tap it in the list."
+        }
+    }
 }
 
 struct UndoBar: View {
@@ -43,10 +76,13 @@ struct UndoBar: View {
         .readableWidth()
         .task(id: offer.id) {
             do {
-                // After the tapped button has finished speaking its own change.
-                try await Task.sleep(for: .seconds(0.5))
-                UIAccessibility.post(notification: .announcement, argument: "\(Spoken.text(offer.message)). Undo is at the bottom of the screen.")
-                try await Task.sleep(for: .seconds(voiceOver || switchControl ? 30 : 8))
+                // This starts again when the bar comes back from behind another tab.
+                if Date.now.timeIntervalSince(offer.made) < 2 {
+                    // After the tapped button has finished speaking its own change.
+                    try await Task.sleep(for: .seconds(0.5))
+                    UIAccessibility.post(notification: .announcement, argument: "\(Spoken.text(offer.message)). Undo is at the bottom of the screen.")
+                }
+                try await Task.sleep(for: .seconds(offer.secondsLeft(assisted: voiceOver || switchControl)))
                 onExpire()
             } catch {}
         }
@@ -57,30 +93,55 @@ struct UndoBar: View {
 
 /// Everything needed to log a deleted entry again as the one it was: same id,
 /// same author, so exports and "by Mom" don't notice.
+///
+/// Make it before the delete. Core Data keeps a full picture in a file beside
+/// the store, may read it only when the bytes are used, and removes the file
+/// with the entry, so this takes a copy of its own.
 struct DeletedEntry {
     let draft: EntryDraft
     let id: UUID?
     let createdAt: Date?
     let deviceID: String?
+    /// As stored, for the ones only a newer version can read.
+    fileprivate let raw: (kind: String?, side: String?, diaper: String?)
 
     init(_ entry: LogEntry) {
-        draft = EntryDraft(entry: entry)
+        var draft = EntryDraft(entry: entry)
+        if let photo = draft.photo { draft.photo = EntryPhoto(full: photo.full.withUnsafeBytes { Data($0) }, thumb: photo.thumb) }
+        self.draft = draft
+        raw = (entry.kindRaw, entry.sideRaw, entry.diaperRaw)
         id = entry.id
         createdAt = entry.createdAt
         deviceID = entry.deviceID
     }
 }
 
+/// An entry a tap just logged, as it was then.
+struct LoggedEntry {
+    fileprivate let entry: LogEntry
+    fileprivate let draft: EntryDraft
+
+    init(_ entry: LogEntry) {
+        self.entry = entry
+        draft = EntryDraft(entry: entry)
+    }
+}
+
 /// The timers a "Woke up" or "Done" is about to stop. It ends whatever the
 /// other phone left open as well as the one on screen, so this takes them all.
 struct StoppedTimers {
-    fileprivate let timers: [(entry: LogEntry, label: String?)]
+    fileprivate let timers: [(entry: LogEntry, side: NursingSide?, label: String?)]
+    /// Where the tap ended them, once it has.
+    fileprivate var ends: [Date?]?
 
     init(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, kind.rawValue)
-        timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.label) }
+        timers = ((try? context.fetch(request)) ?? []).map { ($0, $0.side, $0.label) }
     }
+
+    /// Call after the stop, so that an end corrected later isn't undone with it.
+    mutating func noteEnds() { ends = timers.map { $0.entry.endedAt } }
 }
 
 extension Logbook {
@@ -90,19 +151,38 @@ extension Logbook {
         entry.id = deleted.id ?? entry.id
         entry.createdAt = deleted.createdAt ?? entry.createdAt
         entry.deviceID = deleted.deviceID
+        (entry.kindRaw, entry.sideRaw, entry.diaperRaw) = deleted.raw
         try Self.commit(context)
         didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
         return entry
     }
 
+    /// Takes back an entry logged by mistake. Not one that has been added to or
+    /// ended since: that is somebody's nap by now, and there is no second Undo.
+    func takeBack(_ logged: LoggedEntry, in context: NSManagedObjectContext) throws {
+        // Already gone if the partner deleted it first.
+        guard logged.entry.managedObjectContext != nil else { return }
+        guard EntryDraft(entry: logged.entry) == logged.draft else { throw UndoRefusal.changedSince }
+        try delete(logged.entry, in: context)
+    }
+
     /// Sets timers that were stopped by mistake running again, as if they never
-    /// stopped. Only the end and the side log go back: a note the partner has
-    /// added since stays.
+    /// stopped. Not once another has been logged after them: open again behind
+    /// it, an hour's nap would run up to where the next one starts. Only the end,
+    /// the side and its log go back: a note the partner has added since stays.
     func resume(_ stopped: StoppedTimers, for baby: Baby, in context: NSManagedObjectContext) throws {
         let timers = stopped.timers.filter { $0.entry.managedObjectContext != nil && $0.entry.endedAt != nil }
-        guard !timers.isEmpty else { return }
-        for (entry, label) in timers {
+        guard let newest = timers.compactMap({ $0.entry.startedAt }).max(), let kind = timers.first?.entry.kind else { return }
+        if let ends = stopped.ends, zip(stopped.timers, ends).contains(where: { $0.entry.managedObjectContext != nil && $0.entry.endedAt != $1 }) {
+            throw UndoRefusal.changedSince
+        }
+        let stoppedEntries = stopped.timers.map { $0.entry }
+        if entries(for: baby, from: newest, in: context).contains(where: { $0.kind == kind && !stoppedEntries.contains($0) }) {
+            throw UndoRefusal.newerTimer(kind)
+        }
+        for (entry, side, label) in timers {
             entry.endedAt = nil
+            entry.side = side
             entry.label = label
         }
         try Self.commit(context)
@@ -110,10 +190,19 @@ extension Logbook {
         for timer in timers.compactMap({ TimerSnapshot($0.entry) }) { Self.timerChanged?(timer, false) }
     }
 
-    /// Saves an edit, or leaves the entry as it was. `end` is for a nursing
-    /// timer the edit stops, which turns its side log into the split.
-    func update(_ entry: LogEntry, to draft: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+    /// Saves an edit, or leaves the entry as it was. `opened` is the entry when
+    /// the edit began, so that only what changed since is written. `end` is for a
+    /// nursing timer the edit stops, which turns its side log into the split.
+    func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
+        let current = EntryDraft(entry: entry), opened = opened ?? current
+        var draft = edited.changes(since: opened, on: current)
+        if let end, draft.kind == .nursing, opened.endedAt == nil, current.endedAt != nil {
+            // Both phones stopped it. This end is the one being saved, and the
+            // split was for the other.
+            draft.endedAt = max(end, draft.startedAt)
+            draft.label = ""
+        }
         apply(draft, to: entry)
         if let end, entry.isOngoingNursing {
             // This looks for leftover timers before it saves; if that fails,

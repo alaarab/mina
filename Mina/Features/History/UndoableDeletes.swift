@@ -34,26 +34,23 @@ struct UndoableDeletes<Content: View>: View {
             show(UndoOffer(message: "\(deleted.draft.kind.title) deleted") {
                 try Logbook.shared.restore(deleted, to: baby, in: context)
             })
-        } catch { fail("Couldn't delete", error) }
+        } catch { fail("Couldn't delete", error.localizedDescription) }
     }
 
     private func undo(_ tapped: UndoOffer) {
         // A second tap while the bar slides away would log the entry twice.
         guard offer?.id == tapped.id else { return }
-        show(nil)
-        do { try tapped.undo() } catch {
-            fail("Couldn't undo", error)
-            // The entry is only in this offer now, so keep it to try again.
-            show(UndoOffer(message: tapped.message, undo: tapped.undo))
-        }
+        let failure = tapped.run()
+        show(failure?.again)
+        if let failure { fail("Couldn't undo", failure.reason) }
     }
 
     private func show(_ next: UndoOffer?) {
         withAnimation(reduceMotion ? nil : .snappy) { offer = next }
     }
 
-    private func fail(_ title: String, _ reason: Error) {
+    private func fail(_ title: String, _ reason: String) {
         errorTitle = title
-        error = reason.localizedDescription
+        error = reason
     }
 }

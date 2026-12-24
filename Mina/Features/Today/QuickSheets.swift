@@ -87,7 +87,7 @@ struct BottleSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 Button { save() } label: {
-                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity)
+                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
@@ -190,7 +190,7 @@ struct NursingSheet: View {
                     .minaCard()
 
                     Button { save() } label: {
-                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity)
+                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(MinaTheme.nursing)
@@ -222,7 +222,7 @@ struct NursingSheet: View {
                                 .background(candidate == Prefs.suggestedNursingSide ? MinaTheme.nursing : MinaTheme.card,
                                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(MinaTheme.border, lineWidth: 1))
-                                .foregroundStyle(candidate == Prefs.suggestedNursingSide ? .white : MinaTheme.text)
+                                .foregroundStyle(candidate == Prefs.suggestedNursingSide ? MinaTheme.onFill : MinaTheme.text)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(candidate == Prefs.suggestedNursingSide ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
@@ -471,9 +471,12 @@ struct EntryEditor: View {
     @State private var solidFood: String
     @State private var solidAllergens: Set<String>
 
-    /// Timer entries as they were when the editor opened. Minutes nobody
-    /// touched keep their exact length, seconds included.
-    @State private var original: (side: NursingSide?, minutes: Int, length: TimeInterval, running: Bool)
+    /// The entry when the editor opened. Save writes what differs from it, so
+    /// what the other phone changed meanwhile stays.
+    @State private var opened: EntryDraft
+    /// How the fields showed it. What nobody touched keeps its exact value: the
+    /// seconds of a session, the milliliters behind "4.06".
+    @State private var original: (minutes: Int, length: TimeInterval, running: Bool, amount: Double)
     /// Nothing can be moved past this: now, or where the entry already was.
     private let latest: Date
     private let canStillBeAsleep: Bool
@@ -484,14 +487,16 @@ struct EntryEditor: View {
         _entry = ObservedObject(wrappedValue: entry)
         let draft = EntryDraft(entry: entry)
         _draft = State(initialValue: draft)
-        _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
+        _opened = State(initialValue: draft)
+        let amount = Prefs.unit.display(ml: abs(draft.amountML))
+        _amountDisplay = State(initialValue: amount)
         latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
         let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
         _minutes = State(initialValue: minutes)
-        _original = State(initialValue: (side: draft.side, minutes: minutes, length: length, running: running))
+        _original = State(initialValue: (minutes: minutes, length: length, running: running, amount: amount))
         _ongoing = State(initialValue: running)
         _endedAt = State(initialValue: draft.endedAt ?? .now)
         _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
@@ -539,7 +544,7 @@ struct EntryEditor: View {
                     Section("Nursing") {
                         if original.running { Toggle("Still nursing", isOn: $ongoing) }
                         // A running timer that has switched already knows both sides.
-                        if !original.running || original.side != .both {
+                        if !original.running || opened.side != .both {
                             Picker("Side", selection: Binding(get: { draft.side ?? .left }, set: { draft.side = $0 })) {
                                 ForEach(sides) { Text($0.title).tag($0) }
                             }
@@ -636,7 +641,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(preparingPhoto || hasTyped)
+        .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
     }
 
     // MARK: Times
@@ -676,13 +681,12 @@ struct EntryEditor: View {
         }
     }
 
-    /// Words a swipe down would throw away. A nursing timer keeps its side log
-    /// in the label, which changes by itself, so only typed labels count.
-    private var hasTyped: Bool {
-        if draft.note != (entry.note ?? "") { return true }
+    /// Words, or a picture, that a swipe down would throw away.
+    private var hasUnsaved: Bool {
+        if draft.note != opened.note || draft.hasNewPhoto(since: opened) { return true }
         switch draft.kind {
-        case .solid: return solidFood != SolidMetadata.decode(entry.label).food
-        case .medicine, .milestone, .vaccine, .checkup: return draft.label != (entry.label ?? "")
+        case .solid: return solidFood != SolidMetadata.decode(opened.label).food
+        case .medicine, .milestone, .vaccine, .checkup: return draft.label != opened.label
         default: return false
         }
     }
@@ -696,27 +700,29 @@ struct EntryEditor: View {
             error = "This entry was deleted on another phone."
             return
         }
+        do {
+            try Logbook.shared.update(entry, from: opened, to: edited, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
+            saved &+= 1
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// The draft with everything on screen in it.
+    private var edited: EntryDraft {
         var final = draft
         final.startedAt = start
         switch draft.kind {
-        case .bottle, .pumping: final.amountML = unit.milliliters(fromDisplay: amountDisplay)
-        case .stash: final.amountML = unit.milliliters(fromDisplay: amountDisplay) * (stashAdding ? 1 : -1)
+        case .bottle, .pumping, .stash:
+            let amount = amountDisplay == original.amount ? abs(opened.amountML) : unit.milliliters(fromDisplay: amountDisplay)
+            final.amountML = draft.kind == .stash && !stashAdding ? -amount : amount
         case .solid: final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
         case .tummyTime: final.endedAt = start.addingTimeInterval(length)
-        case .nursing where original.running:
-            // The timer lives on in the entry, so read its side log fresh: it
-            // may have switched, or been stopped, while this was open.
-            let corrected = draft.side == original.side ? nil : draft.side
-            final.endedAt = entry.endedAt
-            final.side = corrected ?? entry.side
-            final.label = entry.isOngoingNursing ? EntryInput.sideLog(entry.label ?? "", start: start, side: corrected?.rawValue) : entry.label ?? ""
+        case .nursing where original.running: break // `Logbook.update` stops it, or moves the side log along.
         case .nursing:
             final.endedAt = start.addingTimeInterval(length)
             // "left 8m · right 6m" no longer describes a session whose minutes or side changed.
-            if minutes != original.minutes || draft.side != original.side { final.label = "" }
-        case .sleep:
-            if ongoing { final.endedAt = original.running ? entry.endedAt : nil }
-            else { final.endedAt = min(max(endedAt, start), latest) }
+            if minutes != original.minutes || draft.side != opened.side { final.label = "" }
+        case .sleep: final.endedAt = ongoing ? nil : min(max(endedAt, start), latest)
         case .growth:
             final.weightGrams = growth.grams
             final.lengthCM = growth.lengthCM
@@ -725,10 +731,6 @@ struct EntryEditor: View {
             if temperatureChanged { final.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: growth.unit) }
         case .diaper, .note, .medicine, .bath, .milestone, .vaccine, .checkup: break
         }
-        do {
-            try Logbook.shared.update(entry, to: final, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
-            saved &+= 1
-            dismiss()
-        } catch { self.error = error.localizedDescription }
+        return final
     }
 }

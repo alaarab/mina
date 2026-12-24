@@ -68,6 +68,7 @@ private struct TodayContent: View {
     @Binding private var sheet: QuickSheet?
     @Binding private var editing: LogEntry?
     @State private var error: String?
+    @State private var errorTitle = ""
     @State private var asking = DebugLaunch.argument("-open") == "ask"
     @State private var dismissedPromptTick = 0
     @State private var promptShown = 0
@@ -208,7 +209,7 @@ private struct TodayContent: View {
                 AskView(baby: baby)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
-            .errorAlert($error)
+            .errorAlert($error, title: errorTitle)
             .onAppear { FeedAlerts.refresh() }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
@@ -257,7 +258,7 @@ private struct TodayContent: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Nothing logged since. Did she eat?")
                 } trailing: {
-                    Button("Log it") { sheet = .bottle }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
+                    Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityLabel("Log a bottle")
                     Button {
                         FeedAlarm.pendingDismissal = nil
@@ -286,11 +287,11 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
             } trailing: {
                 if baby.onDutyDeviceID == Prefs.deviceID {
-                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { self.error = error.localizedDescription } }
+                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
                         .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Alarms and alerts go back to both phones")
                 } else {
-                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context) } catch { self.error = error.localizedDescription } }
+                    Button { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } label: { Text("I'm on").fillLabel() }
                         .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                 }
@@ -337,7 +338,7 @@ private struct TodayContent: View {
                     Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
                         .buttonStyle(.bordered).tint(MinaTheme.nursing)
                         .accessibilityLabel("Switch side")
-                    Button("Done") { once { endNursing(nursing) } }
+                    Button { once { endNursing(nursing) } } label: { Text("Done").fillLabel() }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.nursing)
                         .font(.mina(.subheadline, weight: .semibold))
@@ -602,11 +603,8 @@ private struct TodayContent: View {
 
     private func log(_ draft: EntryDraft, as message: String) {
         attempt {
-            let entry = try Logbook.shared.add(draft, to: baby, in: context)
-            offerUndo(message) {
-                // Already gone if the partner deleted it first.
-                if entry.managedObjectContext != nil { try Logbook.shared.delete(entry, in: context) }
-            }
+            let logged = LoggedEntry(try Logbook.shared.add(draft, to: baby, in: context))
+            offerUndo(message) { try Logbook.shared.takeBack(logged, in: context) }
         }
     }
 
@@ -621,21 +619,22 @@ private struct TodayContent: View {
     }
 
     private func endNursing(_ entry: LogEntry) {
-        let stopped = StoppedTimers(.nursing, for: baby, in: context), lastSide = Prefs.lastNursingSide
+        var stopped = StoppedTimers(.nursing, for: baby, in: context)
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
-            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") {
+            stopped.noteEnds()
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
-                Prefs.lastNursingSide = lastSide
             }
         }
     }
 
     private func endSleep(_ shown: LogEntry) {
-        let stopped = StoppedTimers(.sleep, for: baby, in: context)
+        var stopped = StoppedTimers(.sleep, for: baby, in: context)
         attempt {
             let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
-            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") {
+            stopped.noteEnds()
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
@@ -654,7 +653,12 @@ private struct TodayContent: View {
         do {
             try work()
             tapped &+= 1
-        } catch { self.error = error.localizedDescription }
+        } catch { fail("Couldn't save", error.localizedDescription) }
+    }
+
+    private func fail(_ title: String, _ reason: String) {
+        errorTitle = title
+        error = reason
     }
 
     // MARK: Undo
@@ -663,9 +667,12 @@ private struct TodayContent: View {
         show(UndoOffer(message: message, undo: undo))
     }
 
-    private func undo(_ offer: UndoOffer) {
-        show(nil)
-        attempt(offer.undo)
+    private func undo(_ tapped: UndoOffer) {
+        // A second tap while the bar slides away has nothing left to undo.
+        guard undoOffer?.id == tapped.id else { return }
+        let failure = tapped.run()
+        show(failure?.again)
+        if let failure { fail("Couldn't undo", failure.reason) } else { self.tapped &+= 1 }
     }
 
     private func show(_ offer: UndoOffer?) {
