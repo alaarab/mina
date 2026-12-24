@@ -1,4 +1,5 @@
 import CloudKit
+import Combine
 import CoreData
 import SwiftUI
 import UIKit
@@ -18,11 +19,18 @@ struct MinaApp: App {
     @ObservedObject private var persistence = PersistenceController.shared
 
     init() {
-        MinaShortcuts.updateAppShortcutParameters()
+        let persistence = PersistenceController.shared
         DebugLaunch.seedIfRequested(logbook: .shared, context: persistence.container.viewContext)
-        PartnerAlerts.shared.start()
-        WatchBridge.shared.start()
-        EntryIndex.refresh()
+        Self.opening = persistence.whenOpen { Self.startServices() }
+        Self.startRecoveryExportIfNeeded(persistence: persistence)
+    }
+
+    private static var opening: AnyCancellable?
+
+    /// What keeps the alarm, the widgets, the watch and Siri in step with the
+    /// log, on screen or not.
+    @MainActor private static func startServices() {
+        // Before anything that can log: a tap from the watch may be waiting.
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
             WeeklyDigest.schedule(in: context)
@@ -32,11 +40,15 @@ struct MinaApp: App {
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }
         }
+        Prefs.copyDeviceID()
+        MinaShortcuts.updateAppShortcutParameters()
+        PartnerAlerts.shared.start()
+        WatchBridge.shared.start()
+        EntryIndex.refresh()
         CareTimerActivities.start()
         FeedAlerts.start()
         WidgetSettings.start()
         AutoBackup.start()
-        Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 
     /// A build installed as com.alaarab.mina.recovery exists only to pull the
@@ -85,6 +97,26 @@ struct MinaApp: App {
             default: break
             }
         }
+    }
+}
+
+extension PersistenceController {
+    /// Runs `work` as soon as the log can be read, and only once.
+    ///
+    /// That is right away, except when something starts Mina after a restart
+    /// before the first unlock, as iOS does by itself while a nap or feed is
+    /// timed on the Lock Screen. Then neither the log nor any setting can be
+    /// read. A setting looked up anyway reads as missing, and can go on doing so
+    /// in this process once the phone is unlocked: with the alarm "off", ounces,
+    /// and a new device id that made this parent's own entries the partner's.
+    func whenOpen(_ work: @escaping () -> Void) -> AnyCancellable? {
+        // One log that is damaged doesn't stop the alarm for the other.
+        func canRead(_ error: Error?) -> Bool { error == nil || privateStore != nil || sharedStore != nil }
+        if canRead(loadError) {
+            work()
+            return nil
+        }
+        return $loadError.first(where: canRead).receive(on: DispatchQueue.main).sink { _ in work() }
     }
 }
 

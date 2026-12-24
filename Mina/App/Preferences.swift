@@ -124,12 +124,39 @@ enum Prefs {
 
     /// Stable per-phone id, stamped on every entry so a phone can tell its own
     /// entries from its partner's without either parent typing a name.
-    static var deviceID: String {
+    static var deviceID: String { deviceID(in: defaults, copy: deviceIDCopy) }
+
+    /// Missing settings are not always a new phone. A widget drawn on the Lock
+    /// Screen after a restart, before the first unlock, can't read them, and may
+    /// go on without them. Its next tap would have given this phone a new id,
+    /// and every entry logged here so far would have become the partner's.
+    static func deviceID(in defaults: UserDefaults, copy: URL?) -> String {
         if let existing = defaults.string(forKey: deviceIDKey) { return existing }
-        let fresh = UUID().uuidString
-        defaults.set(fresh, forKey: deviceIDKey)
-        return fresh
+        let id = copy.flatMap(readDeviceID) ?? UUID().uuidString
+        defaults.set(id, forKey: deviceIDKey)
+        copyDeviceID(id, to: copy)
+        return id
     }
+
+    /// Called when the app starts and its settings can be read.
+    static func copyDeviceID() { copyDeviceID(deviceID, to: deviceIDCopy) }
+
+    static func copyDeviceID(_ id: String, to copy: URL?) {
+        guard let copy, readDeviceID(copy) != id else { return }
+        // A random number that says nothing about anyone, and the one file that
+        // has to be readable while the phone is still locked.
+        try? Data(id.utf8).write(to: copy, options: [.atomic, .noFileProtection])
+    }
+
+    private static func readDeviceID(_ copy: URL) -> String? {
+        (try? Data(contentsOf: copy)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(UUID.init(uuidString:))?.uuidString
+    }
+
+    #if os(iOS)
+    private static let deviceIDCopy = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent("device-id")
+    #else
+    private static let deviceIDCopy: URL? = nil   // The tests that run off a phone.
+    #endif
 }
 
 // MARK: First units
@@ -159,8 +186,10 @@ extension Prefs {
     /// first: the app, a widget or Siri. The file is what tells the two apart. It
     /// can be seen before the first unlock after a restart, when every setting
     /// reads as missing.
-    static func startUnits(newInstall: Bool, locale: Locale = .current, in defaults: UserDefaults = Prefs.defaults) {
-        guard newInstall, [unitKey, bodyUnitKey, deviceIDKey].allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
+    static func startUnits(newInstall: Bool, locale: Locale = .current, in settings: @autoclosure () -> UserDefaults = Prefs.defaults) {
+        guard newInstall else { return }
+        let defaults = settings()
+        guard [unitKey, bodyUnitKey, deviceIDKey].allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
         let units = regionalUnits(locale)
         let guess = [unitKey: units.volume.rawValue, bodyUnitKey: units.body.rawValue]
         for (key, unit) in guess { defaults.set(unit, forKey: key) }
