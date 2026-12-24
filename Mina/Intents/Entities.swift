@@ -215,14 +215,21 @@ enum EntryIndex {
     @available(iOS 18.0, *)
     private static func rebuild() async {
         let unit = Prefs.unit
-        guard let entities = try? await Logbook.shared.perform({ context, baby in
-            let request = LogEntry.request()
-            request.predicate = NSPredicate(format: "baby == %@", baby)
-            request.fetchLimit = 300
-            return try context.fetch(request).map { LogEntryEntity(entry: $0, unit: unit) }
-        }) else { return }
+        var entities: [LogEntryEntity] = []
+        do {
+            entities = try await Logbook.shared.perform { context, baby in
+                let request = LogEntry.request()
+                request.predicate = NSPredicate(format: "baby == %@", baby)
+                request.fetchLimit = 300
+                return try context.fetch(request).map { LogEntryEntity(entry: $0, unit: unit) }
+            }
+        } catch {
+            // A log that was deleted or is no longer shared leaves the index too;
+            // its notes were still found in Search. One that can't be opened yet stays.
+            guard case LogbookError.notSetUp = error, PersistenceController.shared.loadError == nil else { return }
+        }
         try? await CSSearchableIndex.default().deleteAllSearchableItems()
-        try? await CSSearchableIndex.default().indexAppEntities(entities)
+        if !entities.isEmpty { try? await CSSearchableIndex.default().indexAppEntities(entities) }
     }
 }
 
