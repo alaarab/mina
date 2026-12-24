@@ -113,14 +113,14 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
-        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
-        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
 }
@@ -151,6 +151,16 @@ final class Logbook: @unchecked Sendable {
         }
     }
 
+    /// Core Data takes whatever a view-only partner logs and iCloud turns it
+    /// down later, so the feed shows on their phone and never on the other.
+    /// Refuses only when the share itself says view-only: while that isn't
+    /// known yet, a feed at 3 AM has to go in.
+    func requireWriteAccess(to baby: Baby) throws {
+        guard persistence.isShared(baby), !persistence.container.canUpdateRecord(forManagedObjectWith: baby.objectID) else { return }
+        let share = (try? persistence.container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
+        if share?.currentUserParticipant?.permission == .readOnly { throw LogbookError.viewOnly }
+    }
+
     // MARK: Baby
 
     func currentBaby(in context: NSManagedObjectContext) -> Baby? {
@@ -174,6 +184,7 @@ final class Logbook: @unchecked Sendable {
 
     @discardableResult
     func add(_ draft: EntryDraft, to baby: Baby, in context: NSManagedObjectContext, save: Bool = true) throws -> LogEntry {
+        try requireWriteAccess(to: baby)
         // The model above names "LogEntry" as this exact class, so the cast holds.
         let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
         entry.id = UUID()
@@ -232,6 +243,7 @@ final class Logbook: @unchecked Sendable {
 
     func delete(_ entry: LogEntry, in context: NSManagedObjectContext) throws {
         let baby = entry.baby
+        if let baby { try requireWriteAccess(to: baby) }
         let kind = entry.kind
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
@@ -327,6 +339,7 @@ final class Logbook: @unchecked Sendable {
         let sleep = ongoingSleep(for: baby, in: context)
         let open = try openTimers(.sleep, for: baby, in: context)
         guard !open.isEmpty else { return nil }
+        try requireWriteAccess(to: baby)
         let timers = open.compactMap(TimerSnapshot.init)
         let ends = try open.map { entry -> Date in
             guard entry == sleep else { return try leftoverEnd(of: entry, for: baby, by: date, in: context) }
@@ -355,6 +368,7 @@ final class Logbook: @unchecked Sendable {
             // Today stops showing a timer from days ago, so handing that one
             // back would leave the Nurse button doing nothing at all.
             guard date.timeIntervalSince(running.startedAt ?? date) > Self.forgottenAfter else { return running }
+            try requireWriteAccess(to: baby)
             finishNursing(running, at: try leftoverEnd(of: running, for: baby, by: date, in: context))
         }
         var draft = EntryDraft(kind: .nursing, startedAt: date)
@@ -371,6 +385,7 @@ final class Logbook: @unchecked Sendable {
         // The entry's own side is `both` from the first switch on, so the side
         // she is on now has to come from the log.
         guard entry.isOngoingNursing, let current = Self.sideLog(of: entry).last?.side ?? entry.side else { return }
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
@@ -382,6 +397,7 @@ final class Logbook: @unchecked Sendable {
     @discardableResult
     func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
+        if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let start = entry.startedAt ?? date
         let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
         let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
