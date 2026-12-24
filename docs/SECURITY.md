@@ -85,7 +85,8 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
 ## Decisions worth knowing
 
 - Ask runs on Apple's on-device model. Each question hands it her name, age and
-  two weeks of the log, notes included. Mina has no other model to fall back to,
+  two weeks of the log, notes included, and the latest temperatures, medicine,
+  growth, visits and milestones from before that. Mina has no other model to fall back to,
   so a phone without Apple Intelligence gets the guide's own lines, looked up on
   the phone, rather than a server's answer. Dictation sets `requiresOnDeviceRecognition`
   and is refused on a phone that can't do that, and no audio is saved.

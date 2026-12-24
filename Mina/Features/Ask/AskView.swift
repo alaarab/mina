@@ -287,11 +287,8 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) -> String {
-        let growth = LogEntry.request()
-        growth.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, EntryKind.growth.rawValue, AskContext.start() as NSDate)
-        growth.fetchLimit = 2
-        let entries = Logbook.shared.entries(for: baby, from: AskContext.start(), in: context) + ((try? context.fetch(growth)) ?? [])
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) throws -> String {
+        let entries = try AskContext.entries(for: baby, in: context)
         let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, development: development)
         return AskContext.prompt(data: data, after: turns, development: development)
     }
@@ -335,7 +332,8 @@ struct AskView: View {
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let session = LanguageModelSession(instructions: instructions(after: earlier, development: development))
+                    let given = try instructions(after: earlier, development: development)
+                    let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
                     for try await snapshot in session.streamResponse(to: trimmed) {

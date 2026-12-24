@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 
 /// Builds the text the on-device model reasons over: her age, the stage
@@ -16,9 +17,25 @@ enum AskContext {
         return calendar.date(byAdding: .day, value: -(days + 1), to: today) ?? today
     }
 
-    /// `entries` is everything from `start` on, plus older growth entries if the
-    /// caller has them, in any order. A question about her development gets its
-    /// notes from the guide; medicine and the days behind the averages make room.
+    /// Everything from `start` on, and the newest of what is months apart: the last
+    /// checkup, or fever, was missing from two weeks, and read as never. Throws, for
+    /// a log that can't be read isn't one with nothing in it.
+    static func entries(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> [LogEntry] {
+        let start = start(now: now)
+        var entries = try context.fetch(LogEntry.request(for: baby, from: start))
+        // Every temperature (no limit), for the last fever can be behind many since.
+        for (kind, limit) in [(EntryKind.temperature, 0), (.medicine, 5), (.growth, 3), (.vaccine, 3), (.checkup, 3), (.milestone, 6)] {
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, kind.rawValue, start as NSDate)
+            request.fetchLimit = limit
+            entries += try context.fetch(request)
+        }
+        return entries
+    }
+
+    /// `entries` is what `entries(for:in:now:)` gives, in any order. A question
+    /// about her development gets its notes from the guide; medicine and the days
+    /// behind the averages make room.
     static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
@@ -26,6 +43,7 @@ enum AskContext {
         let ageDays = birthDate.map { ChildAge.days(birthDate: $0, on: now) }
 
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
+        lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
         lines += targets(stage: stage, ageDays: ageDays, weightGrams: log.first { $0.kind == .growth && $0.weightGrams > 0 }?.weightGrams, unit: unit)
@@ -35,20 +53,27 @@ enum AskContext {
         lines += tummyTime(log, now: now)
 
         func section(_ title: String, _ kinds: Set<EntryKind>?, limit: Int, length: Int) {
-            let rows = log.filter { kinds?.contains($0.kind) ?? true }.prefix(limit)
+            let all = log.filter { kinds?.contains($0.kind) ?? true }, rows = all.prefix(limit)
             guard !rows.isEmpty else { return }
-            lines.append(title)
+            // Cut without a word, four of seven doses were all there were.
+            lines.append(title + ", newest first" + (all.count > limit ? " (more in History):" : ":"))
             lines += rows.map { "\(stamp($0.startedAt ?? now)): \(text($0, in: log, unit: unit, now: now, length: length))" }
         }
-        // Medicine has its own few rows: a daily vitamin D would push out last week's fever.
-        section("Temperatures, growth, vaccines and visits, newest first:", [.temperature, .growth, .vaccine, .checkup], limit: 8, length: 100)
+        // Apart, or a sick day's readings push out the last visit, and a daily vitamin D last week's fever.
+        lines.append(fever(log, now: now))
+        section("Temperatures", [.temperature], limit: 3, length: 50)
+        section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: 5, length: 50)
         if development == nil {
-            section("Medicine, newest first:", [.medicine], limit: 4, length: 100)
+            let doses = log.filter { $0.kind == .medicine }
+            let lately = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }.count
+            if doses.isEmpty { lines.append("No medicine is logged.") }
+            section("Medicine" + (lately > 0 ? ", \(Format.count(lately, "entry", "entries")) in the last 24 hours" : ""), [.medicine], limit: min(max(4, lately), 9), length: 44)
         } else {
             lines.append("Medicine isn't listed here. If asked about it, say to look in History.")
         }
-        section("Notes and milestones, newest first:", [.note, .milestone], limit: 5, length: 140)
-        section("Most recent entries of any kind, newest first:", nil, limit: 8, length: 60)
+        section("Notes", [.note], limit: 4, length: 100)
+        section("Milestones", [.milestone], limit: 4, length: 50)
+        section("Most recent entries of any kind", nil, limit: 6, length: 50)
         return lines.joined(separator: "\n")
     }
 
@@ -59,7 +84,7 @@ enum AskContext {
     A day with nothing logged means nobody wrote it down, not that nothing happened; one marked partly logged can't be compared either. \
     Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
     If the question touches anything under "When to get help", say that first. \
-    Never diagnose, never give a medicine dose, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so.
+    Never diagnose, never give a medicine dose or say when the next is due, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so and point to History; never say something never happened.
     """
 
     /// The whole of what the model is given with a question.
@@ -130,6 +155,15 @@ enum AskContext {
             lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
         }
         return lines
+    }
+
+    /// "When did she last have a fever?" is not for a small model to pick out of
+    /// readings, by the same line the temperature sheet draws.
+    private static func fever(_ log: [LogEntry], now: Date) -> String {
+        let readings = log.filter { $0.kind == .temperature && $0.temperatureC > 0 }
+        guard !readings.isEmpty else { return "No temperature is logged." }
+        guard let last = readings.first(where: { EntryInput.isFever($0.temperatureC, imperial: false) }), let at = last.startedAt else { return "No logged temperature is a fever." }
+        return "Last temperature that is a fever: \(Measure.temperature(celsius: last.temperatureC)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
     }
 
     /// What Today predicts, from the same feeds and sleeps, so the two agree.
