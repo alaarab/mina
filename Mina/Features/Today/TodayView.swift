@@ -319,7 +319,7 @@ private struct TodayContent: View {
                     } else {
                         Text("No feeds logged yet")
                             .font(.mina(.headline))
-                        Text("Tap Bottle below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
+                        Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
                             .font(.mina(.subheadline))
                             .foregroundStyle(MinaTheme.textSecondary)
                     }
@@ -425,7 +425,7 @@ private struct TodayContent: View {
                     GoalRing(progress: goal.progress, status: goal.status, kind: goal.kind)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(goal.title).font(.mina(.subheadline, weight: .semibold))
-                        Text(goal.detail).font(.mina(.caption)).foregroundStyle(goal.status == .short ? MinaTheme.warning : MinaTheme.textMuted)
+                        Text(goal.detail).font(.mina(.caption)).foregroundStyle(goal.status == .short ? MinaTheme.warningText : MinaTheme.textMuted)
                     }
                     Spacer()
                 }
@@ -449,21 +449,21 @@ private struct TodayContent: View {
         return StatTiles(columns: summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 ? 4 : 3) {
             if summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 {
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Food", value: "\(summary.foods)", color: EntryKind.solid.color, detail: "meals & snacks logged", expect: nil)
+                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged", expect: nil)
                 }
             }
             NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                StatTile(title: "Feeds", value: "\(summary.feeds)", color: MinaTheme.bottle,
+                StatTile(title: "Feeds", value: "\(summary.feeds)", color: MinaTheme.bottleText,
                          detail: feedDetail(summary),
                          expect: stage.flatMap { $0.expectation.feedsPerDay == nil ? nil : "expect \($0.expectation.feedsText())" })
             }
             NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaper,
+                StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaperText,
                          detail: "\(summary.wet) wet · \(summary.dirty) dirty",
                          expect: stage?.wetDiapers(ageDays: baby.ageDays(on: now)).map { "expect \($0)+ wet" })
             }
             NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
-                StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleep,
+                StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleepText,
                          detail: Format.count(summary.sleeps, "stretch", "stretches"),
                          expect: stage.flatMap { $0.expectation.sleepHours == nil ? nil : "expect \($0.expectation.sleepText())" })
             }
@@ -473,7 +473,7 @@ private struct TodayContent: View {
     private func quickLog(_ day: Day) -> some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                QuickButton(title: "Bottle", subtitle: "Last \(unit.format(ml: Prefs.lastBottleML))", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Prefs.lastBottleML))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                     sheet = .bottle
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {
@@ -529,7 +529,7 @@ private struct TodayContent: View {
                 VStack(spacing: 6) {
                     Text("Nothing logged yet")
                         .font(.mina(.headline))
-                    Text("Tap a button above to log the first one. Everything you or your partner log shows up here, on both phones.")
+                    Text("Tap a button above to log the first one. To log together, share this with your partner in Settings.")
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textMuted)
                         .multilineTextAlignment(.center)

@@ -128,7 +128,7 @@ struct AskView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(unavailable == nil ? "On-device · Apple Intelligence" : "When to get help", systemImage: unavailable == nil ? "sparkles" : "phone.fill")
                 .font(.mina(.caption, weight: .semibold))
-                .foregroundStyle(unavailable == nil ? MinaTheme.accent : MinaTheme.danger)
+                .foregroundStyle(unavailable == nil ? MinaTheme.accentText : MinaTheme.dangerText)
             Text(unavailable == nil ? "Answers come from Apple's on-device model using only this log and the guide. Nothing leaves your phone."
                  : "You can still type or say what's worrying you, or ask how to help her learn, and Mina shows what the Guide says about it. Nothing leaves your phone. \(AskSafety.ifWorried)")
                 .font(.mina(.footnote))
@@ -404,7 +404,7 @@ private struct AskMessageRow: View {
                     if let error = message.error {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.mina(.footnote))
-                            .foregroundStyle(MinaTheme.danger)
+                            .foregroundStyle(MinaTheme.dangerText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if !message.ideas.isEmpty { AskGuideCard(title: "Ways to help", symbol: "lightbulb.fill", lines: message.ideas) }
@@ -429,7 +429,7 @@ private struct AskHelpCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("When to get help", systemImage: "phone.fill")
                 .font(.mina(.headline))
-                .foregroundStyle(MinaTheme.danger)
+                .foregroundStyle(MinaTheme.dangerText)
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.mina(.body))
@@ -602,7 +602,7 @@ struct AskRichText: View, Equatable {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(block.marker ?? "•")
                             .font(.mina(.body, weight: .semibold))
-                            .foregroundStyle(MinaTheme.accent)
+                            .foregroundStyle(MinaTheme.accentText)
                         Text(styled(block.text))
                             .font(.mina(.body))
                             .foregroundStyle(MinaTheme.text)

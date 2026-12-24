@@ -64,7 +64,7 @@ struct NanitLinkSheet: View {
                     }
                 }
                 if let error {
-                    Section { Text(error).foregroundStyle(MinaTheme.danger).font(.mina(.footnote)) }
+                    Section { Text(error).foregroundStyle(MinaTheme.dangerText).font(.mina(.footnote)) }
                 }
             }
             .navigationTitle("Connect Nanit")

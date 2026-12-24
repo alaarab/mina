@@ -71,7 +71,9 @@ struct MinaApp: App {
                 .id(persistence.loadError == nil)
                 .environment(\.managedObjectContext, persistence.container.viewContext)
                 .environmentObject(sync)
-                .tint(MinaTheme.accent)
+                // Links and plain buttons are words. Switches are fills, and keep the brighter coral.
+                .tint(MinaTheme.accentText)
+                .toggleStyle(SwitchToggleStyle(tint: MinaTheme.accent))
                 .minaNightAppearance()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -202,7 +204,7 @@ private struct LogUnavailable: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.largeTitle)
-                    .foregroundStyle(MinaTheme.danger)
+                    .foregroundStyle(MinaTheme.dangerText)
                     .accessibilityHidden(true)
                 Text("Mina couldn't open the log")
                     .font(.mina(.title3, weight: .bold))
