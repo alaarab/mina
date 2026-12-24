@@ -68,9 +68,11 @@ struct HistoryView: View {
                 ScrollView(.horizontal, showsIndicators: false) { filterChips }
             }
             .background(MinaTheme.canvas)
-            HistoryList(baby: baby, filter: filter, query: query)
-                .id("\(filter.rawValue)|\(query)")
-                .readableWidth()
+            UndoableDeletes(baby: baby) { delete in
+                HistoryList(baby: baby, filter: filter, query: query, onDelete: delete)
+                    .id("\(filter.rawValue)|\(query)")
+                    .readableWidth()
+            }
         }
         .minaCanvas()
         .navigationTitle("History")
@@ -108,21 +110,21 @@ private struct HistoryList: View {
     @ObservedObject var baby: Baby
     let filter: HistoryFilter
     let query: String
+    let onDelete: (LogEntry) -> Void
 
-    @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
     @State private var editing: LogEntry?
-    @State private var error: String?
     /// How many entries the list has reached. Finding the days reads every
     /// entry it is given, so handing it the whole log would load the whole log.
     @State private var shown = Self.page
     private static let page = 300
 
-    init(baby: Baby, filter: HistoryFilter, query: String) {
+    init(baby: Baby, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
         _baby = ObservedObject(wrappedValue: baby)
         self.filter = filter
         self.query = query
+        self.onDelete = onDelete
         let request = LogEntry.request()
         request.predicate = HistoryFilter.predicate(baby: baby, filter: filter, query: query)
         request.fetchBatchSize = 60
@@ -153,7 +155,7 @@ private struct HistoryList: View {
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { delete(entry) } label: { Label("Delete", systemImage: "trash") }
+                                Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
                                 Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
                             }
                     }
@@ -178,11 +180,6 @@ private struct HistoryList: View {
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
-        .errorAlert($error, title: "Couldn't delete")
-    }
-
-    private func delete(_ entry: LogEntry) {
-        do { try Logbook.shared.delete(entry, in: context) } catch { self.error = error.localizedDescription }
     }
 
     /// One friendly line with the obvious next step.
