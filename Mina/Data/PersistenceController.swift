@@ -133,6 +133,14 @@ final class PersistenceController {
         return object.objectID.persistentStore == sharedStore
     }
 
+    /// Only when the share itself says so. Core Data also answers "can't
+    /// update" while it hasn't heard yet, and then a feed at 3 AM has to go in.
+    func isViewOnly(_ baby: Baby) -> Bool {
+        guard isShared(baby), !container.canUpdateRecord(forManagedObjectWith: baby.objectID) else { return false }
+        let share = (try? container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
+        return share?.currentUserParticipant?.permission == .readOnly
+    }
+
     /// A baby someone shared with you wins over one you created locally, so
     /// accepting an invite switches the whole app to the shared log.
     func preferredBaby(from babies: [Baby]) -> Baby? {

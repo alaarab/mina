@@ -153,12 +153,8 @@ final class Logbook: @unchecked Sendable {
 
     /// Core Data takes whatever a view-only partner logs and iCloud turns it
     /// down later, so the feed shows on their phone and never on the other.
-    /// Refuses only when the share itself says view-only: while that isn't
-    /// known yet, a feed at 3 AM has to go in.
     func requireWriteAccess(to baby: Baby) throws {
-        guard persistence.isShared(baby), !persistence.container.canUpdateRecord(forManagedObjectWith: baby.objectID) else { return }
-        let share = (try? persistence.container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
-        if share?.currentUserParticipant?.permission == .readOnly { throw LogbookError.viewOnly }
+        if persistence.isViewOnly(baby) { throw LogbookError.viewOnly }
     }
 
     // MARK: Baby
@@ -502,8 +498,13 @@ final class Logbook: @unchecked Sendable {
         total.expression = NSExpression(forFunction: "sum:", arguments: [NSExpression(forKeyPath: "amountML")])
         total.expressionResultType = .doubleAttributeType
         let request = NSFetchRequest<NSDictionary>(entityName: "LogEntry")
-        request.predicate = NSPredicate(format: "baby == %@ AND (kindRaw == %@ OR (kindRaw == %@ AND amountML > 0))",
-                                        baby, EntryKind.stash.rawValue, EntryKind.pumping.rawValue)
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "baby == %@", baby),
+            NSCompoundPredicate(orPredicateWithSubpredicates: [
+                NSPredicate(format: "kindRaw == %@", EntryKind.stash.rawValue),
+                NSPredicate(format: "kindRaw == %@ AND amountML > 0", EntryKind.pumping.rawValue)
+            ])
+        ])
         request.resultType = .dictionaryResultType
         request.propertiesToFetch = [total]
         // One row per store, private and shared, so her total isn't always first.

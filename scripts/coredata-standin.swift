@@ -173,6 +173,19 @@ open class NSManagedObjectContext: NSObject {
         return sorted.prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
     }
 
+    /// Sums worked out by the store: one row from each, over what is saved.
+    func fetch(_ request: NSFetchRequest<NSDictionary>) throws -> [NSDictionary] {
+        guard request.resultType == .dictionaryResultType, let sums = request.propertiesToFetch as? [NSExpressionDescription] else { fatalError("can only model sums") }
+        catchUp()
+        let matching = Set(registered.filter { $0.entity.name == request.entityName && request.predicate?.matches($0) ?? true }.map(\.objectID))
+        return persistentStoreCoordinator!.persistentStores.map { store in
+            let rows = store.rows.filter { matching.contains($0.id) }
+            return NSDictionary(dictionary: Dictionary(uniqueKeysWithValues: sums.map { sum in
+                (sum.name, rows.reduce(0) { $0 + ($1.values[sum.expression!.keyPath] as! Double) })
+            }))
+        }
+    }
+
     func performAndWait<T>(_ work: () throws -> T) rethrows -> T { try work() }
     func perform<T>(_ work: @escaping () throws -> T) async throws -> T { try work() }
 
@@ -225,7 +238,22 @@ final class NSFetchRequest<Result> {
     var sortDescriptors: [NSSortDescriptor]?
     var fetchLimit = 0
     var propertiesToFetch: [Any]?
+    var resultType = NSFetchRequestResultType.managedObjectResultType
     init(entityName: String) { self.entityName = entityName }
+}
+
+enum NSFetchRequestResultType { case managedObjectResultType, dictionaryResultType }
+
+final class NSExpressionDescription: NSPropertyDescription { var expression: NSExpression?; var expressionResultType = NSAttributeType.doubleAttributeType }
+
+/// "sum:" over one attribute.
+final class NSExpression {
+    let keyPath: String
+    init(forKeyPath keyPath: String) { self.keyPath = keyPath }
+    init(forFunction name: String, arguments: [NSExpression]) {
+        guard name == "sum:", arguments.count == 1 else { fatalError("can't model \(name)") }
+        keyPath = arguments[0].keyPath
+    }
 }
 
 struct NSSortDescriptor { let key: String; let ascending: Bool }
