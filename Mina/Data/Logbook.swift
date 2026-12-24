@@ -638,7 +638,8 @@ final class Logbook: @unchecked Sendable {
     /// Moves every entry of `local` into `target` (a shared baby) and deletes
     /// `local`. Used when someone accepts a share after starting their own log.
     /// Returns how many moved; one the target already has (from a backup
-    /// imported on the other phone) isn't added twice.
+    /// imported on the other phone) isn't added twice, and only gets what it
+    /// doesn't say yet.
     ///
     /// `local` is the only copy, so it goes last and in a save of its own. The
     /// two logs are two files: in one save, a picture could leave the first
@@ -668,7 +669,9 @@ final class Logbook: @unchecked Sendable {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", local)
         try requireLog(target, in: context)
-        var known = try entryIDs(for: target, in: context)
+        let already = LogEntry.request()
+        already.predicate = NSPredicate(format: "baby == %@", target)
+        var known = Dictionary(try context.fetch(already).compactMap { entry in entry.id.map { ($0, entry) } }) { first, _ in first }
         var moved = 0, isSaved = false
         defer { if isSaved { didChangeEntries(for: target, in: context) } }
         let wasSelected = local.id != nil && Prefs.selectedBabyID == local.id
@@ -679,7 +682,7 @@ final class Logbook: @unchecked Sendable {
             if local.id == nil { local.id = UUID() }   // backups go by it
             try Self.commit(context)
             try requireLog(target, in: context)
-            let before = moved
+            var hasMore = false
             var pictures: [LogEntry] = [], bytes = 0
             func save() throws {
                 try Self.commit(context)
@@ -687,13 +690,19 @@ final class Logbook: @unchecked Sendable {
                 pictures.forEach { context.refresh($0, mergeChanges: false) }   // lets go of them
                 (pictures, bytes) = ([], 0)
             }
-            for entry in entries where entry.id.map({ known.insert($0).inserted }) ?? true {
+            for entry in entries {
                 if bytes >= 10_000_000 {
                     try save()
                     try requireLog(target, in: context)
                     try beforeNextPart()
                 }
                 try autoreleasepool {
+                    if let theirs = entry.id.flatMap({ known[$0] }) {
+                        guard complete(theirs, from: entry, in: context) else { return }
+                        hasMore = true
+                        if let size = theirs.photo?.count { pictures += [entry, theirs]; bytes += size }
+                        return
+                    }
                     let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
                     copy.id = entry.id ?? copy.id
                     // As stored: a kind this version doesn't know would become a note.
@@ -704,8 +713,10 @@ final class Logbook: @unchecked Sendable {
                     copy.startedAt = entry.startedAt
                     copy.createdAt = entry.createdAt
                     copy.deviceID = entry.deviceID
+                    if let id = copy.id { known[id] = copy }
+                    hasMore = true
+                    moved += 1
                 }
-                moved += 1
             }
             if target.birthDate == nil { target.birthDate = local.birthDate }
             // None, or cleared. Any others this can't read are a newer version's.
@@ -713,7 +724,7 @@ final class Logbook: @unchecked Sendable {
             try save()
             // From here on the shared log is the one to go on with.
             if wasSelected { Prefs.selectedBabyID = target.id }
-            return moved > before
+            return hasMore
         }
         // All of this takes a moment, so it looks again for what came in meanwhile.
         repeat {
@@ -725,6 +736,30 @@ final class Logbook: @unchecked Sendable {
         context.delete(local)
         try Self.commit(context)
         return moved
+    }
+
+    /// Adds what only `entry` says to the same one in the shared log: a photo
+    /// or a note from after the partner imported it, or that her nap is over,
+    /// from the widget while the backup was written. What `theirs` says stays,
+    /// because nothing tells which is newer.
+    private func complete(_ theirs: LogEntry, from entry: LogEntry, in context: NSManagedObjectContext) -> Bool {
+        // The widget's change isn't in an object that was read before it.
+        if entry.endedAt == nil, entry.kind == .sleep || entry.kind == .nursing { context.refresh(entry, mergeChanges: true) }
+        guard theirs.id != nil else { return false }   // the partner has deleted it since
+        var isChanged = false
+        if theirs.photoThumb == nil, let thumb = entry.photoThumb {
+            (theirs.photo, theirs.photoThumb) = (entry.photo?.withUnsafeBytes { Data($0) }, thumb)
+            isChanged = true
+        }
+        if theirs.note == nil, let note = entry.note {
+            theirs.note = note
+            isChanged = true
+        }
+        if theirs.endedAt == nil, let end = entry.endedAt {
+            (theirs.endedAt, theirs.sideRaw, theirs.label) = (end, entry.sideRaw, entry.label)
+            isChanged = true
+        }
+        return isChanged
     }
 
     /// The partner can delete the log while it is still being written to here,
