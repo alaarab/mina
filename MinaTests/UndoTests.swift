@@ -67,4 +67,66 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(logbook.ongoingSleep(for: baby, in: context), sleep)
         XCTAssertEqual(sleep.startedAt, start)
     }
+
+    // MARK: When the save fails
+
+    private struct DiskFull: Error {}
+    private final class FlakyContext: NSManagedObjectContext {
+        var failing = false
+        override func save() throws {
+            if failing { throw DiskFull() }
+            try super.save()
+        }
+    }
+
+    /// The same log through a context whose saves can be made to fail.
+    private func flaky() throws -> (context: FlakyContext, baby: Baby) {
+        let context = FlakyContext(concurrencyType: .mainQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistence.container.persistentStoreCoordinator
+        return (context, try logbook.createBaby(name: "Test", birthDate: start, in: context))
+    }
+
+    func testAFailedEditLeavesTheEntryAsItWas() throws {
+        let (context, baby) = try flaky()
+        var bottle = EntryDraft(kind: .bottle, startedAt: start)
+        bottle.amountML = 120
+        let entry = try logbook.add(bottle, to: baby, in: context)
+        bottle.amountML = 60
+        context.failing = true
+        XCTAssertThrowsError(try logbook.update(entry, to: bottle, in: context))
+        XCTAssertEqual(entry.amountML, 120)
+        XCTAssertFalse(context.hasChanges, "the next save must not carry the failed edit")
+        context.failing = false
+        try logbook.update(entry, to: bottle, in: context)
+        XCTAssertEqual(entry.amountML, 60)
+    }
+
+    func testAFailedStopInTheEditorKeepsTheTimerRunning() throws {
+        let (context, baby) = try flaky()
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        var edit = EntryDraft(entry: entry)
+        edit.note = "Sleepy"
+        context.failing = true
+        XCTAssertThrowsError(try logbook.update(entry, to: edit, stopNursingAt: start.addingTimeInterval(600), in: context))
+        XCTAssertTrue(entry.isOngoingNursing)
+        XCTAssertNil(entry.note)
+        XCTAssertFalse(context.hasChanges)
+        context.failing = false
+        try logbook.update(entry, to: edit, stopNursingAt: start.addingTimeInterval(600), in: context)
+        XCTAssertEqual(entry.label, "left 10m")
+        XCTAssertEqual(entry.note, "Sleepy")
+    }
+
+    func testAFailedUndoOfADeleteCanBeTriedAgain() throws {
+        let (context, baby) = try flaky()
+        let entry = try logbook.add(EntryDraft(kind: .bath, startedAt: start), to: baby, in: context)
+        let deleted = DeletedEntry(entry)
+        try logbook.delete(entry, in: context)
+        context.failing = true
+        XCTAssertThrowsError(try logbook.restore(deleted, to: baby, in: context))
+        XCTAssertFalse(context.hasChanges)
+        context.failing = false
+        try logbook.restore(deleted, to: baby, in: context)
+        XCTAssertEqual(logbook.entries(for: baby, from: .distantPast, in: context).count, 1)
+    }
 }

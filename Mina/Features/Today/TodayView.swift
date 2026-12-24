@@ -40,15 +40,14 @@ struct TodayView: View {
         .sensoryFeedback(.success, trigger: saved)
     }
 
-    /// Throws back to the sheet, which stays open to try again. The rollback
-    /// drops the entry that didn't save, so the retry can't log it twice.
+    /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
-        do { try Logbook.shared.add(draft, to: baby, in: context) } catch { context.rollback(); throw error }
+        try Logbook.shared.add(draft, to: baby, in: context)
         saved &+= 1
     }
 
     private func startNursing(_ side: NursingSide) throws {
-        do { try Logbook.shared.startNursing(side: side, for: baby, in: context) } catch { context.rollback(); throw error }
+        try Logbook.shared.startNursing(side: side, for: baby, in: context)
         saved &+= 1
     }
 }
@@ -656,16 +655,12 @@ private struct TodayContent: View {
         }
     }
 
-    /// Runs a change that can fail. The rollback keeps a failed one from
-    /// lingering on screen as if it had been saved.
+    /// Runs a change that can fail; `Logbook` takes a failed one back out.
     private func attempt(_ work: () throws -> Void) {
         do {
             try work()
             tapped &+= 1
-        } catch {
-            context.rollback()
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
 
     // MARK: Undo

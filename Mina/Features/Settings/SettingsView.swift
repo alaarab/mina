@@ -349,10 +349,7 @@ struct SettingsView: View {
     }
 
     private func saveBaby() {
-        do { try context.save() } catch {
-            context.refresh(baby, mergeChanges: false)
-            saveError = error.localizedDescription
-        }
+        do { try Logbook.commit(context) } catch { saveError = error.localizedDescription }
     }
 
     // MARK: Subviews
@@ -419,10 +416,7 @@ struct AddBabySheet: View {
                             added = true
                             Prefs.selectedBabyID = baby.id
                             dismiss()
-                        } catch {
-                            context.rollback()
-                            self.error = error.localizedDescription
-                        }
+                        } catch { self.error = error.localizedDescription }
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

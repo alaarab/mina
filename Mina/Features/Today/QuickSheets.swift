@@ -713,20 +713,10 @@ struct EntryEditor: View {
             if temperatureChanged { final.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: growth.unit) }
         case .diaper, .note, .medicine, .bath, .milestone, .vaccine, .checkup: break
         }
-        Logbook.shared.apply(final, to: entry)
         do {
-            if entry.isOngoingNursing, !ongoing {
-                try Logbook.shared.endNursing(entry, at: start.addingTimeInterval(length), in: context)
-            } else {
-                try context.save()
-            }
-            // A corrected time moves the feed alarm, not only the widgets.
-            if let baby = entry.baby { Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
+            try Logbook.shared.update(entry, to: final, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1
             dismiss()
-        } catch {
-            context.refresh(entry, mergeChanges: false)
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
 }

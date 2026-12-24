@@ -78,7 +78,7 @@ extension Logbook {
         entry.id = deleted.id ?? entry.id
         entry.createdAt = deleted.createdAt ?? entry.createdAt
         entry.deviceID = deleted.deviceID
-        try context.save()
+        try Self.commit(context)
         didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
         return entry
     }
@@ -86,8 +86,21 @@ extension Logbook {
     /// Puts an entry back to how it was, such as a timer that was stopped by mistake.
     func revert(_ entry: LogEntry, to draft: EntryDraft, in context: NSManagedObjectContext) throws {
         guard entry.managedObjectContext != nil else { return }
+        try update(entry, to: draft, in: context)
+    }
+
+    /// Saves an edit, or leaves the entry as it was. `end` is for a nursing
+    /// timer the edit stops, which turns its side log into the split.
+    func update(_ entry: LogEntry, to draft: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
         apply(draft, to: entry)
-        try context.save()
+        if let end, entry.isOngoingNursing {
+            // This looks for leftover timers before it saves; if that fails,
+            // the edit above has to come back out as well.
+            do { try endNursing(entry, at: end, in: context) } catch { context.rollback(); throw error }
+        } else {
+            try Self.commit(context)
+        }
+        // A corrected time moves the feed alarm, not only the widgets.
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
     }
 }
