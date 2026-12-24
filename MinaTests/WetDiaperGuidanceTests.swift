@@ -8,15 +8,11 @@ final class WetDiaperGuidanceTests: XCTestCase {
         for text in ["Day 1: at least 1 wet", "Day 2: 2 wet", "Day 3: 3 wet", "Day 4: 4 wet", "From day 5: 6 or more"] {
             XCTAssertTrue(notes.contains(text), text)
         }
-        let saved = Goals.custom()
-        Goals.setCustom([:]); defer { Goals.setCustom(saved) }
         let byDay = (0...8).map { Goals.targets(for: Guidance.stage(forAgeDays: $0), ageDays: $0)[.wet] }
         XCTAssertEqual(byDay, [1, 2, 3, 4, 6, 6, 6, 6, 6])
     }
 
     func testFourWetOnDaySixIsNotDone() throws {
-        let saved = Goals.custom()
-        Goals.setCustom([:]); defer { Goals.setCustom(saved) }
         var summary = DaySummary(); summary.wet = 4
         let night = try XCTUnwrap(Calendar.current.date(bySettingHour: 22, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000)))
         let goals = Goals.evaluate(summary: summary, lastFeed: night, stage: Guidance.stage(forAgeDays: 5), ageDays: 5, unit: .ounces, now: night)

@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// What the widgets and controls show that isn't in the log: which baby, which
-/// unit, the bottle button's amount, the next side. Changing one saves no
+/// unit, the bottle button's amount, the next side, the goals. Changing one saves no
 /// entry, so nothing else redraws them. After switching to Olivia in Settings
 /// the widget went on showing Mina while its buttons logged for Olivia.
 enum WidgetSettings {
@@ -11,6 +11,7 @@ enum WidgetSettings {
         var unit = Prefs.unit
         var bottleML = Prefs.lastBottleML
         var side = Prefs.lastNursingSide
+        var goals = Prefs.defaults.data(forKey: Goals.customKey)
     }
 
     private static let changes = Throttle(interval: 1)

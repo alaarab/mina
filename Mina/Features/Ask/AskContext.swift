@@ -35,8 +35,8 @@ enum AskContext {
 
     /// `entries` is what `entries(for:in:now:)` gives, in any order. A question
     /// about her development gets its notes from the guide; medicine and the days
-    /// behind the averages make room.
-    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil) -> String {
+    /// behind the averages make room. `custom` is what her parents set as goals.
+    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
@@ -46,7 +46,7 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
-        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, unit: unit, now: now)
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
@@ -119,8 +119,8 @@ enum AskContext {
     }
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, unit: VolumeUnit, now: Date) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, now: now), custom = Goals.custom()
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, custom: custom, now: now)
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String

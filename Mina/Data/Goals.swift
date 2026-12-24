@@ -24,16 +24,46 @@ struct Goal: Identifiable, Equatable {
 }
 
 enum Goals {
-    static let customKey = "goals.custom"   // JSON [kind: target]
+    // MARK: The numbers her parents set
 
-    static func custom() -> [Goal.Kind: Double] {
-        guard let data = Prefs.defaults.data(forKey: customKey), let raw = try? JSONDecoder().decode([String: Double].self, from: data) else { return [:] }
-        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in Goal.Kind(rawValue: k).map { ($0, v) } })
+    /// Each child's, as JSON [baby id: [kind: target]].
+    static let customKey = "goals.byBaby"
+    /// The one set there was for every child on a phone, up to 1.1.1, as JSON
+    /// [kind: target]. Never written or removed: a phone that goes back finds it.
+    static let phoneKey = "goals.custom"
+
+    private static var byBaby: [String: [String: Double]] {
+        get { Prefs.defaults.data(forKey: customKey).flatMap { try? JSONDecoder().decode([String: [String: Double]].self, from: $0) } ?? [:] }
+        set { Prefs.defaults.set(try? JSONEncoder().encode(newValue), forKey: customKey) }
+    }
+    private static func key(_ babyID: UUID?) -> String { babyID?.uuidString ?? "" }
+
+    /// Ask `Logbook.goals(setFor:in:)`, which knows whose the phone's old set is.
+    static func custom(for babyID: UUID?) -> [Goal.Kind: Double] {
+        Dictionary(uniqueKeysWithValues: (byBaby[key(babyID)] ?? [:]).compactMap { k, v in Goal.Kind(rawValue: k).map { ($0, v) } })
     }
 
-    static func setCustom(_ targets: [Goal.Kind: Double]) {
-        let raw = Dictionary(uniqueKeysWithValues: targets.map { ($0.key.rawValue, $0.value) })
-        Prefs.defaults.set(try? JSONEncoder().encode(raw), forKey: customKey)
+    static func setCustom(_ targets: [Goal.Kind: Double], for babyID: UUID?) {
+        byBaby[key(babyID)] = targets.isEmpty ? nil : Dictionary(uniqueKeysWithValues: targets.map { ($0.key.rawValue, $0.value) })
+    }
+
+    /// The old set, until it has been given to one child: after that never again.
+    static var phonesSet: [String: Double]? {
+        guard Prefs.defaults.object(forKey: customKey) == nil, let data = Prefs.defaults.data(forKey: phoneKey) else { return nil }
+        return try? JSONDecoder().decode([String: Double].self, from: data)
+    }
+
+    static func givePhonesSet(to babyID: UUID?) {
+        guard let set = phonesSet else { return }
+        byBaby = set.isEmpty ? [:] : [key(babyID): set]
+    }
+
+    /// Her log goes on under another id. A set that one has already stays.
+    static func moveCustom(from old: UUID?, to new: UUID?) {
+        var sets = byBaby
+        guard old != new, let set = sets.removeValue(forKey: key(old)) else { return }
+        sets[key(new)] = sets[key(new)] ?? set
+        byBaby = sets
     }
 
     /// A target as the Daily goals screen shows it: milk in whole ounces or milliliters.
@@ -43,15 +73,17 @@ enum Goals {
 
     /// Keeps one number changed on that screen, and leaves the others as they are.
     /// Put back to what her age gives, it isn't kept, and follows her age again.
-    static func change(_ kind: Goal.Kind, to number: Double, from guide: [Goal.Kind: Double], unit: VolumeUnit) {
-        var targets = custom()
+    static func change(_ kind: Goal.Kind, to number: Double, from guide: [Goal.Kind: Double], unit: VolumeUnit, for babyID: UUID?) {
+        var targets = custom(for: babyID)
         if let usual = guide[kind], shown(usual, kind, unit: unit) == number {
             targets[kind] = nil
         } else {
             targets[kind] = kind == .volume ? unit.milliliters(fromDisplay: number) : number
         }
-        setCustom(targets)
+        setCustom(targets, for: babyID)
     }
+
+    // MARK: What her age gives
 
     /// The usual intake rule once feeding is established: about 150 ml per kilo a day
     /// (2½ oz per pound). Below that, and before a weight is logged, the guide's
@@ -65,9 +97,10 @@ enum Goals {
     /// After it the goal is the larger of that weight's and the guide's own.
     static let daysAWeightHolds = 28
 
-    /// Whole-day targets for a stage, with any custom overrides applied.
-    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, now: Date = .now) -> [Goal.Kind: Double] {
-        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now).merging(custom()) { _, theirs in theirs }
+    /// Whole-day targets for a stage. `custom` is what her parents set, from
+    /// `Logbook.goals(setFor:in:)`, and comes before what her age gives.
+    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, custom: [Goal.Kind: Double] = [:], now: Date = .now) -> [Goal.Kind: Double] {
+        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now).merging(custom) { _, theirs in theirs }
     }
 
     /// What her age gives, before anything her parents set.
@@ -103,8 +136,8 @@ enum Goals {
     }
 
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
-        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now)
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, custom: custom, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
@@ -163,8 +196,7 @@ enum Goals {
             let gap = lastFeed.map { now.timeIntervalSince($0) / 3600 } ?? 0
             let s: Goal.Status = lastFeed == nil ? .onTrack : (gap >= limit ? .short : (gap >= limit - 0.5 ? .behind : .onTrack))
             let detail = lastFeed == nil ? "no feed yet" : (gap >= limit ? "\(Format.duration(gap * 3600)) since the last feed · check her feeding plan" : "\(Format.duration(gap * 3600)) since the last feed · limit \(VolumeUnit.trim(limit))h")
-            // A gap a parent set doesn't move the guide's, shorter or longer: goals are
-            // this phone's, so a toddler's eight hours would hold for a newborn sister.
+            // A gap a parent set doesn't move the guide's, shorter or longer.
             let isOverdue = lastFeed != nil && guide[.feedGap].map { gap >= $0 } ?? false
             goals.append(Goal(kind: .feedGap, title: "Since last feed", value: min(gap, limit), target: limit, unit: "h", status: s, detail: detail, guideShortOf: isOverdue ? guide[.feedGap] : nil))
         }

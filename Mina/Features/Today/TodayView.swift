@@ -104,7 +104,7 @@ private struct TodayContent: View {
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, nextFeed: FeedPrediction?, answered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, custom: [Goal.Kind: Double], nextFeed: FeedPrediction?, answered: String, now: Date) {
             let all = Array(entries)
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
@@ -126,7 +126,7 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, now: now)
+            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, custom: custom, now: now)
             sections = TodayLog.days(all, now: now)
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
                 questions[question.pair.second.objectID] = question
@@ -150,7 +150,7 @@ private struct TodayContent: View {
         // The fetch covers only two days: her latest weight is mostly older, and
         // her rhythm takes nine feeds. Each is looked up once per body.
         let day = Day(entries: entries, baby: baby, weight: Logbook.shared.latestWeight(for: baby, in: context),
-                      logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context),
+                      logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context),
                       nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, now: now)
         NavigationStack {
             ScrollView {

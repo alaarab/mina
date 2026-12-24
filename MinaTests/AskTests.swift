@@ -9,9 +9,6 @@ final class AskTests: XCTestCase {
     private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 24, hour: 3, minute: 12))!
     private let ounce = VolumeUnit.millilitersPerOunce
 
-    override func setUp() { Goals.setCustom([:]) }
-    override func tearDown() { Goals.setCustom([:]) }
-
     private func ago(days: Int, hour: Int, _ minute: Int = 0) -> Date {
         let day = Calendar.current.date(byAdding: .day, value: -days, to: now)!
         return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
@@ -19,8 +16,8 @@ final class AskTests: XCTestCase {
 
     private func bottle(_ at: Date, ounces: Double) -> LogEntry { looseEntry(.bottle, at: at) { $0.amountML = ounces * self.ounce } }
 
-    private func build(_ entries: [LogEntry], bornDaysAgo days: Int = 20) -> String {
-        AskContext.build(babyName: "Mina", birthDate: ago(days: days, hour: 0), entries: entries, unit: .ounces, now: now)
+    private func build(_ entries: [LogEntry], bornDaysAgo days: Int = 20, custom: [Goal.Kind: Double] = [:]) -> String {
+        AskContext.build(babyName: "Mina", birthDate: ago(days: days, hour: 0), entries: entries, unit: .ounces, now: now, custom: custom)
     }
 
     private func line(_ prefix: String, in text: String) -> String? {
@@ -153,8 +150,7 @@ final class AskTests: XCTestCase {
 
     func testAPediatriciansTargetBeatsTheGuide() {
         XCTAssertTrue(build([]).contains("Targets for a whole day: 7 milk feeds, "))
-        Goals.setCustom([.feeds: 10])
-        XCTAssertTrue(build([]).contains("10 milk feeds (set by her parents)"))
+        XCTAssertTrue(build([], custom: [.feeds: 10]).contains("10 milk feeds (set by her parents)"))
     }
 
     /// Apple's on-device model has a 4,096-token window for everything: this

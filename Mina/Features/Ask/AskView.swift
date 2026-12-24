@@ -292,7 +292,7 @@ struct AskView: View {
     /// Everything the model gets to see, read from the log as it is right now.
     private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
-        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, development: development)
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development)
         return AskContext.prompt(data: data, after: turns, development: development)
     }
 

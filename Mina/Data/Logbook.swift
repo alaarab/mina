@@ -175,6 +175,7 @@ final class Logbook: @unchecked Sendable {
     /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
+        givePhonesGoals(in: context)   // to a child who is here already, before a new one is picked
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
@@ -540,6 +541,29 @@ final class Logbook: @unchecked Sendable {
         return (entry.weightGrams, entry.startedAt ?? .distantPast)
     }
 
+    // MARK: Goals
+
+    /// The daily goals her parents set for this child, and for no other.
+    func goals(setFor baby: Baby, in context: NSManagedObjectContext) -> [Goal.Kind: Double] {
+        givePhonesGoals(in: context)
+        return Goals.custom(for: baby.id)
+    }
+
+    /// Up to 1.1.1 a phone had one set for every child on it. The first to read
+    /// goals after the update, the app, a widget or Siri, gives it to the child
+    /// on screen in Mina, whoever was asked about.
+    private func givePhonesGoals(in context: NSManagedObjectContext) {
+        guard Goals.phonesSet != nil, let babies = try? context.fetch(Baby.request()), let shown = persistence.preferredBaby(from: babies) else { return }
+        let isOpen = persistence.loadError == nil
+        if let picked = Prefs.selectedBabyID {
+            // Hers also while her log isn't on this phone: it may be on its way, and
+            // no other child gets her numbers. With one child here they are that one's.
+            Goals.givePhonesSet(to: baby(picked, among: babies)?.id ?? (isOpen && babies.count == 1 ? shown.id : picked))
+        } else if isOpen {
+            Goals.givePhonesSet(to: shown.id)
+        }
+    }
+
     /// Whether anyone writes her diapers down: one of any kind in the last seven days, today included.
     func logsDiapers(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Bool {
         let calendar = Calendar.current, today = calendar.startOfDay(for: now)
@@ -744,8 +768,10 @@ final class Logbook: @unchecked Sendable {
         } while try copyTheRest()
         try endLeftovers(in: target, in: context)
         rememberMerge(of: local, into: target)
+        let old = local.id
         context.delete(local)
         try Self.commit(context)
+        Goals.moveCustom(from: old, to: target.id)
         return moved
     }
 
@@ -812,6 +838,7 @@ final class Logbook: @unchecked Sendable {
         for _ in 0...merged.count { last = merged[last] ?? last }
         merged[last] = new.uuidString
         Prefs.defaults.set(merged, forKey: Self.mergedKey)
+        Goals.moveCustom(from: UUID(uuidString: last), to: new)
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
