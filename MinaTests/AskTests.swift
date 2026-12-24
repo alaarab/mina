@@ -89,6 +89,29 @@ final class AskTests: XCTestCase {
         XCTAssertFalse(text.contains("Sleeping ·") || text.contains("Nursing ·"), text)
     }
 
+    /// Both phones were offline and each started the nap; one marked her awake.
+    /// The other's timer is a leftover, so she's awake and due another nap.
+    func testALeftoverTimerDoesNotKeepHerAsleep() throws {
+        let start = now.addingTimeInterval(-90 * 60)
+        for leftover in [start, start.addingTimeInterval(-600)] {
+            for entries in [[looseEntry(.sleep, at: leftover), looseEntry(.sleep, at: start, until: now.addingTimeInterval(-1800))],
+                            [looseEntry(.sleep, at: start, until: now.addingTimeInterval(-1800)), looseEntry(.sleep, at: leftover)]] {
+                let text = build(entries)
+                XCTAssertNil(line("Asleep now", in: text), text)
+                XCTAssertTrue(try XCTUnwrap(line("Awake since", in: text)).contains("after sleeping 1h."), text)
+                XCTAssertNotNil(line("Mina's estimate of the next nap", in: text), text)
+                XCTAssertTrue(text.contains("Sleep timer, never stopped") && !text.contains("Sleeping ·"), text)
+            }
+        }
+        XCTAssertNil(line("Mina's estimate of the next nap", in: build([looseEntry(.sleep, at: start)])), "asleep now")
+    }
+
+    /// "Log nursing" with no minutes is a finished feed, not a session still going.
+    func testNursingWithNoLengthIsNotStillGoing() {
+        let text = build([looseEntry(.nursing, at: ago(days: 0, hour: 1)) { $0.side = .left }])
+        XCTAssertTrue(text.contains("Nursed · left") && !text.contains("Nursing · left"), text)
+    }
+
     /// A day nobody logged is a gap in the log, not a day without a feed.
     func testUnloggedDaysAreNotZeros() throws {
         let text = build([bottle(ago(days: 5, hour: 9), ounces: 4), bottle(ago(days: 5, hour: 15), ounces: 4), bottle(ago(days: 2, hour: 9), ounces: 4), bottle(ago(days: 2, hour: 12), ounces: 4)])

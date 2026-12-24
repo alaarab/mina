@@ -35,7 +35,7 @@ enum AskContext {
             let rows = log.filter { kinds?.contains($0.kind) ?? true }.prefix(limit)
             guard !rows.isEmpty else { return }
             lines.append(title)
-            lines += rows.map { "\(stamp($0.startedAt ?? now)): \(text($0, unit: unit, now: now, length: length))" }
+            lines += rows.map { "\(stamp($0.startedAt ?? now)): \(text($0, in: log, unit: unit, now: now, length: length))" }
         }
         // Medicine has its own few rows: a daily vitamin D would push out last week's fever.
         section("Temperatures, growth, vaccines and visits, newest first:", [.temperature, .growth, .vaccine, .checkup], limit: 8, length: 100)
@@ -100,20 +100,20 @@ enum AskContext {
     private static func latest(_ log: [LogEntry], unit: VolumeUnit, now: Date) -> [String] {
         func last(_ name: String, _ matches: (LogEntry) -> Bool) -> String? {
             guard let entry = log.first(where: matches), let at = entry.startedAt else { return nil }
-            return "\(name): \(text(entry, unit: unit, now: now, length: 60)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
+            return "\(name): \(text(entry, in: log, unit: unit, now: now, length: 60)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
         }
         var lines = [last("Last milk feed") { $0.kind.isFeed } ?? "No milk feeds logged in the last \(days) days."]
         lines += [last("Last wet diaper") { $0.kind == .diaper && $0.diaper != .dirty },
                   last("Last dirty diaper") { $0.kind == .diaper && ($0.diaper == .dirty || $0.diaper == .both) },
                   last("Last food") { $0.kind == .solid }].compactMap { $0 }
-        if let sleep = log.first(where: { $0.kind == .sleep }), let started = sleep.startedAt {
-            if let ended = sleep.endedAt {
-                lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
-            } else if now.timeIntervalSince(started) > Logbook.forgottenAfter {
+        if let started = OpenTimers.running(.sleep, in: log)?.startedAt {
+            if now.timeIntervalSince(started) > OpenTimers.forgottenAfter {
                 lines.append("Her sleep timer was started \(stamp(started)) and never stopped, so nobody logged when she woke.")
             } else {
                 lines.append("Asleep now, since \(stamp(started)) (\(Format.duration(now.timeIntervalSince(started)))).")
             }
+        } else if let sleep = log.first(where: { $0.kind == .sleep && $0.endedAt != nil }), let started = sleep.startedAt, let ended = sleep.endedAt {
+            lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
         }
         return lines
     }
@@ -127,8 +127,7 @@ enum AskContext {
         if let feed = Predictor.nextFeed(feedTimes: recent.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, now: now) {
             lines.append("Mina's estimate of the next feed: \(stamp(feed.expectedAt)), going by \(feed.basis).")
         }
-        // The newest sleep says whether she's asleep; an open one behind it was left by the other phone.
-        if recent.first(where: { $0.kind == .sleep })?.isOngoingSleep != true,
+        if OpenTimers.running(.sleep, in: recent) == nil,
            let nap = Predictor.nextNap(lastWake: recent.filter { $0.kind == .sleep }.compactMap(\.endedAt).max(), ageDays: ageDays, now: now, stage: stage) {
             lines.append("Mina's estimate of the next nap: \(stamp(nap.expectedAt)), a guess from her age.")
         }
@@ -199,11 +198,17 @@ enum AskContext {
     }
 
     /// An entry as Today titles it, with the allergens or the note under it.
-    private static func text(_ entry: LogEntry, unit: VolumeUnit, now: Date, length: Int) -> String {
-        // Nobody stopped this timer, so there is no length to quote: "Sleeping · 74h" isn't one.
-        let forgotten = entry.endedAt == nil && (entry.kind == .sleep || entry.kind == .nursing)
-            && now.timeIntervalSince(entry.startedAt ?? now) > Logbook.forgottenAfter
-        var parts = [forgotten ? "\(entry.kind.title) timer, never stopped" : entry.title(unit: unit, now: now)]
+    private static func text(_ entry: LogEntry, in log: [LogEntry], unit: VolumeUnit, now: Date, length: Int) -> String {
+        var parts = [entry.title(unit: unit, now: now)]
+        if entry.endedAt == nil, entry.kind == .sleep || entry.kind == .nursing {
+            if entry.kind == .nursing, OpenTimers.sideLog(of: entry).isEmpty {
+                // Logged as over, just without a length.
+                parts = ["Nursed" + (entry.side.map { " · \($0.title.lowercased())" } ?? "")]
+            } else if entry !== OpenTimers.running(entry.kind, in: log) || now.timeIntervalSince(entry.startedAt ?? now) > OpenTimers.forgottenAfter {
+                // Nobody stopped this one, so there is no length to quote: "Sleeping · 74h" isn't one.
+                parts = ["\(entry.kind.title) timer, never stopped"]
+            }
+        }
         let allergens = entry.kind == .solid ? SolidMetadata.decode(entry.label).allergens : []
         if !allergens.isEmpty { parts.append("allergens: " + allergens.joined(separator: ", ")) }
         if entry.kind != .note, let note = entry.note, !note.isEmpty { parts.append(note) }
