@@ -310,6 +310,7 @@ struct SettingsView: View {
                         .disabled(working != nil)
                     Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
                         .disabled(working != nil)
+                    NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
                     if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
                     if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
                 } header: {
