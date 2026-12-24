@@ -79,4 +79,24 @@ final class FirstWeekTests: XCTestCase {
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(Prefs.lastBottleML, 120)
     }
+
+    /// The page for the 3-to-5-day visit began with three blank days "not
+    /// logged", from before she was born.
+    func testTheReportBeginsOnTheDaySheWasBorn() throws {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now)
+        let birth = calendar.date(byAdding: .day, value: -4, to: today)!
+        for day in 0..<5 {
+            try bottle(1, minutesAgo: now.timeIntervalSince(calendar.date(byAdding: .day, value: day, to: birth)!) / 60, on: Prefs.deviceID)
+        }
+        func report(born: Date?) throws -> ReportContent {
+            let entries = try context.fetch(LogEntry.request())
+            let stats = TrendMath.stats(entries: entries, days: 8, now: now)
+            return ReportContent(babyName: "Mina", birthDate: born, age: "", stats: stats, entries: entries, growth: [], milestones: [], unit: .ounces)
+        }
+        let first = try report(born: birth)
+        XCTAssertEqual(first.rows.map { $0[1] }, ["1", "1", "1", "1", "1"])
+        XCTAssertTrue(first.period.contains("Log for \(birth.formatted(date: .abbreviated, time: .omitted)) to"), first.period)
+        XCTAssertEqual(try report(born: nil).rows.count, 8)
+        XCTAssertEqual(try report(born: calendar.date(byAdding: .day, value: -2, to: today)).rows.count, 5, "logged before the birthday that was set: shown, or nobody sees that it is wrong")
+    }
 }
