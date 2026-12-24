@@ -30,6 +30,11 @@ enum AskContext {
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        // Her last weight, which the milk target goes by: the three above can all be of her head.
+        let weighed = LogEntry.request()
+        weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
+        weighed.fetchLimit = 1
+        entries += try context.fetch(weighed).filter { !entries.contains($0) }
         return entries
     }
 
