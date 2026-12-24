@@ -429,7 +429,7 @@ private struct TodayContent: View {
                 HStack { heading; Spacer(); stage }
             }
             if goals.isEmpty {
-                Text("Keep logging her routine. Set personal targets in Settings if useful.")
+                Text("Keep logging her routine. Set your own goals in Settings if useful.")
                     .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             }
             ForEach(goals) { goal in

@@ -201,7 +201,7 @@ merge your entries into the shared log so nothing is typed twice.
 
 ## Backup
 
-Settings → Backup exports every entry as a JSON file (AirDrop it, keep it in
+Settings → Backups of the log exports every entry as a JSON file (AirDrop it, keep it in
 Files) and imports one back, adding only entries that aren't already there, so
 importing twice or importing a partner's file never duplicates. Do this before
 switching between a development build and a TestFlight build: they use
