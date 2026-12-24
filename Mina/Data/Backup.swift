@@ -58,27 +58,77 @@ enum Backup {
     static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true) throws -> File {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
-        let entries = try context.fetch(request).map { entry in
-            // The kind as stored: one this version doesn't know would become a note.
-            Entry(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
-                  amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
-                  weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
-                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil, createdAt: entry.createdAt)
-        }
+        let entries = try context.fetch(request).map { Entry($0, pictures: pictures) }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
                     photoCount: photos.count, photoBytes: photos.reduce(0) { $0 + $1.count }, entries: entries)
     }
 
     static func exportData(baby: Baby, in context: NSManagedObjectContext) throws -> Data {
-        try encode(try makeFile(baby: baby, in: context), as: [.prettyPrinted, .sortedKeys])
+        var data = Data()
+        try export(baby: baby, in: context) { data.append($0) }
+        return data
+    }
+
+    /// The same file, straight onto the disk. Returns how many bytes it is.
+    @discardableResult
+    static func export(baby: Baby, in context: NSManagedObjectContext, to url: URL) throws -> Int {
+        let part = url.appendingPathExtension("part")
+        defer { try? FileManager.default.removeItem(at: part) }
+        guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        let handle = try FileHandle(forWritingTo: part)
+        defer { try? handle.close() }
+        var size = 0
+        try export(baby: baby, in: context) { piece in
+            try handle.write(contentsOf: piece)
+            size += piece.count
+        }
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: part, to: url)
+        return size
+    }
+
+    /// Hands the file over entry by entry, with one picture in memory at a time.
+    /// Made in one go it takes four times what the pictures do, and with two
+    /// years of them iOS can end Mina before there is a file.
+    static func export(baby: Baby, in context: NSManagedObjectContext, write: (Data) throws -> Void) throws {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", baby)
+        let entries = try context.fetch(request)
+        var file = File(babyName: baby.displayName, birthDate: baby.birthDate, entries: [])
+        let encoder = encoder(as: [.prettyPrinted, .sortedKeys])
+        /// What comes before the entries and after them. Her name can't be taken
+        /// for the key: a quote inside it has a backslash.
+        func frame() throws -> (before: Data, after: Data) {
+            let data = try encoder.encode(file)
+            guard let key = data.range(of: Data("\"entries\"".utf8)),
+                  let open = data.range(of: Data("[".utf8), in: key.upperBound..<data.endIndex),
+                  let close = data.range(of: Data("]".utf8), in: open.upperBound..<data.endIndex) else { throw CocoaError(.coderInvalidValue) }
+            return (data[..<open.upperBound], data[close.lowerBound...])
+        }
+        try write(try frame().before)
+        for (index, entry) in entries.enumerated() {
+            try autoreleasepool {
+                let item = Entry(entry, pictures: true)
+                try write(Data((index == 0 ? "\n" : ",\n").utf8) + (try encoder.encode(item)))
+                guard let photo = item.photo else { return }
+                file.photoCount += 1
+                file.photoBytes += photo.count
+                if !entry.hasChanges { context.refresh(entry, mergeChanges: false) }   // lets go of it
+            }
+        }
+        try write(Data("\n".utf8) + (try frame().after))
     }
 
     static func encode(_ file: File, as format: JSONEncoder.OutputFormatting) throws -> Data {
+        try encoder(as: format).encode(file)
+    }
+
+    private static func encoder(as format: JSONEncoder.OutputFormatting) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = format
-        return try encoder.encode(file)
+        return encoder
     }
 
     static func decode(_ data: Data) throws -> File {
@@ -225,5 +275,15 @@ extension Backup.File {
         photoCount = try values.decodeIfPresent(Int.self, forKey: .photoCount) ?? 0
         photoBytes = try values.decodeIfPresent(Int.self, forKey: .photoBytes) ?? 0
         entries = try values.decode([Backup.Entry].self, forKey: .entries)
+    }
+}
+
+private extension Backup.Entry {
+    init(_ entry: LogEntry, pictures: Bool) {
+        // The kind as stored: one this version doesn't know would become a note.
+        self.init(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
+                  amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
+                  weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
+                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil, createdAt: entry.createdAt)
     }
 }
