@@ -94,11 +94,13 @@ extension Logbook {
         return draft
     }
 
-    /// Undoes `keepFirst`. The deleted entry comes back either way; the one
-    /// that was kept is left alone if somebody has changed it since.
+    /// Undoes `keepFirst`. What the kept entry was given goes back with the
+    /// deleted one; what somebody has changed in it since stays.
     func separate(_ kept: KeptEntry, for baby: Baby, in context: NSManagedObjectContext) throws {
         try requireWriteAccess(to: baby)
-        if kept.entry.managedObjectContext != nil, EntryDraft(entry: kept.entry) == kept.after { apply(kept.before, to: kept.entry) }
+        if kept.entry.managedObjectContext != nil {
+            apply(EntryDraft(entry: kept.entry).changes(since: kept.after, on: kept.before), to: kept.entry)
+        }
         try restore(kept.deleted, to: baby, in: context)
     }
 }
