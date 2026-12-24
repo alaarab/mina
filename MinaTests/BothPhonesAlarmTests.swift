@@ -27,6 +27,12 @@ final class BothPhonesAlarmTests: XCTestCase {
         try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: scheduled, evening: yesterday(21, 30))
     }
 
+    /// Nobody has claimed the time after 2 AM.
+    private func onlyAlasShift() throws {
+        let block = ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)
+        for phone in [alas!, kileys!] { phone.baby.shiftsJSON = String(data: try JSONEncoder().encode([block]), encoding: .utf8) }
+    }
+
     override func tearDown() async throws {
         Phone.restore(before)
         alas = nil
@@ -133,6 +139,58 @@ final class BothPhonesAlarmTests: XCTestCase {
         }
     }
 
+    /// She came due in Ala's own block, which was over by the time Ala handed off.
+    func testHandingOffAfterOnesOwnShiftLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for (off, backup, isKileysShift) in [(10, at(2, 20), true), (24, at(2, 54), true), (10, at(2, 20), false)] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(19, 50))
+                if !isKileysShift { try onlyAlasShift() }
+                try await alas.bottle(yesterday(22, 50), at: yesterday(23, 0))
+                try await alas.takeOver(at(1, 6))
+                try await alas.stop(at(1, 51))
+                try await alas.handOff(at(2, off))
+                alas.pass(at(4, 0))
+                XCTAssertEqual(alas.rang, [at(1, 50), backup], "\(kind), handed off at 2:\(off), \(isKileysShift ? "Kiley" : "nobody") on")
+            }
+        }
+    }
+
+    /// Kiley's feed in Kiley's shift, which Ala took for a while. Kiley's phone
+    /// hasn't heard that it is over.
+    func testHandingBackThePartnersOwnFeedLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for (off, backup) in [(10, at(5, 35)), (43, at(6, 13))] {
+                (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
+                try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(23, 5))
+                try await kileys.bottle(at(2, 5), at: at(2, 15))
+                try await alas.hears(from: kileys, at: at(2, 16))
+                try await alas.takeOver(at(3, 56))
+                try await alas.stop(at(5, 6))
+                try await alas.handOff(at(5, off))
+                try await alas.refresh(at(5, off + 5))
+                alas.pass(at(8, 0))
+                XCTAssertEqual(alas.rang, [at(5, 5), backup], "\(kind), handed off at 5:\(off)")
+            }
+        }
+    }
+
+    /// It rang at 3:30, and by the corrected time she is due at 3:36: that is still
+    /// ahead when Ala hands off, but this phone won't ring for it a second time.
+    func testHandingOffJustBeforeTheCorrectedTimeLeavesABackup() async throws {
+        for kind in [Phone.Kind.alarm, .reminder] {
+            for scheduled in [true, false] {
+                try startTheNight(kind, scheduled: scheduled)
+                let id = try await alas.bottle(at(0, 30), at: at(0, 40))
+                try await alas.takeOver(at(1, 0))
+                try await alas.stop(at(3, 31))
+                try await alas.correct(id, to: at(0, 36), at: at(3, 32))
+                try await alas.handOff(at(3, 33))
+                XCTAssertEqual(minutes(alas, until: at(6, 0)), rings((3, 30), (4, 6)), "\(kind), \(scheduled)")
+            }
+        }
+    }
+
     func testHandingOffASnoozedAlarmTakesTheSnoozeAway() async throws {
         try startTheNight(scheduled: false)
         try await alas.bottle(at(0, 30), at: at(0, 40))
@@ -209,10 +267,7 @@ final class BothPhonesAlarmTests: XCTestCase {
             for (logged, corrected, isKileysShift) in [((22, 55), (23, 3), true), ((22, 55), (23, 3), false), ((23, 3), (22, 55), true)] {
                 (alas, kileys) = (try Phone("Ala"), try Phone("Kiley"))
                 try Phone.startTheNight(alas, kileys, kinds: [kind, kind], scheduled: true, evening: yesterday(19, 55))
-                if !isKileysShift {
-                    let block = ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)
-                    for phone in [alas!, kileys!] { phone.baby.shiftsJSON = String(data: try JSONEncoder().encode([block]), encoding: .utf8) }
-                }
+                if !isKileysShift { try onlyAlasShift() }
                 let first = yesterday(logged.0, logged.1), second = yesterday(corrected.0, corrected.1)
                 let (woken, other): (Phone, Phone) = first < second ? (alas, kileys) : (kileys, alas)
                 let id = try await alas.bottle(first, at: yesterday(23, 5))

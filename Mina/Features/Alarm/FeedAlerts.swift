@@ -108,6 +108,7 @@ enum FeedAlerts {
         outlook.alarm.feed = feeds.first
         outlook.alarm.entry = recent.first?.id?.uuidString
         outlook.alarm.hands = Shifts.hands(for: baby)
+        outlook.alarm.isPartnersByHand = baby.onDutyDeviceID != nil && !Shifts.tookOver(baby)
         let onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
         let loggedHere = recent.first?.isFromPartner == false
         let loggedAt = recent.first?.createdAt ?? feeds.first ?? .distantPast
@@ -123,8 +124,10 @@ enum FeedAlerts {
             need.isAttended = loggedHere && now.timeIntervalSince(loggedAt) < FeedAlarmPlan.stillUp
             let name = Shifts.onDutyName(for: baby, at: due)
             need.isAnyones = name == nil
-            // It only matters once she's due, and costs a search.
-            if need.isAnyones, due <= now {
+            need.isAnyonesNow = Shifts.onDutyName(for: baby, at: now) == nil
+            // It only matters once the alarm has rung, and costs a search. A
+            // corrected time can lie ahead again.
+            if need.isAnyones || need.isAnyonesNow, due.timeIntervalSince(now) < FeedAlarmPlan.oneMeal {
                 need.hasPartner = logbook.persistence.isShared(baby) || hasPartner(baby) || Shifts.hasPartner(for: baby, in: context, now: now)
             }
             guard !need.onDutyThen else { return }
