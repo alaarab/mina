@@ -72,8 +72,23 @@ enum Prefs {
     static let lastNursingSideKey = "lastNursingSide"
     static let selectedBabyKey = "selectedBaby"
 
+    /// `-fresh-install` starts a Debug build on an empty log and without
+    /// settings, beside what the simulator already holds: a folder for the log,
+    /// whose name is also that of the settings. For the UI test of a family's
+    /// first minutes.
+    static let freshInstall: URL? = {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-fresh-install") else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fresh-install-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+        #else
+        return nil
+        #endif
+    }()
+
     static let defaults: UserDefaults = {
-        let group = UserDefaults(suiteName: appGroup) ?? .standard
+        let group = UserDefaults(suiteName: freshInstall?.lastPathComponent ?? appGroup) ?? .standard
         // Early builds kept these in the standard domain; carry them over once.
         for key in [unitKey, nameKey, lastBottleKey] where group.object(forKey: key) == nil {
             if let value = UserDefaults.standard.object(forKey: key) { group.set(value, forKey: key) }
