@@ -156,8 +156,9 @@ struct SettingsView: View {
             DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                 .disabled(isViewOnly)
                 .onChange(of: birthDate) { _, value in
-                    guard value != baby.birthDate else { return }
-                    baby.birthDate = value
+                    // Only another day is a correction, whatever time of day the picker gives it.
+                    if let saved = baby.birthDate, Calendar.current.isDate(value, inSameDayAs: saved) { return }
+                    baby.birthDate = ChildAge.birthday(picked: value)
                     // A date that didn't save goes back, or picking it again would do nothing.
                     if !saveBaby() { birthDate = baby.birthDate ?? value }
                 }

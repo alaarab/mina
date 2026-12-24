@@ -3,10 +3,12 @@ import Foundation
 import UserNotifications
 
 /// Planning dates for routine U.S. well-child care and the common childhood
-/// immunization series. Sources are the AAP Bright Futures periodicity
-/// schedule and CDC's parent schedule; the clinician remains authoritative.
+/// immunization series. Sources are the AAP's Bright Futures periodicity
+/// schedule and its immunization schedule; the clinician remains authoritative.
+/// The CDC's was the same until January 2026. A court has put its changes on
+/// hold since, so it isn't named as a source.
 /// https://www.aap.org/periodicityschedule
-/// https://www.cdc.gov/vaccines-children/schedules/
+/// https://www.aap.org/ImmunizationSchedule
 enum CareSchedule {
     static let remindersKey = "careScheduleReminders"
 
@@ -33,7 +35,7 @@ enum CareSchedule {
         .init(id: "checkup-4m", kind: .checkup, title: "4-month checkup", detail: "Growth and development", days: nil, months: 4),
         .init(id: "vaccines-4m", kind: .vaccine, title: "4-month vaccines", detail: "Second rotavirus, DTaP, Hib, pneumococcal and polio doses", days: nil, months: 4),
         .init(id: "checkup-6m", kind: .checkup, title: "6-month checkup", detail: "Growth, development, feeding and oral health", days: nil, months: 6),
-        .init(id: "vaccines-6m", kind: .vaccine, title: "6-month vaccines", detail: "DTaP and pneumococcal series; Hib, polio, rotavirus and HepB timing varies; annual flu starts at 6 months", days: nil, months: 6),
+        .init(id: "vaccines-6m", kind: .vaccine, title: "6-month vaccines", detail: "DTaP and pneumococcal series; Hib, polio, rotavirus and HepB timing varies; annual flu and COVID-19 start at 6 months", days: nil, months: 6),
         .init(id: "checkup-9m", kind: .checkup, title: "9-month checkup", detail: "Developmental screening", days: nil, months: 9),
         .init(id: "checkup-12m", kind: .checkup, title: "12-month checkup", detail: "Growth, development, anemia/lead risk and dental care", days: nil, months: 12),
         .init(id: "vaccines-12m", kind: .vaccine, title: "12-month vaccines", detail: "MMR, varicella, hepatitis A, Hib and pneumococcal ranges begin around 12–15 months", days: nil, months: 12),

@@ -166,6 +166,7 @@ struct RootView: View {
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @ObservedObject private var sharing = ShareManager.shared
+    @ObservedObject private var putBack = PutBackNotice.shared
     @State private var mergeOffer: MergeOffer?
     @State private var mergeResult: String?
     @State private var mergeError: String?
@@ -214,14 +215,14 @@ struct RootView: View {
     // MARK: One alert at a time
 
     private var waiting: RootAlert? {
-        RootAlert.next(sharingError: sharing.error, mergeError: mergeError, mergeResult: mergeResult, offer: mergeOffer)
+        RootAlert.next(sharingError: sharing.error, mergeError: mergeError, mergeResult: mergeResult, offer: mergeOffer, backup: putBack.text)
     }
 
     private func showWaiting() async {
         guard let next = waiting else { return }
         do { try await Screen.uncovered() } catch { return }
         switch next {
-        case .sharing(let text), .notMerged(let text), .merged(let text): shownText = text
+        case .sharing(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):
             // By now it may be merged or declined in Settings, no longer shared,
             // or for the partner to merge. Then see what else there is to ask.
@@ -238,6 +239,7 @@ struct RootView: View {
     private func settle(_ alert: RootAlert) {
         switch alert {
         case .sharing(let text): if sharing.error == text { sharing.error = nil }
+        case .backup(let text): if putBack.text == text { putBack.text = nil }
         case .notMerged(let text): if mergeError == text { mergeError = nil }
         case .merged(let text): if mergeResult == text { mergeResult = nil }
         case .offer(let offer): if mergeOffer == offer { mergeOffer = nil }

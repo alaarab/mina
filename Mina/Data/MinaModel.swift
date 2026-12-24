@@ -13,6 +13,7 @@ import SwiftUI
 public final class Baby: NSManagedObject {
     @NSManaged public var id: UUID?
     @NSManaged public var name: String?
+    /// Read it as a day, never as a moment; `ChildAge.birthday(picked:)` makes one.
     @NSManaged public var birthDate: Date?
     @NSManaged public var entries: NSSet?
     /// Who's on right now (a device id) and since when; nil means everyone.

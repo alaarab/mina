@@ -58,4 +58,32 @@ final class MergePhotoOnDiskTests: XCTestCase {
             XCTAssertEqual(entry.photo, full)
         }
     }
+
+    /// The first screen saves a log from a backup together with its first
+    /// entries. They have to go to its own store: a relationship can't cross two.
+    func testALogPutBackLandsInTheParentsOwnStore() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mina-putback-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            Prefs.selectedBabyID = nil
+        }
+        let persistence = PersistenceController(cloud: false, folder: directory)
+        XCTAssertNotNil(persistence.sharedStore)
+        let logbook = Logbook(persistence: persistence), context = persistence.newBackgroundContext()
+        let backups = AutoBackup(root: directory.appendingPathComponent("Backups"))
+        try context.performAndWait {
+            let baby = try logbook.createBaby(name: "Olivia", birthDate: .now, in: context)
+            try logbook.add(EntryDraft(kind: .bath), to: baby, in: context)
+            XCTAssertNotNil(try backups.save(baby, in: context, isLast: true))
+            context.delete(baby)
+            try context.save()
+
+            XCTAssertNil(try backups.putBack(backups.lostLogs(), logbook: logbook, in: context))
+            let entry = try XCTUnwrap(context.fetch(LogEntry.request()).first)
+            XCTAssertEqual(entry.baby?.name, "Olivia")
+            XCTAssertEqual(entry.objectID.persistentStore, persistence.privateStore)
+            XCTAssertEqual(entry.baby?.objectID.persistentStore, persistence.privateStore)
+        }
+    }
 }
