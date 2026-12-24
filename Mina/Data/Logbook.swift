@@ -791,7 +791,7 @@ final class Logbook: @unchecked Sendable {
             guard !babies.isEmpty else { throw LogbookError.notSetUp }
             let baby: Baby
             if let babyID {
-                guard let named = self.baby(babyID, among: babies) else { throw LogbookError.notSetUp }
+                guard let named = self.baby(babyID, among: babies) else { throw self.persistence.loadError == nil ? LogbookError.logGone : .notSetUp }
                 baby = named
             } else if Prefs.selectedBabyID == nil, Set(babies.map { $0.displayName.lowercased() }).count > 1 {   // twins, not one baby with two logs
                 throw LogbookError.ambiguous

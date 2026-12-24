@@ -268,12 +268,16 @@ struct BabyEntity: AppEntity, Identifiable {
 
 struct BabyQuery: EntityQuery, EntityStringQuery {
     func entities(for identifiers: [UUID]) async throws -> [BabyEntity] {
-        // A shortcut can hold the id of a log that was merged into another. Not
-        // found, she was left out, and the bottle went to whoever is picked in Mina.
-        try await read { babies in
-            identifiers.compactMap { id in Logbook.shared.baby(id, among: babies).map { BabyEntity(id: id, name: $0.displayName) } }
-        }
+        try await read { Self.entities(for: identifiers, among: $0) }
     }
+
+    /// A shortcut can hold the id of a log that was merged into another, or that
+    /// is no longer on this phone. Left out here, she would be nobody in
+    /// particular, and the bottle would go to whoever is picked in Mina.
+    static func entities(for identifiers: [UUID], among babies: [Baby], logbook: Logbook = .shared) -> [BabyEntity] {
+        identifiers.map { BabyEntity(id: $0, name: logbook.baby($0, among: babies)?.displayName ?? "A baby no longer in Mina") }
+    }
+
     func entities(matching string: String) async throws -> [BabyEntity] {
         let needle = string.lowercased()
         return try await suggestedEntities().filter { $0.name.lowercased().hasPrefix(needle) || needle.hasPrefix($0.name.lowercased()) }
