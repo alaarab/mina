@@ -48,6 +48,14 @@ enum MonthGrid {
         if calendar.isDate(day, equalTo: now, toGranularity: .year) || calendar.isDate(day, inSameDayAs: yesterday) { return title }
         return title + ", " + day.formatted(.dateTime.year())
     }
+
+    /// Under the totals of a day that has no entries of its own. Its sleep can
+    /// still be hours, from a night that began the evening before.
+    static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) { return "Nothing logged yet today. Her first feed goes in from the Today tab." }
+        if day > now { return "That day hasn't come yet." }
+        return sleepSeconds > 0 ? "Only the sleep that began the evening before." : "Nothing was logged this day."
+    }
 }
 
 // MARK: Screen
@@ -118,6 +126,9 @@ struct CalendarView: View {
                     Text(month.formatted(.dateTime.month(.wide).year()))
                         .font(.mina(.title3, weight: .bold))
                         .foregroundStyle(MinaTheme.text)
+                        // At the largest text "September" alone is wider than the room between the arrows.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
@@ -286,8 +297,7 @@ private struct MonthSection<Header: View>: View {
                 SummaryPill(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, text: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "no sleep logged")
             }
             if sorted.isEmpty {
-                Text(calendar.isDate(selected, inSameDayAs: now) ? "Nothing logged yet today. Her first feed goes in from the Today tab."
-                     : selected > now ? "That day hasn't come yet." : "Nothing was logged this day.")
+                Text(MonthGrid.emptyDay(selected, sleepSeconds: summary.sleepSeconds, now: now))
                     .font(.mina(.subheadline))
                     .foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)

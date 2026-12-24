@@ -53,4 +53,19 @@ final class CalendarDayTests: XCTestCase {
         XCTAssertTrue(MonthGrid.title(of: try day(2026, 12, 30), now: newYears).hasSuffix(", 2026"))
         XCTAssertFalse(MonthGrid.title(of: try day(2026, 12, 3), now: try day(2026, 12, 24)).contains("2026"))
     }
+
+    func testADayWithOnlyLastNightsSleepIsNotCalledEmpty() throws {
+        let calendar = try calendar("America/Los_Angeles")
+        func date(_ day: Int, _ hour: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: day, hour: hour)))
+        }
+        let night = looseEntry(.sleep, at: try date(9, 21))
+        night.endedAt = try date(10, 5)
+        let day = try date(10, 0), now = try date(20, 12)
+        let summary = DaySummary(entries: [night], day: day, now: now, calendar: calendar)
+        XCTAssertEqual(summary.sleepSeconds, 5 * 3600)
+        XCTAssertEqual(MonthGrid.emptyDay(day, sleepSeconds: summary.sleepSeconds, now: now, calendar: calendar), "Only the sleep that began the evening before.")
+        XCTAssertEqual(MonthGrid.emptyDay(try date(12, 0), sleepSeconds: 0, now: now, calendar: calendar), "Nothing was logged this day.")
+        XCTAssertEqual(MonthGrid.emptyDay(try date(21, 0), sleepSeconds: 0, now: now, calendar: calendar), "That day hasn't come yet.")
+    }
 }
