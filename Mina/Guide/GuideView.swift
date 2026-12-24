@@ -38,6 +38,10 @@ struct GuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
+                    NavigationLink { EmergenciesView(stage: currentStage) } label: {
+                        GuideLinkCard(title: "Emergencies", detail: "When to call 911 or Poison Control", symbol: "cross.case.fill", color: MinaTheme.danger)
+                    }
+                    .buttonStyle(.plain)
                     headlineCard
                     NavigationLink { DevelopmentView(baby: baby) } label: {
                         GuideLinkCard(title: "Learning & play", detail: "Ways to help, milestones and the research", symbol: "sparkles", color: MinaTheme.accent)

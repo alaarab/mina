@@ -124,12 +124,13 @@ final class AskDevelopmentTests: XCTestCase {
                          "She has hives after egg", "she vomited after eating peanut butter", "she had a seizure while playing", "her tummy hurts when she sits", "there's a rash on her tummy",
                          "she put a battery in her mouth while playing"] {
             XCTAssertNil(find(question), question)
-            XCTAssertFalse(reply(question).help.isEmpty && reply(question).list.isEmpty, "shows when to get help: \(question)")
+            XCTAssertFalse(reply(question).emergencies.isEmpty && reply(question).help.isEmpty && reply(question).list.isEmpty, "shows when to get help: \(question)")
         }
         let arm = reply("she isn't moving her arm since she fell")
         XCTAssertEqual(arm.notYet, [Development.ifNotYet])
         XCTAssertEqual(arm.list, Guidance.callTheDoctor)
-        XCTAssertTrue(arm.text.contains(AskSafety.ifWorried))
+        XCTAssertEqual(arm.emergencies.map(\.id), ["head"])
+        XCTAssertTrue(arm.text.contains(Emergencies.ifInDanger))
         XCTAssertTrue(arm.notes.isEmpty)
     }
 

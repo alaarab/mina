@@ -9,6 +9,8 @@ private struct AskMessage: Identifiable {
     let id = UUID()
     let role: Role
     var text: String
+    /// Whom to call for what may have happened, above everything else.
+    var emergencies: [Emergencies.Topic] = []
     /// The guide's own lines when the question was about a warning sign.
     var help: [String] = []
     /// What the lists say she might be doing, and what to do if she isn't.
@@ -30,7 +32,7 @@ private struct AskMessage: Identifiable {
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
     var aloud: String {
-        var parts = help + notYet
+        var parts = emergencies.flatMap { ["\($0.title)."] + $0.lines.map(\.text) } + help + notYet
         parts.append(text)
         parts += list + ideas
         for note in notes {
@@ -65,6 +67,9 @@ struct AskView: View {
 
     private let starters = ["How is her sleep trending?", "Is she eating enough for her age?", "Anything I should mention to the pediatrician?", "What was her longest stretch this week?"]
     private static let bottom = "ask-bottom"
+    /// The guide's reply is there all at once and can be longer than the screen,
+    /// and whom to call must not scroll away as an answer grows under it.
+    private var readsFromTheTop: Bool { messages.last.map { $0.fromGuide || !$0.emergencies.isEmpty } ?? false }
     private static let stopped = "Stopped."
 
     var body: some View {
@@ -116,15 +121,14 @@ struct AskView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { _, _ in
-                // The guide's reply is there all at once and can be longer than the screen.
-                let top = messages.last?.fromGuide == true ? messages.dropLast().last?.id : nil
+                let top = readsFromTheTop ? messages.dropLast().last?.id : nil
                 withAnimation(.easeOut(duration: 0.22)) {
                     if let top { proxy.scrollTo(top, anchor: .top) } else { proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 }
             }
             // Streaming snapshots arrive faster than an animation can settle,
             // so the follow is unanimated — that reads as smooth, not jittery.
-            .onChange(of: revision) { _, _ in proxy.scrollTo(Self.bottom, anchor: .bottom) }
+            .onChange(of: revision) { _, _ in if !readsFromTheTop { proxy.scrollTo(Self.bottom, anchor: .bottom) } }
         }
     }
 
@@ -290,10 +294,10 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) throws -> String {
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
         let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, development: development)
-        return AskContext.prompt(data: data, after: turns, development: development)
+        return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency)
     }
 
     /// Question and answer pairs so far, for the model. A question that got no
@@ -317,25 +321,25 @@ struct AskView: View {
         let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate)
         guard unavailable == nil, development?.asWritten != true, other == nil || development == nil else {
             let found = AskSafety.guideReply(for: trimmed, stage: stage, development: development)
-            let reply = AskMessage(role: .mina, text: found.text, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
+            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage)
+        let emergencies = AskEmergencies.topics(for: trimmed), help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage, emergencies: emergencies)
         if let other {
-            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), help: help, fromGuide: true)
+            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), emergencies: emergencies, help: help, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: help, notes: development?.notes ?? [], streaming: true, readAt: .now)
+        let reply = AskMessage(role: .mina, text: "", emergencies: emergencies, help: help, notes: development?.notes ?? [], streaming: true, readAt: .now)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let given = try instructions(after: earlier, development: development)
+                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty)
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
@@ -346,7 +350,7 @@ struct AskView: View {
                     }
                     finish(reply.id)
                 } catch {
-                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)\n\(AskSafety.ifWorried)")
+                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)\n\(AskSafety.whoToCall(emergencies))")
                 }
                 return
             }
@@ -363,7 +367,7 @@ struct AskView: View {
     private func finish(_ id: UUID, error: String? = nil) {
         guard let reply = messages.first(where: { $0.id == id }), reply.streaming else { return }
         update(id) { $0.streaming = false; $0.error = error }
-        if speaks, error == nil || !reply.help.isEmpty || !reply.notes.isEmpty, let ended = messages.first(where: { $0.id == id }) { speaker.speak(ended.aloud) }
+        if speaks, error == nil || !reply.emergencies.isEmpty || !reply.help.isEmpty || !reply.notes.isEmpty, let ended = messages.first(where: { $0.id == id }) { speaker.speak(ended.aloud) }
     }
 
     /// Stops the answer and keeps whatever arrived.
@@ -409,6 +413,7 @@ private struct AskMessageRow: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
+                    if !message.emergencies.isEmpty { AskEmergencyCard(topics: message.emergencies) }
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.notYet.isEmpty { AskGuideCard(title: "If she isn't doing it yet", symbol: "star.fill", lines: message.notYet) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
@@ -436,6 +441,26 @@ private struct AskMessageRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(message.role == .you ? "Your question" : "Answer")
+    }
+}
+
+/// Whom to call for what may have happened, with the numbers to tap.
+private struct AskEmergencyCard: View {
+    let topics: [Emergencies.Topic]
+
+    var body: some View {
+        let poison = topics.first(where: \.callsPoisonControl)
+        VStack(alignment: .leading, spacing: 12) {
+            // Before the lines: they can be longer than the screen in large text.
+            EmergencyCalls(calls: poison?.calls ?? [.emergency], numbers: poison?.numbers ?? Emergencies.emergencyNumber)
+            ForEach(topics) { EmergencyLines(topic: $0) }
+            Text("From the Guide, under Emergencies. Source: American Academy of Pediatrics.")
+                .font(.mina(.caption))
+                .foregroundStyle(MinaTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard(padding: 14)
     }
 }
 

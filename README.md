@@ -177,9 +177,14 @@ answered from this log, and gets the Guide's lines for that child's age.
 
 A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
-above the answer, word for word, even if the model fails or refuses. The Guide has
-no line for a fall, a seizure or a double dose, so there it says who to call. The matching
+above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
+
+A question about an emergency (she can't breathe, a seizure, a fall, a swallowed
+battery, too much medicine, a burn) shows the matching lines from the Guide's
+Emergencies above all of that, with 911 and Poison Control to tap. The matching is
+in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
+the Guide has nothing, as for a rash, Ask says who to call.
 
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and
@@ -234,6 +239,10 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
+- **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
+  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. Every
+  line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
+  before changing one.
 - **Learning & play** (Guide): for each checkup age from 2 months to 3 years, ways to help,
   what most children do by then, and short research notes. Each note says what was found,
   how sure it is and what to try, and links its sources.
@@ -323,5 +332,6 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
 - `Mina/Intents` — App Intents and the App Shortcuts phrases.
 - `Mina/Features` — Today, Calendar, Settings, Onboarding.
 - `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`), milestones, play ideas and
-  research notes (`Development.swift`), and the Guide tab.
+  research notes (`Development.swift`), when to call 911 or Poison Control
+  (`Emergencies.swift`), and the Guide tab.
 - `scripts/make-appicon.py` — regenerates the icon.

@@ -16,7 +16,7 @@ enum AskPatterns {
     /// question doesn't wait for it either.
     static func prepare() {
         Task.detached(priority: .utility) {
-            for pattern in AskSafety.patterns + AskDevelopment.patterns { _ = expression(pattern) }
+            for pattern in AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns { _ = expression(pattern) }
         }
     }
 
