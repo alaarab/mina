@@ -42,14 +42,15 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         let context = suppliedContext ?? PersistenceController.shared.container.viewContext
         let babyID = baby?.objectID
-        context.perform {
+        context.perform { [kept] in
             let requestedBaby: Baby? = babyID.flatMap { id in
                 (try? context.existingObject(with: id)) as? Baby
             }
             let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context)
             // A log that can't be opened yet still has its baby.
             guard baby != nil || PersistenceController.shared.loadError == nil else { return }
-            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context))
+            let waiting = kept.isEmpty ? [] : kept.update(handled: Self.handled)
+            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context, kept: waiting))
         }
     }
 
@@ -93,6 +94,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             return ["ok": true, "message": try await log(tap, logbook: logbook)]
         } catch {
             NSLog("watch tap: \(error)")
+            // "Set up your baby first" is wrong when the log only isn't open yet.
+            if case LogbookError.notSetUp = error, logbook.persistence.loadError != nil {
+                return ["ok": false, "message": LogNotOpenError().localizedDescription]
+            }
             return ["ok": false, "message": error.localizedDescription]
         }
     }

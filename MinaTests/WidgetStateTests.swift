@@ -60,6 +60,23 @@ final class WidgetStateTests: XCTestCase {
         XCTAssertEqual(state.nursingValue, "Olivia · Start on the left")
     }
 
+    // MARK: The side
+
+    func testSuggestsNoSideWhenNobodyKnowsTheLastOne() {
+        defer { Prefs.lastNursingSide = nil }
+        func value() -> String {
+            var state = ControlState()
+            state.hasBaby = true
+            return state.nursingValue
+        }
+        Prefs.lastNursingSide = nil
+        XCTAssertEqual(value(), "Start nursing")
+        Prefs.lastNursingSide = .right
+        XCTAssertEqual(value(), "Start on the left")
+        Prefs.lastNursingSide = .left
+        XCTAssertEqual(value(), "Start on the right")
+    }
+
     // MARK: A tap that wasn't saved
 
     func testSaysATapWasNotSavedForAFewMinutes() {

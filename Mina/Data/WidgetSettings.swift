@@ -10,7 +10,7 @@ enum WidgetSettings {
         var babyID = Prefs.selectedBabyID
         var unit = Prefs.unit
         var bottleML = Prefs.lastBottleML
-        var side = Prefs.suggestedNursingSide
+        var side = Prefs.lastNursingSide
     }
 
     private static let changes = Throttle(interval: 1)
