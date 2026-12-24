@@ -51,16 +51,21 @@ enum WeeklyDigest {
     private static let comparableNights = 3
 
     /// "Mina this week: 52 feeds, 17 oz a day by bottle, 41 wet and 12 dirty diapers, 14h 20m of sleep a day, longest stretch 5h 10m. Versus last week: up 2 oz a day."
+    ///
+    /// What wasn't logged is left out, not counted as zero.
     static func text(this: Summary, last: Summary?, unit: VolumeUnit, babyName: String) -> String {
         var parts: [String] = []
-        if this.feeds > 0 || this.foods == 0 { parts.append(Format.count(this.feeds, "feed")) }
+        if this.feeds > 0 { parts.append(Format.count(this.feeds, "feed")) }
         if this.foods > 0 { parts.append(Format.count(this.foods, "food entry", "food entries")) }
         if this.bottleMLPerDay > 0 { parts.append("\(unit.format(ml: this.bottleMLPerDay)) a day by bottle") }
-        if this.wet + this.dirty > 0 || this.foods == 0 { parts.append("\(this.wet) wet and \(this.dirty) dirty diapers") }
-        if this.sleepPerDay > 0 { parts.append("\(Format.duration(this.sleepPerDay)) of sleep a day") }
+        if this.wet + this.dirty > 0 { parts.append("\(this.wet) wet and \(this.dirty) dirty diapers") }
+        // One nap somebody timed in a week of feeds is not her sleep a day.
+        let isTimed = this.sleepNights >= min(comparableNights, this.nights) || (parts.isEmpty && this.longestSleep == 0)
+        let sleepPerDay = isTimed ? this.sleepPerDay : 0
+        if sleepPerDay > 0 { parts.append("\(Format.duration(sleepPerDay)) of sleep a day") }
         if this.longestSleep > 0 { parts.append("longest stretch \(Format.duration(this.longestSleep))") }
         var text = "\(babyName) this week: " + parts.joined(separator: ", ") + "."
-        if (1..<7).contains(this.nights), this.bottleMLPerDay > 0 || this.sleepPerDay > 0 {
+        if (1..<7).contains(this.nights), this.bottleMLPerDay > 0 || sleepPerDay > 0 {
             text += " Daily numbers are from \(Format.count(this.nights, "full day")) of logging."
         }
         if let last, min(this.nights, last.nights) >= comparableNights {
@@ -68,9 +73,11 @@ enum WeeklyDigest {
             let mlDelta = this.bottleMLPerDay - last.bottleMLPerDay
             if abs(mlDelta) >= 15 { deltas.append("\(mlDelta > 0 ? "up" : "down") \(unit.format(ml: abs(mlDelta))) a day") }
             let sleepDelta = this.sleepPerDay - last.sleepPerDay
-            if min(this.sleepNights, last.sleepNights) >= comparableNights, abs(sleepDelta) >= 30 * 60 { deltas.append("\(sleepDelta > 0 ? "up" : "down") \(Format.duration(abs(sleepDelta))) of sleep a day") }
+            // The longest of a week needs those nights as much as the average does.
+            let isComparable = min(this.sleepNights, last.sleepNights) >= comparableNights
+            if isComparable, abs(sleepDelta) >= 30 * 60 { deltas.append("\(sleepDelta > 0 ? "up" : "down") \(Format.duration(abs(sleepDelta))) of sleep a day") }
             let stretchDelta = this.longestSleep - last.longestSleep
-            if min(this.longestSleep, last.longestSleep) > 0, abs(stretchDelta) >= 30 * 60 { deltas.append("longest stretch \(stretchDelta > 0 ? "up" : "down") \(Format.duration(abs(stretchDelta)))") }
+            if isComparable, min(this.longestSleep, last.longestSleep) > 0, abs(stretchDelta) >= 30 * 60 { deltas.append("longest stretch \(stretchDelta > 0 ? "up" : "down") \(Format.duration(abs(stretchDelta)))") }
             if !deltas.isEmpty { text += " Versus last week: " + deltas.joined(separator: ", ") + "." }
         }
         return text
