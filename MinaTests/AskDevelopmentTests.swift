@@ -221,17 +221,18 @@ final class AskDevelopmentTests: XCTestCase {
         }
         let questions = [AskDevelopment.starter, "how do I help her talk?", "is tummy time important?", "two languages?", "reading and screens", "peanut or egg first?",
                          "born 8 weeks early, how do I help her crawl", "toys that help her learn to talk and walk"]
-        for months in 0...37 {
-            for question in questions {
-                guard let found = find(question, months: months) else { continue }
-                let data = AskContext.build(babyName: "Mina", birthDate: born(months: months), entries: entries, unit: .ounces, now: now, development: found)
-                let prompt = AskContext.prompt(data: data, after: Array(repeating: (question: essay, answer: essay), count: 5), development: found)
-                XCTAssertLessThan(prompt.count, 10_000, "\(months) months: \(question)")
-                XCTAssertTrue(prompt.contains(AskDevelopment.rules))
-                for note in found.notes { XCTAssertTrue(prompt.contains(note.howSure) && prompt.contains(note.tryThis), note.id) }
-                XCTAssertTrue(data.contains("This week, the 7 days before today: average"), "the averages stay")
-                XCTAssertFalse(data.contains("Daily totals"))
-            }
+        let history = Array(repeating: (question: essay, answer: essay), count: 5)
+        for list in Development.checklists {
+            let longest = questions.compactMap { find($0, months: list.month - 1) }.max { AskDevelopment.data($0).joined().count < AskDevelopment.data($1).joined().count }
+            let found = try XCTUnwrap(longest)
+            let data = AskContext.build(babyName: "Mina", birthDate: born(months: list.month - 1), entries: entries, unit: .ounces, now: now, development: found)
+            let prompt = AskContext.prompt(data: data, after: history, development: found)
+            XCTAssertLessThan(prompt.count, 10_000, list.age)
+            XCTAssertTrue(prompt.contains(AskDevelopment.rules))
+            for note in found.notes { XCTAssertTrue(prompt.contains(note.howSure) && prompt.contains(note.tryThis), note.id) }
+            XCTAssertTrue(data.contains("This week, the 7 days before today: average"), "the averages stay")
+            XCTAssertFalse(data.contains("Daily totals"))
+            XCTAssertTrue(data.contains("Medicine isn't listed here"), "left out must not read as none given")
         }
     }
 

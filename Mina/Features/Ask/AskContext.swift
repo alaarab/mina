@@ -18,8 +18,7 @@ enum AskContext {
 
     /// `entries` is everything from `start` on, plus older growth entries if the
     /// caller has them, in any order. A question about her development gets its
-    /// notes from the guide, and the averages without the days behind them:
-    /// both don't fit.
+    /// notes from the guide; medicine and the days behind the averages make room.
     static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
@@ -43,7 +42,11 @@ enum AskContext {
         }
         // Medicine has its own few rows: a daily vitamin D would push out last week's fever.
         section("Temperatures, growth, vaccines and visits, newest first:", [.temperature, .growth, .vaccine, .checkup], limit: 8, length: 100)
-        section("Medicine, newest first:", [.medicine], limit: 4, length: 100)
+        if development == nil {
+            section("Medicine, newest first:", [.medicine], limit: 4, length: 100)
+        } else {
+            lines.append("Medicine isn't listed here. If asked about it, say to look in History.")
+        }
         section("Notes and milestones, newest first:", [.note, .milestone], limit: 5, length: 140)
         section("Most recent entries of any kind, newest first:", nil, limit: 8, length: 60)
         return lines.joined(separator: "\n")
