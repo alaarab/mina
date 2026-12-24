@@ -172,14 +172,20 @@ struct StatusWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
+                    // The other widgets have her name. With twins this was a time, and nothing to say whose.
+                    if let name = snap.name {
+                        Text(name.prefix(5)).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(name)
+                    }
                     // On the icon, not the whole widget: a label isn't hidden with
                     // the time while the phone is locked.
                     Image(systemName: snap.symbol).font(.system(size: 13, weight: .semibold))
                         .accessibilityLabel(snap.sleepingSince == nil ? "Fed" : "Asleep")
+                        .accessibilityHidden(snap.sleepingSince == nil && snap.lastFeedAt == nil)
                     if let since = snap.sleepingSince ?? snap.lastFeedAt {
                         Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
                     } else {
-                        Text("—").font(.system(size: 11, weight: .semibold, design: .rounded))
+                        // VoiceOver read "Fed" and nothing else, for a log that can't be opened yet.
+                        Text("—").font(.system(size: 11, weight: .semibold, design: .rounded)).accessibilityLabel(snap.notice ?? "No feeds yet")
                     }
                 }
             }

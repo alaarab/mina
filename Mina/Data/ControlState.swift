@@ -92,9 +92,10 @@ struct ControlState: Equatable {
     /// Without a log to go by, "Awake" would be a guess.
     private static let noLog = "Open Mina"
 
-    /// "Awake", or "Olivia · Awake" on a phone with twins.
+    /// "Awake", or "Olivia · Awake" on a phone with twins. It has one line, cut
+    /// off at the end, so a long name is cut instead: it left no room for the time.
     static func named(_ text: String, _ name: String?) -> String {
-        name.map { "\($0) · \(text)" } ?? text
+        name.map { "\($0.count > 12 ? $0.prefix(10).trimmingCharacters(in: .whitespaces) + "…" : $0) · \(text)" } ?? text
     }
 }
 
