@@ -386,6 +386,7 @@ final class Logbook: @unchecked Sendable {
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
         try Self.commit(context)
+        Self.widgetsChanged()   // they show the side she is on, and since when
         if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
     }
 
