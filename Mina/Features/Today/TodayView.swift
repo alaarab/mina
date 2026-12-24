@@ -176,7 +176,7 @@ private struct TodayContent: View {
                 }
             }
             .sheet(isPresented: $asking) {
-                AskView(baby: baby, stats: TrendMath.stats(entries: Array(entries), days: 2, now: now), recent: entries.prefix(12).map { "\(($0.startedAt ?? now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit, now: now))" }, unit: unit)
+                AskView(baby: baby)
             }
             .sheet(item: $sheet) { sheet in
                 switch sheet {

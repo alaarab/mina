@@ -101,7 +101,7 @@ struct TrendsView: View {
             }
             .task(id: "\(entries.count)-\(baby.birthDate?.timeIntervalSince1970 ?? 0)-\(unit.rawValue)") { reportURL = await Report.render(baby: baby, stats: week, entries: Array(entries), unit: unit) }
             .sheet(isPresented: $asking) {
-                AskView(baby: baby, stats: stats, recent: entries.prefix(12).map { "\(($0.startedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit))" }, unit: unit)
+                AskView(baby: baby)
             }
         }
     }

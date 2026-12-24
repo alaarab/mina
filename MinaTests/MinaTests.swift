@@ -361,8 +361,7 @@ final class AskContextTests: XCTestCase {
         draft.amountML = 120
         try logbook.add(draft, to: baby, in: context)
         let entries = logbook.entries(for: baby, from: .distantPast, in: context)
-        let stats = TrendMath.stats(entries: entries, days: 3, now: now)
-        let text = AskContext.build(babyName: "Test", age: baby.ageDescription(on: now), stage: Guidance.stage(forAgeDays: 20), stats: stats, recent: ["now: Bottle · 4 oz"], unit: .ounces)
+        let text = AskContext.build(babyName: "Test", birthDate: baby.birthDate, entries: entries, unit: .ounces, now: now)
         XCTAssertTrue(text.contains("Stage: Weeks 3–4"))
         XCTAssertTrue(text.contains("4 oz"), "today's bottle total should appear")
         XCTAssertEqual(text.components(separatedBy: "\n").filter { $0.contains(": ") && $0.contains(", ") }.count >= 3, true)

@@ -3,40 +3,6 @@ import SwiftUI
 import FoundationModels
 #endif
 
-/// Builds the text the on-device model reasons over: her age, the stage
-/// guidance, and two weeks of daily totals. Pure, so it's tested.
-enum AskContext {
-    static func build(babyName: String, age: String, stage: GuideStage?, stats: [DayStat], recent: [String], unit: VolumeUnit) -> String {
-        var lines: [String] = []
-        lines.append("Baby: \(babyName), \(age).")
-        if let stage {
-            lines.append("Stage: \(stage.title). Milk feeds: \(stage.expectation.feedsText()); bottle amount: \(stage.expectation.perFeedText(unit: unit)); wet diapers: \(stage.expectation.wetText()); sleep: \(stage.expectation.sleepText()).")
-            lines.append("Feeding notes: " + stage.feeding.joined(separator: " "))
-            lines.append("Sleep notes: " + stage.sleep.joined(separator: " "))
-            lines.append("Watch for: " + stage.watchFor.joined(separator: " "))
-            let help = stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
-            lines.append("When to get help: " + help.joined(separator: " "))
-        }
-        lines.append("Daily totals, oldest first (day: milk feeds, food entries, bottle, nursing min, wet, dirty, sleep, longest sleep):")
-        for stat in stats {
-            let s = stat.summary
-            lines.append("\(stat.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())): \(s.feeds), \(s.foods), \(unit.format(ml: s.bottleML)), \(Int(s.nursingSeconds / 60)), \(s.wet), \(s.dirty), \(Format.duration(s.sleepSeconds)), \(Format.duration(stat.longestSleep))")
-        }
-        if !recent.isEmpty {
-            lines.append("Most recent entries, newest first:")
-            lines.append(contentsOf: recent.prefix(12))
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    static let instructions = """
-    You are a calm, practical helper inside a family infant and toddler tracking app, answering a parent's questions about their own baby's log. \
-    Use only the data provided and the stage notes. Be concrete: cite the numbers and days you used. Keep answers under 120 words. \
-    Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
-    Never diagnose. If the data doesn't answer the question, say so.
-    """
-}
-
 /// One turn in the chat. The reply is filled in as the model streams it.
 private struct AskMessage: Identifiable {
     enum Role { case you, mina }
@@ -47,27 +13,18 @@ private struct AskMessage: Identifiable {
     var error: String?
 }
 
-/// Holds the single `LanguageModelSession` for this chat so follow-up
-/// questions keep their context. Untyped, because the framework only exists
-/// on iOS 26 and this view compiles down to iOS 17.
-private final class AskSession {
-    var model: Any?
-}
-
 struct AskView: View {
     @ObservedObject var baby: Baby
-    let stats: [DayStat]
-    let recent: [String]
-    let unit: VolumeUnit
 
+    @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @StoredVolumeUnit private var unit
     @State private var question = ""
     @State private var messages: [AskMessage] = []
-    @State private var streaming = false
     @State private var unavailable: String?
     @State private var revision = 0
     @State private var answering: Task<Void, Never>?
-    @State private var chat = AskSession()
     @StateObject private var dictation = Dictation()
     @StateObject private var speaker = Speaker()
     @AppStorage(Speaker.key, store: Prefs.defaults) private var speaks = false
@@ -75,6 +32,7 @@ struct AskView: View {
 
     private let starters = ["How is her sleep trending?", "Is she eating enough for her age?", "Anything I should mention to the pediatrician?", "What was her longest stretch this week?"]
     private static let bottom = "ask-bottom"
+    private static let stopped = "Stopped."
 
     var body: some View {
         NavigationStack {
@@ -88,7 +46,9 @@ struct AskView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { checkAvailability() }
-            .onDisappear { answering?.cancel() }
+            // Back from turning Apple Intelligence on in Settings.
+            .onChange(of: scenePhase) { _, phase in if phase == .active { checkAvailability() } }
+            .onDisappear { stop() }
         }
     }
 
@@ -257,6 +217,8 @@ struct AskView: View {
 
     // MARK: - Asking
 
+    private var streaming: Bool { messages.contains { $0.streaming } }
+
     private func checkAvailability() {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
@@ -264,7 +226,7 @@ struct AskView: View {
             case .available: unavailable = nil
             case .unavailable(let reason):
                 switch reason {
-                case .deviceNotEligible: unavailable = "This iPhone can't run Apple's on-device model (needs iPhone 15 Pro or newer)."
+                case .deviceNotEligible: unavailable = "This device can't run Apple's on-device model. It needs an iPhone 15 Pro or newer, or an iPad with Apple Intelligence."
                 case .appleIntelligenceNotEnabled: unavailable = "Turn on Apple Intelligence in Settings to ask questions."
                 case .modelNotReady: unavailable = "Apple's model is still downloading. Try again in a bit."
                 @unknown default: unavailable = "Apple's on-device model isn't available right now."
@@ -276,19 +238,23 @@ struct AskView: View {
         unavailable = "Asking questions needs iOS 26 and Apple Intelligence."
     }
 
-    #if canImport(FoundationModels)
-    /// One session per chat: the transcript it keeps is what makes follow-up
-    /// questions ("and last week?") land.
-    @available(iOS 26.0, *)
-    private func session() -> LanguageModelSession {
-        if let existing = chat.model as? LanguageModelSession { return existing }
-        let stage = baby.guideStage()
-        let context = AskContext.build(babyName: baby.displayName, age: baby.ageDescription(), stage: stage, stats: stats, recent: recent, unit: unit)
-        let made = LanguageModelSession(instructions: AskContext.instructions + "\n\nDATA:\n" + context)
-        chat.model = made
-        return made
+    /// Everything the model gets to see, read from the log as it is right now.
+    private func instructions(after turns: [(question: String, answer: String)]) -> String {
+        let growth = LogEntry.request()
+        growth.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, EntryKind.growth.rawValue, AskContext.start() as NSDate)
+        growth.fetchLimit = 2
+        let entries = Logbook.shared.entries(for: baby, from: AskContext.start(), in: context) + ((try? context.fetch(growth)) ?? [])
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit)
+        let history = AskContext.history(turns)
+        return AskContext.instructions + "\n\nDATA:\n" + data + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT:\n" + history)
     }
-    #endif
+
+    /// Question and answer pairs so far. A question that got no answer is left out.
+    private var turns: [(question: String, answer: String)] {
+        zip(messages, messages.dropFirst())
+            .filter { $0.role == .you && $1.role == .mina && !$1.text.isEmpty && $1.text != Self.stopped }
+            .map { (question: $0.text, answer: $1.text) }
+    }
 
     private func ask(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -297,66 +263,64 @@ struct AskView: View {
         speaker.stop()
         question = ""
         composing = false
+        let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
         let reply = AskMessage(role: .mina, text: "", streaming: true)
         messages.append(reply)
-        streaming = true
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
+                    let session = LanguageModelSession(instructions: instructions(after: earlier))
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
-                    for try await snapshot in session().streamResponse(to: trimmed) {
-                        if Task.isCancelled { break }
+                    for try await snapshot in session.streamResponse(to: trimmed) {
+                        if Task.isCancelled { return }
                         update(reply.id) { $0.text = snapshot.content }
                         revision &+= 1
                     }
-                } catch is CancellationError {
-                    // Stopped on purpose; keep whatever arrived.
+                    finish(reply.id)
                 } catch {
-                    let note = "Couldn't answer that: \(error.localizedDescription)"
-                    update(reply.id) { $0.error = note }
+                    finish(reply.id, error: "Couldn't answer that: \(error.localizedDescription)")
                 }
-                settle()
                 return
             }
             #endif
-            update(reply.id) { $0.error = "Asking questions needs iOS 26 and Apple Intelligence." }
-            settle()
+            finish(reply.id, error: "Asking questions needs iOS 26 and Apple Intelligence.")
         }
     }
 
+    /// Ends a reply, and reads it aloud if it got to its end. `stop()` may have
+    /// settled the reply already, or a new chat cleared it: then this does
+    /// nothing, so a cancelled answer winding down can't cut off or speak over
+    /// the one that replaced it, or talk after Ask has closed.
+    private func finish(_ id: UUID, error: String? = nil) {
+        guard let reply = messages.first(where: { $0.id == id }), reply.streaming else { return }
+        update(id) { $0.streaming = false; $0.error = error }
+        if speaks, error == nil { speaker.speak(reply.text) }
+    }
+
+    /// Stops the answer and keeps whatever arrived.
     private func stop() {
         answering?.cancel()
         answering = nil
-        settle()
+        for index in messages.indices where messages[index].streaming {
+            messages[index].streaming = false
+            if messages[index].text.isEmpty { messages[index].text = Self.stopped }
+        }
     }
 
     private func newChat() {
-        answering?.cancel()
-        answering = nil
-        streaming = false
+        stop()
+        speaker.stop()
         messages = []
         question = ""
-        chat.model = nil
         checkAvailability()
     }
 
     private func update(_ id: UUID, _ change: (inout AskMessage) -> Void) {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         change(&messages[index])
-    }
-
-    /// Idempotent: both the stop button and the finished task call it.
-    private func settle() {
-        let wasStreaming = streaming
-        streaming = false
-        if wasStreaming, speaks, let last = messages.last(where: { $0.role == .mina }), !last.text.isEmpty, last.error == nil { speaker.speak(last.text) }
-        for index in messages.indices where messages[index].streaming {
-            messages[index].streaming = false
-            if messages[index].text.isEmpty && messages[index].error == nil { messages[index].text = "Stopped." }
-        }
     }
 }
 

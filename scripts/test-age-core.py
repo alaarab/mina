@@ -31,6 +31,7 @@ SOURCES = [
     'Mina/Data/Shifts.swift',
     'Mina/Data/Summary.swift',
     'Mina/Design/Accessibility.swift',
+    'Mina/Features/Ask/AskContext.swift',
     'Mina/Guide/Guidance.swift',
 ]
 # Logic that shares a file with a view, a store or a notification.
@@ -47,6 +48,7 @@ WITHOUT = {
 }
 TESTS = [
     'MinaTests/AgeCoreTests.swift',
+    'MinaTests/AskTests.swift',
     'MinaTests/LogMathTests.swift',
 ]
 TEST_CLASSES = {
