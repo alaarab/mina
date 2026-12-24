@@ -177,7 +177,7 @@ private struct HistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
-        .sheet(item: $editing) { EntryEditor(entry: $0) }
+        .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
         .errorAlert($error, title: "Couldn't delete")
     }
 
