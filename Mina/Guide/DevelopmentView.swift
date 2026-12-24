@@ -8,8 +8,11 @@ struct DevelopmentView: View {
     @ObservedObject var baby: Baby
     @Environment(\.managedObjectContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StoredVolumeUnit private var unit
     @State private var selectedMonth: Int?
     @State private var editing: LogEntry?
+    @State private var loggingTummyTime = false
+    @State private var saved = 0
     @State private var error: String?
     @FetchRequest private var entries: FetchedResults<LogEntry>
 
@@ -47,6 +50,14 @@ struct DevelopmentView: View {
         .navigationTitle("Learning & play")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .sheet(isPresented: $loggingTummyTime) {
+            ExtraSheet(kind: .tummyTime, unit: unit) { draft in
+                try Logbook.shared.add(draft, to: baby, in: context)
+                saved &+= 1
+            }
+            .minaSheet()
+        }
+        .sensoryFeedback(.success, trigger: saved)
         .errorAlert($error)
     }
 
@@ -74,8 +85,17 @@ struct DevelopmentView: View {
             GuideSectionContent(title: "Ways to help", symbol: "sparkles", color: MinaTheme.accent, items: checklist.ideas)
             if checklist.month == current.month, Development.showsTummyTime(month: checklist.month) {
                 Divider()
-                Label("Tummy time logged today: \(tummyTimeToday)", systemImage: EntryKind.tummyTime.symbol)
-                    .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+                StatusRow(symbol: EntryKind.tummyTime.symbol, color: EntryKind.tummyTime.color) {
+                    Text(tummyTimeToday)
+                        .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+                        .accessibilityLabel("Tummy time logged: \(Spoken.text(tummyTimeToday))")
+                } trailing: {
+                    Button { loggingTummyTime = true } label: {
+                        Text("Log tummy time").font(.mina(.subheadline, weight: .semibold)).fillLabel()
+                            .frame(minHeight: 30)
+                    }
+                    .buttonStyle(.borderedProminent).tint(EntryKind.tummyTime.color)
+                }
             }
         }
         .minaCard()
@@ -83,8 +103,8 @@ struct DevelopmentView: View {
 
     private var tummyTimeToday: String {
         let today = entries.filter { $0.kind == .tummyTime && $0.startedAt.map(Calendar.current.isDateInToday) == true }
-        guard !today.isEmpty else { return "none yet" }
-        return Format.duration(today.reduce(0) { $0 + ($1.duration() ?? 0) })
+        guard !today.isEmpty else { return "None yet today" }
+        return "\(Format.duration(today.reduce(0) { $0 + ($1.duration() ?? 0) })) today"
     }
 
     private var milestones: some View {
@@ -92,7 +112,7 @@ struct DevelopmentView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text("What most babies do by \(checklist.age)").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                Text("What most children do by \(checklist.age)").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             }
             Text("\(Development.aboutMilestones) Tap one when she does it.")
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
@@ -133,6 +153,17 @@ private struct ResearchNote: View {
                 part("What they found", note.found)
                 part("How sure is this?", note.howSure)
                 part("Try this", note.tryThis)
+                ForEach(note.calls, id: \.url) { call in
+                    if let url = URL(string: call.url) {
+                        Link(destination: url) {
+                            Label(call.title, systemImage: call.url.hasPrefix("sms") ? "message.fill" : "phone.fill")
+                                .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                }
                 SourceLinks(sources: note.sources)
             }
             .padding(.top, 10)
@@ -160,17 +191,21 @@ private struct ResearchNote: View {
     }
 }
 
-private struct SourceLinks: View {
+/// The whole 44 points of a row open it, not only the line of text.
+struct SourceLinks: View {
     let sources: [(title: String, url: String)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(sources, id: \.url) { source in
                 if let url = URL(string: source.url) {
-                    Link(source.title, destination: url)
-                        .font(.mina(.subheadline))
-                        .multilineTextAlignment(.leading)
-                        .frame(minHeight: 44, alignment: .leading)
+                    Link(destination: url) {
+                        Text(source.title)
+                            .font(.mina(.subheadline))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                 }
             }
         }

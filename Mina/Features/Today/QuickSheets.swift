@@ -87,7 +87,7 @@ struct BottleSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 Button { save() } label: {
-                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
+                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel().fillLabel()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
@@ -190,7 +190,7 @@ struct NursingSheet: View {
                     .minaCard()
 
                     Button { save() } label: {
-                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
+                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel().fillLabel()
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(MinaTheme.nursing)
@@ -300,7 +300,7 @@ struct NoteSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 Button { save() } label: {
-                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity)
+                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.note)

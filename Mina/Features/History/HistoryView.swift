@@ -91,7 +91,7 @@ struct HistoryView: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(filter == candidate ? MinaTheme.accent : MinaTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(filter == candidate ? .clear : MinaTheme.border, lineWidth: 1))
-                        .foregroundStyle(filter == candidate ? .white : MinaTheme.text)
+                        .foregroundStyle(filter == candidate ? MinaTheme.onFill : MinaTheme.text)
                         // The chip stays slim; the tap area reaches 44 points.
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())

@@ -387,7 +387,7 @@ private struct TodayContent: View {
                     .accessibilityLabel("Sleep timer")
                     .accessibilityValue(Spoken.sentence(["asleep for \(Format.duration(now.timeIntervalSince(since)))", "since \(Format.time(since))"]))
                 } trailing: {
-                    Button("Woke up") { once { endSleep(sleeping) } }
+                    Button { once { endSleep(sleeping) } } label: { Text("Woke up").fillLabel() }
                         .buttonStyle(.borderedProminent)
                         .tint(MinaTheme.sleep)
                         .font(.mina(.subheadline, weight: .semibold))
