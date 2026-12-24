@@ -77,6 +77,37 @@ final class SameMedicineTests: XCTestCase {
         XCTAssertEqual(HistoryFilter.all.emptyText(query: "amoxicillin", name: nil), "Nothing matches “amoxicillin”. It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it.")
     }
 
+    // MARK: Ask
+
+    private func asked(now: Date) throws -> String {
+        AskContext.build(babyName: "Mia", birthDate: baby.birthDate, entries: try AskContext.entries(for: baby, in: context, now: now), unit: .milliliters, now: now)
+    }
+
+    /// "When did she last have Tylenol?", three weeks on. Vitamin D every day since had pushed it out.
+    func testAskIsGivenTheLastDoseUnderEveryName() throws {
+        try log("acetaminophen · 2.5 ml", minutes: -21 * 1440)
+        try log("Tylenol · 2.5 ml", minutes: -30 * 1440)
+        for day in 0..<30 { try log("Vitamin D · 400 IU", minutes: Double(day) * -1440 - 60) }
+        let text = try asked(now: evening), line = try XCTUnwrap(text.components(separatedBy: "\n").first { $0.contains("Tylenol") }, text)
+        XCTAssertTrue(line.contains("acetaminophen · 2.5 ml") && line.contains("(21d ago)"), line)
+        for name in ["acetaminophen", "paracetamol", "Tylenol", "Panadol"] { XCTAssertTrue(line.contains(name), line) }
+        XCTAssertFalse(text.contains("ibuprofen"), "none is logged, so there is nothing to say about it")
+    }
+
+    /// Two names for five doses, and a small model can't add up a list.
+    func testAskIsGivenTheDosesOfADayCountedUnderBothNames() throws {
+        for hour in 1...5 { try log(hour % 2 == 0 ? "Tylenol · 2.5 ml" : "acetaminophen", minutes: Double(hour) * -240) }
+        try log("Motrin", minutes: -30)
+        try log("Advil", minutes: -40 * 60)
+        let lines = try asked(now: evening).components(separatedBy: "\n")
+        XCTAssertTrue(try XCTUnwrap(lines.first { $0.hasPrefix("acetaminophen/") }).contains("5 logged in 24 hours, last acetaminophen, "), lines.joined(separator: "\n"))
+        XCTAssertTrue(try XCTUnwrap(lines.first { $0.hasPrefix("ibuprofen/") }).contains("1 logged in 24 hours, last Motrin, "))
+    }
+
+    func testAskIsToldThatAnEmptyLogIsNoProof() throws {
+        XCTAssertTrue(try asked(now: evening).contains("No medicine is logged. That isn't proof that none was given."))
+    }
+
     // MARK: Siri, Shortcuts and Spotlight
 
     func testSiriAndSpotlightFindItUnderAnyName() throws {
