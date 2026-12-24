@@ -36,7 +36,7 @@ final class ReportContentTests: XCTestCase {
         let entries = logbook.entries(for: baby, from: .distantPast, in: context)
         let stats = TrendMath.stats(entries: entries, days: 14, now: now, calendar: calendar)
         return ReportContent(babyName: name, birthDate: baby.birthDate, age: "3 months old", stats: Array(stats.suffix(8)), entries: entries.filter { ($0.startedAt ?? now) >= now.addingTimeInterval(-14 * 86_400) },
-                             growth: entries.filter { $0.kind == .growth }, unit: .milliliters, calendar: calendar)
+                             growth: entries.filter { $0.kind == .growth }, milestones: entries.filter { $0.kind == .milestone }, unit: .milliliters, calendar: calendar)
     }
 
     func testBlankIsNotZero() throws {

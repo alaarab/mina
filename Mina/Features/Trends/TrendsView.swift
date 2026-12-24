@@ -15,6 +15,9 @@ struct TrendsView: View {
     /// Every measurement so far. She's weighed once a month or less, so the
     /// charts' two weeks usually hold none.
     @FetchRequest private var growth: FetchedResults<LogEntry>
+    /// Every milestone so far, for the report: many on her list were ticked
+    /// before the charts' two weeks.
+    @FetchRequest private var milestones: FetchedResults<LogEntry>
     @State private var reportURL: URL?
     @State private var asking = false
     /// Charts grow with the text so the axis labels keep their room.
@@ -31,13 +34,16 @@ struct TrendsView: View {
         let measurements = LogEntry.request()
         measurements.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.growth.rawValue)
         _growth = FetchRequest(fetchRequest: measurements, animation: .default)
+        let ticked = LogEntry.request()
+        ticked.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.milestone.rawValue)
+        _milestones = FetchRequest(fetchRequest: ticked, animation: .default)
     }
 
     var body: some View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
         // The week before today, and today so far.
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),
-                                   entries: Array(entries), growth: Array(growth), unit: unit)
+                                   entries: Array(entries), growth: Array(growth), milestones: Array(milestones), unit: unit)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
