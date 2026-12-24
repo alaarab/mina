@@ -21,6 +21,8 @@ struct AskView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StoredVolumeUnit private var unit
     @State private var question = ""
+    /// What was in the composer when dictation began; the spoken words follow it.
+    @State private var typed = ""
     @State private var messages: [AskMessage] = []
     @State private var unavailable: String?
     @State private var revision = 0
@@ -39,16 +41,26 @@ struct AskView: View {
             VStack(spacing: 0) {
                 transcript
                 composer
-                bindVoice()
             }
             .background(MinaTheme.canvas.ignoresSafeArea())
             .navigationTitle("Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { checkAvailability() }
-            // Back from turning Apple Intelligence on in Settings.
-            .onChange(of: scenePhase) { _, phase in if phase == .active { checkAvailability() } }
-            .onDisappear { stop() }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: checkAvailability()   // Back from turning Apple Intelligence on in Settings.
+                case .background: dictation.stop()
+                default: break
+                }
+            }
+            .onChange(of: dictation.state) { was, now in heard(now, after: was) }
+            .onChange(of: dictation.problem) { _, problem in
+                guard let problem else { return }
+                messages.append(AskMessage(role: .mina, text: "", error: problem))
+                dictation.problem = nil   // so the same problem shows again next time
+            }
+            .onDisappear { stop(); dictation.stop(); speaker.stop() }
         }
     }
 
@@ -159,7 +171,11 @@ struct AskView: View {
                 }
                 .accessibilityLabel(speaks ? "Stop reading answers aloud" : "Read answers aloud")
 
-                Button { dictation.toggle() } label: {
+                Button {
+                    speaker.stop()   // or the microphone hears the answer
+                    if !dictation.listening { typed = question.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    dictation.toggle()
+                } label: {
                     Image(systemName: dictation.listening ? "mic.fill" : "mic")
                         .font(.body.weight(.medium))
                         .foregroundStyle(dictation.listening ? Color.white : MinaTheme.textSecondary)
@@ -200,14 +216,15 @@ struct AskView: View {
         .background(MinaTheme.canvas.ignoresSafeArea(.container, edges: .bottom))
     }
 
-    private func bindVoice() -> some View {
-        EmptyView()
-            .onChange(of: dictation.transcript) { _, text in if dictation.listening || !text.isEmpty { question = text } }
-            .onChange(of: dictation.listening) { was, now in
-                if was && !now, speaks, !question.trimmingCharacters(in: .whitespaces).isEmpty { ask(question) }
-            }
-            .onChange(of: dictation.problem) { _, problem in if let problem { messages.append(AskMessage(role: .mina, text: "", error: problem)) } }
-            .onDisappear { dictation.stop(); speaker.stop() }
+    /// Words fill the composer as they come; with the speaker on, a finished question sends itself.
+    private func heard(_ now: Dictation.State, after was: Dictation.State) {
+        guard now.listening || now.complete else { return }
+        var text = question
+        if !now.text.isEmpty, now.text != was.text {
+            text = typed.isEmpty ? now.text : typed + " " + now.text
+            question = text
+        }
+        if was.listening, !now.listening, speaks { ask(text) }
     }
 
     private var sendEnabled: Bool {
