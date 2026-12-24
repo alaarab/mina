@@ -57,7 +57,9 @@ enum Goals {
                 }
                 t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
             }
-            if let ageDays, ageDays < 28 { t[.dirty] = 3 }
+            // The guide: "3–4+ dirty a day" through week 2, "some breastfed babies
+            // go once a day" in weeks 3 and 4, and no number at all after that.
+            if let ageDays, ageDays < 28 { t[.dirty] = ageDays < 14 ? 3 : 1 }
         }
         for (kind, value) in custom() { t[kind] = value }
         return t
