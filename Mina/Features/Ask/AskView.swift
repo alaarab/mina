@@ -19,10 +19,13 @@ private struct AskMessage: Identifiable {
     /// Research notes, as written. Under a model's answer, how sure they are
     /// doesn't then depend on how it put them.
     var notes: [Development.Note] = []
-    /// The whole reply came from the guide, not the model.
+    /// None of the reply came from the model: it's the guide's, or says why there is none.
     var fromGuide = false
     var streaming = false
     var error: String?
+    /// When the log was read for it. Mina can be opened on this chat hours later,
+    /// and "she ate 20 minutes ago" looks the same then.
+    var readAt: Date?
 
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
@@ -45,6 +48,7 @@ struct AskView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StoredVolumeUnit private var unit
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var question = ""
     /// What was in the composer when dictation began; the spoken words follow it.
     @State private var typed = ""
@@ -70,7 +74,7 @@ struct AskView: View {
                 composer
             }
             .background(MinaTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Ask")
+            .navigationTitle(babies.count > 1 ? "Ask about \(baby.displayName)" : "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { checkAvailability(); AskPatterns.prepare() }
@@ -286,11 +290,8 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) -> String {
-        let growth = LogEntry.request()
-        growth.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, EntryKind.growth.rawValue, AskContext.start() as NSDate)
-        growth.fetchLimit = 2
-        let entries = Logbook.shared.entries(for: baby, from: AskContext.start(), in: context) + ((try? context.fetch(growth)) ?? [])
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) throws -> String {
+        let entries = try AskContext.entries(for: baby, in: context)
         let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, development: development)
         return AskContext.prompt(data: data, after: turns, development: development)
     }
@@ -312,21 +313,30 @@ struct AskView: View {
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
-        let development = AskDevelopment.find(for: trimmed, birthDate: baby.birthDate)
-        guard unavailable == nil, development?.asWritten != true else {
-            let found = AskSafety.guideReply(for: trimmed, stage: baby.guideStage(), development: development)
+        let other = AskOtherChild.named(in: trimmed, among: Array(babies), shown: baby), stage = (other ?? baby).guideStage()
+        let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate)
+        guard unavailable == nil, development?.asWritten != true, other == nil || development == nil else {
+            let found = AskSafety.guideReply(for: trimmed, stage: stage, development: development)
             let reply = AskMessage(role: .mina, text: found.text, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), notes: development?.notes ?? [], streaming: true)
+        let help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage)
+        if let other {
+            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), help: help, fromGuide: true)
+            messages.append(reply)
+            if speaks { speaker.speak(reply.aloud) }
+            return
+        }
+        let reply = AskMessage(role: .mina, text: "", help: help, notes: development?.notes ?? [], streaming: true, readAt: .now)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let session = LanguageModelSession(instructions: instructions(after: earlier, development: development))
+                    let given = try instructions(after: earlier, development: development)
+                    let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
                     for try await snapshot in session.streamResponse(to: trimmed) {
@@ -362,7 +372,10 @@ struct AskView: View {
         answering = nil
         for index in messages.indices where messages[index].streaming {
             messages[index].streaming = false
-            if messages[index].text.isEmpty { messages[index].text = Self.stopped }
+            if messages[index].text.isEmpty {
+                messages[index].text = Self.stopped
+                messages[index].readAt = nil
+            }
         }
     }
 
@@ -399,6 +412,11 @@ private struct AskMessageRow: View {
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.notYet.isEmpty { AskGuideCard(title: "If she isn't doing it yet", symbol: "star.fill", lines: message.notYet) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
+                    if let readAt = message.readAt, !message.streaming, !message.text.isEmpty {
+                        Text("From the log as it was at \(Format.time(readAt))")
+                            .font(.mina(.caption))
+                            .foregroundStyle(MinaTheme.textSecondary)
+                    }
                     if !message.list.isEmpty { AskHelpCard(lines: message.list) }
                     if message.streaming { AskCaret() }
                     if let error = message.error {
@@ -436,9 +454,11 @@ private struct AskHelpCard: View {
                     .foregroundStyle(MinaTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("From the Guide")
-                .font(.mina(.caption))
-                .foregroundStyle(MinaTheme.textSecondary)
+            if lines != [AskSafety.ifWorried] {
+                Text("From the Guide")
+                    .font(.mina(.caption))
+                    .foregroundStyle(MinaTheme.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .minaCard(padding: 14)

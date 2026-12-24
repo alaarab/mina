@@ -225,6 +225,8 @@ enum AskDevelopment {
     /// A fall, something swallowed, a reaction, a fever: she may be hurt or ill.
     private static let unwell = #"\bfell\b|\bfall(s|en|ing)?\b(?! (asleep|behind))|\bhit(s|ting)? (her|his) head\b|\bbump|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\bbatter(y|ies)\b|\bmagnets?\b|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath|\bwheez|\bgasp|\bblue\b(?! (toy|ball|block|book|cup))|\bpurple\b|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b|\bill\b|\bjaundice"#
 
+    static func mayBeUnwell(_ asked: String) -> Bool { matches(unwell, in: asked) }
+
     /// Every pattern above, to have them ready before the first question.
     static var patterns: [String] {
         [onTheLog, parents, unwell, judging, countable, #"\bdid\b"#] + wondering + skills + topics.map(\.asked) + topics.compactMap(\.ideas)
