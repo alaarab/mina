@@ -1,0 +1,286 @@
+// Compiled only by scripts/test-age-core.py: as much of Core Data as Logbook and
+// Backup lean on, in memory, so their real code runs off a Mac.
+//
+// It follows Core Data where the log's own logic could go wrong: a change waits
+// in its context until a save, a failed one is still there until a rollback,
+// other contexts see only what was saved, nil sorts first and matches no
+// comparison, and deleting a baby deletes her entries because MinaModel says so.
+// Entities, defaults and delete rules are read from MinaModel itself. Anything
+// it doesn't model stops the run, so a test can't pass by being ignored.
+//
+// What it can't tell you, and the simulator run can: how SQLite runs a predicate
+// with OR, CONTAINS or LIKE, what is on disk afterwards, how CloudKit or two
+// threads merge, and whether the real frameworks accept the calls.
+import Foundation
+
+// MARK: The model
+
+public class NSPropertyDescription { var name = ""; var isOptional = false }
+
+public final class NSEntityDescription: NSPropertyDescription {
+    var managedObjectClassName = ""
+    var properties: [NSPropertyDescription] = []
+
+    static func insertNewObject(forEntityName name: String, into context: NSManagedObjectContext) -> NSManagedObject {
+        guard let entity = MinaModel.model.entitiesByName[name] else { fatalError("no entity \(name)") }
+        return entity.objectClass.init(entity: entity, insertInto: context)
+    }
+    fileprivate var objectClass: NSManagedObject.Type {
+        guard let type = NSClassFromString("Mina.\(managedObjectClassName)") as? NSManagedObject.Type else { fatalError("no class \(managedObjectClassName)") }
+        return type
+    }
+    fileprivate var defaults: [String: Any] {
+        Dictionary(uniqueKeysWithValues: properties.compactMap { property in (property as? NSAttributeDescription)?.defaultValue.map { (property.name, $0) } })
+    }
+}
+
+enum NSAttributeType { case UUIDAttributeType, stringAttributeType, dateAttributeType, doubleAttributeType, binaryDataAttributeType }
+
+final class NSAttributeDescription: NSPropertyDescription {
+    var attributeType = NSAttributeType.stringAttributeType
+    var defaultValue: Any?
+    var allowsExternalBinaryDataStorage = false
+}
+
+enum NSDeleteRule { case cascadeDeleteRule, nullifyDeleteRule }
+
+final class NSRelationshipDescription: NSPropertyDescription {
+    var destinationEntity: NSEntityDescription?
+    var inverseRelationship: NSRelationshipDescription?
+    var minCount = 0, maxCount = 0
+    var deleteRule = NSDeleteRule.nullifyDeleteRule
+}
+
+final class NSManagedObjectModel {
+    var entities: [NSEntityDescription] = []
+    var entitiesByName: [String: NSEntityDescription] { Dictionary(uniqueKeysWithValues: entities.map { ($0.name, $0) }) }
+}
+
+// MARK: Objects
+
+public final class NSPersistentStore: NSObject { fileprivate var rows: [(id: NSManagedObjectID, values: [String: Any])] = [] }
+
+final class NSPersistentStoreCoordinator { let persistentStores = [NSPersistentStore()] }
+
+public final class NSManagedObjectID: NSObject {
+    fileprivate(set) var persistentStore: NSPersistentStore?
+    let entity: NSEntityDescription
+    init(_ entity: NSEntityDescription) { self.entity = entity }
+}
+
+open class NSManagedObject: NSObject {
+    public fileprivate(set) var objectID: NSManagedObjectID
+    public fileprivate(set) weak var managedObjectContext: NSManagedObjectContext?
+    public fileprivate(set) var isDeleted = false
+    var entity: NSEntityDescription { objectID.entity }
+    fileprivate var values: [String: Any]
+    fileprivate var changed: Set<String> = []
+    fileprivate var isInserted: Bool
+
+    public required init(entity: NSEntityDescription, insertInto context: NSManagedObjectContext?) {
+        objectID = NSManagedObjectID(entity)
+        values = entity.defaults
+        isInserted = context != nil
+        super.init()
+        managedObjectContext = context
+        context?.registered.append(self)
+    }
+
+    convenience init(context: NSManagedObjectContext) {
+        self.init(entity: MinaModel.model.entitiesByName["\(Self.self)"]!, insertInto: context)
+    }
+
+    // `@NSManaged` properties are rewritten to call these.
+    func managed<T>(_ key: String) -> T? { read(key).map { $0 as! T } }
+    func managed(_ key: String) -> Double { read(key) as! Double }
+    private func read(_ key: String) -> Any? {
+        guard let property = entity.properties.first(where: { $0.name == key }) else { fatalError("\(entity.name) has no \(key) in MinaModel") }
+        guard (property as? NSRelationshipDescription)?.maxCount != 0 else { fatalError("to-many \(key) isn't modelled; fetch instead") }
+        return values[key]
+    }
+    func setManaged(_ key: String, _ value: Any?) {
+        _ = read(key)
+        if let other = value as? NSManagedObject { precondition(other.managedObjectContext === managedObjectContext, "\(key) belongs to another context") }
+        values[key] = value
+        changed.insert(key)
+    }
+}
+
+// MARK: Contexts
+
+enum NSManagedObjectContextConcurrencyType { case mainQueueConcurrencyType, privateQueueConcurrencyType }
+
+open class NSManagedObjectContext: NSObject {
+    var persistentStoreCoordinator: NSPersistentStoreCoordinator?
+    fileprivate var registered: [NSManagedObject] = []
+
+    init(concurrencyType: NSManagedObjectContextConcurrencyType) {}
+
+    var hasChanges: Bool { registered.contains { $0.isInserted || $0.isDeleted || !$0.changed.isEmpty } }
+
+    func assign(_ object: NSManagedObject, to store: NSPersistentStore) { object.objectID.persistentStore = store }
+
+    func delete(_ object: NSManagedObject) {
+        catchUp()
+        object.isDeleted = true
+        for case let relationship as NSRelationshipDescription in object.entity.properties where relationship.deleteRule == .cascadeDeleteRule {
+            for child in registered where !child.isDeleted && child.values[relationship.inverseRelationship!.name] as? NSManagedObject === object { delete(child) }
+        }
+    }
+
+    func save() throws {
+        for object in registered where object.isDeleted {
+            object.objectID.persistentStore?.rows.removeAll { $0.id == object.objectID }
+            forget(object)
+        }
+        // Ids first: an entry's row names its baby's, which may be as new.
+        for object in registered where object.objectID.persistentStore == nil { object.objectID.persistentStore = persistentStoreCoordinator!.persistentStores[0] }
+        for object in registered where object.isInserted || !object.changed.isEmpty {
+            let store = object.objectID.persistentStore!
+            let row = object.values.filter { object.isInserted || object.changed.contains($0.key) }.mapValues { value -> Any in
+                guard let other = value as? NSManagedObject else { return value }
+                precondition(other.objectID.persistentStore === store, "a relationship can't cross stores")
+                return other.objectID
+            }
+            if let index = store.rows.firstIndex(where: { $0.id == object.objectID }) {
+                for key in object.changed { store.rows[index].values[key] = row[key] }
+            } else {
+                store.rows.append((object.objectID, row))
+            }
+            object.isInserted = false
+            object.changed = []
+        }
+    }
+
+    func rollback() {
+        for object in registered where object.isInserted { forget(object) }
+        for object in registered { object.isDeleted = false; object.changed = [] }
+        catchUp()
+    }
+
+    func refreshAllObjects() { catchUp() }
+
+    func fetch<T: NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] {
+        catchUp()
+        let found = registered.filter { !$0.isDeleted && $0.entity.name == request.entityName && request.predicate?.matches($0) ?? true }
+        let sorted = found.enumerated().sorted { a, b in
+            for descriptor in request.sortDescriptors ?? [] {
+                let order = compare(a.element.values[descriptor.key], b.element.values[descriptor.key])
+                if order != .orderedSame { return order == (descriptor.ascending ? .orderedAscending : .orderedDescending) }
+            }
+            return a.offset < b.offset
+        }
+        return sorted.prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
+    }
+
+    func performAndWait<T>(_ work: () throws -> T) rethrows -> T { try work() }
+    func perform<T>(_ work: @escaping () throws -> T) async throws -> T { try work() }
+
+    /// Takes in what other contexts have saved, except over changes made here.
+    /// The app's view context does this by itself, a moment later.
+    private func catchUp() {
+        let rows = (persistentStoreCoordinator?.persistentStores ?? []).flatMap(\.rows)
+        let known = Set(registered.map(\.objectID))
+        for row in rows where !known.contains(row.id) {
+            let object = row.id.entity.objectClass.init(entity: row.id.entity, insertInto: nil)
+            object.objectID = row.id
+            object.managedObjectContext = self
+            registered.append(object)
+        }
+        let saved = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.values) })
+        let objects = Dictionary(uniqueKeysWithValues: registered.map { ($0.objectID, $0) })
+        for object in registered where !object.isInserted && object.changed.isEmpty {
+            guard let row = saved[object.objectID] else { forget(object); continue }
+            object.values = row.mapValues { value in
+                guard let id = value as? NSManagedObjectID else { return value }
+                guard let other = objects[id] else { fatalError("\(object.entity.name) outlived the \(id.entity.name) it belongs to") }
+                return other
+            }
+        }
+    }
+
+    private func forget(_ object: NSManagedObject) {
+        object.managedObjectContext = nil
+        registered.removeAll { $0 === object }
+    }
+}
+
+final class NSPersistentCloudKitContainer {
+    let persistentStoreCoordinator = NSPersistentStoreCoordinator()
+    private(set) lazy var viewContext = newBackgroundContext()
+
+    func newBackgroundContext() -> NSManagedObjectContext {
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistentStoreCoordinator
+        return context
+    }
+    func canUpdateRecord(forManagedObjectWith id: NSManagedObjectID) -> Bool { true }
+}
+
+// MARK: Fetching
+
+final class NSFetchRequest<Result> {
+    let entityName: String
+    var predicate: NSPredicate?
+    var sortDescriptors: [NSSortDescriptor]?
+    var fetchLimit = 0
+    var propertiesToFetch: [Any]?
+    init(entityName: String) { self.entityName = entityName }
+}
+
+struct NSSortDescriptor { let key: String; let ascending: Bool }
+
+/// "key == %@ AND other > 0": plain comparisons, all of which must hold.
+class NSPredicate {
+    fileprivate let matches: (NSManagedObject) -> Bool
+
+    init(format: String, _ arguments: Any...) {
+        var arguments = arguments[...]
+        let tests = format.components(separatedBy: " AND ").map { clause -> (NSManagedObject) -> Bool in
+            let words = clause.split(separator: " ").map(String.init)
+            guard words.count == 3 else { fatalError("can't model the predicate \"\(clause)\"; run that test on a simulator") }
+            let key = words[0], comparison = words[1]
+            var value: Any?
+            switch words[2] {
+            case "%@": value = arguments.removeFirst(); if let date = value as? NSDate { value = Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate) }
+            case "nil": value = nil
+            default: value = Double(words[2])!
+            }
+            return { object in
+                let stored = object.values[key]
+                switch comparison {
+                case "==": return compare(stored, value) == .orderedSame
+                case "!=": return compare(stored, value) != .orderedSame
+                case "IN": return (value as! [Any]).contains { compare(stored, $0) == .orderedSame }
+                case "<": return stored != nil && compare(stored, value) == .orderedAscending
+                case ">": return stored != nil && compare(stored, value) == .orderedDescending
+                case ">=": return stored != nil && compare(stored, value) != .orderedAscending
+                default: fatalError("can't model \(comparison)")
+                }
+            }
+        }
+        precondition(arguments.isEmpty, format)
+        matches = { object in tests.allSatisfy { $0(object) } }
+    }
+
+    fileprivate init(_ matches: @escaping (NSManagedObject) -> Bool) { self.matches = matches }
+}
+
+final class NSCompoundPredicate: NSPredicate {
+    init(andPredicateWithSubpredicates parts: [NSPredicate]) { super.init { object in parts.allSatisfy { $0.matches(object) } } }
+}
+
+private func compare(_ a: Any?, _ b: Any?) -> ComparisonResult {
+    func order<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult { a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame }
+    switch (a, b) {
+    case (nil, nil): return .orderedSame
+    case (nil, _): return .orderedAscending
+    case (_, nil): return .orderedDescending
+    case let (a as Date, b as Date): return order(a, b)
+    case let (a as Double, b as Double): return order(a, b)
+    case let (a as String, b as String): return order(a, b)
+    case let (a as UUID, b as UUID): return order(a.uuidString, b.uuidString)
+    case let (a as NSManagedObject, b as NSManagedObject): return a === b ? .orderedSame : .orderedAscending
+    default: fatalError("can't compare \(a!) with \(b!)")
+    }
+}
