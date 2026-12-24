@@ -12,6 +12,9 @@ struct TrendsView: View {
     @ObservedObject var baby: Baby
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
+    /// Every measurement so far. She's weighed once a month or less, so the
+    /// charts' two weeks usually hold none.
+    @FetchRequest private var growth: FetchedResults<LogEntry>
     @State private var reportURL: URL?
     @State private var asking = false
     /// Charts grow with the text so the axis labels keep their room.
@@ -19,16 +22,22 @@ struct TrendsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let days = 14
+    private static let measurementsShown = 5
 
     init(baby: Baby) {
         _baby = ObservedObject(wrappedValue: baby)
         let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Calendar.current.startOfDay(for: .now)) ?? .now
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
+        let measurements = LogEntry.request()
+        measurements.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.growth.rawValue)
+        _growth = FetchRequest(fetchRequest: measurements, animation: .default)
     }
 
     var body: some View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
-        let week = Array(stats.suffix(7))
+        // The week before today, and today so far.
+        let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),
+                                   entries: Array(entries), growth: Array(growth), unit: unit)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -69,7 +78,8 @@ struct TrendsView: View {
                     }
                 }
             }
-            .task(id: "\(entries.count)-\(baby.birthDate?.timeIntervalSince1970 ?? 0)-\(unit.rawValue)") { reportURL = await Report.render(baby: baby, stats: week, entries: Array(entries), unit: unit) }
+            // Keyed on what the page says, so fixing an amount remakes it as surely as a new entry does.
+            .task(id: report) { reportURL = await Report.render(report) }
             .sheet(isPresented: $asking) {
                 AskView(baby: baby, stats: stats, recent: entries.prefix(12).map { "\(($0.startedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit))" }, unit: unit)
             }
@@ -194,12 +204,19 @@ struct TrendsView: View {
     }
 
     private var growthList: some View {
-        let growth = entries.filter { $0.kind == .growth }
-        return Group {
+        Group {
             if !growth.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Growth").font(.mina(.headline))
-                    ForEach(growth) { entry in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Growth").font(.mina(.headline))
+                        Spacer()
+                        if growth.count > Self.measurementsShown {
+                            NavigationLink { HistoryView(baby: baby, filter: .health) } label: {
+                                Text("See all \(growth.count)").font(.mina(.subheadline, weight: .semibold)).frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                        }
+                    }
+                    ForEach(Array(growth.prefix(Self.measurementsShown))) { entry in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(entry.title(unit: unit)).font(.mina(.subheadline))
@@ -227,12 +244,10 @@ struct TrendsView: View {
 /// A one-page PDF for the pediatrician, rendered from a SwiftUI view.
 enum Report {
     @MainActor
-    static func render(baby: Baby, stats: [DayStat], entries: [LogEntry], unit: VolumeUnit) async -> URL? {
-        let view = ReportPage(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: stats, entries: entries, unit: unit)
-            .frame(width: 612)
-        let renderer = ImageRenderer(content: view)
+    static func render(_ content: ReportContent) async -> URL? {
+        let renderer = ImageRenderer(content: ReportPage(content: content).frame(width: 612))
         renderer.proposedSize = .init(width: 612, height: nil)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-week.pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(content.fileName)
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { return nil }
         renderer.render { size, draw in
@@ -248,72 +263,45 @@ enum Report {
 }
 
 private struct ReportPage: View {
-    let babyName: String
-    let birthDate: Date?
-    let age: String
-    let stats: [DayStat]
-    let entries: [LogEntry]
-    let unit: VolumeUnit
+    let content: ReportContent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(babyName), \(age)").font(.system(size: 22, weight: .bold, design: .rounded))
-            Text("Log for \(stats.first.map { $0.day.formatted(date: .abbreviated, time: .omitted) } ?? "") to \(stats.last.map { $0.day.formatted(date: .abbreviated, time: .omitted) } ?? "")")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(content.title).font(.system(size: 22, weight: .bold, design: .rounded))
+            Text(content.period).font(.system(size: 12)).foregroundStyle(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                GridRow {
-                    ForEach(["Day", "Feeds", "Food", "Bottle", "Nursing", "Wet", "Dirty", "Sleep", "Longest"], id: \.self) { Text($0).font(.system(size: 11, weight: .semibold)) }
-                }
+                row(ReportContent.columns).font(.system(size: 11, weight: .semibold))
                 Divider()
-                ForEach(stats) { stat in
-                    GridRow {
-                        Text(stat.day.formatted(.dateTime.weekday(.abbreviated).day()))
-                        Text("\(stat.summary.feeds)")
-                        Text("\(stat.summary.foods)")
-                        Text(unit.format(ml: stat.summary.bottleML))
-                        Text(stat.summary.nursingSeconds > 0 ? Format.duration(stat.summary.nursingSeconds) : "–")
-                        Text("\(stat.summary.wet)")
-                        Text("\(stat.summary.dirty)")
-                        Text(Format.duration(stat.summary.sleepSeconds))
-                        Text(Format.duration(stat.longestSleep))
-                    }
-                    .font(.system(size: 11))
+                ForEach(Array(content.rows.enumerated()), id: \.offset) { _, cells in
+                    row(cells).font(.system(size: 11))
+                }
+                if let average = content.average {
+                    Divider()
+                    row(average).font(.system(size: 11, weight: .semibold))
                 }
             }
-            let growth = entries.filter { $0.kind == .growth }
-            if !growth.isEmpty {
-                Text("Growth").font(.system(size: 14, weight: .semibold))
-                ForEach(growth) { entry in
-                    let percentile = GrowthStandards.results(for: entry, birthDate: birthDate).map(\.label).joined(separator: " · ")
-                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted)): \(entry.title(unit: unit))\(percentile.isEmpty ? "" : " · \(percentile)")").font(.system(size: 11))
+            if let footnote = content.footnote { small(footnote) }
+            ForEach(content.sections, id: \.title) { section in
+                Text(section.title).font(.system(size: 14, weight: .semibold))
+                ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.system(size: 11))
                 }
-                Text("Percentiles use WHO girls' standards and are not a diagnosis.").font(.system(size: 9)).foregroundStyle(.secondary)
+                if let footnote = section.footnote { small(footnote) }
             }
-            let foods = entries.filter { $0.kind == .solid }
-            if !foods.isEmpty {
-                Text("Foods and allergens").font(.system(size: 14, weight: .semibold))
-                ForEach(foods.prefix(20)) { entry in
-                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened)): \(entry.title(unit: unit))").font(.system(size: 11))
-                }
-            }
-            let medicine = entries.filter { $0.kind == .medicine || $0.kind == .temperature }
-            if !medicine.isEmpty {
-                Text("Medicine and temperature").font(.system(size: 14, weight: .semibold))
-                ForEach(medicine.prefix(20)) { entry in
-                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened)): \(entry.title(unit: unit))").font(.system(size: 11))
-                }
-            }
-            let notes = entries.filter { $0.kind == .note || $0.kind == .milestone }
-            if !notes.isEmpty {
-                Text("Notes and milestones").font(.system(size: 14, weight: .semibold))
-                ForEach(notes.prefix(15)) { entry in
-                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted)): \(entry.title(unit: unit))").font(.system(size: 11))
-                }
-            }
-            Text("Made with Mina").font(.system(size: 9)).foregroundStyle(.secondary)
+            small("Made with Mina")
         }
         .padding(36)
         .background(Color.white)
         .foregroundStyle(.black)
+    }
+
+    private func row(_ cells: [String]) -> some View {
+        GridRow {
+            ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in Text(cell) }
+        }
+    }
+
+    private func small(_ text: String) -> some View {
+        Text(text).font(.system(size: 9)).foregroundStyle(.secondary)
     }
 }

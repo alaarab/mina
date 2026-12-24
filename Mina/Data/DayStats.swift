@@ -50,6 +50,7 @@ struct DayAverages {
     let feeds: Double
     let foods: Double
     let bottleML: Double
+    let nursingSeconds: Double
     let diapers: Double
     let wet: Double
     let dirty: Double
@@ -62,6 +63,7 @@ struct DayAverages {
         feeds = TrendMath.average(full.map { Double($0.feeds) })
         foods = TrendMath.average(full.map { Double($0.foods) })
         bottleML = TrendMath.average(full.map(\.bottleML))
+        nursingSeconds = TrendMath.average(full.map(\.nursingSeconds))
         diapers = TrendMath.average(full.map { Double($0.diapers) })
         wet = TrendMath.average(full.map { Double($0.wet) })
         dirty = TrendMath.average(full.map { Double($0.dirty) })
