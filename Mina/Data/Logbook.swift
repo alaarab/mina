@@ -364,7 +364,7 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// The running timer's side log, "left:1780000000|right:1780000480", as values.
-    private static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
+    static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
         (entry.label ?? "").split(separator: "|").compactMap { part in
             let bits = part.split(separator: ":")
             guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
