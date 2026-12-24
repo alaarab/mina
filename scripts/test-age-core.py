@@ -45,6 +45,7 @@ SOURCES = [
 ]
 # Logic that shares a file with a view, a store or a notification.
 DECLARATIONS = {
+    'Mina/App/MinaApp.swift': ['struct MergeOffer'],
     'Mina/Design/NightMode.swift': ['enum NightMode'],
     'Mina/Features/Calendar/CalendarView.swift': ['enum MonthGrid'],
 }
@@ -72,6 +73,7 @@ TESTS = [
     'MinaTests/FirstDayGoalsTests.swift',
     'MinaTests/HistorySearchTests.swift',
     'MinaTests/LogMathTests.swift',
+    'MinaTests/MergeOfferTests.swift',
     'MinaTests/MergeTests.swift',
     'MinaTests/PredictionGapTests.swift',
     'MinaTests/ReportContentTests.swift',
