@@ -253,7 +253,12 @@ struct CloudSharingView: UIViewControllerRepresentable {
             Task { @MainActor in ShareManager.shared.error = error.localizedDescription }
         }
         func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController) { shareChanged(to: .init(csc.share)) }
-        func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) { shareChanged(to: .nobody) }
+        func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) {
+            shareChanged(to: .nobody)
+            // Whoever isn't its owner has just left the log.
+            let persistence = PersistenceController.shared
+            if let baby = try? persistence.container.viewContext.existingObject(with: log) as? Baby, persistence.isShared(baby), let id = baby.id { SharedLogs.leave(id) }
+        }
 
         /// Core Data hears of it by itself. The alarm shouldn't wait for that.
         private func shareChanged(to others: SharingEnded.Others) {

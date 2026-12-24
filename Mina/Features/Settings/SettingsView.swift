@@ -180,6 +180,10 @@ struct SettingsView: View {
         let people = sharing.participants(of: share)
         Section {
             Label(sharing.describe(share, baby: baby), systemImage: "person.2.fill")
+            if persistence.isShared(baby), share != nil {
+                Text("To leave this log, tap “Manage sharing” and then “Remove Me”. The log and all you logged stay with the parent who shared it.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
             Button {
                 if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
             } label: {
@@ -188,7 +192,7 @@ struct SettingsView: View {
                     if preparingShare { Spacer(); ProgressView() }
                 }
             }
-            .disabled(preparingShare || persistence.isShared(baby))
+            .disabled(preparingShare || persistence.isShared(baby) && share == nil)
             ForEach(people) { person in
                 LabeledContent {
                     Text(person.isOwner ? "owner" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
