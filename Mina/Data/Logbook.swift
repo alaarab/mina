@@ -548,28 +548,24 @@ final class Logbook: @unchecked Sendable {
         return try? context.fetch(request).first
     }
 
-    /// Tick or untick a milestone from the guide.
-    func toggleMilestone(_ label: String, for baby: Baby, in context: NSManagedObjectContext) throws {
-        if let existing = milestone(labelled: label, for: baby, in: context) {
-            try delete(existing, in: context)
-        } else {
-            var draft = EntryDraft(kind: .milestone)
-            draft.label = label
-            try add(draft, to: baby, in: context)
-        }
+    /// Tick a milestone in the guide. One already ticked stays as it is: a row
+    /// can look empty for a moment after the first tap or the partner's, and
+    /// taking the tick back would take its date, note and photo from both phones.
+    func tickMilestone(_ label: String, for baby: Baby, in context: NSManagedObjectContext) throws {
+        guard milestone(labelled: label, for: baby, in: context) == nil else { return }
+        var draft = EntryDraft(kind: .milestone)
+        draft.label = label
+        try add(draft, to: baby, in: context)
     }
 
-    /// Tick or untick a scheduled checkup/vaccine. Completion is logged when
+    /// Tick a scheduled checkup/vaccine, the same way. Completion is logged when
     /// the parent checks it, while the guide continues to show the due date.
-    func toggleCareItem(kind: EntryKind, label: String, at date: Date = .now, for baby: Baby, in context: NSManagedObjectContext) throws {
+    func tickCareItem(kind: EntryKind, label: String, at date: Date = .now, for baby: Baby, in context: NSManagedObjectContext) throws {
         precondition(kind == .checkup || kind == .vaccine)
-        if let existing = labelled(label, kind: kind, for: baby, in: context) {
-            try delete(existing, in: context)
-        } else {
-            var draft = EntryDraft(kind: kind, startedAt: date)
-            draft.label = label
-            try add(draft, to: baby, in: context)
-        }
+        guard labelled(label, kind: kind, for: baby, in: context) == nil else { return }
+        var draft = EntryDraft(kind: kind, startedAt: date)
+        draft.label = label
+        try add(draft, to: baby, in: context)
     }
 
     /// Pumped milk plus explicit stash adjustments. Bottles are not subtracted
