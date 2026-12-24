@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 
 /// One logged thing as a row, and the card of rows that Today and Calendar both
@@ -106,6 +107,9 @@ struct EntryList: View {
     let now: Date
     let onEdit: (LogEntry) -> Void
     let onDelete: (LogEntry) -> Void
+    /// "Did you both log this?", by the entry it goes under. Only Today asks.
+    var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
+    var onAsk: (DuplicateQuestion) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,6 +120,9 @@ struct EntryList: View {
                         Button("Edit", systemImage: "pencil") { onEdit(entry) }
                         Button("Delete", systemImage: "trash", role: .destructive) { onDelete(entry) }
                     }
+                if let question = questions[entry.objectID] {
+                    DuplicateRow { onAsk(question) }
+                }
                 if index < entries.count - 1 {
                     Divider().padding(.leading, 66)
                 }

@@ -206,6 +206,9 @@ struct NursingSheet: View {
                     }
                     .padding(.top, 8)
 
+                    // Nothing to go by the first time, or after a session on
+                    // both sides that doesn't say which was last.
+                    let suggested = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
                     let sides = ForEach([NursingSide.left, .right]) { candidate in
                             Button { finish { try onStart(candidate) } } label: {
                                 VStack(spacing: 6) {
@@ -213,19 +216,19 @@ struct NursingSheet: View {
                                         .font(.largeTitle)
                                         .accessibilityHidden(true)
                                     Text(candidate.title).font(.mina(.headline))
-                                    if candidate == Prefs.suggestedNursingSide {
+                                    if candidate == suggested {
                                         Text("suggested").font(.mina(.caption2, weight: .semibold))
                                     }
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 26)
-                                .background(candidate == Prefs.suggestedNursingSide ? MinaTheme.nursing : MinaTheme.card,
+                                .background(candidate == suggested ? MinaTheme.nursing : MinaTheme.card,
                                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(MinaTheme.border, lineWidth: 1))
-                                .foregroundStyle(candidate == Prefs.suggestedNursingSide ? MinaTheme.onFill : MinaTheme.text)
+                                .foregroundStyle(candidate == suggested ? MinaTheme.onFill : MinaTheme.text)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(candidate == Prefs.suggestedNursingSide ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
+                            .accessibilityLabel(candidate == suggested ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 14) { sides }
@@ -490,15 +493,18 @@ struct EntryEditor: View {
         _opened = State(initialValue: draft)
         let amount = Prefs.unit.display(ml: abs(draft.amountML))
         _amountDisplay = State(initialValue: amount)
-        latest = max(.now, draft.startedAt, draft.endedAt ?? .distantPast)
+        // Read once: a session that ends a moment after `latest` has to start
+        // a moment earlier, and would look corrected.
+        let now = Date.now
+        latest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         let running = (draft.kind == .sleep || draft.kind == .nursing) && draft.endedAt == nil
-        let length = max(0, (draft.endedAt ?? (running ? .now : draft.startedAt)).timeIntervalSince(draft.startedAt))
+        let length = max(0, (draft.endedAt ?? (running ? now : draft.startedAt)).timeIntervalSince(draft.startedAt))
         let minutes = max(1, Int((length / 60).rounded()))
         _minutes = State(initialValue: minutes)
         _original = State(initialValue: (minutes: minutes, length: length, running: running, amount: amount))
         _ongoing = State(initialValue: running)
-        _endedAt = State(initialValue: draft.endedAt ?? .now)
+        _endedAt = State(initialValue: draft.endedAt ?? now)
         _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
         _temperature = State(initialValue: EntryInput.reading(celsius: draft.temperatureC, imperial: Prefs.bodyUnit.isImperial))
         _stashAdding = State(initialValue: draft.amountML >= 0)

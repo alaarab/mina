@@ -29,12 +29,22 @@ extension Color {
     }
 }
 
+/// Coral words and what they sit on, as numbers, so a test can measure them.
+enum CoralText {
+    struct Shade { let light: UInt32, dark: UInt32 }
+
+    static let words = Shade(light: 0xA24635, dark: 0xE4826F)
+    static let canvas = Shade(light: 0xFFF7F1, dark: 0x171413)
+    static let card = Shade(light: 0xFFFFFF, dark: 0x231F1D)
+    static let cardTint = Shade(light: 0xFDEDE3, dark: 0x2E2724)
+}
+
 /// Warm, quiet palette. Every event kind owns one color so the calendar,
 /// timeline and buttons all read the same way.
 enum MinaTheme {
-    static let canvas = Color.adaptive(light: 0xFFF7F1, dark: 0x171413)
-    static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x231F1D)
-    static let cardTint = Color.adaptive(light: 0xFDEDE3, dark: 0x2E2724)
+    static let canvas = Color.adaptive(light: CoralText.canvas.light, dark: CoralText.canvas.dark)
+    static let card = Color.adaptive(light: CoralText.card.light, dark: CoralText.card.dark)
+    static let cardTint = Color.adaptive(light: CoralText.cardTint.light, dark: CoralText.cardTint.dark)
     static let text = Color.adaptive(light: 0x2B2321, dark: 0xF4ECE6)
     static let textSecondary = Color.adaptive(light: 0x6E625D, dark: 0xB8ACA5)
     /// The quietest text still has to read: 4.6:1 on the canvas in light, 5.3:1 on a card in dark.
@@ -44,7 +54,11 @@ enum MinaTheme {
     /// dark, so this is too: `text` turns pale in the dark, 1.8:1 on `bottle`.
     static let onFill = Color(hex: 0x2B2321)
 
+    /// For fills and symbols. Words and links in coral take `accentText`.
     static let accent = Color(hex: 0xE4826F)
+    /// Coral that reads as text: `accent` is 2.7:1 on a card in light, this is
+    /// 6.1:1. In the dark `accent` is 6:1 already, so there it stays the same.
+    static let accentText = Color.adaptive(light: CoralText.words.light, dark: CoralText.words.dark)
     static let bottle = Color(hex: 0xF0A04B)
     static let nursing = Color(hex: 0xE57C9B)
     static let diaper = Color(hex: 0x6FB56A)

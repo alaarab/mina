@@ -92,6 +92,10 @@ ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces
 milliliters). A new install starts in US units in the United States and metric
 elsewhere, or in the units of the log it joins. Updating never changes them.
 
+When both parents seem to have logged the same thing, the phone that logged it
+second asks "Did you both log this?". Nothing is deleted without an answer, and
+medicine is never asked about.
+
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
 
@@ -270,8 +274,15 @@ Phrases:
 - "Mina just peed" / "Mina just pooped" / "Mina had a wet and dirty diaper"
 - "I pumped 4 ounces for Mina"
 - "Mina is asleep" / "Mina woke up"
-- "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz)
+- "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz), or
+  "Mina weighs 4.25 kilos" ("4 kilos 250" and "4250 grams" too; every 50 g from
+  2.3 to 7.2 kg). Anything in between or beyond goes in under more → growth
 - "When did Mina last eat?" / "When did Mina last poop?"
+
+Tummy time has no phrase of its own, because Apple allows an app ten and Mina
+uses all ten. In Shortcuts, make a shortcut from Mina's **Log tummy time**
+action and call it "Tummy time": "Hey Siri, tummy time" then asks how many
+minutes it was.
 
 Phrases live in `Mina/Intents/Intents.swift`. Spoken amounts are an enum so
 Siri can match them without launching the app.

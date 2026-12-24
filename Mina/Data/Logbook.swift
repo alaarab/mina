@@ -420,8 +420,8 @@ final class Logbook: @unchecked Sendable {
         return entry
     }
 
-    /// Sets the end and turns the raw side log into "left 8m · right 6m". The
-    /// side she finished on goes last: `lastSide(of:)` has nothing else to go by.
+    /// Sets the end and turns the raw side log into "left 8m · right 6m", with
+    /// the side she finished on last.
     func finishNursing(_ entry: LogEntry, at date: Date) {
         var log = Self.sideLog(of: entry)
         let start = entry.startedAt ?? date, end = max(date, start)
@@ -437,13 +437,24 @@ final class Logbook: @unchecked Sendable {
         }
         entry.endedAt = end
         if entry.side == .both, totals.count == 1 { entry.side = last }
+        var finishes = Prefs.defaults.stringArray(forKey: Self.nursingFinishesKey) ?? []
+        Self.setFinish(last, of: entry, in: &finishes)
+        Prefs.defaults.set(finishes, forKey: Self.nursingFinishesKey)
         let order: [NursingSide] = last == .left ? [.right, .left] : [.left, .right]
         entry.label = end == start || log.isEmpty ? nil
             : order.compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
     }
 
-    /// Whose side `Prefs.lastNursingSide` is, for the sessions that can't say.
-    private static let lastNursingSessionKey = "lastNursingSession"
+    /// The side each session timed on this phone finished on, "id:right", newest
+    /// last. The split can't always say: 1.1.1 writes the left one first however
+    /// it went, so "left · right" from the other phone may have ended on either.
+    private static let nursingFinishesKey = "nursingFinishes"
+
+    private static func setFinish(_ side: NursingSide?, of entry: LogEntry, in finishes: inout [String]) {
+        guard let id = entry.id?.uuidString else { return }
+        finishes.removeAll { $0.hasPrefix(id) }
+        if let side { finishes = finishes.suffix(19) + ["\(id):\(side.rawValue)"] }
+    }
 
     /// `Prefs.lastNursingSide` is where the newest session finished, and the next
     /// one starts on the other. This works it out again after every change, so a
@@ -456,27 +467,46 @@ final class Logbook: @unchecked Sendable {
         request.fetchLimit = 20
         guard let newest = try? context.fetch(request) else { return }
         // The one going on now hasn't finished on either side.
-        let sessions = newest.filter { $0.endedAt != nil || Self.sideLog(of: $0).isEmpty || Self.isForgotten($0.startedAt, at: now) }
-        let remembered = Prefs.defaults.string(forKey: Self.lastNursingSessionKey)
-        var side: NursingSide?, session: String?
+        let isOver = { (entry: LogEntry) in entry.endedAt != nil || Self.sideLog(of: entry).isEmpty || Self.isForgotten(entry.startedAt, at: now) }
+        let sessions = newest.filter(isOver)
+
+        let stored = Prefs.defaults.stringArray(forKey: Self.nursingFinishesKey)
+        var finishes = stored ?? []
+        // 1.1.1 kept the side but not whose it was: the newest session's.
+        if stored == nil, let entry = sessions.first, entry.side == .both, entry.deviceID == Prefs.deviceID {
+            Self.setFinish(Prefs.lastNursingSide, of: entry, in: &finishes)
+        }
+        // Set running again, it can finish on the other one.
+        for entry in newest where !isOver(entry) { Self.setFinish(nil, of: entry, in: &finishes) }
+
+        var side: NursingSide?
         for entry in sessions {
-            session = entry.id?.uuidString
-            // 1.1.1 kept the side but not whose it was: the newest session's.
-            if remembered == nil, entry == sessions.first, entry.side == .both { side = Prefs.lastNursingSide }
-            side = side ?? Self.lastSide(of: entry) ?? (remembered == session ? Prefs.lastNursingSide : nil)
-            if side != nil { break }
+            side = Self.lastSide(of: entry, finishes: finishes)
+            // Timed on both sides, and no telling which was last: no suggestion
+            // is better than the wrong one. "Both" typed in by hand says nothing,
+            // so the session before it still counts.
+            if side != nil || Self.splitSides(of: entry).count > 1 { break }
         }
         // Only a change is written: every write wakes whoever watches the settings.
         if Prefs.lastNursingSide != side { Prefs.lastNursingSide = side }
-        if side != nil, remembered != session { Prefs.defaults.set(session, forKey: Self.lastNursingSessionKey) }
+        if finishes != stored { Prefs.defaults.set(finishes, forKey: Self.nursingFinishesKey) }
     }
 
-    /// The side a session finished on. Nil for one logged by hand as both sides,
-    /// and for one whose split was dropped when its length was corrected.
-    private static func lastSide(of entry: LogEntry) -> NursingSide? {
+    /// The side a session finished on, where that is known.
+    private static func lastSide(of entry: LogEntry, finishes: [String]) -> NursingSide? {
         if entry.endedAt == nil, let side = sideLog(of: entry).last?.side { return side }
         guard entry.side == .both else { return entry.side }
-        return (entry.label ?? "").components(separatedBy: " · ").last.flatMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
+        let split = splitSides(of: entry)
+        // Only this version ever writes the right one first.
+        if split.count == 1 || split.first == .right { return split.last }
+        guard let id = entry.id?.uuidString, let known = finishes.last(where: { $0.hasPrefix(id) }) else { return nil }
+        return NursingSide(rawValue: String(known.dropFirst(id.count + 1)))
+    }
+
+    /// The sides in "left 8m · right 6m", as written.
+    private static func splitSides(of entry: LogEntry) -> [NursingSide] {
+        guard entry.side == .both else { return [] }
+        return (entry.label ?? "").components(separatedBy: " · ").compactMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
     }
 
     func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {

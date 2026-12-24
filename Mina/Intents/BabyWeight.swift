@@ -1,8 +1,9 @@
 import AppIntents
 import Foundation
 
-/// Spoken weights for "Mina weighs 7 pounds 4 ounces". One case per ounce
-/// from 5 lb to 15 lb 15 oz, generated so Siri can match them offline.
+/// Spoken weights for "Mina weighs 7 pounds 4 ounces" and "Mina weighs 4.25
+/// kilos". One case per ounce from 5 lb to 15 lb 15 oz and per 50 grams over the
+/// same range, generated so Siri can match them offline.
 enum BabyWeight: String, AppEnum {
     case lb5oz0, lb5oz1, lb5oz2, lb5oz3, lb5oz4, lb5oz5, lb5oz6, lb5oz7
     case lb5oz8, lb5oz9, lb5oz10, lb5oz11, lb5oz12, lb5oz13, lb5oz14, lb5oz15
@@ -26,6 +27,20 @@ enum BabyWeight: String, AppEnum {
     case lb14oz8, lb14oz9, lb14oz10, lb14oz11, lb14oz12, lb14oz13, lb14oz14, lb14oz15
     case lb15oz0, lb15oz1, lb15oz2, lb15oz3, lb15oz4, lb15oz5, lb15oz6, lb15oz7
     case lb15oz8, lb15oz9, lb15oz10, lb15oz11, lb15oz12, lb15oz13, lb15oz14, lb15oz15
+
+    case kg2_3, kg2_35, kg2_4, kg2_45, kg2_5, kg2_55, kg2_6, kg2_65
+    case kg2_7, kg2_75, kg2_8, kg2_85, kg2_9, kg2_95, kg3, kg3_05
+    case kg3_1, kg3_15, kg3_2, kg3_25, kg3_3, kg3_35, kg3_4, kg3_45
+    case kg3_5, kg3_55, kg3_6, kg3_65, kg3_7, kg3_75, kg3_8, kg3_85
+    case kg3_9, kg3_95, kg4, kg4_05, kg4_1, kg4_15, kg4_2, kg4_25
+    case kg4_3, kg4_35, kg4_4, kg4_45, kg4_5, kg4_55, kg4_6, kg4_65
+    case kg4_7, kg4_75, kg4_8, kg4_85, kg4_9, kg4_95, kg5, kg5_05
+    case kg5_1, kg5_15, kg5_2, kg5_25, kg5_3, kg5_35, kg5_4, kg5_45
+    case kg5_5, kg5_55, kg5_6, kg5_65, kg5_7, kg5_75, kg5_8, kg5_85
+    case kg5_9, kg5_95, kg6, kg6_05, kg6_1, kg6_15, kg6_2, kg6_25
+    case kg6_3, kg6_35, kg6_4, kg6_45, kg6_5, kg6_55, kg6_6, kg6_65
+    case kg6_7, kg6_75, kg6_8, kg6_85, kg6_9, kg6_95, kg7, kg7_05
+    case kg7_1, kg7_15, kg7_2
 
     // MARK: Spoken forms
 
@@ -208,11 +223,113 @@ enum BabyWeight: String, AppEnum {
         .lb15oz13: DisplayRepresentation(title: "15 pounds 13 ounces", synonyms: ["15 lb 13 oz", "15 pounds and 13 ounces", "15 13"]),
         .lb15oz14: DisplayRepresentation(title: "15 pounds 14 ounces", synonyms: ["15 lb 14 oz", "15 pounds and 14 ounces", "15 14"]),
         .lb15oz15: DisplayRepresentation(title: "15 pounds 15 ounces", synonyms: ["15 lb 15 oz", "15 pounds and 15 ounces", "15 15"]),
+        .kg2_3: DisplayRepresentation(title: "2.3 kilograms", synonyms: ["2.3 kilos", "2.3 kg", "2300 grams", "2 kilos 300", "2 kilograms 300 grams"]),
+        .kg2_35: DisplayRepresentation(title: "2.35 kilograms", synonyms: ["2.35 kilos", "2.35 kg", "2350 grams", "2 kilos 350", "2 kilograms 350 grams"]),
+        .kg2_4: DisplayRepresentation(title: "2.4 kilograms", synonyms: ["2.4 kilos", "2.4 kg", "2400 grams", "2 kilos 400", "2 kilograms 400 grams"]),
+        .kg2_45: DisplayRepresentation(title: "2.45 kilograms", synonyms: ["2.45 kilos", "2.45 kg", "2450 grams", "2 kilos 450", "2 kilograms 450 grams"]),
+        .kg2_5: DisplayRepresentation(title: "2.5 kilograms", synonyms: ["2.5 kilos", "2.5 kg", "2500 grams", "2 kilos 500", "2 kilograms 500 grams"]),
+        .kg2_55: DisplayRepresentation(title: "2.55 kilograms", synonyms: ["2.55 kilos", "2.55 kg", "2550 grams", "2 kilos 550", "2 kilograms 550 grams"]),
+        .kg2_6: DisplayRepresentation(title: "2.6 kilograms", synonyms: ["2.6 kilos", "2.6 kg", "2600 grams", "2 kilos 600", "2 kilograms 600 grams"]),
+        .kg2_65: DisplayRepresentation(title: "2.65 kilograms", synonyms: ["2.65 kilos", "2.65 kg", "2650 grams", "2 kilos 650", "2 kilograms 650 grams"]),
+        .kg2_7: DisplayRepresentation(title: "2.7 kilograms", synonyms: ["2.7 kilos", "2.7 kg", "2700 grams", "2 kilos 700", "2 kilograms 700 grams"]),
+        .kg2_75: DisplayRepresentation(title: "2.75 kilograms", synonyms: ["2.75 kilos", "2.75 kg", "2750 grams", "2 kilos 750", "2 kilograms 750 grams"]),
+        .kg2_8: DisplayRepresentation(title: "2.8 kilograms", synonyms: ["2.8 kilos", "2.8 kg", "2800 grams", "2 kilos 800", "2 kilograms 800 grams"]),
+        .kg2_85: DisplayRepresentation(title: "2.85 kilograms", synonyms: ["2.85 kilos", "2.85 kg", "2850 grams", "2 kilos 850", "2 kilograms 850 grams"]),
+        .kg2_9: DisplayRepresentation(title: "2.9 kilograms", synonyms: ["2.9 kilos", "2.9 kg", "2900 grams", "2 kilos 900", "2 kilograms 900 grams"]),
+        .kg2_95: DisplayRepresentation(title: "2.95 kilograms", synonyms: ["2.95 kilos", "2.95 kg", "2950 grams", "2 kilos 950", "2 kilograms 950 grams"]),
+        .kg3: DisplayRepresentation(title: "3 kilograms", synonyms: ["3 kilos", "3 kg", "3000 grams"]),
+        .kg3_05: DisplayRepresentation(title: "3.05 kilograms", synonyms: ["3.05 kilos", "3.05 kg", "3050 grams", "3 kilos 50", "3 kilograms 50 grams"]),
+        .kg3_1: DisplayRepresentation(title: "3.1 kilograms", synonyms: ["3.1 kilos", "3.1 kg", "3100 grams", "3 kilos 100", "3 kilograms 100 grams"]),
+        .kg3_15: DisplayRepresentation(title: "3.15 kilograms", synonyms: ["3.15 kilos", "3.15 kg", "3150 grams", "3 kilos 150", "3 kilograms 150 grams"]),
+        .kg3_2: DisplayRepresentation(title: "3.2 kilograms", synonyms: ["3.2 kilos", "3.2 kg", "3200 grams", "3 kilos 200", "3 kilograms 200 grams"]),
+        .kg3_25: DisplayRepresentation(title: "3.25 kilograms", synonyms: ["3.25 kilos", "3.25 kg", "3250 grams", "3 kilos 250", "3 kilograms 250 grams"]),
+        .kg3_3: DisplayRepresentation(title: "3.3 kilograms", synonyms: ["3.3 kilos", "3.3 kg", "3300 grams", "3 kilos 300", "3 kilograms 300 grams"]),
+        .kg3_35: DisplayRepresentation(title: "3.35 kilograms", synonyms: ["3.35 kilos", "3.35 kg", "3350 grams", "3 kilos 350", "3 kilograms 350 grams"]),
+        .kg3_4: DisplayRepresentation(title: "3.4 kilograms", synonyms: ["3.4 kilos", "3.4 kg", "3400 grams", "3 kilos 400", "3 kilograms 400 grams"]),
+        .kg3_45: DisplayRepresentation(title: "3.45 kilograms", synonyms: ["3.45 kilos", "3.45 kg", "3450 grams", "3 kilos 450", "3 kilograms 450 grams"]),
+        .kg3_5: DisplayRepresentation(title: "3.5 kilograms", synonyms: ["3.5 kilos", "3.5 kg", "3500 grams", "3 kilos 500", "3 kilograms 500 grams"]),
+        .kg3_55: DisplayRepresentation(title: "3.55 kilograms", synonyms: ["3.55 kilos", "3.55 kg", "3550 grams", "3 kilos 550", "3 kilograms 550 grams"]),
+        .kg3_6: DisplayRepresentation(title: "3.6 kilograms", synonyms: ["3.6 kilos", "3.6 kg", "3600 grams", "3 kilos 600", "3 kilograms 600 grams"]),
+        .kg3_65: DisplayRepresentation(title: "3.65 kilograms", synonyms: ["3.65 kilos", "3.65 kg", "3650 grams", "3 kilos 650", "3 kilograms 650 grams"]),
+        .kg3_7: DisplayRepresentation(title: "3.7 kilograms", synonyms: ["3.7 kilos", "3.7 kg", "3700 grams", "3 kilos 700", "3 kilograms 700 grams"]),
+        .kg3_75: DisplayRepresentation(title: "3.75 kilograms", synonyms: ["3.75 kilos", "3.75 kg", "3750 grams", "3 kilos 750", "3 kilograms 750 grams"]),
+        .kg3_8: DisplayRepresentation(title: "3.8 kilograms", synonyms: ["3.8 kilos", "3.8 kg", "3800 grams", "3 kilos 800", "3 kilograms 800 grams"]),
+        .kg3_85: DisplayRepresentation(title: "3.85 kilograms", synonyms: ["3.85 kilos", "3.85 kg", "3850 grams", "3 kilos 850", "3 kilograms 850 grams"]),
+        .kg3_9: DisplayRepresentation(title: "3.9 kilograms", synonyms: ["3.9 kilos", "3.9 kg", "3900 grams", "3 kilos 900", "3 kilograms 900 grams"]),
+        .kg3_95: DisplayRepresentation(title: "3.95 kilograms", synonyms: ["3.95 kilos", "3.95 kg", "3950 grams", "3 kilos 950", "3 kilograms 950 grams"]),
+        .kg4: DisplayRepresentation(title: "4 kilograms", synonyms: ["4 kilos", "4 kg", "4000 grams"]),
+        .kg4_05: DisplayRepresentation(title: "4.05 kilograms", synonyms: ["4.05 kilos", "4.05 kg", "4050 grams", "4 kilos 50", "4 kilograms 50 grams"]),
+        .kg4_1: DisplayRepresentation(title: "4.1 kilograms", synonyms: ["4.1 kilos", "4.1 kg", "4100 grams", "4 kilos 100", "4 kilograms 100 grams"]),
+        .kg4_15: DisplayRepresentation(title: "4.15 kilograms", synonyms: ["4.15 kilos", "4.15 kg", "4150 grams", "4 kilos 150", "4 kilograms 150 grams"]),
+        .kg4_2: DisplayRepresentation(title: "4.2 kilograms", synonyms: ["4.2 kilos", "4.2 kg", "4200 grams", "4 kilos 200", "4 kilograms 200 grams"]),
+        .kg4_25: DisplayRepresentation(title: "4.25 kilograms", synonyms: ["4.25 kilos", "4.25 kg", "4250 grams", "4 kilos 250", "4 kilograms 250 grams"]),
+        .kg4_3: DisplayRepresentation(title: "4.3 kilograms", synonyms: ["4.3 kilos", "4.3 kg", "4300 grams", "4 kilos 300", "4 kilograms 300 grams"]),
+        .kg4_35: DisplayRepresentation(title: "4.35 kilograms", synonyms: ["4.35 kilos", "4.35 kg", "4350 grams", "4 kilos 350", "4 kilograms 350 grams"]),
+        .kg4_4: DisplayRepresentation(title: "4.4 kilograms", synonyms: ["4.4 kilos", "4.4 kg", "4400 grams", "4 kilos 400", "4 kilograms 400 grams"]),
+        .kg4_45: DisplayRepresentation(title: "4.45 kilograms", synonyms: ["4.45 kilos", "4.45 kg", "4450 grams", "4 kilos 450", "4 kilograms 450 grams"]),
+        .kg4_5: DisplayRepresentation(title: "4.5 kilograms", synonyms: ["4.5 kilos", "4.5 kg", "4500 grams", "4 kilos 500", "4 kilograms 500 grams"]),
+        .kg4_55: DisplayRepresentation(title: "4.55 kilograms", synonyms: ["4.55 kilos", "4.55 kg", "4550 grams", "4 kilos 550", "4 kilograms 550 grams"]),
+        .kg4_6: DisplayRepresentation(title: "4.6 kilograms", synonyms: ["4.6 kilos", "4.6 kg", "4600 grams", "4 kilos 600", "4 kilograms 600 grams"]),
+        .kg4_65: DisplayRepresentation(title: "4.65 kilograms", synonyms: ["4.65 kilos", "4.65 kg", "4650 grams", "4 kilos 650", "4 kilograms 650 grams"]),
+        .kg4_7: DisplayRepresentation(title: "4.7 kilograms", synonyms: ["4.7 kilos", "4.7 kg", "4700 grams", "4 kilos 700", "4 kilograms 700 grams"]),
+        .kg4_75: DisplayRepresentation(title: "4.75 kilograms", synonyms: ["4.75 kilos", "4.75 kg", "4750 grams", "4 kilos 750", "4 kilograms 750 grams"]),
+        .kg4_8: DisplayRepresentation(title: "4.8 kilograms", synonyms: ["4.8 kilos", "4.8 kg", "4800 grams", "4 kilos 800", "4 kilograms 800 grams"]),
+        .kg4_85: DisplayRepresentation(title: "4.85 kilograms", synonyms: ["4.85 kilos", "4.85 kg", "4850 grams", "4 kilos 850", "4 kilograms 850 grams"]),
+        .kg4_9: DisplayRepresentation(title: "4.9 kilograms", synonyms: ["4.9 kilos", "4.9 kg", "4900 grams", "4 kilos 900", "4 kilograms 900 grams"]),
+        .kg4_95: DisplayRepresentation(title: "4.95 kilograms", synonyms: ["4.95 kilos", "4.95 kg", "4950 grams", "4 kilos 950", "4 kilograms 950 grams"]),
+        .kg5: DisplayRepresentation(title: "5 kilograms", synonyms: ["5 kilos", "5 kg", "5000 grams"]),
+        .kg5_05: DisplayRepresentation(title: "5.05 kilograms", synonyms: ["5.05 kilos", "5.05 kg", "5050 grams", "5 kilos 50", "5 kilograms 50 grams"]),
+        .kg5_1: DisplayRepresentation(title: "5.1 kilograms", synonyms: ["5.1 kilos", "5.1 kg", "5100 grams", "5 kilos 100", "5 kilograms 100 grams"]),
+        .kg5_15: DisplayRepresentation(title: "5.15 kilograms", synonyms: ["5.15 kilos", "5.15 kg", "5150 grams", "5 kilos 150", "5 kilograms 150 grams"]),
+        .kg5_2: DisplayRepresentation(title: "5.2 kilograms", synonyms: ["5.2 kilos", "5.2 kg", "5200 grams", "5 kilos 200", "5 kilograms 200 grams"]),
+        .kg5_25: DisplayRepresentation(title: "5.25 kilograms", synonyms: ["5.25 kilos", "5.25 kg", "5250 grams", "5 kilos 250", "5 kilograms 250 grams"]),
+        .kg5_3: DisplayRepresentation(title: "5.3 kilograms", synonyms: ["5.3 kilos", "5.3 kg", "5300 grams", "5 kilos 300", "5 kilograms 300 grams"]),
+        .kg5_35: DisplayRepresentation(title: "5.35 kilograms", synonyms: ["5.35 kilos", "5.35 kg", "5350 grams", "5 kilos 350", "5 kilograms 350 grams"]),
+        .kg5_4: DisplayRepresentation(title: "5.4 kilograms", synonyms: ["5.4 kilos", "5.4 kg", "5400 grams", "5 kilos 400", "5 kilograms 400 grams"]),
+        .kg5_45: DisplayRepresentation(title: "5.45 kilograms", synonyms: ["5.45 kilos", "5.45 kg", "5450 grams", "5 kilos 450", "5 kilograms 450 grams"]),
+        .kg5_5: DisplayRepresentation(title: "5.5 kilograms", synonyms: ["5.5 kilos", "5.5 kg", "5500 grams", "5 kilos 500", "5 kilograms 500 grams"]),
+        .kg5_55: DisplayRepresentation(title: "5.55 kilograms", synonyms: ["5.55 kilos", "5.55 kg", "5550 grams", "5 kilos 550", "5 kilograms 550 grams"]),
+        .kg5_6: DisplayRepresentation(title: "5.6 kilograms", synonyms: ["5.6 kilos", "5.6 kg", "5600 grams", "5 kilos 600", "5 kilograms 600 grams"]),
+        .kg5_65: DisplayRepresentation(title: "5.65 kilograms", synonyms: ["5.65 kilos", "5.65 kg", "5650 grams", "5 kilos 650", "5 kilograms 650 grams"]),
+        .kg5_7: DisplayRepresentation(title: "5.7 kilograms", synonyms: ["5.7 kilos", "5.7 kg", "5700 grams", "5 kilos 700", "5 kilograms 700 grams"]),
+        .kg5_75: DisplayRepresentation(title: "5.75 kilograms", synonyms: ["5.75 kilos", "5.75 kg", "5750 grams", "5 kilos 750", "5 kilograms 750 grams"]),
+        .kg5_8: DisplayRepresentation(title: "5.8 kilograms", synonyms: ["5.8 kilos", "5.8 kg", "5800 grams", "5 kilos 800", "5 kilograms 800 grams"]),
+        .kg5_85: DisplayRepresentation(title: "5.85 kilograms", synonyms: ["5.85 kilos", "5.85 kg", "5850 grams", "5 kilos 850", "5 kilograms 850 grams"]),
+        .kg5_9: DisplayRepresentation(title: "5.9 kilograms", synonyms: ["5.9 kilos", "5.9 kg", "5900 grams", "5 kilos 900", "5 kilograms 900 grams"]),
+        .kg5_95: DisplayRepresentation(title: "5.95 kilograms", synonyms: ["5.95 kilos", "5.95 kg", "5950 grams", "5 kilos 950", "5 kilograms 950 grams"]),
+        .kg6: DisplayRepresentation(title: "6 kilograms", synonyms: ["6 kilos", "6 kg", "6000 grams"]),
+        .kg6_05: DisplayRepresentation(title: "6.05 kilograms", synonyms: ["6.05 kilos", "6.05 kg", "6050 grams", "6 kilos 50", "6 kilograms 50 grams"]),
+        .kg6_1: DisplayRepresentation(title: "6.1 kilograms", synonyms: ["6.1 kilos", "6.1 kg", "6100 grams", "6 kilos 100", "6 kilograms 100 grams"]),
+        .kg6_15: DisplayRepresentation(title: "6.15 kilograms", synonyms: ["6.15 kilos", "6.15 kg", "6150 grams", "6 kilos 150", "6 kilograms 150 grams"]),
+        .kg6_2: DisplayRepresentation(title: "6.2 kilograms", synonyms: ["6.2 kilos", "6.2 kg", "6200 grams", "6 kilos 200", "6 kilograms 200 grams"]),
+        .kg6_25: DisplayRepresentation(title: "6.25 kilograms", synonyms: ["6.25 kilos", "6.25 kg", "6250 grams", "6 kilos 250", "6 kilograms 250 grams"]),
+        .kg6_3: DisplayRepresentation(title: "6.3 kilograms", synonyms: ["6.3 kilos", "6.3 kg", "6300 grams", "6 kilos 300", "6 kilograms 300 grams"]),
+        .kg6_35: DisplayRepresentation(title: "6.35 kilograms", synonyms: ["6.35 kilos", "6.35 kg", "6350 grams", "6 kilos 350", "6 kilograms 350 grams"]),
+        .kg6_4: DisplayRepresentation(title: "6.4 kilograms", synonyms: ["6.4 kilos", "6.4 kg", "6400 grams", "6 kilos 400", "6 kilograms 400 grams"]),
+        .kg6_45: DisplayRepresentation(title: "6.45 kilograms", synonyms: ["6.45 kilos", "6.45 kg", "6450 grams", "6 kilos 450", "6 kilograms 450 grams"]),
+        .kg6_5: DisplayRepresentation(title: "6.5 kilograms", synonyms: ["6.5 kilos", "6.5 kg", "6500 grams", "6 kilos 500", "6 kilograms 500 grams"]),
+        .kg6_55: DisplayRepresentation(title: "6.55 kilograms", synonyms: ["6.55 kilos", "6.55 kg", "6550 grams", "6 kilos 550", "6 kilograms 550 grams"]),
+        .kg6_6: DisplayRepresentation(title: "6.6 kilograms", synonyms: ["6.6 kilos", "6.6 kg", "6600 grams", "6 kilos 600", "6 kilograms 600 grams"]),
+        .kg6_65: DisplayRepresentation(title: "6.65 kilograms", synonyms: ["6.65 kilos", "6.65 kg", "6650 grams", "6 kilos 650", "6 kilograms 650 grams"]),
+        .kg6_7: DisplayRepresentation(title: "6.7 kilograms", synonyms: ["6.7 kilos", "6.7 kg", "6700 grams", "6 kilos 700", "6 kilograms 700 grams"]),
+        .kg6_75: DisplayRepresentation(title: "6.75 kilograms", synonyms: ["6.75 kilos", "6.75 kg", "6750 grams", "6 kilos 750", "6 kilograms 750 grams"]),
+        .kg6_8: DisplayRepresentation(title: "6.8 kilograms", synonyms: ["6.8 kilos", "6.8 kg", "6800 grams", "6 kilos 800", "6 kilograms 800 grams"]),
+        .kg6_85: DisplayRepresentation(title: "6.85 kilograms", synonyms: ["6.85 kilos", "6.85 kg", "6850 grams", "6 kilos 850", "6 kilograms 850 grams"]),
+        .kg6_9: DisplayRepresentation(title: "6.9 kilograms", synonyms: ["6.9 kilos", "6.9 kg", "6900 grams", "6 kilos 900", "6 kilograms 900 grams"]),
+        .kg6_95: DisplayRepresentation(title: "6.95 kilograms", synonyms: ["6.95 kilos", "6.95 kg", "6950 grams", "6 kilos 950", "6 kilograms 950 grams"]),
+        .kg7: DisplayRepresentation(title: "7 kilograms", synonyms: ["7 kilos", "7 kg", "7000 grams"]),
+        .kg7_05: DisplayRepresentation(title: "7.05 kilograms", synonyms: ["7.05 kilos", "7.05 kg", "7050 grams", "7 kilos 50", "7 kilograms 50 grams"]),
+        .kg7_1: DisplayRepresentation(title: "7.1 kilograms", synonyms: ["7.1 kilos", "7.1 kg", "7100 grams", "7 kilos 100", "7 kilograms 100 grams"]),
+        .kg7_15: DisplayRepresentation(title: "7.15 kilograms", synonyms: ["7.15 kilos", "7.15 kg", "7150 grams", "7 kilos 150", "7 kilograms 150 grams"]),
+        .kg7_2: DisplayRepresentation(title: "7.2 kilograms", synonyms: ["7.2 kilos", "7.2 kg", "7200 grams", "7 kilos 200", "7 kilograms 200 grams"]),
     ]
 
     // MARK: Value
 
     var grams: Double {
+        if rawValue.hasPrefix("kg") {
+            return (1000 * (Double(rawValue.dropFirst(2).replacingOccurrences(of: "_", with: ".")) ?? 0)).rounded()
+        }
         let parts = rawValue.dropFirst(2).split(separator: "o")
         let pounds = Double(parts.first ?? "0") ?? 0
         let ounces = Double(parts.last?.dropFirst(1) ?? "0") ?? 0
