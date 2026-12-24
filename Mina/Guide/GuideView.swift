@@ -134,7 +134,7 @@ struct GuideView: View {
         VStack(alignment: .leading, spacing: 8) {
             let title = Text(stage.title).font(.mina(.title2, weight: .bold))
             let tag: Text? = stage.id == currentStage.id
-                ? Text(baby.ageDescription()).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.accent)
+                ? Text(baby.ageDescription()).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.accentText)
                 : (baby.ageDays().map { $0 < stage.ageDays.lowerBound } ?? false)
                     ? Text("coming up").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textMuted)
                     : nil
@@ -150,10 +150,10 @@ struct GuideView: View {
             // Four chips across; two rows of two once text is large.
             let chips: [(String, String, Color)] = {
                 var values: [(String, String, Color)] = []
-                if stage.expectation.feedsPerDay != nil { values.append(("Feeds", stage.expectation.feedsText(), MinaTheme.bottle)) }
-                if stage.expectation.mlPerFeed != nil { values.append(("Per feed", stage.expectation.perFeedText(unit: unit), MinaTheme.bottle)) }
-                if let wet = stage.wetDiapers(ageDays: stage.id == currentStage.id ? baby.ageDays() : nil) { values.append(("Wet", "\(wet)+ wet a day", MinaTheme.diaper)) }
-                if stage.expectation.sleepHours != nil { values.append(("Sleep", stage.expectation.sleepText() + " a day", MinaTheme.sleep)) }
+                if stage.expectation.feedsPerDay != nil { values.append(("Feeds", stage.expectation.feedsText(), MinaTheme.bottleText)) }
+                if stage.expectation.mlPerFeed != nil { values.append(("Per feed", stage.expectation.perFeedText(unit: unit), MinaTheme.bottleText)) }
+                if let wet = stage.wetDiapers(ageDays: stage.id == currentStage.id ? baby.ageDays() : nil) { values.append(("Wet", "\(wet)+ wet a day", MinaTheme.diaperText)) }
+                if stage.expectation.sleepHours != nil { values.append(("Sleep", stage.expectation.sleepText() + " a day", MinaTheme.sleepText)) }
                 return values
             }()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 2 : max(1, chips.count)), alignment: .leading, spacing: 10) {
@@ -304,10 +304,11 @@ struct MilestoneRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        // No `accessibilityElement` here: that puts another element in the
+        // button's place, without its action.
         .accessibilityLabel(title)
         .accessibilityValue(entry?.startedAt.map { "done, \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "not yet")
         .accessibilityHint(entry == nil ? "Logs it with today's date" : "Opens the entry to change or remove it")
-        .accessibilityAddTraits(entry == nil ? .isButton : [.isButton, .isSelected])
+        .accessibilityAddTraits(entry == nil ? [] : .isSelected)
     }
 }

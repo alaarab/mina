@@ -30,8 +30,9 @@ xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'generic/platform=i
 `~/Projects/deploy-ios-apps.sh Mina` builds and installs it alongside the other apps.
 
 Tests: `xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test`.
-Most also run in under a minute with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed:
+Most also run in a minute or two with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed:
 totals, goals, predictions, the guide and Ask, and, on an in-memory stand-in for Core Data, timers, failed saves, merging and backups.
+It finds new tests by itself, lists the few it leaves to the simulator, and fails if any other didn't run.
 
 The Python icon and App Store Connect tools need Python 3.11+ and the locked
 dependencies below. The iOS app uses only Apple frameworks; there are no Swift
@@ -175,9 +176,16 @@ diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
 above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
 
-On iOS 17 and on phones without Apple Intelligence, those lines are all Ask does,
-and it says so. When none match it shows the whole list and says that isn't a sign
-that nothing is wrong.
+A question about how she learns and grows ("what can I do to help her talk?") is
+answered from the ideas and research notes for her age under Learning & play, and
+the notes are shown under the answer as written, with how sure they are. "She isn't
+rolling yet", "she stopped babbling" and "is she behind?" don't go to the model:
+Ask shows the milestones and the Guide's own line about telling her clinician. That
+is in `Mina/Features/Ask/AskDevelopment.swift`; the wording is in `Development`.
+
+On iOS 17 and on phones without Apple Intelligence, the Guide's lines, ideas and
+notes are all Ask shows, and it says so. When none match it shows the whole "When to
+get help" list and says that isn't a sign that nothing is wrong.
 
 Tap the mic to dictate (on-device speech recognition only) and the speaker to
 have answers read aloud; with the speaker on, tapping the mic again to finish
@@ -265,7 +273,8 @@ backend.
 The app's name is the trigger, and "my baby", "the baby" and "our baby" work as
 alternates, so it reads naturally whatever the child is called. Replies use the
 baby's real name. With more than one baby, phrases log to the selected baby; say
-"log a bottle for Olivia" to name one, or Siri asks "Which baby?"
+"log a bottle for Olivia in Mina" to name one, or Siri asks "Which baby?" A phrase
+needs the app's name in it: without "in Mina", Siri doesn't know it is meant for the app.
 
 Phrases:
 

@@ -39,10 +39,10 @@ struct CareScheduleView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.title).font(.mina(.body, weight: .semibold)).foregroundStyle(MinaTheme.text)
                                 if let doneOn {
-                                    Text(doneOn).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.diaper)
+                                    Text(doneOn).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.diaperText)
                                 } else if let birthDate = baby.birthDate {
                                     Text(item.due(from: birthDate).formatted(date: .abbreviated, time: .omitted))
-                                        .font(.mina(.caption, weight: .semibold)).foregroundStyle(item.kind.color)
+                                        .font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.noteText)
                                 }
                                 Text(item.detail).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
                             }

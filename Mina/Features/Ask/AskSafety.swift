@@ -11,7 +11,7 @@ enum AskSafety {
         (#"\bfever|\btemps?\b|\btemperature|thermometer|degrees|burning up|\b(feels?|is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
         (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b"#, "breathing"),
         (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
-        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take)|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus"#, "wake|rouse"),
+        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))"#, "wake|rouse"),
         (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood"#, "vomiting|blood"),
         (#"dehydrat|\bdry (mouth|diaper)|\bdark (urine|pee)|\b(no|few|fewer|enough|less|not|hasn't|isn't)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
         (#"jaundice|\byellow\w*\b.{0,10}\b(skin|eyes?|face)\b|\b(skin|eyes?|face|she|she's)\b.{0,15}\byellow"#, "yellow"),
@@ -29,14 +29,18 @@ enum AskSafety {
 
     // MARK: Without the model
 
-    /// Ask's whole answer on a phone that can't run the model.
+    /// Ask's whole answer when the model has no part in it, in the order it's shown.
     struct GuideReply {
         /// The guide's lines about what was asked.
         let help: [String]
+        /// What the lists say, and `Development.ifNotYet`.
+        var notYet: [String] = []
         let text: String
         /// Its whole list, when nothing in it was matched: the words are only
         /// a way in, and missing them must not read as good news.
         let list: [String]
+        var ideas: [String] = []
+        var notes: [Development.Note] = []
     }
 
     static let ifWorried = "If you're worried, call her pediatrician, or emergency services if it can't wait."
@@ -44,10 +48,20 @@ enum AskSafety {
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
-    static func guideReply(for question: String, stage: GuideStage?) -> GuideReply {
+    static func guideReply(for question: String, stage: GuideStage?, development: AskDevelopment.Found? = nil) -> GuideReply {
         let help = help(for: question, stage: stage)
-        guard help.isEmpty else {
-            return GuideReply(help: help, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(ifWorried)", list: [])
+        let notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
+        if !help.isEmpty {
+            return GuideReply(help: help, notYet: notYet, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(ifWorried)", list: [], ideas: ideas, notes: notes)
+        }
+        if let development, !development.unwell {
+            let text = development.notYet
+                ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing, so it leaves that to her clinician."
+                : "This is what the Guide says about that, going by the words you used."
+            return GuideReply(help: [], notYet: notYet, text: text, list: [], ideas: ideas, notes: notes)
+        }
+        guard development == nil else {
+            return GuideReply(help: [], notYet: notYet, text: "She may be hurt or ill too, and Ask can't tell. \(ifWorried) This is the Guide's whole list of when to get help:", list: lines(for: stage))
         }
         return GuideReply(help: [], text: """
         Nothing on the Guide's list matched those words. That doesn't mean nothing is wrong. \(ifWorried)

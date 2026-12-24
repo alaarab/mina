@@ -71,7 +71,9 @@ struct MinaApp: App {
                 .id(persistence.loadError == nil)
                 .environment(\.managedObjectContext, persistence.container.viewContext)
                 .environmentObject(sync)
-                .tint(MinaTheme.accent)
+                // Links and plain buttons are words. Switches are fills, and keep the brighter coral.
+                .tint(MinaTheme.accentText)
+                .toggleStyle(SwitchToggleStyle(tint: MinaTheme.accent))
                 .minaNightAppearance()
         }
         .onChange(of: scenePhase) { _, phase in

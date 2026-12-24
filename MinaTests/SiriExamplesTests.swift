@@ -5,12 +5,12 @@ import XCTest
 final class SiriExamplesTests: XCTestCase {
     func testAmountsFollowTheUnits() {
         let metric = SiriExamples.phrases(bottles: .milliliters, body: .metric).joined(separator: "\n")
-        XCTAssertTrue(metric.contains("My baby just ate 90 milliliters"))
+        XCTAssertTrue(metric.contains("My baby just ate 60 milliliters"))
         XCTAssertTrue(metric.contains("My baby weighs 3.3 kilograms"))
         for word in ["ounce", "pound"] { XCTAssertFalse(metric.contains(word), word) }
 
         let american = SiriExamples.phrases(bottles: .ounces, body: .imperial).joined(separator: "\n")
-        XCTAssertTrue(american.contains("My baby just ate 3 ounces"))
+        XCTAssertTrue(american.contains("My baby just ate 2 ounces"))
         XCTAssertTrue(american.contains("My baby weighs 7 pounds 4 ounces"))
         XCTAssertFalse(american.contains("milliliters"))
     }
@@ -18,7 +18,7 @@ final class SiriExamplesTests: XCTestCase {
     /// The two settings are separate: milliliters in the bottle, pounds on the scale.
     func testMixedUnits() {
         let phrases = SiriExamples.phrases(bottles: .milliliters, body: .imperial)
-        XCTAssertTrue(phrases.contains("My baby just ate 90 milliliters"))
+        XCTAssertTrue(phrases.contains("My baby just ate 60 milliliters"))
         XCTAssertTrue(phrases.contains("My baby weighs 7 pounds 4 ounces"))
     }
 

@@ -17,6 +17,8 @@ extension Color {
                   opacity: opacity)
     }
 
+    static func adaptive(_ shade: TextShade.Shade) -> Color { adaptive(light: shade.light, dark: shade.dark) }
+
     /// One color for light appearance, another for dark.
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
@@ -29,11 +31,22 @@ extension Color {
     }
 }
 
-/// Coral words and what they sit on, as numbers, so a test can measure them.
-enum CoralText {
+/// The event colors as words, and what they sit on, as numbers so a test can
+/// measure them. In light the fills are 2 to 4:1 on a card, too pale to read;
+/// in the dark they read as they are, all but `danger`.
+enum TextShade {
     struct Shade { let light: UInt32, dark: UInt32 }
 
-    static let words = Shade(light: 0xA24635, dark: 0xE4826F)
+    static let accent = Shade(light: 0xA24635, dark: 0xE4826F)
+    static let bottle = Shade(light: 0x965000, dark: 0xF0A04B)
+    static let nursing = Shade(light: 0xAF3357, dark: 0xE57C9B)
+    static let diaper = Shade(light: 0x356F31, dark: 0x6FB56A)
+    static let diaperDirty = Shade(light: 0x7E5C3A, dark: 0xB78D62)
+    static let sleep = Shade(light: 0x3F59C7, dark: 0x7C8FE0)
+    static let note = Shade(light: 0x695B90, dark: 0x9A8FB8)
+    static let warning = Shade(light: 0x865800, dark: 0xE3A23C)
+    static let danger = Shade(light: 0xB5302C, dark: 0xE5716D)
+
     static let canvas = Shade(light: 0xFFF7F1, dark: 0x171413)
     static let card = Shade(light: 0xFFFFFF, dark: 0x231F1D)
     static let cardTint = Shade(light: 0xFDEDE3, dark: 0x2E2724)
@@ -42,9 +55,9 @@ enum CoralText {
 /// Warm, quiet palette. Every event kind owns one color so the calendar,
 /// timeline and buttons all read the same way.
 enum MinaTheme {
-    static let canvas = Color.adaptive(light: CoralText.canvas.light, dark: CoralText.canvas.dark)
-    static let card = Color.adaptive(light: CoralText.card.light, dark: CoralText.card.dark)
-    static let cardTint = Color.adaptive(light: CoralText.cardTint.light, dark: CoralText.cardTint.dark)
+    static let canvas = Color.adaptive(TextShade.canvas)
+    static let card = Color.adaptive(TextShade.card)
+    static let cardTint = Color.adaptive(TextShade.cardTint)
     static let text = Color.adaptive(light: 0x2B2321, dark: 0xF4ECE6)
     static let textSecondary = Color.adaptive(light: 0x6E625D, dark: 0xB8ACA5)
     /// The quietest text still has to read: 4.6:1 on the canvas in light, 5.3:1 on a card in dark.
@@ -54,11 +67,8 @@ enum MinaTheme {
     /// dark, so this is too: `text` turns pale in the dark, 1.8:1 on `bottle`.
     static let onFill = Color(hex: 0x2B2321)
 
-    /// For fills and symbols. Words and links in coral take `accentText`.
+    // For fills, symbols and charts. Words take the `Text` ones below.
     static let accent = Color(hex: 0xE4826F)
-    /// Coral that reads as text: `accent` is 2.7:1 on a card in light, this is
-    /// 6.1:1. In the dark `accent` is 6:1 already, so there it stays the same.
-    static let accentText = Color.adaptive(light: CoralText.words.light, dark: CoralText.words.dark)
     static let bottle = Color(hex: 0xF0A04B)
     static let nursing = Color(hex: 0xE57C9B)
     static let diaper = Color(hex: 0x6FB56A)
@@ -67,6 +77,16 @@ enum MinaTheme {
     static let note = Color(hex: 0x9A8FB8)
     static let warning = Color(hex: 0xE3A23C)
     static let danger = Color(hex: 0xD9534F)
+
+    static let accentText = Color.adaptive(TextShade.accent)
+    static let bottleText = Color.adaptive(TextShade.bottle)
+    static let nursingText = Color.adaptive(TextShade.nursing)
+    static let diaperText = Color.adaptive(TextShade.diaper)
+    static let diaperDirtyText = Color.adaptive(TextShade.diaperDirty)
+    static let sleepText = Color.adaptive(TextShade.sleep)
+    static let noteText = Color.adaptive(TextShade.note)
+    static let warningText = Color.adaptive(TextShade.warning)
+    static let dangerText = Color.adaptive(TextShade.danger)
 }
 
 // MARK: Type

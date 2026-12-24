@@ -108,6 +108,8 @@ open class NSManagedObject: NSObject {
 
 // MARK: Contexts
 
+extension Notification.Name { static let NSManagedObjectContextDidSave = Notification.Name("NSManagedObjectContextDidSave") }
+
 enum NSManagedObjectContextConcurrencyType { case mainQueueConcurrencyType, privateQueueConcurrencyType }
 
 open class NSManagedObjectContext: NSObject {
@@ -159,6 +161,10 @@ open class NSManagedObjectContext: NSObject {
     }
 
     func refreshAllObjects() { catchUp() }
+    func refresh(_ object: NSManagedObject, mergeChanges: Bool) {
+        if !mergeChanges { object.changed = [] }
+        catchUp()
+    }
 
     func fetch<T: NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] {
         catchUp()
@@ -171,6 +177,13 @@ open class NSManagedObjectContext: NSObject {
             return a.offset < b.offset
         }
         return sorted.prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
+    }
+
+    func count<T: NSManagedObject>(for request: NSFetchRequest<T>) throws -> Int { try fetch(request).count }
+    func existingObject(with id: NSManagedObjectID) throws -> NSManagedObject {
+        catchUp()
+        guard let object = registered.first(where: { $0.objectID == id && !$0.isDeleted }) else { throw CocoaError(.fileNoSuchFile) }
+        return object
     }
 
     /// Sums worked out by the store: one row from each, over what is saved.
@@ -187,6 +200,7 @@ open class NSManagedObjectContext: NSObject {
     }
 
     func performAndWait<T>(_ work: () throws -> T) rethrows -> T { try work() }
+    func perform(_ work: @escaping () -> Void) { work() }
     func perform<T>(_ work: @escaping () throws -> T) async throws -> T { try work() }
 
     /// Takes in what other contexts have saved, except over changes made here.
@@ -267,7 +281,7 @@ class NSPredicate {
         let tests = format.components(separatedBy: " AND ").map { clause -> (NSManagedObject) -> Bool in
             let words = clause.split(separator: " ").map(String.init)
             guard words.count == 3 else { fatalError("can't model the predicate \"\(clause)\"; run that test on a simulator") }
-            let key = words[0], comparison = words[1]
+            let key = words[0] == "%K" ? arguments.removeFirst() as! String : words[0], comparison = words[1]
             var value: Any?
             switch words[2] {
             case "%@": value = arguments.removeFirst(); if let date = value as? NSDate { value = Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate) }

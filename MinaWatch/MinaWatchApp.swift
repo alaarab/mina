@@ -24,6 +24,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Taps are in the watch's queue, not in the log yet.
     @Published var waiting = false
     @Published var working = false
+    /// This parent may only look at the shared log, so nothing tapped here can be
+    /// saved. Phones before this version don't say; the reply to a tap still does.
+    @Published var viewOnly = false
+    /// The phone has a tap from this watch that it couldn't save for that reason.
+    @Published var notSaved = false
     /// "4 oz": what the bottle button logs. Empty until the phone has said.
     @Published var bottleTitle = ""
     private var bottleML: Double?
@@ -110,6 +115,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         sleepingSince = (value["sleepingSince"] as? Double).map(Date.init(timeIntervalSince1970:))
         bottleTitle = value["bottleTitle"] as? String ?? bottleTitle
         bottleML = value["lastBottleML"] as? Double ?? bottleML
+        viewOnly = value["viewOnly"] as? Bool ?? false
+        notSaved = value["notSaved"] as? Bool ?? false
         guard WCSession.default.activationState == .activated else { return }
         let queued = WCSession.default.outstandingUserInfoTransfers
         waiting = !queued.isEmpty
@@ -170,18 +177,22 @@ private struct WatchHome: View {
                     }
                 }
                 .frame(minHeight: 38)
+                if model.viewOnly {
+                    Text(model.notSaved ? "Your last tap isn't saved. You can only view this log." : "You can only view this log.")
+                        .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
                 Button { model.send("bottle") } label: {
                     Label(model.bottleTitle.isEmpty ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
                 }
                 .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
-                .disabled(model.working)
+                .disabled(model.working || model.viewOnly)
                 HStack {
                     Button { model.send("pee") } label: { Image(systemName: "drop.fill") }.tint(.green).accessibilityLabel("Log pee")
                     Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
                     Button { model.send(sleepingSince == nil ? "asleep" : "awake") } label: { Image(systemName: sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill") }.tint(.indigo)
                         .accessibilityLabel(sleepingSince == nil ? "Start sleep" : "End sleep")
                 }
-                .disabled(model.working)
+                .disabled(model.working || model.viewOnly)
                 if model.working { ProgressView() }
                 if model.waiting, model.message.isEmpty { Text(WatchModel.queuedMessage).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             }

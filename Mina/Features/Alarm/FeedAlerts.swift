@@ -124,6 +124,11 @@ enum FeedAlerts {
     }
 
     private static func reconcile(settingsChanged: Bool) async {
+        // Every save asks for this, a test's too. The app's own log is empty
+        // then, and it would clear the alarms the test had just set.
+        #if DEBUG
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        #endif
         let now = Date.now
         let context = PersistenceController.shared.newBackgroundContext()
         guard var babies = await context.perform({ outlooks(logbook: .shared, in: context, now: now) }) else { return }

@@ -279,7 +279,7 @@ struct TemperatureFields: View {
                        value: $temperature, range: Self.range(unit), step: 0.1)
             if EntryInput.isFever(temperature, imperial: unit.isImperial) {
                 Label("100.4 °F / 38 °C or higher under 3 months old is a call to the doctor, day or night.", systemImage: "phone.fill")
-                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.danger)
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             }
         }
     }
