@@ -86,6 +86,7 @@ final class ShareManager: ObservableObject {
     /// through the main-actor-isolated `persistence` property.
     nonisolated func accept(_ metadata: CKShare.Metadata) {
         let persistence = PersistenceController.shared
+        if persistence.sharedStore == nil { persistence.openMissingStores() }
         guard let store = persistence.sharedStore else {
             // iOS delivers an invite once. Dropped here, the partner's phone
             // just looks empty, with nothing to say why.
