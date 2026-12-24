@@ -8,8 +8,11 @@ struct DevelopmentView: View {
     @ObservedObject var baby: Baby
     @Environment(\.managedObjectContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StoredVolumeUnit private var unit
     @State private var selectedMonth: Int?
     @State private var editing: LogEntry?
+    @State private var loggingTummyTime = false
+    @State private var saved = 0
     @State private var error: String?
     @FetchRequest private var entries: FetchedResults<LogEntry>
 
@@ -47,6 +50,14 @@ struct DevelopmentView: View {
         .navigationTitle("Learning & play")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
+        .sheet(isPresented: $loggingTummyTime) {
+            ExtraSheet(kind: .tummyTime, unit: unit) { draft in
+                try Logbook.shared.add(draft, to: baby, in: context)
+                saved &+= 1
+            }
+            .minaSheet()
+        }
+        .sensoryFeedback(.success, trigger: saved)
         .errorAlert($error)
     }
 
@@ -74,8 +85,17 @@ struct DevelopmentView: View {
             GuideSectionContent(title: "Ways to help", symbol: "sparkles", color: MinaTheme.accent, items: checklist.ideas)
             if checklist.month == current.month, Development.showsTummyTime(month: checklist.month) {
                 Divider()
-                Label("Tummy time logged today: \(tummyTimeToday)", systemImage: EntryKind.tummyTime.symbol)
-                    .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+                StatusRow(symbol: EntryKind.tummyTime.symbol, color: EntryKind.tummyTime.color) {
+                    Text(tummyTimeToday)
+                        .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text)
+                        .accessibilityLabel("Tummy time logged: \(Spoken.text(tummyTimeToday))")
+                } trailing: {
+                    Button { loggingTummyTime = true } label: {
+                        Text("Log tummy time").font(.mina(.subheadline, weight: .semibold)).fillLabel()
+                            .frame(minHeight: 30)
+                    }
+                    .buttonStyle(.borderedProminent).tint(EntryKind.tummyTime.color)
+                }
             }
         }
         .minaCard()
@@ -83,8 +103,8 @@ struct DevelopmentView: View {
 
     private var tummyTimeToday: String {
         let today = entries.filter { $0.kind == .tummyTime && $0.startedAt.map(Calendar.current.isDateInToday) == true }
-        guard !today.isEmpty else { return "none yet" }
-        return Format.duration(today.reduce(0) { $0 + ($1.duration() ?? 0) })
+        guard !today.isEmpty else { return "None yet today" }
+        return "\(Format.duration(today.reduce(0) { $0 + ($1.duration() ?? 0) })) today"
     }
 
     private var milestones: some View {
