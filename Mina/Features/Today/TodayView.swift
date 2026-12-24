@@ -159,6 +159,7 @@ private struct TodayContent: View {
                         HStack(alignment: .top, spacing: 20) {
                             VStack(alignment: .leading, spacing: 16) {
                                 header
+                                YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
                                 goalsCard(day)
@@ -173,6 +174,7 @@ private struct TodayContent: View {
                     } else {
                         VStack(alignment: .leading, spacing: 16) {
                             header
+                            YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
                             goalsCard(day)
