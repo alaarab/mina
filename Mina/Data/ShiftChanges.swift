@@ -5,8 +5,11 @@ import Foundation
 /// shared baby, so a change here reaches the partner's phone.
 extension Shifts {
     static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
-        let owned = blocks.map { withOwner($0, baby: baby, in: context) }
-        baby.shiftsJSON = String(data: try JSONEncoder().encode(owned), encoding: .utf8)
+        try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
+    }
+
+    private static func store(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
+        baby.shiftsJSON = String(data: try JSONEncoder().encode(blocks), encoding: .utf8)
         try Logbook.commit(context)
     }
 
@@ -49,10 +52,17 @@ extension Shifts {
         return (try? context.fetch(request))?.first { $0.loggedBy?.lowercased() == name.lowercased() }?.deviceID
     }
 
-    /// Schedules saved by 1.1.1 can hold a partner's block tied to this phone.
+    /// Schedules saved by 1.1.1 can hold a partner's block tied to this phone,
+    /// and this phone's own block tied to the partner's.
     static func repairOwners(for baby: Baby, in context: NSManagedObjectContext) throws {
         let saved = blocks(for: baby)
-        let repaired = saved.map { $0.deviceID == nil || $0.deviceID == Prefs.deviceID ? withOwner($0, baby: baby, in: context) : $0 }
-        if repaired != saved { try save(repaired, to: baby, in: context) }
+        let repaired = saved.map { block -> ShiftBlock in
+            if block.deviceID == nil || block.deviceID == Prefs.deviceID { return withOwner(block, baby: baby, in: context) }
+            // Two phones can go by one name. Only the one that logged under it
+            // last claims the block, or each would take it back at every launch.
+            guard isMyName(block.name), phone(goingBy: block.name, for: baby, in: context) == Prefs.deviceID else { return block }
+            return withOwner(block, baby: baby, in: context)
+        }
+        if repaired != saved { try store(repaired, to: baby, in: context) }
     }
 }
