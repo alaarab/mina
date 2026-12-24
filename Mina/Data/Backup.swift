@@ -145,6 +145,7 @@ enum Backup {
 
     @discardableResult
     static func add(_ file: File, to baby: Baby, in context: NSManagedObjectContext) throws -> Int {
+        try Logbook.shared.requireLog(baby, in: context)
         try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
