@@ -244,21 +244,28 @@ struct MergeOffer {
     static func find(in babies: [Baby], isShared: (Baby) -> Bool, skipping: (Baby) -> Bool) -> MergeOffer? {
         for shared in babies where isShared(shared) {
             let name = shared.displayName.lowercased()
-            if let local = babies.first(where: { !isShared($0) && !skipping($0) && $0.displayName.lowercased() == name }) {
+            // Left out on both phones, it isn't a name they have in common.
+            if name != unnamed, let local = babies.first(where: { !isShared($0) && !skipping($0) && $0.displayName.lowercased() == name }) {
                 return MergeOffer(local: local, shared: shared)
             }
         }
         for local in babies where !isShared(local) && !skipping(local) {
-            // With twins there would be two it could be.
-            let same = babies.filter { isShared($0) && isSameUnnamed($0, local) }
-            if same.count == 1 { return MergeOffer(local: local, shared: same[0]) }
+            // With twins it could be either, whichever phone has them. The ones
+            // to skip count too: "Keep both" doesn't make one twin the other.
+            let sameAge = babies.filter { $0 != local && isSameAge($0, local) }
+            if sameAge.count == 1, let shared = sameAge.first, isShared(shared), [local, shared].contains(where: { $0.displayName.lowercased() == unnamed }) {
+                return MergeOffer(local: local, shared: shared)
+            }
         }
         return nil
     }
 
-    private static func isSameUnnamed(_ shared: Baby, _ local: Baby) -> Bool {
-        guard local.displayName == "Baby" || shared.displayName == "Baby", let one = local.birthDate, let other = shared.birthDate else { return false }
-        return abs(one.timeIntervalSince(other)) < 7 * 86_400
+    /// What a log started without a name is called.
+    private static let unnamed = "baby"
+
+    private static func isSameAge(_ one: Baby, _ other: Baby) -> Bool {
+        guard let birthday = one.birthDate, let otherBirthday = other.birthDate else { return false }
+        return abs(birthday.timeIntervalSince(otherBirthday)) < 7 * 86_400
     }
 }
 

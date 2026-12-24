@@ -48,11 +48,30 @@ final class MergeAgainTests: XCTestCase {
         XCTAssertTrue(onAlasPhone.isPartnersToMerge(partnerIsOnMine: true), "can't tell whose turn it is: then not here")
     }
 
+    /// Each has joined the other's log, and neither phone has heard yet. Going by
+    /// "accepted", both would merge and both logs would be gone.
+    func testSomebodyInvitedMayHaveJoinedAlready() throws {
+        func share(_ others: ShareManager.Participant...) -> [ShareManager.Participant] {
+            [ShareManager.Participant(id: "me", name: "Me", isOwner: true, canWrite: true, accepted: true)] + others
+        }
+        let invited = ShareManager.Participant(id: "partner", name: "Partner", isOwner: false, canWrite: true, accepted: false)
+        XCTAssertTrue(MergeOffer.partnerMayBeOn(share(invited)))
+        XCTAssertFalse(MergeOffer.partnerMayBeOn(share()), "an invite link nobody was given")
+        XCTAssertFalse(MergeOffer.partnerMayBeOn([]), "not shared")
+        // Whoever is told to leave it to the other phone may be waiting for nobody.
+        XCTAssertTrue(MergeOffer.partnersTurn.contains("stop sharing"), MergeOffer.partnersTurn)
+    }
+
     func testTheQuestionSaysWhatItDoes() throws {
         let offer = MergeOffer(local: try baby("Mina"), shared: try baby("Mina"))
         let words = offer.question(entries: 1, partnerIsOnMine: false)
         XCTAssertTrue(words.contains("with 1 entry on this phone"), words)
         XCTAssertTrue(words.contains("Your own log is removed afterwards, and"), words)
-        XCTAssertTrue(offer.question(entries: 2, partnerIsOnMine: true).contains("on your partner's phone too"))
+        XCTAssertFalse(words.contains("lost"), words)
+        let both = offer.question(entries: 2, partnerIsOnMine: true)
+        XCTAssertTrue(both.contains("on your partner's phone too"), both)
+        // What that phone hasn't sent yet has no log to go to, and 1.1.1 asks there too.
+        XCTAssertTrue(both.contains("would be lost"), both)
+        XCTAssertTrue(both.contains("Keep both"), both)
     }
 }
