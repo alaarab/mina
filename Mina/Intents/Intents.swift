@@ -141,7 +141,9 @@ struct LogNursingIntent: AppIntent {
                     if now.timeIntervalSince(started) < length { running.startedAt = now.addingTimeInterval(-length) }
                     else { end = started.addingTimeInterval(length) }
                 }
-                return (EntrySnapshot(entry: try logbook.endNursing(running, at: end, in: context)), true)
+                let feed = EntrySnapshot(entry: try logbook.endNursing(running, at: end, in: context))
+                SpokenStop.remember(at: now)
+                return (feed, true)
             }
             try logbook.endNursing(running, at: ControlState.lastSwitch(of: running) ?? started, in: context)
         }
@@ -270,6 +272,7 @@ struct EndSleepIntent: AppIntent {
         guard let sleep = try logbook.endSleep(for: baby, at: now, in: context), let started = sleep.startedAt else {
             return "\(baby.displayName) wasn't marked as asleep."
         }
+        SpokenStop.remember(at: now)
         // Closed without a length, so "she slept under a minute" would be wrong.
         if Logbook.isForgotten(started, at: now) {
             return "\(baby.displayName) is up. Nobody ended the sleep from \(started.formatted(.dateTime.weekday(.wide))) at \(Format.time(started)), so I can't say how long it was. You can set the end in Mina."
@@ -432,7 +435,11 @@ struct UndoLastEntryIntent: AppIntent {
         var babyID = baby?.id
         if babyID == nil {
             let context = PersistenceController.shared.newBackgroundContext()
-            babyID = await context.perform { Self.lastLoggedBabyID(in: context) }
+            let stopWasLast: Bool
+            (babyID, stopWasLast) = await context.perform { (Self.lastLoggedBabyID(in: context), SpokenStop.wasLast(in: context)) }
+            if stopWasLast {
+                return .result(dialog: "The last thing you told me ended a timer, and I can't take that back. Nothing was removed. You can correct it in Mina.")
+            }
         }
         if babyID == nil { babyID = try await BabyChoice.resolve(nil) }
         let result = try await Logbook.shared.perform(babyID: babyID) { context, baby in
@@ -461,6 +468,23 @@ struct UndoLastEntryIntent: AppIntent {
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
         request.fetchLimit = 1
         return (try? context.fetch(request))?.first?.baby?.id
+    }
+}
+
+/// "Mina woke up" ends her sleep and makes no entry. "Undo the last entry" right
+/// after it took out the one before: a bottle that was real.
+enum SpokenStop {
+    private static let key = "siri.stoppedTimer"
+
+    static func remember(at date: Date) { Prefs.defaults.set(date, forKey: key) }
+
+    /// For as long as an entry can be undone, unless this phone has logged one since.
+    static func wasLast(in context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        guard let stopped = Prefs.defaults.object(forKey: key) as? Date, stopped <= now, now.timeIntervalSince(stopped) < 15 * 60 else { return false }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "deviceID == %@ AND createdAt > %@", Prefs.deviceID, stopped as NSDate)
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.isEmpty ?? false
     }
 }
 

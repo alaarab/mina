@@ -13,7 +13,7 @@ final class SiriReplyTests: XCTestCase {
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Olivia", birthDate: now, in: context)
     }
-    override func tearDown() { baby = nil; logbook = nil; Prefs.lastNursingSide = nil }
+    override func tearDown() { baby = nil; logbook = nil; Prefs.lastNursingSide = nil; SpokenStop.remember(at: .distantPast) }
 
     // MARK: Which baby
 
@@ -38,6 +38,47 @@ final class SiriReplyTests: XCTestCase {
                 guard case LogbookError.ambiguous = $0 else { return XCTFail("\($0)") }
             }
         }
+    }
+
+    /// Whoever kept their own log after joining the partner's. No name tells
+    /// the two apart, so every phrase was turned down.
+    @MainActor
+    func testOneBabyWithTwoLogsIsNotAskedAbout() async throws {
+        let picked = Prefs.selectedBabyID
+        defer { Prefs.selectedBabyID = picked }
+        Prefs.selectedBabyID = nil
+        let copy = try logbook.createBaby(name: "olivia", birthDate: now, in: context)
+        let shown = try XCTUnwrap(logbook.currentBaby(in: context))
+        let used = try await logbook.perform { _, baby in baby.objectID }
+        XCTAssertEqual(used, shown.objectID)
+        XCTAssertEqual(BabyQuery.one(ofEach: [baby, copy], persistence: logbook.persistence).count, 2, "two of one name in one log are two babies")
+        XCTAssertEqual(BabyQuery.one(ofEach: [], persistence: logbook.persistence), [])
+
+        try logbook.createBaby(name: "Emma", birthDate: now, in: context)
+        do { _ = try await logbook.perform { _, baby in baby.objectID }; XCTFail("a twin is") } catch LogbookError.ambiguous {}
+    }
+
+    // MARK: Undo
+
+    /// "Mina woke up" makes no entry, and Undo took out the bottle before it.
+    func testUndoAfterAStoppedTimerLeavesTheEntryBeforeItAlone() throws {
+        let start = Date.now
+        XCTAssertFalse(SpokenStop.wasLast(in: context))
+        XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook), "Olivia wasn't marked as asleep.")
+        XCTAssertFalse(SpokenStop.wasLast(in: context), "nothing was ended")
+
+        try logbook.startSleep(for: baby, at: start.addingTimeInterval(-3_600), in: context)
+        try logbook.add(EntryDraft(kind: .bottle, startedAt: start), to: baby, in: context)
+        _ = try EndSleepIntent.wake(baby, in: context, logbook: logbook)
+        XCTAssertTrue(SpokenStop.wasLast(in: context))
+        XCTAssertFalse(SpokenStop.wasLast(in: context, now: .now.addingTimeInterval(20 * 60)), "too long ago to undo anything")
+
+        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context)
+        XCTAssertFalse(SpokenStop.wasLast(in: context), "the diaper can be undone")
+
+        try logbook.startNursing(side: .left, for: baby, at: start.addingTimeInterval(-600), in: context)
+        _ = try LogNursingIntent.record(side: .left, minutes: nil, for: baby, in: context, logbook: logbook)
+        XCTAssertTrue(SpokenStop.wasLast(in: context))
     }
 
     // MARK: Replies

@@ -273,15 +273,16 @@ backend.
 
 The app's name is the trigger, and "my baby", "the baby" and "our baby" work as
 alternates, so it reads naturally whatever the child is called. Replies use the
-baby's real name. With more than one baby, phrases log to the selected baby; say
-"log a bottle for Olivia in Mina" to name one, or Siri asks "Which baby?" A phrase
-needs the app's name in it: without "in Mina", Siri doesn't know it is meant for the app.
+baby's real name. With more than one baby, phrases log to the one picked in Settings;
+say "log a bottle for Olivia in Mina" to name another. Until one is picked, Siri logs
+nothing and says so. A phrase needs the app's name in it: without "in Mina", Siri
+doesn't know it is meant for the app.
 
 Phrases:
 
 - "Hey Siri, Mina ate 4 ounces" (also 120 milliliters, and half-ounce steps 1–10)
 - "Mina nursed on the left"
-- "Mina just peed" / "Mina just pooped" / "Mina had a wet and dirty diaper"
+- "Mina just peed" / "Mina just pooped" (a wet and dirty diaper goes in from Today)
 - "I pumped 4 ounces for Mina"
 - "Mina is asleep" / "Mina woke up"
 - "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz), or

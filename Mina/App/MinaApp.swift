@@ -21,7 +21,8 @@ struct MinaApp: App {
     init() {
         let persistence = PersistenceController.shared
         DebugLaunch.seedIfRequested(logbook: .shared, context: persistence.container.viewContext)
-        Self.opening = persistence.whenOpen { Self.startServices() }
+        let isLocked = persistence.loadError != nil
+        Self.opening = persistence.whenOpen { Self.startServices(waited: isLocked) }
         Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 
@@ -29,7 +30,7 @@ struct MinaApp: App {
 
     /// What keeps the alarm, the widgets, the watch and Siri in step with the
     /// log, on screen or not.
-    @MainActor private static func startServices() {
+    @MainActor private static func startServices(waited: Bool) {
         // Before anything that can log: a tap from the watch may be waiting.
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
@@ -41,7 +42,7 @@ struct MinaApp: App {
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }
         }
-        Prefs.copyDeviceID()
+        Prefs.keepDeviceID(waited: waited)
         MinaShortcuts.updateAppShortcutParameters()
         PartnerAlerts.shared.start()
         WatchBridge.shared.start()
@@ -264,7 +265,7 @@ struct RootView: View {
 
     private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            let moved = try offer.merge(in: context)
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
         } catch {
             unmerged.insert(offer.local.objectID)

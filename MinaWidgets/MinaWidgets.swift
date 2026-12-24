@@ -16,6 +16,7 @@ extension PersistenceController {
 struct MinaSnapshot {
     var babyName = "Mina"
     var name: String?          // set only with more than one baby
+    var tapBaby: String?       // see `babyToCarry`
     /// Said in place of the log: there is none to show, or the last tap wasn't saved.
     var notice: String?
     var lastFeedAt: Date?
@@ -40,12 +41,14 @@ struct MinaSnapshot {
         let context = PersistenceController.shared.container.viewContext
         return context.performAndWait {
             context.refreshAllObjects()
-            guard let baby = Logbook.shared.currentBaby(in: context) else {
+            let knowsWhichBaby = Logbook.shared.knowsWhichBaby(in: context)
+            guard let baby = Logbook.shared.currentBaby(in: context), knowsWhichBaby else {
                 var snapshot = MinaSnapshot()
-                snapshot.notice = WidgetTimeline.notice(logOpened: PersistenceController.shared.loadError == nil)
+                snapshot.notice = WidgetTimeline.notice(logOpened: PersistenceController.shared.loadError == nil && knowsWhichBaby)
                 return [MinaEntry(date: first, snapshot: snapshot)]
             }
             let name = Logbook.shared.nameToShow(for: baby, in: context)
+            let tapBaby = Logbook.shared.babyToCarry(baby, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let weight = Logbook.shared.latestWeightGrams(for: baby, in: context)
@@ -56,6 +59,7 @@ struct MinaSnapshot {
                 snapshot.hasBaby = true
                 snapshot.babyName = baby.displayName
                 snapshot.name = name
+                snapshot.tapBaby = tapBaby
                 snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
                 snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
@@ -247,10 +251,10 @@ struct QuickLogWidgetView: View {
             }
             if snap.hasBaby {
                 HStack(spacing: 8) {
-                    WidgetButton(intent: WidgetLogBottleIntent(), title: snap.unit.format(ml: snap.lastBottleML), spoken: "Log a bottle", symbol: "waterbottle.fill", color: MinaTheme.bottle)
-                    WidgetButton(intent: WidgetLogPeeIntent(), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
-                    WidgetButton(intent: WidgetLogPoopIntent(), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
-                    WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
+                    WidgetButton(intent: WidgetLogBottleIntent(baby: snap.tapBaby, milliliters: snap.lastBottleML), title: snap.unit.format(ml: snap.lastBottleML), spoken: "Log a bottle", symbol: "waterbottle.fill", color: MinaTheme.bottle)
+                    WidgetButton(intent: WidgetLogPeeIntent(baby: snap.tapBaby), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
+                    WidgetButton(intent: WidgetLogPoopIntent(baby: snap.tapBaby), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
+                    WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil, baby: snap.tapBaby), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
                                  symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
                 }
             }

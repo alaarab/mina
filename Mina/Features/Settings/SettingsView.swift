@@ -450,7 +450,7 @@ struct SettingsView: View {
 
     private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            let moved = try offer.merge(in: context)
             mergeTitle = "Merged"
             mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
         } catch {
