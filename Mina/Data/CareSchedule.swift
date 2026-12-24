@@ -3,10 +3,12 @@ import Foundation
 import UserNotifications
 
 /// Planning dates for routine U.S. well-child care and the common childhood
-/// immunization series. Sources are the AAP Bright Futures periodicity
-/// schedule and CDC's parent schedule; the clinician remains authoritative.
+/// immunization series. Sources are the AAP's Bright Futures periodicity
+/// schedule and its immunization schedule; the clinician remains authoritative.
+/// The CDC's was the same until January 2026. A court has put its changes on
+/// hold since, so it isn't named as a source.
 /// https://www.aap.org/periodicityschedule
-/// https://www.cdc.gov/vaccines-children/schedules/
+/// https://www.aap.org/ImmunizationSchedule
 enum CareSchedule {
     static let remindersKey = "careScheduleReminders"
 

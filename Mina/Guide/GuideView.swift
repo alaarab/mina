@@ -82,7 +82,7 @@ struct GuideView: View {
     // MARK: Subviews
 
     /// Each milestone is a checkbox; ticking it logs the date, so the guide doubles as her baby book.
-    /// Only the first tap toggles: a second one that unticked would delete the date, note and photo from both phones.
+    /// Only the first tap ticks: a second one that unticked would delete the date, note and photo from both phones.
     private var milestoneSection: some View {
         let done = Dictionary(milestones.compactMap { entry in entry.label.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 10) {
@@ -98,7 +98,7 @@ struct GuideView: View {
                 let entry = done[item]
                 MilestoneRow(title: item, entry: entry) {
                     if let entry { editing = entry; return }
-                    do { try Logbook.shared.toggleMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
+                    do { try Logbook.shared.tickMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
                 }
             }
         }

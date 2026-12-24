@@ -17,9 +17,9 @@ extension XCTestCase {
 
     /// Taps, and waits for what the tap is for.
     ///
-    /// Once in every run, some two minutes after the simulator starts, it stalls
-    /// for up to a minute: finding a button takes 10 to 28 seconds, not 0.1. A
-    /// tap that falls into that gets lost, or arrives as a long press. Only one
+    /// Some two minutes after the simulator starts, iOS draws its wallpapers and
+    /// everything stalls for up to a minute: finding a button takes 10 to 28
+    /// seconds, not 0.1. A tap then gets lost, or arrives as a long press. Only one
     /// that took this long is made again. Otherwise a single tap has to do.
     func tap(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line, until isDone: () -> Bool) {
         for attempt in 1...2 {

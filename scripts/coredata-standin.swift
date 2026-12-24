@@ -122,6 +122,8 @@ open class NSManagedObjectContext: NSObject {
     var hasChanges: Bool { registered.contains(where: \.hasChanges) }
 
     func assign(_ object: NSManagedObject, to store: NSPersistentStore) { object.objectID.persistentStore = store }
+    /// Ids here are permanent from the start, and `assign` has named the store.
+    func obtainPermanentIDs(for objects: [NSManagedObject]) throws {}
 
     func delete(_ object: NSManagedObject) {
         catchUp()

@@ -21,7 +21,7 @@ struct CareScheduleView: View {
         ScrollViewReader { proxy in
             List {
                 Section {
-                    Text("A planning checklist based on U.S. CDC and AAP schedules. Timing and needed doses vary; confirm every item with her clinician.")
+                    Text("A planning checklist based on the American Academy of Pediatrics' schedule. The CDC's can differ, and not every vaccine is named here. Timing and needed doses vary; confirm every item with her clinician.")
                         .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
                 }
                 ForEach(CareSchedule.items) { item in
@@ -31,7 +31,7 @@ struct CareScheduleView: View {
                     Button {
                         // A second tap opens the entry rather than deleting it and whatever was noted on it.
                         if let entry { editing = entry; return }
-                        do { try Logbook.shared.toggleCareItem(kind: item.kind, label: item.title, for: baby, in: context) } catch { self.error = error.localizedDescription }
+                        do { try Logbook.shared.tickCareItem(kind: item.kind, label: item.title, for: baby, in: context) } catch { self.error = error.localizedDescription }
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: done ? "checkmark.circle.fill" : "circle")
