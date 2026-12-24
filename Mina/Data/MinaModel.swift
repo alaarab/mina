@@ -334,6 +334,11 @@ extension LogEntry {
             request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
             request.fetchLimit = 2
             timers = (try? context.fetch(request)) ?? timers
+            // Two that began at the same moment hide whatever came after them.
+            if timers.count == 2, timers.allSatisfy({ $0.startedAt == startedAt }) {
+                request.fetchLimit = 0
+                timers = (try? context.fetch(request)) ?? timers
+            }
         }
         let isRunning = OpenTimers.running(kind, in: timers) === self && now.timeIntervalSince(startedAt) <= OpenTimers.forgottenAfter
         return (isRunning, OpenTimers.end(of: self, in: timers, now: now))
