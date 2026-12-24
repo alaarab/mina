@@ -154,6 +154,7 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: MinaWatch
+      - path: Mina/Data/WatchPhone.swift
     info:
       path: MinaWatch/Info.plist
       properties:

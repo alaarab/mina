@@ -10,7 +10,6 @@ import WatchConnectivity
 @MainActor
 final class WatchBridge: NSObject, WCSessionDelegate {
     static let shared = WatchBridge()
-    private nonisolated static let handledKey = "watch.handledTaps"
 
     /// Taps are logged one at a time in the order they were made: a queued
     /// "asleep" and "awake" arrive together.
@@ -130,12 +129,12 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         return failed
     }
 
-    private nonisolated static var handled: [String] { Prefs.defaults.stringArray(forKey: Self.handledKey) ?? [] }
+    private nonisolated static var handled: [String] { WatchTap.handled }
 
     private func log(_ tap: WatchTap, logbook: Logbook) async throws -> String {
         if let id = tap.id, Self.handled.contains(id.uuidString) { return "Already logged" }
         let text = try await perform(tap.action, babyID: tap.babyID, at: tap.at, milliliters: tap.milliliters, id: tap.id, logbook: logbook)
-        if let id = tap.id { Prefs.defaults.set(WatchTap.remembering(id, in: Self.handled), forKey: Self.handledKey) }
+        if let id = tap.id { Prefs.defaults.set(WatchTap.remembering(id, in: Self.handled), forKey: WatchTap.handledKey) }
         await FeedAlerts.settle()
         return text
     }
