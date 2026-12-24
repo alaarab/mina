@@ -10,6 +10,15 @@ struct UndoOffer: Identifiable {
     let id = UUID()
     let message: String
     let undo: () throws -> Void
+
+    /// Puts things back; nil when that worked. A failure brings a fresh offer
+    /// with it, because a deleted entry is nowhere but in here now.
+    func run() -> (reason: String, again: UndoOffer)? {
+        do {
+            try undo()
+            return nil
+        } catch { return (error.localizedDescription, UndoOffer(message: message, undo: undo)) }
+    }
 }
 
 struct UndoBar: View {

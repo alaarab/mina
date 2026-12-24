@@ -68,6 +68,7 @@ private struct TodayContent: View {
     @Binding private var sheet: QuickSheet?
     @Binding private var editing: LogEntry?
     @State private var error: String?
+    @State private var errorTitle = ""
     @State private var asking = DebugLaunch.argument("-open") == "ask"
     @State private var dismissedPromptTick = 0
     @State private var promptShown = 0
@@ -208,7 +209,7 @@ private struct TodayContent: View {
                 AskView(baby: baby)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
-            .errorAlert($error)
+            .errorAlert($error, title: errorTitle)
             .onAppear { FeedAlerts.refresh() }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
@@ -286,11 +287,11 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
             } trailing: {
                 if baby.onDutyDeviceID == Prefs.deviceID {
-                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { self.error = error.localizedDescription } }
+                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
                         .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Alarms and alerts go back to both phones")
                 } else {
-                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context) } catch { self.error = error.localizedDescription } }
+                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
                         .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                 }
@@ -653,7 +654,12 @@ private struct TodayContent: View {
         do {
             try work()
             tapped &+= 1
-        } catch { self.error = error.localizedDescription }
+        } catch { fail("Couldn't save", error.localizedDescription) }
+    }
+
+    private func fail(_ title: String, _ reason: String) {
+        errorTitle = title
+        error = reason
     }
 
     // MARK: Undo
@@ -662,9 +668,12 @@ private struct TodayContent: View {
         show(UndoOffer(message: message, undo: undo))
     }
 
-    private func undo(_ offer: UndoOffer) {
-        show(nil)
-        attempt(offer.undo)
+    private func undo(_ tapped: UndoOffer) {
+        // A second tap while the bar slides away has nothing left to undo.
+        guard undoOffer?.id == tapped.id else { return }
+        let failure = tapped.run()
+        show(failure?.again)
+        if let failure { fail("Couldn't undo", failure.reason) } else { self.tapped &+= 1 }
     }
 
     private func show(_ offer: UndoOffer?) {
