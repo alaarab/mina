@@ -28,6 +28,7 @@ enum QuickSheet: Identifiable {
 struct BottleSheet: View {
     let unit: VolumeUnit
     let birthDate: Date?
+    let babyID: UUID?
     let onSave: (EntryDraft) throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -40,11 +41,13 @@ struct BottleSheet: View {
     @State private var saved = false
     @State private var error: String?
 
-    init(unit: VolumeUnit, birthDate: Date?, onSave: @escaping (EntryDraft) throws -> Void) {
+    /// `lastML` is hers, from `Logbook.bottleML`.
+    init(unit: VolumeUnit, birthDate: Date?, babyID: UUID?, lastML: Double, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.birthDate = birthDate
+        self.babyID = babyID
         self.onSave = onSave
-        let last = unit.display(ml: Prefs.lastBottleML)
+        let last = unit.display(ml: lastML)
         // 600 ml is a little over 20 oz, once the units were changed.
         let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
         _amount = State(initialValue: amount)
@@ -127,7 +130,7 @@ struct BottleSheet: View {
         do {
             try onSave(draft)
             saved = true
-            Prefs.rememberBottle(ml: draft.amountML)
+            Prefs.rememberBottle(ml: draft.amountML, for: babyID)
             dismiss()
         } catch { self.error = error.localizedDescription }
     }

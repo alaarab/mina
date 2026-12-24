@@ -66,7 +66,9 @@ enum Prefs {
     static let unitKey = "volumeUnit"
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
+    /// The last bottle on this phone, and each child's own as [baby id: ml].
     static let lastBottleKey = "lastBottleML"
+    static let lastBottlesKey = "lastBottles"
     static let partnerAlertsKey = "partnerAlerts"
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
@@ -109,13 +111,17 @@ enum Prefs {
     static var yourName: String {
         (defaults.string(forKey: nameKey) ?? "").trimmingCharacters(in: .whitespaces)
     }
+    /// For a phone with one child. `Logbook.bottleML(for:in:)` is right with more.
     static var lastBottleML: Double {
         let stored = defaults.double(forKey: lastBottleKey)
-        // A round number until there is one: 3 oz reads as "89 ml".
-        return stored > 0 ? stored : unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90
+        return stored > 0 ? stored : anyBottleML
     }
-    static func rememberBottle(ml: Double) {
+    /// A round number until there is one: 3 oz reads as "89 ml".
+    static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
+    static var lastBottles: [String: Double] { defaults.dictionary(forKey: lastBottlesKey) as? [String: Double] ?? [:] }
+    static func rememberBottle(ml: Double, for babyID: UUID?) {
         defaults.set(ml, forKey: lastBottleKey)
+        defaults.set(lastBottles.merging([babyID?.uuidString ?? "": ml]) { $1 }, forKey: lastBottlesKey)
     }
     /// The side she finished on last time, so the next feed can start on the other.
     static var lastNursingSide: NursingSide? {

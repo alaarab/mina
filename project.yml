@@ -129,6 +129,7 @@ targets:
       - path: Mina/Data/Goals.swift
       - path: Mina/Guide/Guidance.swift
       - path: Mina/Data/ControlState.swift
+      - path: Mina/Features/Onboarding/FirstBottle.swift
     info:
       path: MinaWidgets/Info.plist
       properties:

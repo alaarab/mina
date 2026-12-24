@@ -43,13 +43,13 @@ extension Logbook {
         guard let baby else {
             return ["babyID": "", "babyName": "Mina", "lastFeedTitle": "Open Mina on iPhone", "bottleTitle": ""]
         }
-        let last = lastFeed(for: baby, in: context)
+        let last = lastFeed(for: baby, in: context), bottle = bottleML(for: baby, now: now, in: context)
         var status: [String: Any] = [
             "babyID": baby.id?.uuidString ?? "",
             "babyName": baby.displayName,
             "lastFeedTitle": last?.surfaceTitle(unit: Prefs.unit, now: now, timed: false) ?? "No feeds yet",
-            "lastBottleML": Prefs.lastBottleML,
-            "bottleTitle": Prefs.unit.format(ml: Prefs.lastBottleML),
+            "lastBottleML": bottle,
+            "bottleTitle": Prefs.unit.format(ml: bottle),
             "unit": Prefs.unit.rawValue,
         ]
         if let date = last?.startedAt { status["lastFeed"] = date.timeIntervalSince1970 }

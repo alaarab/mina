@@ -30,7 +30,7 @@ struct TodayView: View {
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
+            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate, babyID: baby.id, lastML: Logbook.shared.bottleML(for: baby, in: context)) { try save($0) }.minaSheet()
             case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
             case .note: NoteSheet { try save($0) }.minaSheet()
             case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
@@ -61,7 +61,7 @@ private struct TodayContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
-    /// Read back through `Prefs`, but observed here so the Bottle button's
+    /// Read back through `Logbook`, but observed here so the Bottle button's
     /// "Last 4 oz" follows a feed logged by a widget or by Siri.
     @AppStorage(Prefs.lastBottleKey, store: Prefs.defaults) private var lastBottleML = 0.0
     @FetchRequest private var entries: FetchedResults<LogEntry>
@@ -488,7 +488,7 @@ private struct TodayContent: View {
     private func quickLog(_ day: Day) -> some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Prefs.lastBottleML))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Logbook.shared.bottleML(for: baby, now: now, in: context)))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                     sheet = .bottle
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {

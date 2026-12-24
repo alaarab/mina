@@ -10,6 +10,7 @@ enum WidgetSettings {
         var babyID = Prefs.selectedBabyID
         var unit = Prefs.unit
         var bottleML = Prefs.lastBottleML
+        var bottles = Prefs.lastBottles
         var side = Prefs.lastNursingSide
         var goals = Prefs.defaults.data(forKey: Goals.customKey)
     }
