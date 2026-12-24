@@ -60,6 +60,30 @@ extension Shifts {
         return (try? context.fetch(request))?.first { $0.loggedBy?.lowercased() == name.lowercased() }?.deviceID
     }
 
+    /// Whoever corrects the name of this phone corrects it on this phone's own
+    /// shifts as well: both phones went on saying "Kylie is on". Not when another
+    /// phone goes by the old name. Then it was typed here by mistake, and the
+    /// shift is that phone's.
+    static func renameOwn(from old: String, for baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
+        let new = Prefs.yourName, old = old.trimmingCharacters(in: .whitespaces)
+        func isOld(_ name: String?) -> Bool {
+            let name = (name ?? "").trimmingCharacters(in: .whitespaces)
+            return isUnnamed(old) ? isUnnamed(name) : name.lowercased() == old.lowercased()
+        }
+        guard !new.isEmpty, new != old else { return }
+        let saved = blocks(for: baby), tookOver = baby.onDutyDeviceID == Prefs.deviceID && isOld(baby.onDutyName)
+        let renamed = saved.map { block -> ShiftBlock in
+            guard block.deviceID == Prefs.deviceID, isOld(block.name) else { return block }
+            var renamed = block
+            renamed.name = new
+            return renamed
+        }
+        guard tookOver || renamed != saved, isUnnamed(old) || [nil, Prefs.deviceID].contains(phone(goingBy: old, for: baby, in: context)) else { return }
+        try checking(baby)
+        if tookOver { baby.onDutyName = new }
+        if renamed != saved { try store(renamed, to: baby, in: context) } else { try Logbook.commit(context) }
+    }
+
     /// Schedules saved by 1.1.1 can hold a partner's block tied to this phone,
     /// and this phone's own block tied to the partner's.
     static func repairOwners(for baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {

@@ -94,6 +94,13 @@ enum Quiet {
         FeedAlerts.refresh()
     }
 
+    /// The switch in Settings. On means tonight too, even if alerts were turned
+    /// back on earlier in the night.
+    static func hoursSwitched(on: Bool) {
+        if on { Prefs.defaults.removeObject(forKey: hoursSkippedUntilKey) }
+        FeedAlerts.refresh()
+    }
+
     static func resume(now: Date = .now, calendar: Calendar = .current) {
         until = nil
         if inHours(now, calendar: calendar) { hoursSkippedUntil = hoursEnd(after: now, calendar: calendar) }

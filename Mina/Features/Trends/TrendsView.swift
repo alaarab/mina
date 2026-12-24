@@ -31,7 +31,8 @@ struct TrendsView: View {
 
     init(baby: Baby) {
         _baby = ObservedObject(wrappedValue: baby)
-        let start = Calendar.current.date(byAdding: .day, value: -Self.days, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        // As far back as Ask and the Sunday digest read: whether the first day back after a week off is a full one goes by it.
+        let start = AskContext.start()
         _entries = FetchRequest(fetchRequest: LogEntry.request(for: baby, from: start), animation: .default)
         let measurements = LogEntry.request()
         measurements.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.growth.rawValue)
@@ -42,6 +43,14 @@ struct TrendsView: View {
     }
 
     var body: some View {
+        // Left open overnight, yesterday would still be drawn as today. Each hour from
+        // midnight, not each minute: a running nap would then remake the report every
+        // minute, also under whoever is reading it.
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 3600)) { _ in screen }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
         // The week before today, and today so far.
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),

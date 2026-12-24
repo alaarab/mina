@@ -1,3 +1,5 @@
+import Combine
+import CoreData
 import SwiftUI
 import UIKit
 
@@ -13,6 +15,28 @@ enum Screen {
     /// the task is cancelled, because there is nothing left to show.
     static func uncovered() async throws {
         repeat { try await Task.sleep(for: .milliseconds(500)) } while isCovered
+    }
+}
+
+/// Merges, and keeps how that went for `RootView` to say. Settings can't: once
+/// the log on screen has moved, the app goes on with the shared one, and every
+/// tab starts anew.
+@MainActor
+final class MergeAnswer: ObservableObject {
+    static let shared = MergeAnswer()
+    @Published var result: String?
+    @Published var error: String?
+    /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
+    private(set) var unmerged: Set<NSManagedObjectID> = []
+
+    func merge(_ offer: MergeOffer, in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(), isHere: Bool? = nil) {
+        do {
+            let moved = try offer.merge(in: context, logbook: logbook, backups: backups, isHere: isHere)
+            result = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
+        } catch {
+            unmerged.insert(offer.local.objectID)
+            self.error = error.localizedDescription
+        }
     }
 }
 
