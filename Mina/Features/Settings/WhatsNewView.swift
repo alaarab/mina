@@ -57,7 +57,7 @@ struct WhatsNewView: View {
                                 .font(.mina(onlyNewest ? .title : .title3, weight: .bold))
                             ForEach(Array(section.groups.enumerated()), id: \.offset) { _, group in
                                 if !group.title.isEmpty {
-                                    Text(group.title).font(.mina(.headline)).foregroundStyle(group.title == "Fixed" ? MinaTheme.textSecondary : MinaTheme.accent)
+                                    Text(group.title).font(.mina(.headline)).foregroundStyle(group.title == "Fixed" ? MinaTheme.textSecondary : MinaTheme.accentText)
                                 }
                                 ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
                                     HStack(alignment: .top, spacing: 10) {
@@ -74,7 +74,7 @@ struct WhatsNewView: View {
                         Button { Changelog.markSeen(); dismiss() } label: {
                             Text("Got it").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(.borderedProminent).tint(MinaTheme.accent).controlSize(.large)
                     }
                 }
                 .padding(16)

@@ -30,7 +30,7 @@ enum TodayLog {
             .map { ($0.day, $0.entries, DaySummary(entries: entries, day: $0.day, now: now, calendar: calendar)) }
     }
 
-    private static func firstDay(now: Date, calendar: Calendar) -> Date {
+    static func firstDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today
     }
