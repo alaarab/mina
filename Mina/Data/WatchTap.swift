@@ -27,8 +27,8 @@ struct WatchTap: Equatable {
     /// land after the partner logged the same nap a few minutes later, and even
     /// after it ended; it must not start a second one.
     static func isSameNap(tappedAt: Date, napStart: Date, napEnd: Date?) -> Bool {
-        guard let napEnd else { return true }
-        return napEnd > tappedAt && napStart <= tappedAt.addingTimeInterval(15 * 60)
+        guard napStart <= tappedAt.addingTimeInterval(15 * 60) else { return false }
+        return napEnd.map { $0 > tappedAt } ?? true
     }
 
     // MARK: Taps that couldn't be saved yet

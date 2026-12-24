@@ -190,6 +190,11 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                     draft.endedAt = next ?? woke
                     return try add(draft, "Logged sleep")
                 }
+                // She woke from this one and has gone down again since. It goes
+                // in behind the nap that is running, for its "awake" to end.
+                if let later = logbook.ongoingSleep(for: baby, in: context)?.startedAt, !WatchTap.isSameNap(tappedAt: date, napStart: later, napEnd: nil) {
+                    return try add(EntryDraft(kind: .sleep, startedAt: date), "Logged sleep")
+                }
                 return try logbook.startSleep(for: baby, at: date, in: context).wasAsleep ? "Already asleep" : "Started sleep"
             case "awake":
                 // A nap that began after the tap isn't the one it ended.

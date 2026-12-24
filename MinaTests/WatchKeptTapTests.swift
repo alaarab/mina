@@ -107,6 +107,22 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(entries(baby).filter(\.isOngoingSleep).count, 1, "an old wake says nothing about the next nap")
     }
 
+    /// A pair waited on the watch while the partner started the next nap, which
+    /// is still going.
+    func testAWaitingNapIsNotLostToTheOneGoingNow() async throws {
+        let baby = try babyArrives()
+        try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier.addingTimeInterval(90 * 60)), to: baby, in: context)
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        await WatchBridge.shared.take(message("awake", minutes: 40), logbook: logbook)
+        let naps = entries(baby)
+        XCTAssertEqual(naps.count, 2, "the watch said it was saved")
+        XCTAssertTrue(try XCTUnwrap(naps.first).isOngoingSleep, "the one going now goes on")
+        XCTAssertEqual(try XCTUnwrap(naps.last?.duration()), 40 * 60, accuracy: 0.001)
+
+        await WatchBridge.shared.take(message("asleep", minutes: 85), logbook: logbook)
+        XCTAssertEqual(entries(baby).count, 2, "five minutes apart is one nap on two phones")
+    }
+
     func testOnlyTapsStillWorthLoggingWait() {
         let first = UUID(), second = UUID(), done = UUID()
         let messages = [message("awake", minutes: 5, id: second), message("asleep", id: first), message("asleep", id: first), message("pee", id: done),
