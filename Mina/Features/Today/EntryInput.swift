@@ -135,7 +135,9 @@ extension EntryDraft {
 
         // A timer keeps its side log in the label while it runs, and may have
         // switched, stopped or been set running again since.
-        let corrected = side != opened.side, isEdited = corrected || moved
+        // Going by the entry as it is `now`: the second tap of a double tap on
+        // Save corrects nothing, and the split of the first stays.
+        let corrected = side != opened.side && side != now.side, isEdited = corrected || result.startedAt != now.startedAt
         // While it ran the editor asked only for the side she started on. One
         // it opened as "both" was corrected on purpose.
         if kind == .nursing, now.side == .both, opened.side != .both, opened.endedAt == nil || now.endedAt == nil { result.side = .both }

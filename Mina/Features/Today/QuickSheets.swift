@@ -737,6 +737,7 @@ struct EntryEditor: View {
     private var temperatureChanged: Bool { EntryInput.tenths(temperature) != openedTemperature }
 
     private func save() {
+        guard saved == 0 else { return }
         do {
             try Logbook.shared.update(entry, from: opened, to: edited, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1

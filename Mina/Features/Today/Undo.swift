@@ -204,10 +204,10 @@ extension Logbook {
         // partner has set that one running again, only a new length stops it.
         let end = opened.endedAt == nil ? end : nil
         var draft = edited.changes(since: opened, on: current)
-        if let end, draft.kind == .nursing, current.endedAt != nil {
+        if let end = end.map({ max($0, draft.startedAt) }), draft.kind == .nursing, let theirs = current.endedAt, abs(theirs.timeIntervalSince(end)) >= 0.001 {
             // Both phones stopped it. This end is the one being saved, and the
             // split was for the other.
-            draft.endedAt = max(end, draft.startedAt)
+            draft.endedAt = end
             draft.label = ""
         }
         apply(draft, to: entry)

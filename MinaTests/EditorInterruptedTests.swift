@@ -19,6 +19,34 @@ final class EditorInterruptedTests: XCTestCase {
 
     private func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
 
+    // MARK: Save, tapped twice
+
+    /// The editor is still on screen while it closes, so the second tap of a
+    /// double tap saves the same edit again.
+    func testSavingAStoppedTimerTwiceKeepsItsSplit() throws {
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        try logbook.switchNursingSide(entry, at: at(8), in: context)
+        let opened = EntryDraft(entry: entry)
+        for _ in 1...2 {
+            try logbook.update(entry, from: opened, to: opened, stopNursingAt: at(14), in: context)
+            XCTAssertEqual(entry.endedAt, at(14))
+            XCTAssertEqual(entry.label, "left 8m · right 6m")
+        }
+    }
+
+    func testSoDoesOneWithItsStartCorrected() throws {
+        let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
+        try logbook.switchNursingSide(entry, at: at(8), in: context)
+        let opened = EntryDraft(entry: entry)
+        var edited = opened
+        edited.startedAt = at(-2)
+        for _ in 1...2 {
+            try logbook.update(entry, from: opened, to: edited, stopNursingAt: at(14), in: context)
+            XCTAssertEqual([entry.startedAt, entry.endedAt], [at(-2), at(14)])
+            XCTAssertEqual(entry.label, "left 10m · right 6m")
+        }
+    }
+
     // MARK: Deleted by both
 
     /// Both parents see the bottle that is there twice, and both delete it.
