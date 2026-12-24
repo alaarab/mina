@@ -275,6 +275,11 @@ Phrases:
   2.3 to 7.2 kg). Anything in between or beyond goes in under more → growth
 - "When did Mina last eat?" / "When did Mina last poop?"
 
+Tummy time has no phrase of its own, because Apple allows an app ten and Mina
+uses all ten. In Shortcuts, make a shortcut from Mina's **Log tummy time**
+action and call it "Tummy time": "Hey Siri, tummy time" then asks how many
+minutes it was.
+
 Phrases live in `Mina/Intents/Intents.swift`. Spoken amounts are an enum so
 Siri can match them without launching the app.
 
