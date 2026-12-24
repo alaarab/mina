@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage(CareTimerPolicy.sleepKey, store: Prefs.defaults) private var sleepActivity = false
     @AppStorage(CareTimerPolicy.nursingKey, store: Prefs.defaults) private var nursingActivity = false
     @State private var name: String
+    @FocusState private var isNaming: Bool
     @State private var birthDate: Date
     @State private var preparingShare = false
     @State private var askingName = false
@@ -114,6 +115,8 @@ struct SettingsView: View {
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
             .errorAlert($partnersTurn, title: "Merge on your partner's phone")
+            // Off to another tab, or another baby, in the middle of a name.
+            .onDisappear { saveName() }
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -141,15 +144,11 @@ struct SettingsView: View {
             }
             TextField("Name", text: $name)
                 .disabled(isViewOnly)
-                .onChange(of: name) { _, value in
-                    let trimmed = value.trimmingCharacters(in: .whitespaces)
-                    guard !trimmed.isEmpty, trimmed != baby.name else { return }
-                    baby.name = trimmed
-                    saveBaby()
-                }
-                // Renamed on the other phone while this screen was open.
-                .onChange(of: baby.name) { _, value in
-                    if let value, value != name.trimmingCharacters(in: .whitespaces) { name = value }
+                .submitLabel(.done)
+                .focused($isNaming)
+                .onChange(of: isNaming) { _, typing in if !typing { saveName() } }
+                .onChange(of: baby.name) { before, value in
+                    if let value, BabyName.follows(name, before: before, isTyping: isNaming) { name = value }
                 }
             DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
                 .disabled(isViewOnly)
@@ -429,8 +428,18 @@ struct SettingsView: View {
         Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
     }
 
-    /// The name is saved at every keystroke; what follows a save can wait for a pause.
+    /// A birthday is saved at every date on the way to the right one; what follows a save can wait for a pause.
     private static let edits = Throttle(interval: 1)
+
+    private func saveName() {
+        // The log can have left this phone meanwhile.
+        guard !baby.isDeleted, baby.managedObjectContext != nil else { return }
+        if let typed = BabyName.toSave(name, over: baby.name) {
+            baby.name = typed
+            saveBaby()
+        }
+        name = baby.name ?? ""
+    }
 
     @discardableResult
     private func saveBaby() -> Bool {
