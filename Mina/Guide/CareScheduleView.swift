@@ -52,11 +52,9 @@ struct CareScheduleView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(item.title)
                     .accessibilityValue([doneOn ?? "Not done", baby.birthDate.map { "due \(item.due(from: $0).formatted(date: .abbreviated, time: .omitted))" }, item.detail].compactMap { $0 }.joined(separator: ", "))
                     .accessibilityHint(done ? "Opens the entry to change or remove it" : "Logs completion with today's date")
-                    .accessibilityAddTraits(.isButton)
                     .accessibilityAddTraits(done ? .isSelected : [])
                     .id(item.id)
                 }

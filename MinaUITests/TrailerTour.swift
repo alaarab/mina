@@ -58,7 +58,7 @@ final class TrailerTour: XCTestCase {
 
         // Calendar: a day with dots, then History and a search.
         tap(app.tabBars.buttons["Calendar"]); beat(1.8)
-        let day = app.staticTexts["5"].firstMatch
+        let day = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\w+ 5, .*")).firstMatch
         if day.exists { day.tap(); beat(1.6) }
         tap(button("History")); beat(1.6)
         let search = app.searchFields.firstMatch

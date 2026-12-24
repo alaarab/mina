@@ -27,13 +27,13 @@ final class AutoBackupWordsTests: XCTestCase {
     /// Two logs run together can't be told apart again.
     func testTheQuestionNamesTheLogAnotherBabysEntriesGoInto() throws {
         let words = try XCTUnwrap(AutoBackupWords.question(file([0, 1], name: "Olivia"), for: "Mina"))
-        XCTAssertTrue(words.contains("copy of Olivia's log"), words)
+        XCTAssertTrue(words.contains("backup of Olivia's log"), words)
         XCTAssertTrue(words.hasSuffix("They would go into Mina's log."), words)
     }
 
     func testWhatWasPutBack() {
         XCTAssertEqual(AutoBackupWords.putBack(63, lostPictures: 0), "Put back 63 entries.")
-        XCTAssertEqual(AutoBackupWords.putBack(1, lostPictures: 1), "Put back 1 entry. 1 picture could not be brought back.")
+        XCTAssertEqual(AutoBackupWords.putBack(1, lostPictures: 1), "Put back 1 entry. 1 photo could not be put back.")
     }
 
     func testAFullPhoneIsNamedWhicheverLayerNoticed() {

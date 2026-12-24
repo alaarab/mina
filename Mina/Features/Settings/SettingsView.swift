@@ -52,6 +52,10 @@ struct SettingsView: View {
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
     @State private var saveError: String?
+    @State private var mergeOffer: MergeOffer?
+    /// How it went, or why not here.
+    @State private var mergeMessage: String?
+    @State private var mergeTitle = ""
 
     private let persistence = PersistenceController.shared
 
@@ -97,6 +101,13 @@ struct SettingsView: View {
             }
             .errorAlert($sharing.error, title: "Sharing problem")
             .errorAlert($saveError)
+            .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
+                Button("Merge into the shared log") { merge(offer) }
+                Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
+            } message: { offer in
+                Text(offer.question(entries: Logbook.shared.entries(for: offer.local, from: .distantPast, in: context).count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
+            }
+            .errorAlert($mergeMessage, title: mergeTitle)
             // Again on the way back from iOS Settings, where both of these get fixed.
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -138,6 +149,9 @@ struct SettingsView: View {
                 .onChange(of: baby.birthDate) { _, value in
                     if let value, value != birthDate { birthDate = value }
                 }
+            if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
+                Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.local.displayName)", systemImage: "arrow.triangle.merge") }
+            }
             Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
         }
     }
@@ -158,11 +172,11 @@ struct SettingsView: View {
             }
             .disabled(preparingShare || persistence.isShared(baby))
             ForEach(people) { person in
-                HStack {
-                    Text(person.isOwner ? "\(person.name) (owner)" : person.name)
-                    Spacer()
-                    Text(person.isOwner ? "" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
+                LabeledContent {
+                    Text(person.isOwner ? "owner" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
                         .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.dangerText)
+                } label: {
+                    Text(person.name)
                 }
                 .font(.mina(.subheadline))
             }
@@ -170,7 +184,7 @@ struct SettingsView: View {
                 Button {
                     Task { await sharing.grantWriteToEveryone(for: baby) }
                 } label: {
-                    Label("Let everyone on the share make changes", systemImage: "pencil")
+                    Label("Let everyone make changes", systemImage: "pencil")
                 }
             }
             YourNameField(baby: baby, name: $yourName)
@@ -238,12 +252,12 @@ struct SettingsView: View {
     private var shiftsSection: some View {
         Section {
             NavigationLink { ShiftsView(baby: baby) } label: {
-                LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : Format.count(Shifts.blocks(for: baby).count, "block"))
+                LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count)")
             }
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nThe other phone may still ring as a backup, 30 minutes after a feed was due with nothing logged. If it shouldn't, turn its feed alarm and reminder off.")
+            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off.")
         }
     }
 
@@ -351,12 +365,12 @@ struct SettingsView: View {
         Section {
             NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
             if let exportURL {
-                ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share JSON backup", systemImage: "square.and.arrow.up") }
+                ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share the file", systemImage: "square.and.arrow.up") }
             }
             Button { export() } label: { Label("Export everything to a file", systemImage: "arrow.up.doc") }
                 .disabled(working != nil)
             if let csvURL {
-                ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share CSV", systemImage: "tablecells") }
+                ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share the spreadsheet (CSV)", systemImage: "tablecells") }
             }
             Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
                 .disabled(working != nil)
@@ -365,9 +379,9 @@ struct SettingsView: View {
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
             if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
         } header: {
-            Text("Backup")
+            Text("Backups of the log")
         } footer: {
-            Text("Deleted something by mistake? Automatic backups can put it back. They are only on this phone, so export a file now and then and keep it somewhere else.\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
+            Text("Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
         }
     }
 
@@ -406,6 +420,26 @@ struct SettingsView: View {
         return true
     }
 
+    private func askToMerge(_ offer: MergeOffer) {
+        if offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) {
+            mergeTitle = "Merge on your partner's phone"
+            mergeMessage = MergeOffer.partnersTurn
+        } else {
+            mergeOffer = offer
+        }
+    }
+
+    private func merge(_ offer: MergeOffer) {
+        do {
+            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            mergeTitle = "Merged"
+            mergeMessage = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
+        } catch {
+            mergeTitle = "Couldn't merge"
+            mergeMessage = error.localizedDescription
+        }
+    }
+
     private func presentShare() {
         preparingShare = true
         Task { await sharing.present(for: baby); preparingShare = false }
@@ -425,7 +459,7 @@ struct SettingsView: View {
             try Self.write(try Backup.csvData(baby: baby, in: context), for: baby, as: "csv")
         } then: { file in
             csvURL = file.url
-            backupMessage = "CSV ready: \(file.size). Photos remain in the JSON backup."
+            backupMessage = "CSV ready: \(file.size). Photos are only in the file you get from “Export everything to a file”."
         }
     }
 
@@ -465,6 +499,12 @@ struct SettingsView: View {
     }
 }
 
+extension ShareManager {
+    /// Whether somebody else has joined the log this phone shared.
+    func partnerIsOn(_ log: Baby) -> Bool {
+        participants(of: existingShare(for: log)).contains { !$0.isOwner && $0.accepted }
+    }
+}
 
 // MARK: Another baby
 
@@ -535,15 +575,15 @@ struct ShiftsView: View {
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
                 Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
-                    Label("Add a block", systemImage: "plus")
+                    Label("Add a shift", systemImage: "plus")
                 }
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("Blocks can cross midnight. Tap the phone icon on your own block so it follows your phone even if you rename yourself. Anything outside a block goes to both phones.")
+                Text("A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
             }
             Section {
-                Toggle("Tell me if my alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
+                Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
             } footer: {
                 Text("Today says so when it's your turn, or soon will be, and nothing would ring on this phone.")
             }
@@ -586,18 +626,20 @@ private struct ShiftBlockRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Who", text: $block.name)
-            // Two times and a button don't fit side by side once text is large.
+            // Two times and a button don't fit side by side once text is large,
+            // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {
-                from
-                to
-                myPhone
+                stacked
             } else {
-                HStack {
-                    from.labelsHidden()
-                    Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
-                    to.labelsHidden()
-                    Spacer()
-                    myPhone
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        from.labelsHidden()
+                        Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                        to.labelsHidden()
+                        Spacer(minLength: 0)
+                        myPhone
+                    }
+                    stacked
                 }
             }
             if isStandIn {
@@ -606,6 +648,14 @@ private struct ShiftBlockRow: View {
                     .foregroundStyle(MinaTheme.textSecondary)
                     .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
             }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            from
+            to
+            myPhone
         }
     }
 
@@ -652,7 +702,7 @@ extension Shifts {
     }
 
     /// Without the name in it, or it would change at every letter typed above it.
-    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this block. If it's your partner's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something."
+    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this shift. If it's your partner's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something."
 }
 
 
@@ -684,9 +734,9 @@ struct GoalsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Set my own targets", isOn: $useCustom)
+                Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: targets follow her age from the guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper targets follow your own plan; sleep guidance continues until her third birthday. Set custom targets with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: the numbers below, until you turn it off.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
