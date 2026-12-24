@@ -1,5 +1,6 @@
 import CoreData
 import SwiftUI
+import UIKit
 
 /// The sheets behind the Today buttons: a bottle, a nursing session or timer, a
 /// note, and the editor that any logged entry opens into. Each one builds an
@@ -86,6 +87,7 @@ struct BottleSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(MinaTheme.bottle)
                 .controlSize(.large)
+                .disabled(amount <= 0)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .background(MinaTheme.canvas)
@@ -94,6 +96,7 @@ struct BottleSheet: View {
             .navigationTitle("Bottle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .keyboardDoneButton()
         }
     }
 
@@ -298,35 +301,60 @@ struct NoteSheet: View {
 
 // MARK: Pieces
 
+/// A number typed on the decimal pad. The value follows every keystroke, so
+/// tapping Save with the pad still up saves what is on screen.
+struct NumberField: View {
+    let title: String
+    @Binding var value: Double
+    let maximum: Double
+    @State private var text = ""
+
+    var body: some View {
+        TextField(title, text: $text, prompt: Text("0"))
+            .keyboardType(.decimalPad)
+            .onAppear { text = EntryInput.text(value) }
+            .onChange(of: value) { _, new in
+                if (EntryInput.number(text) ?? 0) != new { text = EntryInput.text(new) }
+            }
+            .onChange(of: text) { old, new in
+                // Showing a value rounds it ("4.06" for 120 ml); only typing changes it.
+                guard new != EntryInput.text(value) else { return }
+                let typed = EntryInput.typed(new, replacing: old, maximum: maximum)
+                if typed.text != new { text = typed.text }
+                value = typed.value
+            }
+    }
+}
+
+extension View {
+    /// The decimal pad has no return key, so a sheet with a `NumberField` puts
+    /// one Done button above the keyboard.
+    func keyboardDoneButton() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                .fontWeight(.semibold)
+            }
+        }
+    }
+}
+
 /// The big number in the bottle sheet: type it on the number pad, or use the
 /// buttons either side to nudge it.
 struct AmountField: View {
     @Binding var value: Double
     let unit: VolumeUnit
-    @State private var text = ""
-    @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var bigNumber = 64.0
 
     var body: some View {
-        TextField("0", text: $text)
-            .keyboardType(.decimalPad)
+        NumberField(title: "Amount in \(unit.title.lowercased())", value: $value, maximum: unit.maximum)
             .multilineTextAlignment(.center)
             .font(.system(size: bigNumber, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.5)
             .foregroundStyle(MinaTheme.text)
-            .focused($focused)
-            .onAppear { text = VolumeUnit.trim(value) }
-            .onChange(of: value) { _, new in
-                if Double(text.replacingOccurrences(of: ",", with: ".")) != new { text = VolumeUnit.trim(new) }
-            }
-            .onChange(of: text) { _, new in
-                if let parsed = Double(new.replacingOccurrences(of: ",", with: ".")) { value = min(unit.maximum, max(0, parsed)) }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { focused = false }.fontWeight(.semibold)
-                }
-            }
     }
 }
 
@@ -417,11 +445,10 @@ struct EntryEditor: View {
                 case .bottle:
                     Section("Amount") {
                         HStack {
-                            TextField("Amount", value: $amountDisplay, format: .number)
-                                .keyboardType(.decimalPad)
+                            NumberField(title: "Amount in \(unit.title.lowercased())", value: $amountDisplay, maximum: unit.maximum)
                                 .font(.mina(.title2, weight: .semibold))
-                            Text(unit.symbol).foregroundStyle(MinaTheme.textMuted)
-                            Stepper("", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
+                            Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                            Stepper("Amount", value: $amountDisplay, in: 0...unit.maximum, step: unit.step).labelsHidden()
                         }
                         HStack(spacing: 8) {
                             ForEach(unit.quickPicks, id: \.self) { pick in
@@ -523,8 +550,12 @@ struct EntryEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.fontWeight(.semibold)
+                        .disabled(draft.kind == .bottle && amountDisplay <= 0 && draft.amountML > 0)
+                }
             }
+            .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     do { try Logbook.shared.delete(entry, in: context); dismiss() } catch { self.error = error.localizedDescription }

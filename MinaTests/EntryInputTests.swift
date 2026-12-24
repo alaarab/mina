@@ -9,6 +9,41 @@ import XCTest
 final class EntryInputTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    // MARK: Numbers
+
+    func testReadsTheDecimalPadOfAnyRegion() {
+        XCTAssertEqual(EntryInput.number("4.5"), 4.5)
+        XCTAssertEqual(EntryInput.number("4,5"), 4.5)
+        XCTAssertEqual(EntryInput.number("٤٫٥"), 4.5)
+        XCTAssertEqual(EntryInput.number("१२०"), 120)
+        XCTAssertEqual(EntryInput.number(" 120 "), 120)
+        XCTAssertEqual(EntryInput.number(".5"), 0.5)
+        XCTAssertEqual(EntryInput.number("4."), 4)
+        XCTAssertEqual(EntryInput.number("."), 0)
+        for text in ["", "4..5", "1,000.5", "-4", "4 oz"] { XCTAssertNil(EntryInput.number(text), text) }
+    }
+
+    func testClearingTheFieldIsZeroNotTheOldAmount() {
+        let typed = EntryInput.typed("", replacing: "4", maximum: 20)
+        XCTAssertEqual(typed.text, "")
+        XCTAssertEqual(typed.value, 0)
+        XCTAssertEqual(EntryInput.text(0), "")
+    }
+
+    func testTypingKeepsWhatWasTypedAndStopsAtTheMaximum() {
+        func check(_ text: String, _ old: String, _ expected: String, _ value: Double, line: UInt = #line) {
+            let typed = EntryInput.typed(text, replacing: old, maximum: 20)
+            XCTAssertEqual(typed.text, expected, line: line)
+            XCTAssertEqual(typed.value, value, line: line)
+        }
+        check("4.", "4", "4.", 4)
+        check("4,5", "4,", "4,5", 4.5)
+        check("4.5.", "4.5", "4.5", 4.5)
+        check("45", "4", "20", 20)
+        check("200", "20", "20", 20)
+        check("4x", "junk", "", 0)
+    }
+
     // MARK: Times
 
     func testAFinishedSessionCountsBackFromNow() {
