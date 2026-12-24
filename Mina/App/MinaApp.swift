@@ -30,7 +30,12 @@ struct MinaApp: App {
         Logbook.feedLogged = { baby, context in
             let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
             let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-            if Shifts.thisPhoneIsOn(for: baby) {
+            let on = Shifts.thisPhoneIsOn(for: baby)
+            // Today keeps this current while it's on screen. A feed from Siri, a
+            // widget or the other phone can land with no screen up, and the old
+            // reminder would still ring for a feed that already happened.
+            Reminders.scheduleFeed(on ? prediction : nil, babyName: baby.displayName)
+            if on {
                 FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName)
             } else {
                 FeedAlarm.cancel()
