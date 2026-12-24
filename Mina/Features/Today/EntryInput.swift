@@ -123,16 +123,14 @@ extension EntryDraft {
         }
         if let end = result.endedAt { result.endedAt = max(end, result.startedAt) }
 
-        // A running timer keeps its side log in the label, and may have switched
-        // or been stopped since.
-        let corrected = side != opened.side
-        if kind == .nursing, opened.endedAt == nil, corrected || startedAt != opened.startedAt {
-            if now.endedAt == nil {
-                if now.side == .both { result.side = .both }
-                result.label = EntryInput.sideLog(now.label, start: result.startedAt, side: corrected ? side?.rawValue : nil)
-            } else {
-                result.label = "" // The split no longer describes the session.
-            }
+        // A timer keeps its side log in the label while it runs, and may have
+        // switched, stopped or been set running again since.
+        let corrected = side != opened.side, isEdited = corrected || startedAt != opened.startedAt
+        if kind == .nursing, now.endedAt == nil, result.endedAt == nil, isEdited {
+            if now.side == .both { result.side = .both }
+            result.label = EntryInput.sideLog(now.label, start: result.startedAt, side: corrected && side != .both ? side?.rawValue : nil)
+        } else if kind == .nursing, now.endedAt == nil && result.endedAt != nil || opened.endedAt == nil && now.endedAt != nil && isEdited {
+            result.label = "" // The log, or the split, no longer describes the session.
         }
         return result
     }

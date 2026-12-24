@@ -196,8 +196,11 @@ extension Logbook {
     func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let current = EntryDraft(entry: entry), opened = opened ?? current
+        // The editor names an end for any session it shows as over. If the
+        // partner has set that one running again, only a new length stops it.
+        let end = opened.endedAt == nil ? end : nil
         var draft = edited.changes(since: opened, on: current)
-        if let end, draft.kind == .nursing, opened.endedAt == nil, current.endedAt != nil {
+        if let end, draft.kind == .nursing, current.endedAt != nil {
             // Both phones stopped it. This end is the one being saved, and the
             // split was for the other.
             draft.endedAt = max(end, draft.startedAt)
