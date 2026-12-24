@@ -190,6 +190,20 @@ final class NanitSyncTests: XCTestCase {
         await link(camera())
         XCTAssertEqual(naps(ada).map(\.endedAt), [ago(10)])
     }
+
+    // MARK: A changed answer
+
+    /// Milliseconds in place of seconds: naps in the year 58,000.
+    func testANapThatHasNotHappenedYetIsNotLogged() async throws {
+        let start = ago(60).timeIntervalSince1970 * 1000
+        says([(1, "ASLEEP", Date(timeIntervalSince1970: start)), (2, "AWAKE", Date(timeIntervalSince1970: start + 3_000_000))])
+        await link(camera())
+        XCTAssertEqual(naps(ada), [])
+        says([(3, "ASLEEP", ago(30)), (4, "AWAKE", now.addingTimeInterval(86_400))])
+        await camera().sync()
+        XCTAssertEqual(naps(ada).map(\.startedAt), [ago(30)])
+        XCTAssertNil(naps(ada).first?.endedAt)
+    }
 }
 
 // MARK: - Made-up answers

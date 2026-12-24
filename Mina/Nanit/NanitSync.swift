@@ -142,7 +142,10 @@ final class NanitSync: ObservableObject {
             let messages = try await client.messages(babyUID: baby.uid, limit: 100, token: token)
             guard link == links else { return }
             record(types: messages.map(\.type))
-            try apply(NanitEventMapper.sleepEvents(from: messages))
+            // Should Nanit start to send milliseconds, tonight would be in the year
+            // 58,000. A few minutes are only two clocks that differ.
+            let past = messages.filter { $0.time <= .now.addingTimeInterval(5 * 60) }
+            try apply(NanitEventMapper.sleepEvents(from: past))
             lastSync = .now
             Prefs.defaults.set(lastSync, forKey: Self.lastSyncKey)
             lastError = nil
