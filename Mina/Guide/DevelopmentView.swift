@@ -130,7 +130,7 @@ struct DevelopmentView: View {
                     let entry = done[label]
                     MilestoneRow(title: item.prefix(1).uppercased() + item.dropFirst(), entry: entry) {
                         if let entry { editing = entry; return }
-                        do { try Logbook.shared.toggleMilestone(label, for: baby, in: context) } catch { self.error = error.localizedDescription }
+                        do { try Logbook.shared.tickMilestone(label, for: baby, in: context) } catch { self.error = error.localizedDescription }
                     }
                 }
             }
