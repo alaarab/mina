@@ -24,23 +24,23 @@ final class EntryInputTests: XCTestCase {
     }
 
     func testClearingTheFieldIsZeroNotTheOldAmount() {
-        let typed = EntryInput.typed("", replacing: "4", maximum: 20)
+        let typed = EntryInput.typed("", replacing: "4")
         XCTAssertEqual(typed.text, "")
         XCTAssertEqual(typed.value, 0)
         XCTAssertEqual(EntryInput.text(0), "")
     }
 
-    func testTypingKeepsWhatWasTypedAndStopsAtTheMaximum() {
+    func testTypingKeepsWhatWasTypedAlsoPastTheLimit() {
         func check(_ text: String, _ old: String, _ expected: String, _ value: Double, line: UInt = #line) {
-            let typed = EntryInput.typed(text, replacing: old, maximum: 20)
+            let typed = EntryInput.typed(text, replacing: old)
             XCTAssertEqual(typed.text, expected, line: line)
             XCTAssertEqual(typed.value, value, line: line)
         }
         check("4.", "4", "4.", 4)
         check("4,5", "4,", "4,5", 4.5)
         check("4.5.", "4.5", "4.5", 4.5)
-        check("45", "4", "20", 20)
-        check("200", "20", "20", 20)
+        check("45", "4", "45", 45)
+        check("200", "20", "200", 200)
         check("4x", "junk", "", 0)
     }
 

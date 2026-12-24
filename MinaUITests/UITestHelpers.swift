@@ -15,6 +15,28 @@ extension XCTestCase {
         XCTFail("never reached \(element); its middle was at \(seen) on a screen \(Int(app.frame.height)) tall", file: file, line: line)
     }
 
+    /// Taps, and waits for what the tap is for.
+    ///
+    /// Once in every run, some two minutes after the simulator starts, it stalls
+    /// for up to a minute: finding a button takes 10 to 28 seconds, not 0.1. A
+    /// tap that falls into that gets lost, or arrives as a long press. Only one
+    /// that took this long is made again. Otherwise a single tap has to do.
+    func tap(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line, until isDone: () -> Bool) {
+        for attempt in 1...2 {
+            let started = Date.now
+            element.tap()
+            let took = Date.now.timeIntervalSince(started)
+            let giveUp = Date.now.addingTimeInterval(30)
+            repeat {
+                if isDone() { return }
+                RunLoop.current.run(until: .now.addingTimeInterval(0.5))
+            } while Date.now < giveUp
+            print("A tap that took \(took) seconds did nothing. On screen:\n\(app.debugDescription)")
+            guard took > 5, attempt == 1, element.exists, element.isHittable else { break }
+        }
+        XCTFail("tapped \(element), and nothing came of it", file: file, line: line)
+    }
+
     func keep(_ screenshot: XCUIScreenshot, _ name: String) {
         let image = XCTAttachment(screenshot: screenshot)
         image.name = name

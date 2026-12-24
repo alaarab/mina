@@ -15,16 +15,12 @@ final class FirstMinutesUITests: XCTestCase {
         let start = app.buttons["Start Ada's log"]
         scroll(to: start, in: app)
         keep(app.screenshot(), "Setup, with a name")
-        start.tap()
-
-        XCTAssertTrue(app.navigationBars["Ada"].waitForExistence(timeout: 15))
+        tap(start, in: app) { app.navigationBars["Ada"].exists }
         XCTAssertTrue(app.staticTexts["Nothing logged yet"].waitForExistence(timeout: 15))
         let bottle = app.buttons["quick-log-bottle"]
         scroll(to: bottle, in: app)
-        bottle.tap()
-
         let amount = app.buttons["3 ounces"]
-        XCTAssertTrue(amount.waitForExistence(timeout: 15))
+        tap(bottle, in: app) { amount.exists }
         amount.tap()
         app.buttons["Save bottle"].tap()
 
@@ -33,7 +29,6 @@ final class FirstMinutesUITests: XCTestCase {
         scroll(to: row, in: app)
         XCTAssertFalse(app.staticTexts["Nothing logged yet"].exists)
         keep(app.screenshot(), "Today, with the first bottle")
-        row.tap()
-        XCTAssertTrue(app.navigationBars["Edit bottle"].waitForExistence(timeout: 15))
+        tap(row, in: app) { app.navigationBars["Edit bottle"].exists }
     }
 }
