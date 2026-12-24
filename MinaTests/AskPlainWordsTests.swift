@@ -50,16 +50,30 @@ final class AskPlainWordsTests: XCTestCase {
 
     // MARK: Nothing in the Guide about it
 
+    private func above(_ question: String) -> (emergencies: [String], lines: [String]) {
+        let emergencies = AskEmergencies.topics(for: question)
+        return (emergencies.map(\.id), AskSafety.aboveTheAnswer(to: question, stage: newborn, emergencies: emergencies))
+    }
+
     /// The Guide has no line for these, so a phone without the model shows the
     /// whole list and who to call. One with it showed the answer and nothing else.
     func testABabyWhoMayBeHurtOrIllAlwaysGetsWhoToCallAboveTheModelsAnswer() {
-        for question in ["she had a seizure", "she fell off the bed", "I dropped her", "she swallowed a coin", "she has a rash on her tummy", "her soft spot is sunken", "she looks pale",
-                         "she's not herself", "something is wrong with her", "I gave her too much Tylenol", "I gave her a double dose"] {
-            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [AskSafety.ifWorried], question)
+        for question in ["she has a rash on her tummy", "her soft spot is sunken", "she looks pale", "she's not herself", "something is wrong with her",
+                         "her eyes rolled back", "she's having a fit", "she got bleach in her eye", "her cord stump fell off",
+                         "she went underwater in the tub", "she banged her chin", "a pea is stuck in her nose", "she's acting weird"] {
+            XCTAssertEqual(above(question).lines, [AskSafety.ifWorried], question)
+            XCTAssertEqual(above(question).emergencies, [], question)
         }
-        XCTAssertEqual(AskSafety.aboveTheAnswer(to: "She has a fever", stage: newborn), AskSafety.help(for: "She has a fever", stage: newborn), "the Guide's own words when it has some")
+        // These have lines of their own under Emergencies, so not the general sentence.
+        for (question, topic) in [("she had a seizure", "seizure"), ("she fell off the bed", "head"), ("I dropped her", "head"), ("she swallowed a coin", "swallowed"),
+                                  ("I gave her too much Tylenol", "poison"), ("I gave her a double dose", "poison")] {
+            XCTAssertEqual(above(question).emergencies, [topic], question)
+            XCTAssertEqual(above(question).lines, [], question)
+        }
+        XCTAssertEqual(above("She has a fever").lines, AskSafety.help(for: "She has a fever", stage: newborn), "the Guide's own words when it has some")
         for question in ["How is her sleep trending?", "Is she eating enough for her age?", "when did she last have Tylenol", "how much did she sleep yesterday"] {
-            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [], question)
+            XCTAssertEqual(above(question).lines, [], question)
+            XCTAssertEqual(above(question).emergencies, [], question)
         }
     }
 }
