@@ -268,7 +268,8 @@ backend.
 The app's name is the trigger, and "my baby", "the baby" and "our baby" work as
 alternates, so it reads naturally whatever the child is called. Replies use the
 baby's real name. With more than one baby, phrases log to the selected baby; say
-"log a bottle for Olivia" to name one, or Siri asks "Which baby?"
+"log a bottle for Olivia in Mina" to name one, or Siri asks "Which baby?" A phrase
+needs the app's name in it: without "in Mina", Siri doesn't know it is meant for the app.
 
 Phrases:
 
