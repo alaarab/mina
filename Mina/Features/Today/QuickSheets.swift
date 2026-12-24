@@ -431,6 +431,8 @@ struct EntryEditor: View {
     @State private var error: String?
     @State private var preparingPhoto = false
     @State private var saved = 0
+    @State private var growth: GrowthInput
+    @State private var temperature: Double
     @State private var stashAdding: Bool
     @State private var solidFood: String
     @State private var solidAllergens: Set<String>
@@ -456,6 +458,8 @@ struct EntryEditor: View {
         _original = State(initialValue: (side: draft.side, minutes: minutes, length: length, running: running))
         _ongoing = State(initialValue: running)
         _endedAt = State(initialValue: draft.endedAt ?? .now)
+        _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
+        _temperature = State(initialValue: EntryInput.reading(celsius: draft.temperatureC, imperial: Prefs.bodyUnit.isImperial))
         _stashAdding = State(initialValue: draft.amountML >= 0)
         let solid = SolidMetadata.decode(draft.label)
         _solidFood = State(initialValue: solid.food)
@@ -555,14 +559,9 @@ struct EntryEditor: View {
                 case .medicine:
                     Section("Medicine") { TextField("Name and dose", text: $draft.label) }
                 case .growth:
-                    Section("Growth") {
-                        Text(entry.title(unit: unit)).foregroundStyle(MinaTheme.textSecondary)
-                        Text("Delete and re-add to change the measurements.").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
-                    }
+                    GrowthFields(growth: $growth)
                 case .temperature:
-                    Section("Temperature") {
-                        Text(entry.title(unit: unit)).foregroundStyle(MinaTheme.textSecondary)
-                    }
+                    TemperatureFields(temperature: $temperature, unit: growth.unit)
                 case .milestone:
                     Section("Milestone") { TextField("What she did", text: $draft.label) }
                 case .vaccine, .checkup:
@@ -588,7 +587,7 @@ struct EntryEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(preparingPhoto || (draft.kind == .bottle && amountDisplay <= 0 && draft.amountML > 0))
+                        .disabled(preparingPhoto || !hasValue)
                 }
             }
             .keyboardDoneButton()
@@ -628,6 +627,21 @@ struct EntryEditor: View {
 
     // MARK: Actions
 
+    /// Whether the edit still says something. An entry that arrived without its
+    /// amount (an old import) can keep going without one.
+    private var hasValue: Bool {
+        switch draft.kind {
+        case .bottle: return amountDisplay > 0 || draft.amountML <= 0
+        case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
+        case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
+        default: return true
+        }
+    }
+
+    private var temperatureChanged: Bool {
+        EntryInput.tenths(temperature) != EntryInput.reading(celsius: draft.temperatureC, imperial: growth.unit.isImperial)
+    }
+
     private func save() {
         guard entry.managedObjectContext != nil else {
             error = "This entry was deleted on another phone."
@@ -654,7 +668,13 @@ struct EntryEditor: View {
         case .sleep:
             if ongoing { final.endedAt = original.running ? entry.endedAt : nil }
             else { final.endedAt = min(max(endedAt, start), latest) }
-        case .diaper, .note, .growth, .medicine, .bath, .temperature, .milestone, .vaccine, .checkup: break
+        case .growth:
+            final.weightGrams = growth.grams
+            final.lengthCM = growth.lengthCM
+            final.headCM = growth.headCM
+        case .temperature:
+            if temperatureChanged { final.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: growth.unit) }
+        case .diaper, .note, .medicine, .bath, .milestone, .vaccine, .checkup: break
         }
         Logbook.shared.apply(final, to: entry)
         do {

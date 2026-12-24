@@ -56,11 +56,52 @@ final class EntryInputTests: XCTestCase {
         XCTAssertTrue(EntryInput.isFever(fahrenheit, imperial: true))
         XCTAssertEqual(EntryInput.tenths(fahrenheit), 100.4)
 
+        let saved = Measure.celsius(fromDisplay: EntryInput.tenths(fahrenheit), unit: .imperial)
+        XCTAssertEqual(EntryInput.reading(celsius: saved, imperial: true), 100.4, "opens in the editor as it was read")
+        XCTAssertEqual(EntryInput.reading(celsius: 0, imperial: true), 0)
+
         XCTAssertTrue(EntryInput.isFever(38, imperial: false))
         XCTAssertFalse(EntryInput.isFever(37.9, imperial: false))
         var celsius = 39.0
         for _ in 1...10 { celsius -= 0.1 }
         XCTAssertTrue(EntryInput.isFever(celsius, imperial: false))
+    }
+
+    // MARK: Growth
+
+    func testCorrectingOneMeasurementLeavesTheOthersExact() {
+        var growth = GrowthInput(grams: 3290, lengthCM: 50.2, headCM: 34.1, unit: .imperial)
+        XCTAssertEqual(growth.fields.pounds, 7)
+        XCTAssertEqual(growth.fields.ounces, 4.1)
+        XCTAssertEqual(growth.fields.length, 19.75)
+        XCTAssertEqual(growth.grams, 3290, "shown rounded, kept exact")
+
+        growth.fields.length = 20
+        XCTAssertEqual(growth.lengthCM, 50.8, accuracy: 0.001)
+        XCTAssertEqual(growth.grams, 3290)
+        XCTAssertEqual(growth.headCM, 34.1)
+
+        growth.fields.pounds = 8
+        growth.fields.ounces = 0
+        XCTAssertEqual(growth.grams, 128 * Measure.gramsPerOunce, accuracy: 0.001)
+    }
+
+    func testPoundsRollOverInsteadOfShowingSixteenOunces() {
+        let growth = GrowthInput(grams: 3628, unit: .imperial)
+        XCTAssertEqual(growth.fields.pounds, 8)
+        XCTAssertEqual(growth.fields.ounces, 0)
+    }
+
+    func testMetricGrowthAndEmptiness() {
+        var growth = GrowthInput(unit: .metric)
+        XCTAssertTrue(growth.isEmpty)
+        growth.fields.kilograms = 3.55
+        XCTAssertEqual(growth.grams, 3550, accuracy: 0.001)
+        XCTAssertFalse(growth.isEmpty)
+        growth.fields.kilograms = 0
+        growth.fields.head = 34
+        XCTAssertFalse(growth.isEmpty)
+        XCTAssertEqual(growth.headCM, 34)
     }
 
     // MARK: Times

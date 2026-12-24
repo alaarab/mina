@@ -42,6 +42,11 @@ enum EntryInput {
     /// up to "100.4" is really 100.3999….
     static func tenths(_ value: Double) -> Double { (value * 10).rounded() / 10 }
 
+    /// A stored temperature the way a thermometer showed it; zero when there is none.
+    static func reading(celsius: Double, imperial: Bool) -> Double {
+        celsius > 0 ? tenths(imperial ? celsius * 9 / 5 + 32 : celsius) : 0
+    }
+
     /// Whether the reading on screen is at the guide's line for a call to the
     /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
     static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
@@ -66,4 +71,54 @@ enum EntryInput {
         segments[0] = "\(side ?? String(first)):\(Int(start.timeIntervalSince1970))"
         return segments.joined(separator: "|")
     }
+}
+
+/// Weight, length and head in the family's units, as the fields show them. A
+/// measurement nobody touched gives back exactly what was stored, so opening an
+/// entry to fix one never rounds the others.
+struct GrowthInput: Equatable {
+    struct Fields: Equatable {
+        var pounds = 0.0
+        var ounces = 0.0
+        var kilograms = 0.0
+        var length = 0.0
+        var head = 0.0
+    }
+
+    let unit: BodyUnit
+    var fields: Fields
+    private let shown: Fields
+    private let stored: (grams: Double, length: Double, head: Double)
+
+    init(grams: Double = 0, lengthCM: Double = 0, headCM: Double = 0, unit: BodyUnit) {
+        var fields = Fields()
+        if unit.isImperial {
+            // Round before splitting, or 15.96 oz would show as "7 lb 16 oz".
+            let ounces = EntryInput.tenths(grams / Measure.gramsPerOunce)
+            fields.pounds = (ounces / 16).rounded(.down)
+            fields.ounces = EntryInput.tenths(ounces - fields.pounds * 16)
+            fields.length = (lengthCM / Measure.cmPerInch * 4).rounded() / 4
+            fields.head = (headCM / Measure.cmPerInch * 4).rounded() / 4
+        } else {
+            fields.kilograms = (grams / 10).rounded() / 100
+            fields.length = EntryInput.tenths(lengthCM)
+            fields.head = EntryInput.tenths(headCM)
+        }
+        self.unit = unit
+        self.fields = fields
+        shown = fields
+        stored = (grams, lengthCM, headCM)
+    }
+
+    var grams: Double {
+        if fields.pounds == shown.pounds, fields.ounces == shown.ounces, fields.kilograms == shown.kilograms { return stored.grams }
+        return unit.isImperial ? (fields.pounds * 16 + fields.ounces) * Measure.gramsPerOunce : fields.kilograms * 1000
+    }
+    var lengthCM: Double { fields.length == shown.length ? stored.length : Measure.cm(fromDisplay: fields.length, unit: unit) }
+    var headCM: Double { fields.head == shown.head ? stored.head : Measure.cm(fromDisplay: fields.head, unit: unit) }
+
+    /// Nothing measured: not an entry yet.
+    var isEmpty: Bool { grams <= 0 && lengthCM <= 0 && headCM <= 0 }
+
+    static func == (a: GrowthInput, b: GrowthInput) -> Bool { a.unit == b.unit && a.fields == b.fields && a.stored == b.stored }
 }
