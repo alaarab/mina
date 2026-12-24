@@ -63,6 +63,9 @@ struct DuplicateChanged: LocalizedError {
 extension Logbook {
     /// Keeps the entry logged first, adds what only the second one says, and
     /// deletes the second, all in one save.
+    ///
+    /// Known and left: if the partner deletes the first by hand before the two
+    /// phones have heard from each other, both are gone.
     func keepFirst(of pair: LikelyDuplicate, in context: NSManagedObjectContext) throws -> KeptEntry {
         let first = pair.first, second = pair.second
         // The partner may have deleted theirs while the question was open, and

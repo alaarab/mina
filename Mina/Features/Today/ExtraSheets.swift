@@ -127,7 +127,7 @@ struct ExtraSheet: View {
         switch kind {
         case .solid: return !food.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .medicine: return !medicine.trimmingCharacters(in: .whitespaces).isEmpty
-        case .growth: return !growth.isEmpty
+        case .growth: return !growth.isEmpty && growth.problem == nil
         case .stash: return amount > 0
         case .temperature: return TemperatureFields.range(bodyUnit).contains(EntryInput.tenths(temperature))
         default: return true
@@ -205,6 +205,8 @@ struct MeasureRow: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
+    /// The most that can be typed, where that isn't the top of the range.
+    var longest: Double?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -220,7 +222,7 @@ struct MeasureRow: View {
 
     @ViewBuilder
     private var input: some View {
-        NumberField(title: "\(title) in \(unitName)", value: $value, maximum: range.upperBound)
+        NumberField(title: "\(title) in \(unitName)", value: $value, maximum: longest ?? range.upperBound)
             .font(.mina(.title3, weight: .semibold))
             .multilineTextAlignment(.trailing)
         Text(symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
@@ -251,7 +253,10 @@ struct GrowthFields: View {
                 MeasureRow(title: "Pounds", symbol: "lb", unitName: "pounds", value: $growth.fields.pounds, range: 0...60, step: 1)
                 MeasureRow(title: "Ounces", symbol: "oz", unitName: "ounces", value: $growth.fields.ounces, range: 0...15.9, step: 0.5)
             } else {
-                MeasureRow(title: "Weight", symbol: "kg", unitName: "kilograms", value: $growth.fields.kilograms, range: 0...30, step: 0.05)
+                MeasureRow(title: "Weight", symbol: "kg", unitName: "kilograms", value: $growth.fields.kilograms, range: 0...GrowthInput.mostKilograms, step: 0.05, longest: EntryInput.anyMeasurement)
+                if let problem = growth.problem {
+                    Text(problem).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                }
             }
         }
         Section("Length and head") {
@@ -271,13 +276,16 @@ struct TemperatureFields: View {
     @Binding var temperature: Double
     let unit: BodyUnit
 
-    static func range(_ unit: BodyUnit) -> ClosedRange<Double> { unit.isImperial ? 90...110 : 32...43 }
+    static func range(_ unit: BodyUnit) -> ClosedRange<Double> { EntryInput.temperatures(imperial: unit.isImperial) }
 
     var body: some View {
         Section("Temperature") {
             MeasureRow(title: "Reading", symbol: unit.isImperial ? "°F" : "°C", unitName: unit.isImperial ? "degrees Fahrenheit" : "degrees Celsius",
-                       value: $temperature, range: Self.range(unit), step: 0.1)
-            if EntryInput.isFever(temperature, imperial: unit.isImperial) {
+                       value: $temperature, range: Self.range(unit), step: 0.1, longest: EntryInput.anyMeasurement)
+            if let problem = EntryInput.temperatureProblem(temperature, imperial: unit.isImperial) {
+                Text(problem).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
+            if EntryInput.isFever(typed: temperature) {
                 Label("100.4 °F / 38 °C or higher under 3 months old is a call to the doctor, day or night.", systemImage: "phone.fill")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             }

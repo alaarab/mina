@@ -113,6 +113,27 @@ final class MergeRaceTests: XCTestCase {
         } catch {}
     }
 
+    // MARK: Shifts
+
+    /// Gone with the old log, both phones rang all night again.
+    func testShiftsComeAlongUnlessTheSharedLogHasSome() throws {
+        let night = [ShiftBlock(name: "Ala", deviceID: "ALA", startMinute: 1260, endMinute: 120), ShiftBlock(name: "Kiley", deviceID: "KILEY", startMinute: 120, endMinute: 420)]
+        let theirs = [ShiftBlock(name: "Kiley", deviceID: "KILEY", startMinute: 0, endMinute: 360)]
+        for (inShared, expected) in [([], night), (theirs, theirs)] {
+            local = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
+            try Shifts.save(night, to: local, in: context)
+            try Shifts.save(inShared, to: shared, in: context)
+            try logbook.merge(local, into: shared, in: context)
+            XCTAssertEqual(Shifts.blocks(for: shared), expected)
+        }
+        // A newer version's, which this one can't read, are still somebody's.
+        local = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
+        try Shifts.save(night, to: local, in: context)
+        shared.shiftsJSON = #"{"version":2}"#
+        try logbook.merge(local, into: shared, in: context)
+        XCTAssertEqual(shared.shiftsJSON, #"{"version":2}"#)
+    }
+
     // MARK: Timers
 
     /// 1.1.1 takes any open nap for one going on now, and its "Woke up" would

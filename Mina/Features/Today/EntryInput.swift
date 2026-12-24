@@ -53,6 +53,28 @@ enum EntryInput {
         tenths(displayed) >= (imperial ? 100.4 : 38)
     }
 
+    /// What a thermometer can show for a baby. No reading is on both scales.
+    static func temperatures(imperial: Bool) -> ClosedRange<Double> { imperial ? 90...110 : 32...43 }
+
+    /// Room for whatever is typed. Cut off at the top of the scale, 98.6 typed
+    /// into a Mina set to °C became 43 °C, and 3250 g became 30 kg. Both could
+    /// be saved.
+    static let anyMeasurement = 99_999.0
+
+    /// Whether what was typed is a fever on the scale it was read from. 38.5
+    /// typed into a Mina set to °F is one as well.
+    static func isFever(typed displayed: Double) -> Bool {
+        [true, false].contains { temperatures(imperial: $0).contains(tenths(displayed)) && isFever(displayed, imperial: $0) }
+    }
+
+    /// Why Save is off, once it is clear that this can't become a reading.
+    static func temperatureProblem(_ displayed: Double, imperial: Bool) -> String? {
+        if temperatures(imperial: !imperial).contains(tenths(displayed)) {
+            return "That looks like \(imperial ? "°C" : "°F"), and Mina is set to \(imperial ? "°F" : "°C"). Change it in Settings, under Units, then log it again."
+        }
+        return tenths(displayed) > temperatures(imperial: imperial).upperBound ? "That is too high. Is the decimal point missing?" : nil
+    }
+
     // MARK: Times
 
     /// When a session of this length started, given that it is already over.
@@ -184,6 +206,15 @@ struct GrowthInput: Equatable {
     }
     var lengthCM: Double { fields.length == shown.length ? stored.length : Measure.cm(fromDisplay: fields.length, unit: unit) }
     var headCM: Double { fields.head == shown.head ? stored.head : Measure.cm(fromDisplay: fields.head, unit: unit) }
+
+    static let mostKilograms = 30.0
+
+    /// Why Save is off for a weight typed in grams, as birth weights are given.
+    var problem: String? {
+        guard !unit.isImperial, fields.kilograms > Self.mostKilograms else { return nil }
+        return fields.kilograms < 300 ? "That is too high. Is the decimal point missing?"
+            : "That looks like grams. In kilograms it is \(VolumeUnit.trim(fields.kilograms / 1000))."
+    }
 
     /// Nothing measured: not an entry yet.
     var isEmpty: Bool { grams <= 0 && lengthCM <= 0 && headCM <= 0 }
