@@ -73,6 +73,10 @@ final class ShareManager: ObservableObject {
     /// so this reads the persistence controller from its own static rather than
     /// through the main-actor-isolated `persistence` property.
     nonisolated func accept(_ metadata: CKShare.Metadata) {
+        guard metadata.participantRole != .owner else {
+            Task { @MainActor in self.error = Invite.ownWords }
+            return
+        }
         let persistence = PersistenceController.shared
         if persistence.sharedStore == nil { persistence.openMissingStores() }
         guard let store = persistence.sharedStore else {

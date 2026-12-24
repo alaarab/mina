@@ -60,6 +60,11 @@ final class LogTakenAwayTests: XCTestCase {
         XCTAssertFalse(Prefs.defaults.bool(forKey: Invite.waitingKey))
     }
 
+    func testAnOwnInviteIsNoSharingProblem() {
+        XCTAssertEqual(RootAlert.sharing(Invite.ownWords).title(hasLog: true), "This is your own invite")
+        XCTAssertEqual(RootAlert.sharing("Offline").title(hasLog: true), "Sharing problem")
+    }
+
     func testItComesBeforeTheOtherQuestions() {
         XCTAssertEqual(RootAlert.next(sharingError: nil, mergeError: nil, mergeResult: "3 entries", offer: nil, gone: "Gone"), .gone("Gone"))
         XCTAssertEqual(RootAlert.next(sharingError: "Offline", mergeError: nil, mergeResult: nil, offer: nil, gone: "Gone"), .sharing("Offline"))

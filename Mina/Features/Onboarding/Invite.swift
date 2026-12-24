@@ -17,6 +17,10 @@ enum Invite {
         defaults.set(now.timeIntervalSince1970, forKey: openedKey)
     }
 
+    /// The parent who sent it tapped it to see, or both phones use one Apple
+    /// Account. iCloud turns that down with words nobody at home could use.
+    static let ownWords = "This invite came from the Apple Account this phone uses, so there is nothing to join: the log is already here, or comes by itself from iCloud in a few minutes.\n\nIt's for your partner's phone, signed in to their own Apple Account."
+
     /// iOS hands an invite over once, so it has to be opened again.
     static func failed(in defaults: UserDefaults = Prefs.defaults) {
         defaults.removeObject(forKey: openedKey)

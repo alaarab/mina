@@ -60,6 +60,7 @@ enum RootAlert: Equatable {
 
     func title(hasLog: Bool) -> String {
         switch self {
+        case .sharing(Invite.ownWords): return "This is your own invite"
         case .sharing: return hasLog ? "Sharing problem" : "Couldn't open the shared log"
         case .gone: return "No longer on this phone"
         case .backup: return "Your backup"
