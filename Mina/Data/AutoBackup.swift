@@ -39,6 +39,9 @@ struct AutoBackup {
     /// Pictures past their limit are left out; the entries never are.
     static let copyLimit = 50_000_000
     static let pictureLimit = 150_000_000
+    /// How much of the pictures is in memory at once while they are put back.
+    /// All of them are more than iOS lets Mina hold on an older phone.
+    var batch = 10_000_000
 
     /// What a copy has to leave free on the phone, in bytes: a feed that can't
     /// be saved is worse than a day without a copy. The log needs a few
@@ -105,7 +108,7 @@ struct AutoBackup {
 
     private static var observer: NSObjectProtocol?
     private static let jobs = SerialTasks()
-    private static let awake = BackgroundTime("Making the automatic backup")
+    private static let awake = BackgroundTime("Making or reading an automatic backup")
     @MainActor private static var openings = 0
 
     static func start() {
@@ -141,9 +144,44 @@ struct AutoBackup {
         let context = persistence.newBackgroundContext()
         await context.perform {
             for baby in ownLogs((try? context.fetch(Baby.request())) ?? [], isShared: persistence.isShared) {
-                do { try AutoBackup().save(baby, in: context) } catch { NSLog("automatic backup: \(error)") }
+                AutoBackup().trySaving(baby, in: context)
             }
         }
+    }
+
+    /// The logs without a copy since a try that didn't work, by id, and since when.
+    static let failingKey = "autoBackup.failingSince"
+
+    /// `save`, with a note of whether it worked for the Backups screen. The note
+    /// is made first and taken back after, so it also stays when Mina is ended
+    /// halfway through.
+    func trySaving(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) {
+        guard let babyID = baby.id, !hasCopy(of: babyID, from: now) else { return }
+        let id = babyID.uuidString
+        func note(_ date: Date?) {
+            var failing = Prefs.defaults.dictionary(forKey: Self.failingKey) ?? [:]
+            failing[id] = date
+            Prefs.defaults.set(failing, forKey: Self.failingKey)
+        }
+        if since(id) == nil { note(now) }
+        do {
+            try save(baby, in: context, now: now)
+            note(nil)
+        } catch { NSLog("automatic backup: \(error)") }
+    }
+
+    private func since(_ id: String) -> Date? { Prefs.defaults.dictionary(forKey: Self.failingKey)?[id] as? Date }
+
+    /// Since when making a copy hasn't worked. Nil for the first day: the phone
+    /// was locked halfway, or it is being made right now, and tomorrow it's fine.
+    func failingSince(_ babyID: UUID, now: Date = .now) -> Date? {
+        guard let since = since(babyID.uuidString), now.timeIntervalSince(since) > 86_400 else { return nil }
+        // Ended after the entries were safe, during the pictures.
+        return copies(of: babyID).contains { $0.date >= since } ? nil : since
+    }
+
+    private func hasCopy(of babyID: UUID, from day: Date, calendar: Calendar = .current) -> Bool {
+        copies(of: babyID).contains { calendar.isDate($0.date, inSameDayAs: day) }
     }
 
     /// The logs that are this parent's own, not one somebody shared with them.
@@ -153,9 +191,8 @@ struct AutoBackup {
     /// last, or the log is empty. Older ones go only once it is safely written.
     @discardableResult
     func save(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current) throws -> Copy? {
-        guard let id = baby.id else { return nil }
+        guard let id = baby.id, !hasCopy(of: id, from: now, calendar: calendar) else { return nil }
         let earlier = copies(of: id)
-        guard !earlier.contains(where: { calendar.isDate($0.date, inSameDayAs: now) }) else { return nil }
         var file = try Backup.makeFile(baby: baby, in: context, pictures: false)
         guard !file.entries.isEmpty else { return nil }
         // The same log has to give the same file, or no two would ever match.
@@ -282,15 +319,46 @@ struct AutoBackup {
     }
 
     /// Puts that back the way a file is imported: nothing in the log changes.
+    /// Stopped halfway, what is back is whole, and the rest is still missing
+    /// from the log: going back to the copy again puts it there.
     func restore(_ copy: Copy, to baby: Baby, in context: NSManagedObjectContext) throws -> (entries: Int, lostPictures: Int) {
-        var file = try missing(from: copy, in: baby, context: context)
+        Self.awake.begin()
+        Self.awake.claim()
+        defer { Self.awake.end() }
+        let file = try missing(from: copy, in: baby, context: context)
         let pictures = Dictionary(pictures(in: copy.url.deletingLastPathComponent()).map { (Self.entryID(ofPicture: $0), $0) }) { first, _ in first }
         var lost = 0
-        for index in file.entries.indices where file.entries[index].photo != nil {
-            file.entries[index].photo = pictures[file.entries[index].id.uuidString].flatMap { try? Data(contentsOf: $0) }
-            if file.entries[index].photo == nil { lost += 1 }
+        func picture(of entry: Backup.Entry) throws -> Data? {
+            guard let url = pictures[entry.id.uuidString] else { lost += 1; return nil }
+            do { return try Data(contentsOf: url) } catch {
+                // With the phone locked the copy can't be read either. That is a
+                // reason to stop, not to put the entry back without its picture.
+                _ = try Data(contentsOf: copy.url)
+                lost += 1
+                return nil
+            }
         }
-        return (try Backup.add(file, to: baby, in: context), lost)
+        // Newest first: a timer is over by the time the next one starts, so that
+        // one has to be in the log before it.
+        var rest = file.entries.sorted { ($0.startedAt, $0.endedAt == nil ? 0 : 1) > ($1.startedAt, $1.endedAt == nil ? 0 : 1) }[...]
+        var added = 0
+        do {
+            while !rest.isEmpty {
+                try autoreleasepool {
+                    var part = file, bytes = 0
+                    part.entries = []
+                    while var entry = rest.popFirst() {
+                        if entry.photo != nil { entry.photo = try picture(of: entry) }
+                        bytes += entry.photo?.count ?? 0
+                        part.entries.append(entry)
+                        if bytes >= batch { break }
+                    }
+                    added += try Backup.add(part, to: baby, in: context)
+                    context.refreshAllObjects()   // lets go of the pictures
+                }
+            }
+        } catch { throw added > 0 ? Backup.Stopped(added: added, cause: error) : error }
+        return (added, lost)
     }
 
     /// For a parent who wants something they deleted gone from here as well.

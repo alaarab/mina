@@ -86,8 +86,8 @@ extension Logbook {
         if entry.diaperRaw == nil { draft.diaper = other.diaper }
         if draft.note.isEmpty { draft.note = other.note }
         if draft.photo == nil { draft.photo = other.photo }
-        // Nursing logged without a length ends when it starts.
-        if let end = draft.endedAt, end <= draft.startedAt, let otherEnd = other.endedAt, otherEnd > other.startedAt {
+        // Logged without a length, it ends when it starts, or never did.
+        if draft.endedAt ?? draft.startedAt <= draft.startedAt, let otherEnd = other.endedAt, otherEnd > other.startedAt {
             draft.endedAt = draft.startedAt.addingTimeInterval(otherEnd.timeIntervalSince(other.startedAt))
             draft.label = other.label // "left 8m · right 6m"
         }
