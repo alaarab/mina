@@ -28,7 +28,12 @@ struct ReportContent: Equatable {
         func moment(_ entry: LogEntry) -> String { (entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened) }
 
         title = [babyName, age].filter { !$0.isEmpty }.joined(separator: ", ")
-        period = "Log for \(stats.first.map { date($0.day) } ?? "") to \(stats.last.map { date($0.day) } ?? "")"
+        // The day her age is counted from, for the clinician to check whose page this
+        // is. Not for a baby still "Arriving soon".
+        let born = birthDate.flatMap { ChildAge.days(birthDate: $0, on: stats.last?.day ?? .now, calendar: calendar) < 0 ? nil : $0 }
+            .map { "Born " + $0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: calendar.timeZone)) }
+        let covered = "Log for \(stats.first.map { date($0.day) } ?? "") to \(stats.last.map { date($0.day) } ?? "")"
+        period = [born, covered].compactMap { $0 }.joined(separator: " · ")
         // A name can hold a slash, which would point the file at a folder that isn't there.
         fileName = babyName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-") + "-week.pdf"
 
