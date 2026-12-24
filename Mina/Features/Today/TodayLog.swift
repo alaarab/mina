@@ -10,13 +10,13 @@ enum TodayLog {
         let yesterday = firstDay(now: now, calendar: calendar)
         let dayBefore = calendar.date(byAdding: .day, value: -1, to: yesterday) ?? yesterday
         let shown = NSPredicate(format: "startedAt >= %@", yesterday as NSDate)
-        let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt > %@", EntryKind.sleep.rawValue, dayBefore as NSDate, yesterday as NSDate)
-        // One nobody ended still counts up to the next, as in every other total.
-        let leftover = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@ AND endedAt == nil", EntryKind.sleep.rawValue, dayBefore as NSDate)
+        // All of that day's, not only those that reach yesterday: one nobody
+        // ended counts up to the next, and the next may have been over by then.
+        let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@", EntryKind.sleep.rawValue, dayBefore as NSDate)
         let request = LogEntry.request()
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "baby == %@", baby),
-            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight, leftover]),
+            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight]),
         ])
         return request
     }

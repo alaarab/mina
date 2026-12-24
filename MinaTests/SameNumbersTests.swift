@@ -27,6 +27,8 @@ final class SameNumbersTests: XCTestCase {
         try logbook.add(draft, to: baby, in: context)
     }
 
+    private func shownOnToday(now: Date) throws -> [LogEntry] { try context.fetch(TodayLog.request(for: baby, now: now)) }
+
     /// Three bottles a day: two days hold too few to tell her rhythm by, and
     /// Today said nothing while the reminder was set for noon.
     func testTodayAndAskGuessTheFeedTheReminderIsSetFor() throws {
@@ -37,5 +39,18 @@ final class SameNumbersTests: XCTestCase {
         XCTAssertEqual(TodayLog.nextFeed(for: baby, now: now, logbook: logbook, in: context), reminder)
         let ask = AskContext.build(babyName: "Mina", birthDate: baby.birthDate, entries: logbook.entries(for: baby, from: AskContext.start(now: now), in: context), unit: .ounces, now: now)
         XCTAssertTrue(ask.contains("going by \(reminder.basis)."), ask)
+    }
+
+    /// Mom's timer from eight in the evening was never stopped. Dad's nap at nine
+    /// says when it was over, though that one ended before yesterday began.
+    func testATimerLeftOpenTwoNightsAgoStopsWhereCalendarStopsIt() throws {
+        try log(.sleep, at(-2, 20))
+        try log(.sleep, at(-2, 21), to: at(-2, 22))
+        try log(.sleep, at(-1, 9), to: at(-1, 10))
+        let now = at(0, 8)
+        let yesterday = try XCTUnwrap(TodayLog.days(try shownOnToday(now: now), now: now).last)
+        XCTAssertEqual(yesterday.day, at(-1, 0))
+        XCTAssertEqual(yesterday.summary.sleepSeconds, 3600, "not ten hours")
+        XCTAssertEqual(yesterday.entries.count, 1)
     }
 }
