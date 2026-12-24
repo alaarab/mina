@@ -189,17 +189,11 @@ private struct TodayContent: View {
             .sheet(item: $editing) { EntryEditor(entry: $0).minaSheet() }
             .sensoryFeedback(trigger: haptic) { _, new in new.kind == .success ? .success : .impact(weight: .light) }
             .errorAlert($error)
-            .onAppear { scheduleFeedAlerts(day) }
-            .onChange(of: entries.count) { _, _ in scheduleFeedAlerts(day) }
-            .onChange(of: baby.onDutyDeviceID) { _, _ in scheduleFeedAlerts(day) }
-            .onChange(of: baby.shiftsJSON) { _, _ in scheduleFeedAlerts(day) }
+            .onAppear { FeedAlerts.refresh() }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
-            // in a row, so the refresh and the alarm work are coalesced.
-            .onReceive(Self.remoteChangePublisher) { _ in
-                context.refresh(baby, mergeChanges: true)
-                scheduleFeedAlerts(day)
-            }
+            // in a row, so the refresh is coalesced.
+            .onReceive(Self.remoteChangePublisher) { _ in context.refresh(baby, mergeChanges: true) }
         }
     }
 
@@ -234,7 +228,7 @@ private struct TodayContent: View {
                 }
                 Divider()
             }
-            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.pendingDismissal, day.lastFeed.map({ ($0.startedAt ?? .distantPast) < dismissed }) ?? true {
+            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) {
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
@@ -272,11 +266,11 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
             } trailing: {
                 if baby.onDutyDeviceID == Prefs.deviceID {
-                    Button("Hand off") { do { try Shifts.handOff(baby, in: context); scheduleFeedAlerts(day) } catch { self.error = error.localizedDescription } }
+                    Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { self.error = error.localizedDescription } }
                         .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Alarms and alerts go back to both phones")
                 } else {
-                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context); scheduleFeedAlerts(day) } catch { self.error = error.localizedDescription } }
+                    Button("I'm on") { do { try Shifts.takeOver(baby, in: context) } catch { self.error = error.localizedDescription } }
                         .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                 }
@@ -572,24 +566,6 @@ private struct TodayContent: View {
     private func resumeAlerts() {
         Quiet.resume()
         quietTick &+= 1
-        let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-        let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-        if Shifts.thisPhoneIsOn(for: baby, at: now) {
-            Reminders.scheduleFeed(prediction, babyName: baby.displayName, now: now)
-            FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, now: now, force: true)
-        }
-    }
-
-    private func scheduleFeedAlerts(_ day: Day) {
-        let on = Shifts.thisPhoneIsOn(for: baby, at: now)
-        Reminders.scheduleFeed(on ? day.feedPrediction : nil, babyName: baby.displayName, now: now)
-        if on {
-            FeedAlarm.reschedule(lastFeed: day.lastFeed?.startedAt, prediction: day.feedPrediction, babyName: baby.displayName, now: now)
-        } else {
-            FeedAlarm.cancel()
-        }
-        // A logged feed clears the "alarm dismissed, nothing logged" prompt.
-        if let dismissed = FeedAlarm.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed { FeedAlarm.pendingDismissal = nil }
     }
 
     private func log(_ draft: EntryDraft, feel: Haptic.Kind = .tap) {

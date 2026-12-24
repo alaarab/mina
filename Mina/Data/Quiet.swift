@@ -9,6 +9,7 @@ enum Quiet {
     static let hoursOnKey = "quiet.hours.on"
     static let hoursStartKey = "quiet.hours.start"
     static let hoursEndKey = "quiet.hours.end"
+    static let hoursSkippedUntilKey = "quiet.hours.skippedUntil"
     static let morningHour = 7
 
     enum Pause: String, CaseIterable, Identifiable {
@@ -51,8 +52,16 @@ enum Quiet {
         set { Prefs.defaults.set(newValue, forKey: hoursEndKey) }
     }
 
+    /// Set by turning alerts back on during quiet hours: the end of the night
+    /// that was cut short. The next night is quiet again.
+    static var hoursSkippedUntil: Date? {
+        get { Prefs.defaults.object(forKey: hoursSkippedUntilKey) as? Date }
+        set { Prefs.defaults.set(newValue, forKey: hoursSkippedUntilKey) }
+    }
+
     static func inHours(_ date: Date, calendar: Calendar = .current) -> Bool {
         guard hoursOn else { return false }
+        if let hoursSkippedUntil, date < hoursSkippedUntil { return false }
         let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
         return ShiftBlock(name: "", deviceID: "", startMinute: hoursStart, endMinute: hoursEnd).contains(minute)
     }
@@ -69,19 +78,25 @@ enum Quiet {
             return until == .distantFuture ? "Quiet until you turn it back on" : "Quiet until \(Format.time(until))"
         }
         if inHours(now, calendar: calendar) {
-            let end = calendar.date(bySettingHour: hoursEnd / 60, minute: hoursEnd % 60, second: 0, of: now).map { $0 > now ? $0 : calendar.date(byAdding: .day, value: 1, to: $0) ?? $0 }
-            return "Quiet hours until \(Format.time(end ?? now))"
+            return "Quiet hours until \(Format.time(hoursEnd(after: now, calendar: calendar)))"
         }
         return nil
     }
 
-    static func pause(_ pause: Pause, now: Date = .now) {
-        until = pause.until(from: now)
-        FeedAlarm.cancel()
-        Reminders.scheduleFeed(nil, babyName: "")
+    private static func hoursEnd(after now: Date, calendar: Calendar) -> Date {
+        let end = calendar.date(bySettingHour: hoursEnd / 60, minute: hoursEnd % 60, second: 0, of: now) ?? now
+        return end > now ? end : calendar.date(byAdding: .day, value: 1, to: end) ?? end
     }
 
-    static func resume() {
+    static func pause(_ pause: Pause, now: Date = .now) {
+        until = pause.until(from: now)
+        // Not a plain cancel: an alarm due after the pause ends still has to ring.
+        FeedAlerts.refresh()
+    }
+
+    static func resume(now: Date = .now, calendar: Calendar = .current) {
         until = nil
+        if inHours(now, calendar: calendar) { hoursSkippedUntil = hoursEnd(after: now, calendar: calendar) }
+        FeedAlerts.refresh()
     }
 }

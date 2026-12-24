@@ -121,28 +121,29 @@ final class PartnerAlerts {
             guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
             if let baby = Logbook.shared.currentBaby(in: context), !Shifts.thisPhoneIsOn(for: baby) { return }
 
-            // Only entries that happened recently, judged by when they were logged,
-            // not when they landed here: an iCloud catch-up re-inserts old entries.
+            // Only entries that happened recently, not ones that just landed here:
+            // an iCloud catch-up re-inserts old entries.
             let now = Date.now
             let recent = inserted.compactMap { id -> LogEntry? in
                 guard let entry = try? context.existingObject(with: id) as? LogEntry, entry.isFromPartner,
-                      let at = entry.startedAt, now.timeIntervalSince(at) < Self.alertWindow, at <= now.addingTimeInterval(5 * 60) else { return nil }
+                      Self.isRecent(entry, now: now) else { return nil }
                 return entry
             }
             guard !recent.isEmpty else { return }
             // Never more than one notification per sync, and never more than a few per hour.
-            let posts = Self.alertsPostedRecently(now: now)
-            guard posts < Self.maxAlertsPerHour else { return }
             let message: Message
             if recent.count == 1 {
                 message = Self.message(for: recent[0], unit: Prefs.unit, now: now)
             } else {
                 message = Self.summary(for: recent, unit: Prefs.unit)
             }
-            Self.recordAlertPosted(now: now)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard UIApplication.shared.applicationState != .active else { return }
+                    // Only alerts that go out count: entries watched arriving on
+                    // screen must not use up the hour before the phone is locked.
+                    guard UIApplication.shared.applicationState != .active,
+                          Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
+                    Self.recordAlertPosted(now: now)
                     Self.post(message)
                 }
             }
@@ -154,6 +155,14 @@ final class PartnerAlerts {
     /// Entries older than this never alert, however they arrived.
     static let alertWindow: TimeInterval = 90 * 60
     static let maxAlertsPerHour = 6
+
+    /// A nap typed in afterwards is news when it ended, not when it began: one
+    /// from 1 to 3 PM, logged at 3:05, still alerts.
+    static func isRecent(_ entry: LogEntry, now: Date) -> Bool {
+        guard let at = entry.endedAt ?? entry.startedAt else { return false }
+        return now.timeIntervalSince(at) < alertWindow && at <= now.addingTimeInterval(5 * 60)
+    }
+
     private static let postedKey = "partnerAlerts.posted"
 
     static func alertsPostedRecently(now: Date) -> Int {
@@ -169,13 +178,27 @@ final class PartnerAlerts {
 
     /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit) -> Message {
-        let who = entries.compactMap { $0.loggedBy }.first { !$0.isEmpty } ?? "Your partner"
-        let baby = entries.first?.baby?.displayName ?? "the baby"
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
-        let items = sorted.prefix(3).map { $0.title(unit: unit).lowercased() }
+        let who = list(sorted.compactMap(\.loggedBy)) ?? "Your partner"
+        let babies = Set(entries.compactMap(\.baby))
+        let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
+        let items = sorted.prefix(3).map { entry in
+            let title = entry.title(unit: unit).lowercased()
+            // With twins, "bottle" alone leaves the other parent guessing whose.
+            guard babies.count > 1, let name = entry.baby?.displayName else { return title }
+            return "\(name) \(title)"
+        }
         var body = items.joined(separator: ", ")
         if sorted.count > 3 { body += " and \(sorted.count - 3) more" }
         return Message(title: "\(who) logged \(Format.count(sorted.count, "thing")) for \(baby)", body: clip(body), relevance: 0.8)
+    }
+
+    /// "Kiley", "Kiley and Grandma": each name once, or nil when there are none.
+    private static func list(_ names: [String]) -> String? {
+        var unique: [String] = []
+        for name in names where !name.isEmpty && !unique.contains(name) { unique.append(name) }
+        guard let last = unique.last else { return nil }
+        return unique.count == 1 ? last : unique.dropLast().joined(separator: ", ") + " and \(last)"
     }
 
     // MARK: Notifications
@@ -207,8 +230,12 @@ final class PartnerAlerts {
         case .bottle:
             return Message(title: "\(who) fed \(baby)", body: "\(unit.format(ml: entry.amountML)) bottle at \(at)", relevance: 0.9)
         case .nursing:
+            if entry.isOngoingNursing {
+                let side = entry.side.map { " \($0.spoken)" } ?? ""
+                return Message(title: "\(who) is feeding \(baby)", body: "Started nursing\(side) at \(at)", relevance: 0.9)
+            }
             var body = "Nursed"
-            if let side = entry.side { body += " on the \(side.title.lowercased())" }
+            if let side = entry.side { body += " \(side.spoken)" }
             if let seconds = entry.duration(now: now), seconds > 0 { body += " for \(Format.duration(seconds))" }
             return Message(title: "\(who) fed \(baby)", body: body + " at \(at)", relevance: 0.9)
         case .diaper:

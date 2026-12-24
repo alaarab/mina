@@ -17,6 +17,23 @@ private func logFromWidget(_ draft: EntryDraft) {
     }
 }
 
+/// Asking for the state she is already in changes nothing: her partner ended
+/// the nap before this widget heard of it, and one tap must not start another.
+func setSleepFromWidget(_ asleep: Bool?, logbook: Logbook = .shared) {
+    let context = logbook.persistence.container.viewContext
+    context.performAndWait {
+        guard let baby = logbook.currentBaby(in: context) else { return }
+        let isAsleep = logbook.ongoingSleep(for: baby, in: context) != nil
+        if asleep == isAsleep {
+            Logbook.widgetsChanged()   // the button was out of date
+        } else if isAsleep {
+            _ = try? logbook.endSleep(for: baby, in: context)
+        } else {
+            _ = try? logbook.add(EntryDraft(kind: .sleep), to: baby, in: context)
+        }
+    }
+}
+
 struct WidgetLogBottleIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log last bottle amount"
     static var isDiscoverable = false
@@ -25,6 +42,7 @@ struct WidgetLogBottleIntent: LiveActivityIntent {
         var draft = EntryDraft(kind: .bottle)
         draft.amountML = Prefs.lastBottleML
         logFromWidget(draft)
+        await FeedAlerts.settle()
         return .result()
     }
 }
@@ -57,13 +75,16 @@ struct WidgetToggleSleepIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Start or end sleep"
     static var isDiscoverable = false
 
+    /// What the button said: true for "Sleep", false for "Awake". Nil only on a
+    /// widget last drawn by a build whose button flipped whatever was saved.
+    @Parameter(title: "Asleep")
+    var asleep: Bool?
+
+    init() {}
+    init(asleep: Bool) { self.asleep = asleep }
+
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if (try? Logbook.shared.endSleep(for: baby, in: context)) ?? nil != nil { return }
-            _ = try? Logbook.shared.add(EntryDraft(kind: .sleep), to: baby, in: context)
-        }
+        setSleepFromWidget(asleep)
         return .result()
     }
 }
@@ -82,16 +103,7 @@ struct WidgetSetSleepIntent: SetValueIntent, LiveActivityIntent {
     var value: Bool
 
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if value {
-                guard Logbook.shared.ongoingSleep(for: baby, in: context) == nil else { return }
-                _ = try? Logbook.shared.add(EntryDraft(kind: .sleep), to: baby, in: context)
-            } else {
-                _ = try? Logbook.shared.endSleep(for: baby, in: context)
-            }
-        }
+        setSleepFromWidget(value)
         return .result()
     }
 }
@@ -113,6 +125,7 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
                 _ = try? Logbook.shared.endNursing(running, in: context)
             }
         }
+        await FeedAlerts.settle()
         return .result()
     }
 }

@@ -4,13 +4,28 @@ import Foundation
 import WatchConnectivity
 
 /// Relays four glanceable Watch actions through the phone, where the shared
-/// Core Data + CloudKit stack and every after-save hook already live.
+/// Core Data + CloudKit stack and every after-save hook already live, and keeps
+/// the watch showing what the log says.
 @MainActor
 final class WatchBridge: NSObject, WCSessionDelegate {
     static let shared = WatchBridge()
+    private static let handledKey = "watch.handledTaps"
+
+    /// Taps are logged one at a time in the order they were made: a queued
+    /// "asleep" and "awake" arrive together.
+    private nonisolated let taps = SerialTasks()
+    private let changes = Throttle(interval: 1)
+    private var observers: [NSObjectProtocol] = []
 
     func start() {
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported(), observers.isEmpty else { return }
+        // Every save, not only new entries: waking up, an edited feed and a new
+        // bottle size all change what the watch should show.
+        for name in [Notification.Name.NSManagedObjectContextDidSave, UserDefaults.didChangeNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [changes] _ in
+                changes.call { Task { @MainActor in WatchBridge.shared.refresh() } }
+            })
+        }
         let session = WCSession.default
         session.delegate = self
         session.activate()
@@ -34,6 +49,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 "babyName": baby.displayName,
                 "lastFeedTitle": last?.title(unit: Prefs.unit) ?? "No feeds yet",
                 "lastBottleML": Prefs.lastBottleML,
+                "bottleTitle": Prefs.unit.format(ml: Prefs.lastBottleML),
                 "unit": Prefs.unit.rawValue,
             ]
             if let date = last?.startedAt { payload["lastFeed"] = date.timeIntervalSince1970 }
@@ -55,36 +71,64 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        Task { @MainActor in
-            do {
-                guard let rawID = message["babyID"] as? String, let babyID = UUID(uuidString: rawID) else {
-                    throw LogbookError.notSetUp
-                }
-                let text = try await self.perform(message["action"] as? String ?? "", babyID: babyID)
-                self.refresh()
-                replyHandler(["ok": true, "message": text])
-            } catch {
-                replyHandler(["ok": false, "message": error.localizedDescription])
-            }
+        taps.enqueue { replyHandler(await self.receive(message)) }
+    }
+
+    /// Taps made while the phone was out of reach, or whose reply never came.
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        taps.enqueue { _ = await self.receive(userInfo) }
+    }
+
+    private func receive(_ message: [String: Any]) async -> [String: Any] {
+        defer { refresh() }
+        guard let tap = WatchTap(message) else {
+            return ["ok": false, "message": LogbookError.notSetUp.localizedDescription]
+        }
+        let handled = Prefs.defaults.stringArray(forKey: Self.handledKey) ?? []
+        if let id = tap.id, handled.contains(id.uuidString) { return ["ok": true, "message": "Already logged"] }
+        do {
+            let text = try await perform(tap.action, babyID: tap.babyID, at: tap.at, milliliters: tap.milliliters)
+            if let id = tap.id { Prefs.defaults.set(WatchTap.remembering(id, in: handled), forKey: Self.handledKey) }
+            await FeedAlerts.settle()
+            return ["ok": true, "message": text]
+        } catch {
+            NSLog("watch tap: \(error)")
+            return ["ok": false, "message": error.localizedDescription]
         }
     }
 
-    func perform(_ action: String, babyID: UUID, logbook: Logbook = .shared) async throws -> String {
+    func perform(_ action: String, babyID: UUID, at date: Date = .now, milliliters: Double? = nil, logbook: Logbook = .shared) async throws -> String {
         try await logbook.perform(babyID: babyID) { context, baby in
             switch action {
             case "bottle":
-                var draft = EntryDraft(kind: .bottle)
-                draft.amountML = Prefs.lastBottleML
+                var draft = EntryDraft(kind: .bottle, startedAt: date)
+                draft.amountML = milliliters ?? Prefs.lastBottleML
                 try logbook.add(draft, to: baby, in: context)
                 return "Logged \(Prefs.unit.format(ml: draft.amountML))"
             case "pee", "poop":
-                var draft = EntryDraft(kind: .diaper)
+                var draft = EntryDraft(kind: .diaper, startedAt: date)
                 draft.diaper = action == "pee" ? .wet : .dirty
                 try logbook.add(draft, to: baby, in: context)
                 return action == "pee" ? "Logged pee" : "Logged poop"
-            case "sleep":
-                if try logbook.endSleep(for: baby, in: context) != nil { return "Marked awake" }
-                try logbook.add(EntryDraft(kind: .sleep), to: baby, in: context)
+            // The watch says which way it meant, like the Control Center toggle:
+            // flipping whatever is saved would start a sleep when the partner
+            // has already marked her awake.
+            case "asleep":
+                if logbook.ongoingSleep(for: baby, in: context) != nil { return "Already asleep" }
+                let naps = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), in: context).filter { $0.kind == .sleep }
+                if naps.contains(where: { WatchTap.isSameNap(tappedAt: date, napStart: $0.startedAt ?? .distantPast, napEnd: $0.endedAt) }) {
+                    return "Already logged"
+                }
+                try logbook.add(EntryDraft(kind: .sleep, startedAt: date), to: baby, in: context)
+                return "Started sleep"
+            case "awake":
+                // A nap that began after the tap isn't the one it ended.
+                guard let sleep = logbook.ongoingSleep(for: baby, in: context), (sleep.startedAt ?? date) <= date.addingTimeInterval(60) else { return "Already awake" }
+                try logbook.endSleep(for: baby, at: date, in: context)
+                return "Marked awake"
+            case "sleep":   // the 1.1.1 watch app's toggle
+                if try logbook.endSleep(for: baby, at: date, in: context) != nil { return "Marked awake" }
+                try logbook.add(EntryDraft(kind: .sleep, startedAt: date), to: baby, in: context)
                 return "Started sleep"
             default:
                 return "Unknown action"

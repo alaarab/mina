@@ -3,7 +3,7 @@ import CoreData
 import SwiftUI
 import WidgetKit
 
-/// Everything a widget shows, read once per timeline refresh.
+/// Everything a widget shows at one moment of its timeline.
 struct MinaSnapshot {
     var babyName = "Mina"
     var lastFeedAt: Date?
@@ -12,6 +12,7 @@ struct MinaSnapshot {
     var bottleML = 0.0
     var wet = 0
     var dirty = 0
+    var diapers = 0
     var sleepingSince: Date?
     var sleepSeconds = 0.0
     var lastBottleML = Prefs.lastBottleML
@@ -19,38 +20,46 @@ struct MinaSnapshot {
     var hasBaby = false
     var goalLine = ""          // "5/8 feeds · 4/6 wet · 9h/15h"
 
-    static func load(now: Date = .now) -> MinaSnapshot {
-        var snapshot = MinaSnapshot()
-        let persistence = PersistenceController.shared
-        let context = persistence.container.viewContext
-        context.performAndWait {
+    /// The log read once, then summed up for each date, so an entry drawn after
+    /// midnight counts the new day and a running nap keeps adding up.
+    static func load(at dates: [Date]) -> [MinaEntry] {
+        guard let first = dates.first else { return [] }
+        let context = PersistenceController.shared.container.viewContext
+        return context.performAndWait {
             context.refreshAllObjects()
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            snapshot.hasBaby = true
-            snapshot.babyName = baby.displayName
-            if let feed = Logbook.shared.lastFeed(for: baby, in: context) {
-                snapshot.lastFeedAt = feed.startedAt
-                snapshot.lastFeedTitle = feed.title(unit: snapshot.unit, now: now)
+            guard let baby = Logbook.shared.currentBaby(in: context) else {
+                return dates.map { MinaEntry(date: $0, snapshot: MinaSnapshot()) }
             }
-            let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: now)) ?? now
+            let feed = Logbook.shared.lastFeed(for: baby, in: context)
+            let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
+            let weight = Logbook.shared.latestWeightGrams(for: baby, in: context)
+            let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first
             let entries = Logbook.shared.entries(for: baby, from: start, in: context)
-            let summary = DaySummary(entries: entries, day: now, now: now)
-            snapshot.feeds = summary.feeds
-            snapshot.bottleML = summary.bottleML
-            snapshot.wet = summary.wet
-            snapshot.dirty = summary.dirty
-            snapshot.sleepSeconds = summary.sleepSeconds
-            snapshot.sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
-            let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context), now: now)
-            snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
-                switch g.kind {
-                case .sleep: return "\(Format.duration(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
-                case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
-                default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
-                }
-            }.joined(separator: " · ")
+            return dates.map { date in
+                var snapshot = MinaSnapshot()
+                snapshot.hasBaby = true
+                snapshot.babyName = baby.displayName
+                snapshot.lastFeedAt = feed?.startedAt
+                snapshot.lastFeedTitle = feed?.title(unit: snapshot.unit, now: date) ?? ""
+                let summary = DaySummary(entries: entries, day: date, now: date)
+                snapshot.feeds = summary.feeds
+                snapshot.bottleML = summary.bottleML
+                snapshot.wet = summary.wet
+                snapshot.dirty = summary.dirty
+                snapshot.diapers = summary.diapers
+                snapshot.sleepSeconds = summary.sleepSeconds
+                snapshot.sleepingSince = sleepingSince
+                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight, now: date)
+                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
+                    switch g.kind {
+                    case .sleep: return "\(Format.duration(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
+                    case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
+                    default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
+                    }
+                }.joined(separator: " · ")
+                return MinaEntry(date: date, snapshot: snapshot)
+            }
         }
-        return snapshot
     }
 }
 
@@ -68,24 +77,17 @@ struct MinaProvider: TimelineProvider {
         snapshot.hasBaby = true
         snapshot.lastFeedAt = Date.now.addingTimeInterval(-80 * 60)
         snapshot.lastFeedTitle = "Bottle · 4 oz"
-        snapshot.feeds = 5; snapshot.bottleML = 18 * VolumeUnit.millilitersPerOunce; snapshot.wet = 4; snapshot.dirty = 2
+        snapshot.feeds = 5; snapshot.bottleML = 18 * VolumeUnit.millilitersPerOunce; snapshot.wet = 4; snapshot.dirty = 2; snapshot.diapers = 6
         snapshot.sleepSeconds = 4 * 3600
         return MinaEntry(date: .now, snapshot: snapshot)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (MinaEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : MinaEntry(date: .now, snapshot: MinaSnapshot.load()))
+        completion(context.isPreview ? placeholder(in: context) : MinaSnapshot.load(at: [.now])[0])
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MinaEntry>) -> Void) {
-        let now = Date.now
-        let snapshot = MinaSnapshot.load(now: now)
-        // The relative "ago" text updates itself; refresh every 30 minutes so
-        // the day's counts roll over and stale data never lingers.
-        let entries = stride(from: 0, through: 4 * 3600, by: 1800).map { offset in
-            MinaEntry(date: now.addingTimeInterval(Double(offset)), snapshot: snapshot)
-        }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        completion(Timeline(entries: MinaSnapshot.load(at: WidgetTimeline.dates(from: .now)), policy: .atEnd))
     }
 }
 
@@ -143,7 +145,7 @@ struct StatusWidgetView: View {
                 } else {
                     Text("No feeds yet").font(.headline)
                 }
-                Text(snap.goalLine.isEmpty ? "\(snap.feeds) feeds · \(snap.wet + snap.dirty) diapers · \(Format.duration(snap.sleepSeconds)) sleep" : snap.goalLine)
+                Text(snap.goalLine.isEmpty ? "\(Format.count(snap.feeds, "feed")) · \(Format.count(snap.diapers, "diaper")) · \(Format.duration(snap.sleepSeconds)) sleep" : snap.goalLine)
                     .font(.caption2)
             }
         default:
@@ -166,7 +168,7 @@ struct StatusWidgetView: View {
                     Text("No feeds yet").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
                 }
                 Spacer(minLength: 0)
-                Text("\(snap.feeds) feeds · \(snap.unit.format(ml: snap.bottleML))")
+                Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1)
                 Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.duration(snap.sleepSeconds)) sleep")
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).lineLimit(1)
@@ -195,7 +197,7 @@ struct QuickLogWidgetView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(snap.feeds) feeds · \(snap.unit.format(ml: snap.bottleML))")
+                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                     Text("\(snap.wet) wet · \(snap.dirty) dirty")
                 }
                 .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
@@ -204,7 +206,7 @@ struct QuickLogWidgetView: View {
                 WidgetButton(intent: WidgetLogBottleIntent(), title: snap.unit.format(ml: snap.lastBottleML), symbol: "waterbottle.fill", color: MinaTheme.bottle)
                 WidgetButton(intent: WidgetLogPeeIntent(), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
                 WidgetButton(intent: WidgetLogPoopIntent(), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
-                WidgetButton(intent: WidgetToggleSleepIntent(), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
+                WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
                              symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
             }
         }

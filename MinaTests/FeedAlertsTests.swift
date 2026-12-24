@@ -1,0 +1,84 @@
+import CoreData
+import XCTest
+@testable import Mina
+
+/// What the log, the shifts and quiet ask of this phone's alarm and reminder.
+final class FeedAlertsTests: XCTestCase {
+    private var logbook: Logbook!
+    private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+    private let calendar = Calendar.current
+
+    override func setUp() {
+        logbook = Logbook(persistence: PersistenceController(inMemory: true))
+        FeedAlarm.isOn = true
+        FeedAlarm.gapMinutes = 180
+    }
+
+    override func tearDown() {
+        logbook = nil
+        Quiet.until = nil
+        Quiet.hoursOn = false
+        Prefs.selectedBabyID = nil
+        for key in [FeedAlarm.onKey, FeedAlarm.gapKey] { Prefs.defaults.removeObject(forKey: key) }
+    }
+
+    private func at(_ hour: Int, _ minute: Int) -> Date {
+        calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
+    }
+
+    private func bottle(at date: Date, for baby: Baby) throws {
+        var draft = EntryDraft(kind: .bottle, startedAt: date)
+        draft.amountML = 90
+        try logbook.add(draft, to: baby, in: context)
+    }
+
+    func testTheShiftAtRingTimeDecidesNotTheShiftAtTheFeed() throws {
+        let baby = try logbook.createBaby(name: "Test", birthDate: at(0, 0), in: context)
+        let mine = ShiftBlock(name: "Me", deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)
+        let theirs = ShiftBlock(name: "Partner", deviceID: "other-phone", startMinute: 2 * 60, endMinute: 7 * 60)
+        try Shifts.save([mine, theirs], to: baby, in: context)
+
+        try bottle(at: at(0, 30), for: baby)
+        var outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(0, 31)))
+        XCTAssertEqual(outlook.alarm.due, at(3, 30))
+        XCTAssertFalse(outlook.alarm.onDutyThen, "3:30 is the partner's, though it's my block when she's fed")
+
+        try bottle(at: at(4, 30), for: baby)
+        outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(4, 31)))
+        XCTAssertTrue(outlook.alarm.onDutyThen, "7:30 is outside every block, though it's the partner's now")
+    }
+
+    func testAPauseThatEndsFirstLeavesTheAlarm() throws {
+        let baby = try logbook.createBaby(name: "Test", birthDate: at(0, 0), in: context)
+        try bottle(at: at(12, 0), for: baby)
+        Quiet.until = Quiet.Pause.hour.until(from: at(13, 0))
+        var outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(13, 0)))
+        XCTAssertTrue(outlook.alarm.quietNow)
+        XCTAssertFalse(outlook.alarm.quietThen, "quiet ends at 2, the alarm is for 3")
+        Quiet.until = Quiet.Pause.threeHours.until(from: at(13, 0))
+        outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(13, 0)))
+        XCTAssertTrue(outlook.alarm.quietThen)
+    }
+
+    func testTheOtherTwinsBottleDoesNotMoveTheAlarm() throws {
+        let mina = try logbook.createBaby(name: "Mina", birthDate: at(0, 0), in: context)
+        let olivia = try logbook.createBaby(name: "Olivia", birthDate: at(0, 0), in: context)
+        Prefs.selectedBabyID = mina.id
+        try bottle(at: at(12, 30), for: mina)
+        try bottle(at: at(15, 0), for: olivia)
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(15, 1)))
+        XCTAssertEqual(outlook.babyName, "Mina")
+        XCTAssertEqual(outlook.alarm.due, at(15, 30))
+    }
+
+    func testNothingToRingForWithTheAlarmOffOrNoFeeds() throws {
+        XCTAssertNil(FeedAlerts.outlook(logbook: logbook, in: context, now: at(12, 0))?.alarm.due)
+        let baby = try logbook.createBaby(name: "Test", birthDate: at(0, 0), in: context)
+        XCTAssertNil(FeedAlerts.outlook(logbook: logbook, in: context, now: at(12, 0))?.alarm.due)
+        try bottle(at: at(12, 0), for: baby)
+        FeedAlarm.isOn = false
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(12, 1)))
+        XCTAssertNil(outlook.alarm.due)
+        XCTAssertNotNil(outlook.reminder, "the reminder follows its own switch")
+    }
+}

@@ -72,5 +72,4 @@ final class NSFetchRequest<Result> {
 
 // MARK: Alerts, which never fire from here
 
-enum FeedAlarm { static func cancel() {} }
-enum Reminders { static func scheduleFeed(_ prediction: FeedPrediction?, babyName: String, now: Date = .now) {} }
+enum FeedAlerts { static func refresh(settingsChanged: Bool = false) {} }
