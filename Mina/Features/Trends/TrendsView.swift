@@ -323,7 +323,7 @@ struct TrendsView: View {
                             }
                         }
                     }
-                    Text("WHO girls' standards; percentiles are a screening reference, not a diagnosis.")
+                    Text(GrowthStandards.about)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
                 }
                 .minaCard()

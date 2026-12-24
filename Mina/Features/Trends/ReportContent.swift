@@ -111,7 +111,7 @@ struct ReportContent: Equatable {
         let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
-            section("Growth", growth, limit: 10, footnote: "Percentiles use WHO girls' standards and are not a diagnosis.") { entry in
+            section("Growth", growth, limit: 10, footnote: GrowthStandards.aboutOnPaper) { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)
                 return "\(date(entry.startedAt)): \(text(entry, percentiles))"
             },
