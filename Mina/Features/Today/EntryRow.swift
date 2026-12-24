@@ -116,6 +116,7 @@ struct EntryList: View {
             ForEach(Array(entries.enumerated()), id: \.element.objectID) { index, entry in
                 EntryRow(entry: entry, unit: unit, now: now)
                     .onTapGesture { onEdit(entry) }
+                    .accessibilityAction { onEdit(entry) }
                     .contextMenu {
                         Button("Edit", systemImage: "pencil") { onEdit(entry) }
                         Button("Delete", systemImage: "trash", role: .destructive) { onDelete(entry) }

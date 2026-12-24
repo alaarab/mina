@@ -337,6 +337,7 @@ private struct TodayContent: View {
             .contentShape(Rectangle())
             .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
             .accessibilityElement(children: .combine)
+            .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
             .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
             .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
             if let nursing = day.nursing, let since = nursing.startedAt {

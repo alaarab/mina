@@ -232,10 +232,12 @@ private struct MonthSection<Header: View>: View {
             ForEach(Array(MonthGrid.cells(for: month).enumerated()), id: \.offset) { _, day in
                 if let day {
                     let dayEntries = byDay[day] ?? []
-                    DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
-                        .onTapGesture { withAnimation(reduceMotion ? nil : .snappy) { selected = day } }
-                        .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
-                        .accessibilityAddTraits(day == selected ? [.isButton, .isSelected] : .isButton)
+                    Button { withAnimation(reduceMotion ? nil : .snappy) { selected = day } } label: {
+                        DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
+                    .accessibilityAddTraits(day == selected ? .isSelected : [])
                 } else {
                     Color.clear.frame(height: 54)
                 }
@@ -276,6 +278,7 @@ private struct MonthSection<Header: View>: View {
             Text(MonthGrid.title(of: selected, now: now))
                 .font(.mina(.headline))
                 .padding(.horizontal, 4)
+                .accessibilityAddTraits(.isHeader)
             StatTiles {
                 SummaryPill(title: "Feeds", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle,
                             text: Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
@@ -344,7 +347,6 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity)
         .frame(minHeight: 54)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
     }
 }
 

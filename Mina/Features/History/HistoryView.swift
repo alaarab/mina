@@ -159,6 +159,7 @@ private struct HistoryList: View {
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }
+                            .accessibilityAction { editing = entry }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
                                 Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
