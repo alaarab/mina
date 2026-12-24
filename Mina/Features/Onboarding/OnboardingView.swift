@@ -135,6 +135,7 @@ struct OnboardingView: View {
                 .fillLabel()
         }
         .buttonStyle(.borderedProminent)
+        .tint(MinaTheme.accent)
         .controlSize(.large)
     }
 
