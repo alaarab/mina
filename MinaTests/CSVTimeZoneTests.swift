@@ -9,7 +9,8 @@ final class CSVTimeZoneTests: XCTestCase {
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
         let logbook = Logbook(persistence: PersistenceController(inMemory: true))
         let context = logbook.persistence.container.viewContext
-        let baby = try logbook.createBaby(name: "Mina", birthDate: try XCTUnwrap(calendar.date(from: born)), in: context)
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        baby.birthDate = try XCTUnwrap(calendar.date(from: born))   // picked on a phone in that zone, not in this one's
         var draft = EntryDraft(kind: .sleep, startedAt: try XCTUnwrap(calendar.date(from: fed)))
         draft.endedAt = draft.startedAt.addingTimeInterval(3 * 3600)
         try logbook.add(draft, to: baby, in: context)

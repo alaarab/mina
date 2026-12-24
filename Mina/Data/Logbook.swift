@@ -169,13 +169,14 @@ final class Logbook: @unchecked Sendable {
         return persistence.preferredBaby(from: babies)
     }
 
+    /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
         baby.name = name
-        baby.birthDate = birthDate
+        baby.birthDate = ChildAge.birthday(picked: birthDate)
         if let store = persistence.privateStore { context.assign(baby, to: store) }
         try Self.commit(context)
         Prefs.keepUnits()

@@ -385,6 +385,25 @@ enum Guidance {
 
 /// Calendar-based ages shared by app, widgets and the Foundation test harness.
 enum ChildAge {
+    /// What to save for a birthday picked here: a moment that is that same day
+    /// on every phone. Midnight here is still the evening before further west;
+    /// 10:30 UTC is one date from Hawaii to New Zealand. Where it isn't, and for
+    /// a baby born today before it has come, midnight here has to do.
+    ///
+    /// Only for a day somebody picked on this phone. A birthday that was saved
+    /// before, or comes from a backup, may be another place's midnight, and
+    /// nothing in it tells which day was meant: it stays as it is.
+    static func birthday(picked date: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
+        let midnight = calendar.startOfDay(for: date)
+        var utc = calendar
+        utc.timeZone = .gmt
+        var parts = calendar.dateComponents([.era, .year, .month, .day], from: midnight)
+        parts.hour = 10
+        parts.minute = 30
+        guard let everywhere = utc.date(from: parts), everywhere <= now, calendar.isDate(everywhere, inSameDayAs: midnight) else { return midnight }
+        return everywhere
+    }
+
     static func days(birthDate: Date, on date: Date = .now, calendar: Calendar = .current) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: birthDate), to: calendar.startOfDay(for: date)).day ?? 0
     }
