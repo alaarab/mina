@@ -30,7 +30,7 @@ enum AskDevelopment {
     /// Something to tap that shows Ask can do this. It finds ideas at every age.
     static let starter = "How can I help her learn?"
 
-    static func find(for question: String, birthDate: Date?, on date: Date = .now, calendar: Calendar = .current) -> Found? {
+    static func find(for question: String, birthDate: Date?, on date: Date = .now, calendar: Calendar = .current, in region: HelpRegion) -> Found? {
         let asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
         let current = Development.checklist(birthDate: birthDate, on: date, calendar: calendar)
         var found = Found()
@@ -39,10 +39,10 @@ enum AskDevelopment {
         // About the parent, so her age and her bumps don't matter.
         if matches(parents, in: asked) {
             found.asWritten = true
-            found.notes = Development.notes.filter { $0.id == "parents" }
+            found.notes = Development.notes.filter { $0.id == "parents" }.map(region.note)
             return found
         }
-        if matches(unwell, in: asked) {
+        if matches(unwell, in: asked) || !AskEmergencies.topics(for: asked, ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date, calendar: calendar) }, in: region).isEmpty {
             guard found.notYet else { return nil }
             found.unwell = true
             found.asWritten = true
@@ -63,7 +63,7 @@ enum AskDevelopment {
         if found.notYet || !counted { found.ideas = Array(current.ideas.filter { idea in about.contains { matches($0, in: idea) } }.prefix(3)) }
         if about.isEmpty, topics.contains(where: \.isBroad) { found.ideas = current.ideas }
         for id in topics.flatMap(\.notes) where found.notes.count < 2 && !found.notes.contains(where: { $0.id == id }) {
-            found.notes += Development.notes(month: current.month).filter { $0.id == id }
+            found.notes += Development.notes(month: current.month).filter { $0.id == id }.map(region.note)
         }
         let isEmpty = found.milestones.isEmpty && found.ideas.isEmpty && found.notes.isEmpty
         return isEmpty ? nil : found
@@ -223,7 +223,7 @@ enum AskDevelopment {
     private static let parents = #"\bpostpartum (depress|anxi|blues|mood|psychosis|rage)|\bppd\b|\bdepress|\bbaby blues\b|\bsuicid|\bkill (myself|her|him)\b|\b(hurt|hurting|harm|harming) myself\b|\b(i|i'll|i'm|i'd|i might|i could|i want to|going to|afraid i'll) (hurt|harm|shake|hurting|shaking) (her|him|the baby|my baby)\b|\bdon't want to (live|be here)\b|\bcan't (cope|do this any ?more|go on)\b|\b(i'm|i am|i feel|feeling)( \w+){0,2} (hopeless|worthless|numb)\b"#
 
     /// A fall, something swallowed, a reaction, a fever: she may be hurt or ill.
-    private static let unwell = #"\bfell\b|\bfall(s|en|ing)?\b(?! (asleep|behind))|\bhit(s|ting)? (her|his) head\b|\bbump|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\bbatter(y|ies)\b|\bmagnets?\b|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath|\bwheez|\bgasp|\bblue\b(?! (toy|ball|block|book|cup))|\bpurple\b|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b|\bill\b|\bjaundice"#
+    private static let unwell = #"\bf(ell|all(s|en|ing)?)\b(?! ((back|right|fast|straight|sound) )?(asleep|to sleep|behind)\b)|\bhit(s|ting)? (her|his) head\b|\bbump|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\bbatter(y|ies)\b|\bmagnets?\b|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|(?<!\bdiaper |\bnappy )\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath|\bwheez|\bgasp|\bblue\b(?! (toy|ball|block|book|cup))|\bpurple\b|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b|\bill\b|\bjaundice"#
 
     static func mayBeUnwell(_ asked: String) -> Bool { matches(unwell, in: asked) }
 

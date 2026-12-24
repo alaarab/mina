@@ -179,9 +179,15 @@ answered from this log, and gets the Guide's lines for that child's age.
 
 A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
-above the answer, word for word, even if the model fails or refuses. The Guide has
-no line for a fall, a seizure or a double dose, so there it says who to call. The matching
+above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
+
+A question about an emergency (she can't breathe, a seizure, a fall, a swallowed
+battery, too much medicine, a burn) shows the matching lines from the Guide's
+Emergencies above all of that, with 911 and Poison Control to tap. In her first month
+so does a sign of illness in a newborn, such as sleeping more than normal. The matching is
+in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
+the Guide has nothing, as for a rash, Ask says who to call.
 
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and
@@ -236,6 +242,13 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
+- **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
+  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. The
+  signs of illness in a newborn come first until she is a month old. Every
+  line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
+  before changing one. The words are for the US. `HelpRegion.swift` is the one place that
+  turns them into "emergency services" and "your local poison center" on a phone set to
+  another region, where no button rings a US number (911 stays in Canada).
 - **Learning & play** (Guide): for each checkup age from 2 months to 3 years, ways to help,
   what most children do by then, and short research notes. Each note says what was found,
   how sure it is and what to try, and links its sources.
@@ -262,7 +275,7 @@ Calendar arrows can reach older months beyond the 24-month quick-jump menu.
 ## Nanit (off in App Store builds)
 
 Set `FeatureFlags.nanit = true` in `Mina/App/Preferences.swift` to show it. Settings → Connect Nanit: email and password, the code Nanit emails, then pick the
-camera. Only the sign-in token is kept (Keychain). Sleep and wake events from the
+camera. The sign-in token is kept in the Keychain, the camera and the ids of the events read in the app's settings; the password nowhere. A build with the flag off deletes them at launch. Sleep and wake events from the
 camera's message feed become sleep entries logged as "Nanit", synced when the app
 comes to the foreground and by background app refresh roughly every 30 minutes.
 
@@ -325,5 +338,6 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
 - `Mina/Intents` — App Intents and the App Shortcuts phrases.
 - `Mina/Features` — Today, Calendar, Settings, Onboarding.
 - `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`), milestones, play ideas and
-  research notes (`Development.swift`), and the Guide tab.
+  research notes (`Development.swift`), when to call 911 or Poison Control
+  (`Emergencies.swift`), and the Guide tab.
 - `scripts/make-appicon.py` — regenerates the icon.

@@ -131,6 +131,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // CloudKit pushes arrive as silent notifications; the container handles them.
         application.registerForRemoteNotifications()
         NanitSync.registerBackgroundTask()
+        NanitSync.shared.forgetWhereOff()
         return true
     }
 

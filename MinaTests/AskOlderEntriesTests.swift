@@ -132,8 +132,10 @@ final class AskOlderEntriesTests: XCTestCase {
         }
         for stage in Guidance.stages {
             let birth = Calendar.current.date(byAdding: .day, value: -stage.ageDays.lowerBound, to: evening)!
-            let data = AskContext.build(babyName: "Mina", birthDate: birth, entries: entries, unit: .milliliters, now: evening)
-            XCTAssertLessThan(AskContext.prompt(data: data, after: [(essay, essay), (essay, essay), (essay, essay)]).count, 10_700, stage.id)
+            for region in HelpRegion.allCases {
+                let data = AskContext.build(babyName: "Mina", birthDate: birth, entries: entries, unit: .milliliters, now: evening, in: region)
+                XCTAssertLessThan(AskContext.prompt(data: data, after: [(essay, essay), (essay, essay), (essay, essay)], emergency: true).count, 10_700, "\(stage.id), \(region)")
+            }
         }
     }
 }

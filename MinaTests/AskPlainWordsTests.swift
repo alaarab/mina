@@ -50,16 +50,51 @@ final class AskPlainWordsTests: XCTestCase {
 
     // MARK: Nothing in the Guide about it
 
+    private func above(_ question: String, ageDays: Int = 60) -> (emergencies: [String], lines: [String]) {
+        let emergencies = AskEmergencies.topics(for: question, ageDays: ageDays)
+        return (emergencies.map(\.id), AskSafety.aboveTheAnswer(to: question, stage: Guidance.stage(forAgeDays: ageDays), emergencies: emergencies))
+    }
+
     /// The Guide has no line for these, so a phone without the model shows the
     /// whole list and who to call. One with it showed the answer and nothing else.
     func testABabyWhoMayBeHurtOrIllAlwaysGetsWhoToCallAboveTheModelsAnswer() {
-        for question in ["she had a seizure", "she fell off the bed", "I dropped her", "she swallowed a coin", "she has a rash on her tummy", "her soft spot is sunken", "she looks pale",
-                         "she's not herself", "something is wrong with her", "I gave her too much Tylenol", "I gave her a double dose"] {
-            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [AskSafety.ifWorried], question)
+        for question in ["she has a rash on her tummy", "she looks pale", "she's not herself", "something is wrong with her",
+                         "her eyes rolled back", "she's having a fit", "her cord stump fell off",
+                         "she banged her chin", "a pea is stuck in her nose", "she's acting weird", "she has a cough", "she seems weak"] {
+            XCTAssertEqual(above(question).lines, [AskSafety.ifWorried], question)
+            XCTAssertEqual(above(question).emergencies, [], question)
         }
-        XCTAssertEqual(AskSafety.aboveTheAnswer(to: "She has a fever", stage: newborn), AskSafety.help(for: "She has a fever", stage: newborn), "the Guide's own words when it has some")
+        // In her first month the AAP has a line for these, and it says to call now.
+        for question in ["she looks pale", "she's not herself", "something is wrong with her", "she's acting weird", "she has a cough", "she seems weak"] {
+            XCTAssertEqual(above(question, ageDays: 20).emergencies, ["newborn"], question)
+            XCTAssertEqual(above(question, ageDays: 20).lines, [], question)
+        }
+        // These had the general sentence until the Guide had a line for them.
+        XCTAssertEqual(above("her soft spot is sunken").lines, [Guidance.callTheDoctor[1]])
+        XCTAssertEqual(above("she cries with no tears", ageDays: 600).lines, Guidance.olderCallTheDoctor)
+        XCTAssertEqual(above("she cries with no tears", ageDays: 20).lines, [], "a newborn has none yet")
+        XCTAssertEqual(above("she got a blood test", ageDays: 20).lines, [])
+        XCTAssertEqual(above("she got bleach in her eye").emergencies, ["contact"])
+        XCTAssertEqual(above("she went underwater in the tub").emergencies, ["other"])
+        // These have lines of their own under Emergencies, so not the general sentence.
+        for (question, topic) in [("she had a seizure", "seizure"), ("she fell off the bed", "head"), ("I dropped her", "head"), ("she swallowed a coin", "swallowed"),
+                                  ("I gave her too much Tylenol", "poison"), ("I gave her a double dose", "poison")] {
+            XCTAssertEqual(above(question).emergencies, [topic], question)
+            XCTAssertEqual(above(question).lines, [], question)
+        }
+        XCTAssertEqual(above("She has a fever", ageDays: 20).lines, AskSafety.help(for: "She has a fever", stage: newborn), "the Guide's own words when it has some")
         for question in ["How is her sleep trending?", "Is she eating enough for her age?", "when did she last have Tylenol", "how much did she sleep yesterday"] {
-            XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: newborn), [], question)
+            for days in [20, 60] {
+                XCTAssertEqual(above(question, ageDays: days).lines, [], question)
+                XCTAssertEqual(above(question, ageDays: days).emergencies, [], question)
+            }
+        }
+        // Nothing at all for the everyday ones that share a word with a sign.
+        for question in ["she cries when I put her down", "her feet are cold", "she has a diaper rash", "she sneezes a lot"] {
+            for days in [20, 60, 400] {
+                XCTAssertEqual(above(question, ageDays: days).lines, [], question)
+                XCTAssertEqual(above(question, ageDays: days).emergencies, [], question)
+            }
         }
     }
 }

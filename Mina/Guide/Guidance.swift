@@ -82,6 +82,13 @@ enum Guidance {
         ("AASM: sleep duration", "https://aasm.org/recharge-with-sleep-pediatric-sleep-recommendations-promoting-optimal-health/"),
         ("AAP: well-child visits", "https://www.aap.org/periodicityschedule"),
         ("HealthyChildren: breathing trouble", "https://www.healthychildren.org/English/tips-tools/symptom-checker/IFrame/Pages/symptomviewer.aspx?symptom=Breathing+Trouble"),
+        ("AAP: when to call emergency services", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/When-to-Call-Emergency-Medical-Services-EMS.aspx"),
+        ("AAP: signs of illness in a newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Newborn+Illness+-+How+to+Recognize"),
+        ("AAP: dehydration", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/dehydration.aspx"),
+        ("AAP: vomiting in the first year", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Vomiting+(0-12+Months)"),
+        ("AAP: blood in stool", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Blood+In"),
+        ("AAP: jaundice", "https://www.healthychildren.org/English/ages-stages/baby/Pages/Jaundice.aspx"),
+        ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
     ]
 
     static let olderEveryday = [
@@ -92,23 +99,25 @@ enum Guidance {
 
     static let olderWatchFor = ["Discuss feeding, growth or development concerns with her clinician. Report any skills she has lost."]
 
+    /// Whom to call is what the AAP's pages in `sources` say. Ask finds these by
+    /// their words, and so does its model: keep them short.
     static let olderCallTheDoctor = [
-        "Trouble breathing, blue or grey lips, or being very hard to wake needs urgent medical help.",
-        "Ask her clinician about fever, dehydration, persistent vomiting or blood in stool. Bring the log and describe changes from her usual pattern.",
+        "Call 911 for trouble breathing, blue or grey lips or face, vomiting blood, a lot of blood in her stool, sunken eyes with no tears or urine, lethargy, or if she won't wake up. Very hard to wake: emergency department now.",
+        "Call her pediatrician about fever, persistent vomiting or blood in stool, and now about dehydration: peeing less, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
     ]
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."
 
     static let callTheDoctor: [String] = [
         "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night.",
-        "Fewer than 6 wet diapers a day after day 5, dark urine, or a dry mouth.",
-        "Won't wake for feeds, is hard to rouse, or refuses two feeds in a row.",
-        "Breathing fast, grunting, flaring nostrils, or ribs pulling in with each breath.",
-        "Blue or grey lips or face.",
-        "Forceful or green vomiting, or blood in the stool.",
-        "Yellow skin or eyes that deepens or spreads down to the belly and legs.",
-        "White, red, or black stool after the first meconium days.",
-        "Crying that can't be settled for hours, or a cry that sounds unlike her.",
+        "Fewer than 6 wet diapers a day after day 5, dark urine, a dry mouth or a sunken soft spot: call her pediatrician now. Sunken eyes, no urine or lethargy as well: call 911.",
+        "Won't wake for feeds, or refuses two feeds in a row: call her pediatrician now. Hard to wake: emergency department now. Can't be woken: call 911.",
+        "Breathing fast: call her pediatrician now. Trouble breathing, with grunting, flaring nostrils, or ribs pulling in at each breath: call 911.",
+        "Blue or grey lips, tongue or face: call 911.",
+        "Forceful or green vomiting, or blood in the stool: call her pediatrician now, or if the vomit is green go to an emergency department now. Vomiting blood, or a lot of blood in the stool: call 911.",
+        "Yellow skin or eyes that deepens or spreads down to the belly and legs: call her pediatrician.",
+        "White, red, or black stool after the first meconium days: call her pediatrician.",
+        "Crying that can't be settled for hours, or a cry that sounds unlike her: call her pediatrician now.",
     ]
 
     static let everyday: [String] = [

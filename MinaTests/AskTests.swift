@@ -248,7 +248,7 @@ final class AskTests: XCTestCase {
                 XCTAssertFalse(reply.help.isEmpty, starter)
                 XCTAssertEqual(reply.help, AskSafety.help(for: starter, stage: stage))
                 XCTAssertTrue(reply.list.isEmpty)
-                XCTAssertTrue(reply.text.contains(AskSafety.ifWorried), reply.text)
+                XCTAssertTrue(reply.text.contains(reply.emergencies.isEmpty ? AskSafety.ifWorried : Emergencies.ifInDanger), reply.text)
             }
         }
     }

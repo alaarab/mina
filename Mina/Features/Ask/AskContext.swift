@@ -30,13 +30,18 @@ enum AskContext {
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        // Her last weight, which the milk target goes by: the three above can all be of her head.
+        let weighed = LogEntry.request()
+        weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
+        weighed.fetchLimit = 1
+        entries += try context.fetch(weighed).filter { !entries.contains($0) }
         return entries
     }
 
     /// `entries` is what `entries(for:in:now:)` gives, in any order. A question
     /// about her development gets its notes from the guide; medicine and the days
     /// behind the averages make room.
-    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil) -> String {
+    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
@@ -45,7 +50,7 @@ enum AskContext {
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
-        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit) }
+        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
         lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
@@ -87,10 +92,14 @@ enum AskContext {
     Never diagnose, never give a medicine dose or say when the next is due, and never tell a parent that a symptom can wait. If the data doesn't answer the question, say so and point to History; never say something never happened.
     """
 
+    /// The Guide's lines on whom to call are above the answer, so it must not talk her parent out of it.
+    static let emergencyRules = "The parent may be describing an emergency, and the app already shows whom to call above your answer. Never say that she is fine, that it can wait or how to treat her. Answer only what they ask about the log, in a sentence or two."
+
     /// The whole of what the model is given with a question.
-    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil) -> String {
-        let history = history(turns)
-        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + "\n\nDATA:\n" + data
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false) -> String {
+        // One turn fewer makes room for the rules.
+        let history = history(Array(turns.suffix(emergency ? 2 : 3)))
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + "\n\nDATA:\n" + data
             // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
             + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }
@@ -105,8 +114,7 @@ enum AskContext {
 
     // MARK: Sections
 
-    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit) -> [String] {
-        let help = stage.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor
+    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit, region: HelpRegion) -> [String] {
         // Today's number, as Today and the goals have it: in the first week it climbs daily.
         let wet = stage.wetDiapers(ageDays: ageDays).map { "\($0)+ wet" } ?? stage.expectation.wetText()
         return [
@@ -114,8 +122,14 @@ enum AskContext {
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
-            "When to get help: " + help.joined(separator: " "),
+            "When to get help: " + brief(region.whenToGetHelp(stage)),
         ]
+    }
+
+    /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
+    private static func brief(_ help: [String]) -> String {
+        [("go to an emergency department", "ER"), ("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency")]
+            .reduce(help.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.

@@ -266,7 +266,7 @@ struct SettingsView: View {
             Text("Notifications")
         } footer: {
             Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "The feed alarm, which rings through silent mode, needs iOS 26. ")
-                 + "The reminder is a normal notification at her predicted next feed, so silent mode or a Focus keeps it quiet. Partner alerts come while Mina is in the background: “Mom fed Mina: 4 oz bottle at 2:15 PM”. The digest sums up the week next to the one before.")
+                 + "The reminder is a normal notification at her predicted next feed, so silent mode or a Focus keeps it quiet. Partner alerts come while Mina is in the background: “Mom fed Mina: \(Prefs.unit == .ounces ? "4 oz" : "120 ml") bottle at \(Format.time(hour: 14, minute: 15))”. The digest sums up the week next to the one before.")
         }
     }
 
@@ -331,7 +331,7 @@ struct SettingsView: View {
         } header: {
             Text("Display")
         } footer: {
-            Text("Dim mode uses Mina's dark colors from 10 PM to 6 AM; the screen's brightness stays as it is. Timers show for the selected baby when started on this phone, for up to 8 hours, on the Lock Screen too.")
+            Text("Dim mode uses Mina's dark colors from \(NightMode.hours); the screen's brightness stays as it is. Timers show for the selected baby when started on this phone, for up to 8 hours, on the Lock Screen too.")
         }
     }
 
