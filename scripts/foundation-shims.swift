@@ -43,6 +43,9 @@ enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { fatalError("p
 
 // MARK: WidgetKit and App Intents
 
+enum LogNursingIntent {}
+enum UndoLastEntryIntent {}
+
 final class WidgetCenter { static let shared = WidgetCenter(); func reloadAllTimelines() {} }
 final class ControlCenter { static let shared = ControlCenter(); func reloadAllControls() {} }
 
@@ -52,3 +55,6 @@ protocol CustomLocalizedStringResourceConvertible { var localizedStringResource:
 // MARK: Alerts, which never fire from here
 
 enum FeedAlerts { static func refresh(settingsChanged: Bool = false) {} }
+enum FeedAlarm {}
+enum PartnerAlerts {}
+enum NanitSync {}
