@@ -144,9 +144,44 @@ struct AutoBackup {
         let context = persistence.newBackgroundContext()
         await context.perform {
             for baby in ownLogs((try? context.fetch(Baby.request())) ?? [], isShared: persistence.isShared) {
-                do { try AutoBackup().save(baby, in: context) } catch { NSLog("automatic backup: \(error)") }
+                AutoBackup().trySaving(baby, in: context)
             }
         }
+    }
+
+    /// The logs without a copy since a try that didn't work, by id, and since when.
+    static let failingKey = "autoBackup.failingSince"
+
+    /// `save`, with a note of whether it worked for the Backups screen. The note
+    /// is made first and taken back after, so it also stays when Mina is ended
+    /// halfway through.
+    func trySaving(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) {
+        guard let babyID = baby.id, !hasCopy(of: babyID, from: now) else { return }
+        let id = babyID.uuidString
+        func note(_ date: Date?) {
+            var failing = Prefs.defaults.dictionary(forKey: Self.failingKey) ?? [:]
+            failing[id] = date
+            Prefs.defaults.set(failing, forKey: Self.failingKey)
+        }
+        if since(id) == nil { note(now) }
+        do {
+            try save(baby, in: context, now: now)
+            note(nil)
+        } catch { NSLog("automatic backup: \(error)") }
+    }
+
+    private func since(_ id: String) -> Date? { Prefs.defaults.dictionary(forKey: Self.failingKey)?[id] as? Date }
+
+    /// Since when making a copy hasn't worked. Nil for the first day: the phone
+    /// was locked halfway, or it is being made right now, and tomorrow it's fine.
+    func failingSince(_ babyID: UUID, now: Date = .now) -> Date? {
+        guard let since = since(babyID.uuidString), now.timeIntervalSince(since) > 86_400 else { return nil }
+        // Ended after the entries were safe, during the pictures.
+        return copies(of: babyID).contains { $0.date >= since } ? nil : since
+    }
+
+    private func hasCopy(of babyID: UUID, from day: Date, calendar: Calendar = .current) -> Bool {
+        copies(of: babyID).contains { calendar.isDate($0.date, inSameDayAs: day) }
     }
 
     /// The logs that are this parent's own, not one somebody shared with them.
@@ -156,9 +191,8 @@ struct AutoBackup {
     /// last, or the log is empty. Older ones go only once it is safely written.
     @discardableResult
     func save(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current) throws -> Copy? {
-        guard let id = baby.id else { return nil }
+        guard let id = baby.id, !hasCopy(of: id, from: now, calendar: calendar) else { return nil }
         let earlier = copies(of: id)
-        guard !earlier.contains(where: { calendar.isDate($0.date, inSameDayAs: now) }) else { return nil }
         var file = try Backup.makeFile(baby: baby, in: context, pictures: false)
         guard !file.entries.isEmpty else { return nil }
         // The same log has to give the same file, or no two would ever match.

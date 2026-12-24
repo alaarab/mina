@@ -39,6 +39,7 @@ final class AutoBackupRestoreTests: XCTestCase {
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: backups.root)
+        Prefs.defaults.removeObject(forKey: AutoBackup.failingKey)
     }
 
     private func picture(_ index: Int) -> Data { Data(repeating: UInt8(index), count: 2_000) }
@@ -176,5 +177,25 @@ final class AutoBackupRestoreTests: XCTestCase {
         XCTAssertGreaterThan(context.saves, 1)
         XCTAssertEqual(log.last?.startedAt, start)
         XCTAssertEqual(log.last?.endedAt, start.addingTimeInterval(7200))
+    }
+
+    // MARK: Copies that don't get made
+
+    func testCopiesThatKeepFailingAreMentionedAfterADay() throws {
+        let id = try XCTUnwrap(baby.id)
+        func day(_ days: Double) -> Date { start.addingTimeInterval(days * 86_400) }
+        XCTAssertNil(backups.failingSince(id, now: day(9)), "not made yet is not a failure")
+        try logbook.add(EntryDraft(kind: .bottle, startedAt: start), to: baby, in: context)
+        // A file where the folder belongs.
+        try Data("x".utf8).write(to: backups.root)
+        backups.trySaving(baby, in: context, now: day(0))
+        XCTAssertNil(backups.failingSince(id, now: day(0.5)), "once is no news")
+        for days in [1.0, 2, 3] { backups.trySaving(baby, in: context, now: day(days)) }
+        XCTAssertEqual(backups.failingSince(id, now: day(3.1)), day(0), "since the first")
+
+        try FileManager.default.removeItem(at: backups.root)
+        backups.trySaving(baby, in: context, now: day(4))
+        XCTAssertEqual(backups.copies(of: id).count, 1)
+        XCTAssertNil(backups.failingSince(id, now: day(9)))
     }
 }
