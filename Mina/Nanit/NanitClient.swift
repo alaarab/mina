@@ -172,6 +172,16 @@ enum NanitError: LocalizedError {
     }
 }
 
+/// A server can answer "ask over there instead", and iOS would do so, with the
+/// email and password in tow. Mina talks to Nanit's own address and no other.
+final class NanitRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        let isNanit = request.url?.scheme == "https" && request.url?.host == NanitClient.base.host && request.url?.port == nil
+        completionHandler(isNanit ? request : nil)
+    }
+}
+
 final class NanitClient {
     static let base = URL(string: "https://api.nanit.com")!
 
@@ -207,6 +217,7 @@ final class NanitClient {
     }
 
     private let session: URLSession
+    private let redirects = NanitRedirects()
 
     init(session: URLSession? = nil) { self.session = session ?? Self.makeSession() }
 
@@ -275,7 +286,7 @@ final class NanitClient {
     private func post(_ path: String, body: [String: String], token: String?) async throws -> (Int, [String: Any]) {
         var request = request(path, method: "POST", token: token)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: redirects)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         return (status, json)
@@ -283,7 +294,7 @@ final class NanitClient {
 
     private func get<T: Decodable>(_ path: String, query: [String: String] = [:], token: String, as type: T.Type) async throws -> T {
         let request = request(path, query: query, method: "GET", token: token)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: redirects)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 { throw NanitError.sessionExpired }
         guard (200..<300).contains(status) else {

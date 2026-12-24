@@ -41,9 +41,10 @@ enum EntryIndex { static func refresh() {} }
 enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { data.count > 1 ? EntryPhoto(full: data, thumb: data.prefix(1)) : nil } }
 
 enum Keychain {
-    static func get(_ key: String) -> Data? { nil }
-    static func set(_ data: Data, for key: String) {}
-    static func delete(_ key: String) {}
+    private static var items: [String: Data] = [:]
+    static func get(_ key: String) -> Data? { items[key] }
+    static func set(_ data: Data, for key: String) { items[key] = data }
+    static func delete(_ key: String) { items[key] = nil }
 }
 
 // MARK: Foundation, where Linux has less of it
@@ -59,6 +60,13 @@ struct LocalizedStringResource: ExpressibleByStringInterpolation, CustomStringCo
 }
 extension String { init(localized resource: LocalizedStringResource) { self = resource.key } }
 protocol CustomLocalizedStringResourceConvertible { var localizedStringResource: LocalizedStringResource { get } }
+
+// MARK: BackgroundTasks
+
+final class BGTaskScheduler {
+    static let shared = BGTaskScheduler()
+    func cancel(taskRequestWithIdentifier identifier: String) {}
+}
 
 // MARK: SwiftUI, Combine and UIKit
 
