@@ -24,6 +24,9 @@ enum Backup {
         /// thumbnail is rebuilt on import when it is missing.
         var photo: Data?
         var photoThumb: Data?
+        /// When it was logged, which is what Siri's "undo" goes by. Files
+        /// from 1.1.1 and earlier don't have it.
+        var createdAt: Date?
     }
 
     struct File: Codable {
@@ -39,14 +42,27 @@ enum Backup {
         var entries: [Entry]
     }
 
+    enum ImportError: LocalizedError {
+        case notABackup
+        case otherBaby(name: String)
+
+        var errorDescription: String? {
+            switch self {
+            case .notABackup: return "That isn't a complete Mina backup. Export it again, or download the whole file first."
+            case .otherBaby(let name): return "That is \(name)'s backup. Choose \(name) under Settings → Baby first, then import it."
+            }
+        }
+    }
+
     static func makeFile(baby: Baby, in context: NSManagedObjectContext) throws -> File {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
         let entries = try context.fetch(request).map { entry in
-            Entry(id: entry.id ?? UUID(), kind: entry.kind.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
+            // The kind as stored: one this version doesn't know would become a note.
+            Entry(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
                   amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
                   weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
-                  photo: entry.photo, photoThumb: entry.photoThumb)
+                  photo: entry.photo, photoThumb: entry.photoThumb, createdAt: entry.createdAt)
         }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
@@ -68,13 +84,28 @@ enum Backup {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var rows = [["baby", "birth_date", "id", "kind", "started_at", "ended_at", "amount_ml", "side", "diaper", "label", "note", "logged_by", "weight_g", "length_cm", "head_cm", "temperature_c", "has_photo"]]
         rows += file.entries.map { entry in
-            [file.babyName, file.birthDate.map { formatter.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
+            [typed(file.babyName), file.birthDate.map { formatter.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
              formatter.string(from: entry.startedAt), entry.endedAt.map { formatter.string(from: $0) } ?? "", number(entry.amountML),
-             entry.side ?? "", entry.diaper ?? "", entry.label ?? "", entry.note ?? "", entry.loggedBy ?? "",
+             entry.side ?? "", entry.diaper ?? "", typed(label(of: entry)), typed(entry.note ?? ""), typed(entry.loggedBy ?? ""),
              number(entry.weightGrams), number(entry.lengthCM), number(entry.headCM), number(entry.temperatureC), entry.photo == nil ? "false" : "true"]
         }
         let text = rows.map { $0.map(csvCell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
         return Data(text.utf8)
+    }
+
+    /// Solids keep food and allergens in one field, split by a control character.
+    private static func label(of entry: Entry) -> String {
+        guard entry.kind == EntryKind.solid.rawValue else { return entry.label ?? "" }
+        let solid = SolidMetadata.decode(entry.label)
+        return solid.allergens.isEmpty ? solid.food : "\(solid.food) (allergens: \(solid.allergens.joined(separator: ", ")))"
+    }
+
+    /// Text somebody typed. A spreadsheet runs a cell that starts like a formula:
+    /// the note "- fussy" shows as #NAME?, and a pasted one can fetch a web page.
+    /// The apostrophe makes it plain text.
+    private static func typed(_ value: String) -> String {
+        guard let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) else { return value }
+        return "'" + value
     }
 
     private static func csvCell(_ value: String) -> String {
@@ -87,21 +118,24 @@ enum Backup {
     }
 
     /// Adds entries whose ids aren't in the log yet. Returns how many were added.
+    /// Refuses a file that belongs to another baby on this phone: two logs run
+    /// together can't be told apart again.
     @discardableResult
     static func importData(_ data: Data, into baby: Baby, in context: NSManagedObjectContext) throws -> Int {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let file = try decoder.decode(File.self, from: data)
-        let ids = file.entries.map(\.id)
-        let existing = LogEntry.request()
-        existing.predicate = NSPredicate(format: "baby == %@ AND id IN %@", baby, ids)
-        let known = Set(try context.fetch(existing).compactMap(\.id))
+        guard let file = try? decoder.decode(File.self, from: data) else { throw ImportError.notABackup }
+        func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
+        if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
+        var known = try Logbook.shared.entryIDs(for: baby, in: context)
         var added = 0
-        for item in file.entries where !known.contains(item.id) {
+        for item in file.entries where known.insert(item.id).inserted {
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
             entry.id = item.id
-            entry.createdAt = .now
+            // Not now: the whole file would be this phone's newest entries,
+            // and "undo the last entry" would delete one of them.
+            entry.createdAt = item.createdAt ?? item.startedAt
             entry.deviceID = Prefs.deviceID
             entry.kindRaw = item.kind
             entry.startedAt = item.startedAt
@@ -116,6 +150,8 @@ enum Backup {
             entry.headCM = item.headCM
             entry.temperatureC = item.temperatureC
             entry.label = item.label
+            // Nursing without a side log is over; see `Logbook.add`.
+            if entry.isOngoingNursing, (item.label ?? "").isEmpty { entry.endedAt = entry.startedAt }
             if let photo = item.photo {
                 entry.photo = photo
                 entry.photoThumb = item.photoThumb ?? PhotoStore.prepare(data: photo)?.thumb
@@ -126,7 +162,7 @@ enum Backup {
         }
         var learnedBirthDate = false
         if baby.birthDate == nil, let birthDate = file.birthDate { baby.birthDate = birthDate; learnedBirthDate = true }
-        if added > 0 || learnedBirthDate { try context.save() }
+        if added > 0 || learnedBirthDate { try Logbook.commit(context) }
         // One pass of the after-save hooks for the whole file, not one per entry.
         if added > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) }
         return added
@@ -135,5 +171,21 @@ enum Backup {
     /// Where a recovery build drops its export so it can be copied off the phone.
     static var autoExportURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("mina-export.json")
+    }
+}
+
+// Written out so a file only needs what every version has written. Backups made
+// before photos (1.0.0) have no photo counts, and couldn't be imported.
+extension Backup.File {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        app = try values.decodeIfPresent(String.self, forKey: .app) ?? "Mina"
+        exportedAt = try values.decodeIfPresent(Date.self, forKey: .exportedAt) ?? .now
+        babyName = try values.decode(String.self, forKey: .babyName)
+        birthDate = try values.decodeIfPresent(Date.self, forKey: .birthDate)
+        photoCount = try values.decodeIfPresent(Int.self, forKey: .photoCount) ?? 0
+        photoBytes = try values.decodeIfPresent(Int.self, forKey: .photoBytes) ?? 0
+        entries = try values.decode([Backup.Entry].self, forKey: .entries)
     }
 }

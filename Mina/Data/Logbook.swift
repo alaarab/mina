@@ -107,17 +107,20 @@ struct TimerSnapshot: Sendable {
 enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
     case notSetUp
     case ambiguous
+    case viewOnly
 
     var errorDescription: String? {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Say the name, like “for Olivia”."
+        case .viewOnly: return "You can only view the shared log. Ask your partner to open Settings → Sharing on their phone and let everyone make changes."
         }
     }
 }
@@ -136,6 +139,18 @@ final class Logbook: @unchecked Sendable {
     let persistence: PersistenceController
     init(persistence: PersistenceController) { self.persistence = persistence }
 
+    /// Saves, or takes the change back out and says why. Every screen shares one
+    /// context, so a change left in it after a failed save goes out with the
+    /// next one: "couldn't save", Bottle again, and both bottles are logged.
+    static func commit(_ context: NSManagedObjectContext) throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
     // MARK: Baby
 
     func currentBaby(in context: NSManagedObjectContext) -> Baby? {
@@ -151,7 +166,7 @@ final class Logbook: @unchecked Sendable {
         baby.name = name
         baby.birthDate = birthDate
         if let store = persistence.privateStore { context.assign(baby, to: store) }
-        try context.save()
+        try Self.commit(context)
         return baby
     }
 
@@ -165,14 +180,18 @@ final class Logbook: @unchecked Sendable {
         entry.createdAt = .now
         entry.deviceID = Prefs.deviceID
         apply(draft, to: entry)
+        // Only `startNursing` starts a timer, and it always writes a side log.
+        // "Mina nursed on the left" has no end because nobody said how long it
+        // took; left open it would count up as a session that never stops.
+        if entry.isOngoingNursing, Self.sideLog(of: entry).isEmpty { entry.endedAt = entry.startedAt }
         entry.baby = baby
         // A shared baby lives in the shared store; its entries must too.
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
-        try context.save()
-        if draft.kind == .nursing, draft.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
+        try Self.commit(context)
+        if draft.kind == .nursing, entry.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
-        if draft.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
+        if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
         return entry
     }
 
@@ -216,7 +235,7 @@ final class Logbook: @unchecked Sendable {
         let kind = entry.kind
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
-        try context.save()
+        try Self.commit(context)
         if let baby { didChangeEntries(for: baby, in: context, feedChanged: kind.isFeed) }
         else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
@@ -252,80 +271,154 @@ final class Logbook: @unchecked Sendable {
         (try? context.fetch(LogEntry.request(for: baby, from: start, to: end))) ?? []
     }
 
-    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    // MARK: Running timers
+
+    /// A timer still open after this long was forgotten, not running.
+    static let forgottenAfter: TimeInterval = 24 * 3600
+
+    /// The timer going right now: the newest entry of its kind, if nobody has
+    /// ended it. Two phones that were offline can each have started one, so an
+    /// open entry behind a newer one is a leftover and doesn't mean she's asleep.
+    private func running(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, EntryKind.sleep.rawValue)
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, kind.rawValue)
+        // Same start on both phones: the one that has ended wins.
+        request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: false), NSSortDescriptor(key: "endedAt", ascending: false)]
         request.fetchLimit = 1
-        return try? context.fetch(request).first
+        guard let newest = try? context.fetch(request).first, newest.endedAt == nil else { return nil }
+        return newest
     }
 
+    private func openTimers(_ kind: EntryKind, for baby: Baby, in context: NSManagedObjectContext) throws -> [LogEntry] {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, kind.rawValue)
+        return try context.fetch(request)
+    }
+
+    /// When a leftover timer ended, as far as anyone can tell: by the time the
+    /// next one of its kind started. Two phones timing one nap then add up to
+    /// that nap. When the next one is too far off to go by, the length is
+    /// unknown and the entry keeps only what was recorded.
+    private func leftoverEnd(of entry: LogEntry, for baby: Baby, by date: Date, in context: NSManagedObjectContext) throws -> Date {
+        let start = entry.startedAt ?? date
+        let log = Self.sideLog(of: entry)
+        // Nursing with no side log was never a timer; see `add`.
+        if entry.kind == .nursing, log.isEmpty { return start }
+        let recorded = max(start, log.last?.since ?? start)
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, entry.kind.rawValue, start as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
+        request.fetchLimit = 2
+        guard let next = try context.fetch(request).first(where: { $0 != entry })?.startedAt else { return recorded }
+        let longest: TimeInterval = entry.kind == .sleep ? 16 * 3600 : 2 * 3600
+        return next.timeIntervalSince(start) <= longest ? max(recorded, min(next, date)) : recorded
+    }
+
+    // MARK: Sleep timer
+
+    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+        running(.sleep, for: baby, in: context)
+    }
+
+    /// She's awake: ends the running sleep and any leftover behind it, or the
+    /// leftover would come straight back as "asleep". Returns the running one.
     @discardableResult
     func endSleep(for baby: Baby, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry? {
-        guard let sleep = ongoingSleep(for: baby, in: context) else { return nil }
-        let timer = TimerSnapshot(sleep)
-        sleep.endedAt = max(date, sleep.startedAt ?? date)
-        try context.save()
-        Self.widgetsChanged()
-        if let timer { Self.timerChanged?(timer, true) }
+        let sleep = ongoingSleep(for: baby, in: context)
+        let open = try openTimers(.sleep, for: baby, in: context)
+        guard !open.isEmpty else { return nil }
+        let timers = open.compactMap(TimerSnapshot.init)
+        let ends = try open.map { entry -> Date in
+            guard entry == sleep else { return try leftoverEnd(of: entry, for: baby, by: date, in: context) }
+            let start = entry.startedAt ?? date
+            return date.timeIntervalSince(start) > Self.forgottenAfter ? start : max(date, start)
+        }
+        for (entry, end) in zip(open, ends) { entry.endedAt = end }
+        try Self.commit(context)
+        // Every after-save hook, not just the widgets: a Watch still showing
+        // her asleep would start a new sleep on the next "Woke up".
+        didChangeEntries(for: baby, in: context, feedChanged: false)
+        for timer in timers { Self.timerChanged?(timer, true) }
         return sleep
     }
 
     // MARK: Nursing timer
 
     func ongoingNursing(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, EntryKind.nursing.rawValue)
-        request.fetchLimit = 1
-        return try? context.fetch(request).first
+        running(.nursing, for: baby, in: context).flatMap { Self.sideLog(of: $0).isEmpty ? nil : $0 }
     }
 
     /// Starts the timer on one side. `label` accumulates the per-side split.
     @discardableResult
     func startNursing(side: NursingSide, for baby: Baby, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
-        if let running = ongoingNursing(for: baby, in: context) { return running }
+        if let running = ongoingNursing(for: baby, in: context) {
+            // Today stops showing a timer from days ago, so handing that one
+            // back would leave the Nurse button doing nothing at all.
+            guard date.timeIntervalSince(running.startedAt ?? date) > Self.forgottenAfter else { return running }
+            finishNursing(running, at: try leftoverEnd(of: running, for: baby, by: date, in: context))
+        }
         var draft = EntryDraft(kind: .nursing, startedAt: date)
         draft.side = side
         draft.label = "\(side.rawValue):\(Int(date.timeIntervalSince1970))"
         return try add(draft, to: baby, in: context)
     }
 
-    /// Records the side change; the entry's side becomes `both`.
-    func switchNursingSide(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws {
-        guard entry.isOngoingNursing, let current = entry.side else { return }
-        let next: NursingSide = current == .left ? .right : .left
-        entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
-        entry.side = .both
-        try context.save()
-        if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
-    }
-
-    @discardableResult
-    func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
-        guard entry.isOngoingNursing else { return entry }
-        let timer = TimerSnapshot(entry)
-        entry.endedAt = max(date, entry.startedAt ?? date)
-        // Turn the raw side log into "left 8m · right 6m" and remember the last side.
-        let segments = (entry.label ?? "").split(separator: "|").compactMap { part -> (NursingSide, Date)? in
+    /// The running timer's side log, "left:1780000000|right:1780000480", as values.
+    private static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
+        (entry.label ?? "").split(separator: "|").compactMap { part in
             let bits = part.split(separator: ":")
             guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
             return (side, Date(timeIntervalSince1970: stamp))
         }
-        if !segments.isEmpty {
-            var totals: [NursingSide: TimeInterval] = [:]
-            for (index, segment) in segments.enumerated() {
-                let end = index + 1 < segments.count ? segments[index + 1].1 : entry.endedAt ?? date
-                totals[segment.0, default: 0] += max(0, end.timeIntervalSince(segment.1))
+    }
+
+    /// Records the side change; the entry's side becomes `both`.
+    func switchNursingSide(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws {
+        // The entry's own side is `both` from the first switch on, so the side
+        // she is on now has to come from the log.
+        guard entry.isOngoingNursing, let current = Self.sideLog(of: entry).last?.side ?? entry.side else { return }
+        let next: NursingSide = current == .left ? .right : .left
+        entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
+        entry.side = .both
+        try Self.commit(context)
+        if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
+    }
+
+    /// Ends this timer now, and any leftover that started before it.
+    @discardableResult
+    func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
+        guard entry.isOngoingNursing else { return entry }
+        let start = entry.startedAt ?? date
+        let lastSide = Self.sideLog(of: entry).last?.side ?? (entry.side == .both ? nil : entry.side)
+        let forgotten = date.timeIntervalSince(start) > Self.forgottenAfter
+        var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
+        if let baby = entry.baby {
+            for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
+                ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
             }
-            entry.label = [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
-            Prefs.lastNursingSide = segments.last?.0
-        } else {
-            entry.label = nil
-            Prefs.lastNursingSide = entry.side == .both ? nil : entry.side
         }
-        try context.save()
-        Self.widgetsChanged()
-        if let timer { Self.timerChanged?(timer, true) }
+        let timers = ends.compactMap { TimerSnapshot($0.0) }
+        for (timer, end) in ends { finishNursing(timer, at: end) }
+        try Self.commit(context)
+        Prefs.lastNursingSide = lastSide
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        else { Self.widgetsChanged() }
+        for timer in timers { Self.timerChanged?(timer, true) }
         return entry
+    }
+
+    /// Sets the end and turns the raw side log into "left 8m · right 6m".
+    private func finishNursing(_ entry: LogEntry, at date: Date) {
+        let log = Self.sideLog(of: entry)
+        let end = max(date, entry.startedAt ?? date)
+        var totals: [NursingSide: TimeInterval] = [:]
+        for (index, segment) in log.enumerated() {
+            let until = index + 1 < log.count ? log[index + 1].since : end
+            totals[segment.side, default: 0] += max(0, until.timeIntervalSince(segment.since))
+        }
+        entry.endedAt = end
+        entry.label = end == entry.startedAt || log.isEmpty ? nil
+            : [NursingSide.left, .right].compactMap { side in totals[side].map { "\(side.rawValue) \(Format.duration($0))" } }.joined(separator: " · ")
     }
 
     func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
@@ -432,23 +525,45 @@ final class Logbook: @unchecked Sendable {
 
     /// Moves every entry of `local` into `target` (a shared baby) and deletes
     /// `local`. Used when someone accepts a share after starting their own log.
+    /// Returns how many moved; one the target already has (from a backup
+    /// imported on the other phone) isn't added twice.
+    ///
+    /// `local` is the only copy, so anything short of a full move throws first.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
-        let entries = self.entries(for: local, from: .distantPast, in: context)
-        for entry in entries {
-            var draft = EntryDraft(entry: entry)
-            draft.loggedBy = entry.loggedBy ?? ""
-            let copy = try add(draft, to: target, in: context, save: false)
-            copy.id = entry.id
+        // What a view-only participant writes never reaches the shared log.
+        if persistence.isShared(target), !persistence.container.canUpdateRecord(forManagedObjectWith: target.objectID) { throw LogbookError.viewOnly }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", local)
+        let entries = try context.fetch(request)
+        let known = try entryIDs(for: target, in: context)
+        var moved = 0
+        for entry in entries where entry.id.map({ !known.contains($0) }) ?? true {
+            let copy = try add(EntryDraft(entry: entry), to: target, in: context, save: false)
+            copy.id = entry.id ?? copy.id
+            // As stored: a kind this version doesn't know would become a note.
+            copy.kindRaw = entry.kindRaw
+            copy.startedAt = entry.startedAt
             copy.createdAt = entry.createdAt
+            copy.deviceID = entry.deviceID
+            moved += 1
         }
         if target.birthDate == nil { target.birthDate = local.birthDate }
+        let wasSelected = local.id != nil && Prefs.selectedBabyID == local.id
         context.delete(local)
-        try context.save()
-        if Prefs.selectedBabyID == local.id { Prefs.selectedBabyID = nil }
+        try Self.commit(context)
+        if wasSelected { Prefs.selectedBabyID = target.id }
         didChangeEntries(for: target, in: context)
-        return entries.count
+        return moved
+    }
+
+    /// The id of every entry in one baby's log, without reading the entries.
+    func entryIDs(for baby: Baby, in context: NSManagedObjectContext) throws -> Set<UUID> {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@", baby)
+        request.propertiesToFetch = ["id"]
+        return Set(try context.fetch(request).compactMap(\.id))
     }
 
     /// Installed by the app at launch: re-arms the feed alarm after a feed is
