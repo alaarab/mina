@@ -13,6 +13,37 @@ struct NotBackedUp: LocalizedError {
     }
 }
 
+/// iCloud hasn't brought all of the parent's own log to this phone yet.
+struct StillArriving: LocalizedError {
+    var errorDescription: String? {
+        "Nothing was moved. iCloud is still bringing your own log to this phone, and a merge now would leave out the rest of it. Keep Mina open for a few minutes with the phone online, then merge in Settings, under Baby."
+    }
+}
+
+/// Whether this phone has all of the parent's own log. A new one starts with
+/// none of it, and iCloud brings a long one in pieces, one import after the
+/// other. `SyncMonitor` tells of each.
+enum OwnLog {
+    /// The latest since Mina was opened, without an end while it goes on.
+    static var latest: (end: Date?, failed: Bool)?
+
+    static func imported(until end: Date?, failed: Bool = false, at now: Date = .now) {
+        _ = isHere(at: now)   // the one before may have been the last
+        latest = (end, failed)
+    }
+
+    /// Not while one goes on, or was only just over: an iPad from a drawer lacks
+    /// the last few weeks. Without any, what was here at the last launch counts,
+    /// because iCloud may not look again for a day.
+    static func isHere(at now: Date = .now) -> Bool {
+        if let latest {
+            guard let end = latest.end, .seconds(now.timeIntervalSince(end)) >= LostLog.quiet else { return false }
+            if !latest.failed { Prefs.defaults.removeObject(forKey: Prefs.ownLogArrivingKey) }
+        }
+        return !Prefs.defaults.bool(forKey: Prefs.ownLogArrivingKey)
+    }
+}
+
 extension MergeOffer {
     /// Merges, with a backup of the parent's own log right before it goes. If
     /// their partner's phone merged as well before the two heard from each
@@ -22,7 +53,8 @@ extension MergeOffer {
     /// Never one of the shared log: that would keep the partner's entries on
     /// this phone after they stop sharing.
     @discardableResult
-    func merge(in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup()) throws -> Int {
+    func merge(in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(), isHere: Bool? = nil) throws -> Int {
+        guard isHere ?? (logbook.persistence.inMemory || OwnLog.isHere()) else { throw StillArriving() }
         // Said before anything is moved, if it is clear by then.
         let count = try context.count(for: LogEntry.request(for: local, from: .distantPast))
         if count > 0, backups.freeSpace(backups.root) < AutoBackup.roomForTheLog { throw NotBackedUp(cause: CocoaError(.fileWriteOutOfSpace)) }
