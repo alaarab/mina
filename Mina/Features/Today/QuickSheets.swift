@@ -104,6 +104,7 @@ struct BottleSheet: View {
             .keyboardDoneButton()
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(!note.isEmpty)
     }
 
     private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
@@ -245,6 +246,7 @@ struct NursingSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
+        .interactiveDismissDisabled(!note.isEmpty)
     }
 
     private func save() {
@@ -634,7 +636,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(preparingPhoto || draft.note != (entry.note ?? ""))
+        .interactiveDismissDisabled(preparingPhoto || hasTyped)
     }
 
     // MARK: Times
@@ -671,6 +673,17 @@ struct EntryEditor: View {
         case .growth: return !growth.isEmpty || growth == GrowthInput(unit: growth.unit)
         case .temperature: return !temperatureChanged || TemperatureFields.range(growth.unit).contains(EntryInput.tenths(temperature))
         default: return true
+        }
+    }
+
+    /// Words a swipe down would throw away. A nursing timer keeps its side log
+    /// in the label, which changes by itself, so only typed labels count.
+    private var hasTyped: Bool {
+        if draft.note != (entry.note ?? "") { return true }
+        switch draft.kind {
+        case .solid: return solidFood != SolidMetadata.decode(entry.label).food
+        case .medicine, .milestone, .vaccine, .checkup: return draft.label != (entry.label ?? "")
+        default: return false
         }
     }
 

@@ -107,7 +107,7 @@ struct ExtraSheet: View {
             .keyboardDoneButton()
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty)
+        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != Self.usualMedicine.name)
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
