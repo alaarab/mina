@@ -16,6 +16,10 @@ enum MinaTheme {
 
 protocol DynamicProperty {}
 
+#if !canImport(ObjectiveC)
+func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
+#endif
+
 @propertyWrapper
 struct AppStorage<Value> {
     var wrappedValue: Value
@@ -37,25 +41,74 @@ final class PersistenceController {
     func isViewOnly(_ baby: Baby) -> Bool { false }
 }
 
-@MainActor final class WatchBridge { static let shared = WatchBridge() }
-
 enum EntryIndex { static func refresh() {} }
 enum PhotoStore { static func prepare(data: Data) -> EntryPhoto? { fatalError("photos need the simulator") } }
 
 // MARK: WidgetKit and App Intents
 
+enum EndSleepIntent {}
 enum LogNursingIntent {}
 enum UndoLastEntryIntent {}
 
 final class WidgetCenter { static let shared = WidgetCenter(); func reloadAllTimelines() {} }
 final class ControlCenter { static let shared = ControlCenter(); func reloadAllControls() {} }
 
-struct LocalizedStringResource: ExpressibleByStringLiteral { init(stringLiteral: String) {} }
+struct LocalizedStringResource: ExpressibleByStringInterpolation { init(stringLiteral: String) {} }
 protocol CustomLocalizedStringResourceConvertible { var localizedStringResource: LocalizedStringResource { get } }
+
+protocol AppEnum: CaseIterable, Hashable {}
+protocol AppEntity {}
+protocol EntityQuery {}
+struct TypeDisplayRepresentation: ExpressibleByStringLiteral {
+    init(name: LocalizedStringResource) {}
+    init(stringLiteral: String) {}
+}
+struct DisplayRepresentation: ExpressibleByStringLiteral {
+    init(title: LocalizedStringResource, subtitle: LocalizedStringResource? = nil, synonyms: [LocalizedStringResource] = []) {}
+    init(stringLiteral: String) {}
+}
+@propertyWrapper
+struct Property<Value> {
+    private var value: Value?
+    var wrappedValue: Value { get { value! } set { value = newValue } }
+    init(title: LocalizedStringResource) {}
+}
+
+// MARK: The watch, never paired from here
+
+enum WCSessionActivationState { case activated, inactive, notActivated }
+protocol WCSessionDelegate: AnyObject {}
+final class WCSession {
+    static let `default` = WCSession()
+    static func isSupported() -> Bool { false }
+    weak var delegate: WCSessionDelegate?
+    let activationState = WCSessionActivationState.notActivated
+    let isPaired = false, isWatchAppInstalled = false
+    func activate() {}
+    func updateApplicationContext(_ payload: [String: Any]) throws {}
+}
+enum UIApplication { static let didBecomeActiveNotification = Notification.Name("didBecomeActive") }
 
 // MARK: Alerts, which never fire from here
 
-enum FeedAlerts { static func refresh(settingsChanged: Bool = false) {} }
+struct UNNotificationSound { static let `default` = UNNotificationSound() }
+final class UNMutableNotificationContent { var title = "", body = "", threadIdentifier = ""; var sound: UNNotificationSound? }
+class UNNotificationTrigger {}
+final class UNTimeIntervalNotificationTrigger: UNNotificationTrigger {
+    let timeInterval: TimeInterval
+    init(timeInterval: TimeInterval, repeats: Bool) { self.timeInterval = timeInterval }
+}
+struct UNNotificationRequest { let identifier: String; let content: UNMutableNotificationContent; let trigger: UNNotificationTrigger? }
+final class UNUserNotificationCenter {
+    static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
+    func removePendingNotificationRequests(withIdentifiers: [String]) {}
+    func add(_ request: UNNotificationRequest) {}
+}
+
+enum FeedAlerts {
+    static func refresh(settingsChanged: Bool = false) {}
+    static func settle() async {}
+}
 enum FeedAlarm {}
 enum PartnerAlerts {}
 enum NanitSync {}
