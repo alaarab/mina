@@ -171,9 +171,16 @@ diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
 above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
 
-On iOS 17 and on phones without Apple Intelligence, those lines are all Ask does,
-and it says so. When none match it shows the whole list and says that isn't a sign
-that nothing is wrong.
+A question about how she learns and grows ("what can I do to help her talk?") is
+answered from the ideas and research notes for her age under Learning & play, and
+the notes are shown under the answer as written, with how sure they are. "She isn't
+rolling yet", "she stopped babbling" and "is she behind?" don't go to the model:
+Ask shows the milestones and the Guide's own line about telling her clinician. That
+is in `Mina/Features/Ask/AskDevelopment.swift`; the wording is in `Development`.
+
+On iOS 17 and on phones without Apple Intelligence, the Guide's lines, ideas and
+notes are all Ask shows, and it says so. When none match it shows the whole "When to
+get help" list and says that isn't a sign that nothing is wrong.
 
 Tap the mic to dictate (on-device speech recognition only) and the speaker to
 have answers read aloud; with the speaker on, tapping the mic again to finish

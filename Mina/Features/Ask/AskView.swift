@@ -11,15 +11,31 @@ private struct AskMessage: Identifiable {
     var text: String
     /// The guide's own lines when the question was about a warning sign.
     var help: [String] = []
+    /// What the lists say she might be doing, and what to do if she isn't.
+    var notYet: [String] = []
     /// The guide's whole list, when there was no model and no line matched.
     var list: [String] = []
+    var ideas: [String] = []
+    /// Research notes, as written. Under a model's answer, how sure they are
+    /// doesn't then depend on how it put them.
+    var notes: [Development.Note] = []
     /// The whole reply came from the guide, not the model.
     var fromGuide = false
     var streaming = false
     var error: String?
 
-    /// What the speaker reads, in the order it's shown.
-    var aloud: String { (help + [text] + list).joined(separator: " ") }
+    /// What the speaker reads, in the order it's shown. After an answer, a note
+    /// is only named, with how far to trust it.
+    var aloud: String {
+        var parts = help + notYet
+        parts.append(text)
+        parts += list + ideas
+        for note in notes {
+            let isNamed = !fromGuide && error == nil
+            parts.append(isNamed ? "\(note.title): \(note.evidence.rawValue)." : "\(note.title). \(AskDevelopment.inFull(note))")
+        }
+        return parts.joined(separator: " ")
+    }
 }
 
 struct AskView: View {
@@ -96,7 +112,11 @@ struct AskView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { _, _ in
-                withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                // The guide's reply is there all at once and can be longer than the screen.
+                let top = messages.last?.fromGuide == true ? messages.dropLast().last?.id : nil
+                withAnimation(.easeOut(duration: 0.22)) {
+                    if let top { proxy.scrollTo(top, anchor: .top) } else { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                }
             }
             // Streaming snapshots arrive faster than an animation can settle,
             // so the follow is unanimated — that reads as smooth, not jittery.
@@ -110,12 +130,12 @@ struct AskView: View {
                 .font(.mina(.caption, weight: .semibold))
                 .foregroundStyle(unavailable == nil ? MinaTheme.accent : MinaTheme.danger)
             Text(unavailable == nil ? "Answers come from Apple's on-device model using only this log and the guide. Nothing leaves your phone."
-                 : "You can still type or say what's worrying you, and Mina shows the Guide's lines about it. Nothing leaves your phone. \(AskSafety.ifWorried)")
+                 : "You can still type or say what's worrying you, or ask how to help her learn, and Mina shows what the Guide says about it. Nothing leaves your phone. \(AskSafety.ifWorried)")
                 .font(.mina(.footnote))
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             AskFlow(spacing: 8) {
-                ForEach(unavailable == nil ? starters : AskSafety.starters, id: \.self) { starter in
+                ForEach((unavailable == nil ? starters : AskSafety.starters) + [AskDevelopment.starter], id: \.self) { starter in
                     Button { ask(starter) } label: {
                         Text(starter)
                             .font(.mina(.subheadline))
@@ -266,14 +286,13 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)]) -> String {
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?) -> String {
         let growth = LogEntry.request()
         growth.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, EntryKind.growth.rawValue, AskContext.start() as NSDate)
         growth.fetchLimit = 2
         let entries = Logbook.shared.entries(for: baby, from: AskContext.start(), in: context) + ((try? context.fetch(growth)) ?? [])
-        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit)
-        let history = AskContext.history(turns)
-        return AskContext.instructions + "\n\nDATA:\n" + data + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT:\n" + history)
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, development: development)
+        return AskContext.prompt(data: data, after: turns, development: development)
     }
 
     /// Question and answer pairs so far, for the model. A question that got no
@@ -293,20 +312,21 @@ struct AskView: View {
         composing = false
         let earlier = turns
         messages.append(AskMessage(role: .you, text: trimmed))
-        guard unavailable == nil else {
-            let found = AskSafety.guideReply(for: trimmed, stage: baby.guideStage())
-            let reply = AskMessage(role: .mina, text: found.text, help: found.help, list: found.list, fromGuide: true)
+        let development = AskDevelopment.find(for: trimmed, birthDate: baby.birthDate)
+        guard unavailable == nil, development?.asWritten != true else {
+            let found = AskSafety.guideReply(for: trimmed, stage: baby.guideStage(), development: development)
+            let reply = AskMessage(role: .mina, text: found.text, help: found.help, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), streaming: true)
+        let reply = AskMessage(role: .mina, text: "", help: AskSafety.help(for: trimmed, stage: baby.guideStage()), notes: development?.notes ?? [], streaming: true)
         messages.append(reply)
         answering = Task { @MainActor in
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let session = LanguageModelSession(instructions: instructions(after: earlier))
+                    let session = LanguageModelSession(instructions: instructions(after: earlier, development: development))
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
                     for try await snapshot in session.streamResponse(to: trimmed) {
@@ -325,15 +345,15 @@ struct AskView: View {
         }
     }
 
-    /// Ends a reply and reads it aloud: the guide's lines even if the model
-    /// failed or refused, which it can for a medical question. `stop()` may have
+    /// Ends a reply and reads it aloud: the guide's lines and notes even if the
+    /// model failed or refused, which it can for a medical question. `stop()` may have
     /// settled the reply already, or a new chat cleared it: then this does
     /// nothing, so a cancelled answer winding down can't cut off or speak over
     /// the one that replaced it, or talk after Ask has closed.
     private func finish(_ id: UUID, error: String? = nil) {
         guard let reply = messages.first(where: { $0.id == id }), reply.streaming else { return }
         update(id) { $0.streaming = false; $0.error = error }
-        if speaks, error == nil || !reply.help.isEmpty { speaker.speak(reply.aloud) }
+        if speaks, error == nil || !reply.help.isEmpty || !reply.notes.isEmpty, let ended = messages.first(where: { $0.id == id }) { speaker.speak(ended.aloud) }
     }
 
     /// Stops the answer and keeps whatever arrived.
@@ -377,6 +397,7 @@ private struct AskMessageRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
+                    if !message.notYet.isEmpty { AskGuideCard(title: "If she isn't doing it yet", symbol: "star.fill", lines: message.notYet) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
                     if !message.list.isEmpty { AskHelpCard(lines: message.list) }
                     if message.streaming { AskCaret() }
@@ -386,6 +407,9 @@ private struct AskMessageRow: View {
                             .foregroundStyle(MinaTheme.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if !message.ideas.isEmpty { AskGuideCard(title: "Ways to help", symbol: "lightbulb.fill", lines: message.ideas) }
+                    // After the answer, so they don't push it around as it arrives.
+                    if !message.streaming { ForEach(message.notes) { AskNoteCard(note: $0) } }
                 }
             }
             .padding(message.role == .you ? 14 : 0)
@@ -419,6 +443,68 @@ private struct AskHelpCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .minaCard(padding: 14)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Lines from Learning & play that aren't a warning.
+private struct AskGuideCard: View {
+    let title: String
+    let symbol: String
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol)
+                .font(.mina(.headline))
+                .foregroundStyle(MinaTheme.text)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.mina(.body))
+                    .foregroundStyle(MinaTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            AskGuideCredit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A research note, whole: what to do first, then what it rests on.
+private struct AskNoteCard: View {
+    let note: Development.Note
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(note.title).font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                Text(note.evidence.rawValue).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
+            }
+            part("Try this", note.tryThis)
+            part("What they found", note.found)
+            part("How sure is this?", note.howSure)
+            AskGuideCredit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .minaCard(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func part(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
+            Text(text).font(.mina(.subheadline)).foregroundStyle(MinaTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct AskGuideCredit: View {
+    var body: some View {
+        Text("From the Guide, under Learning & play")
+            .font(.mina(.caption))
+            .foregroundStyle(MinaTheme.textSecondary)
     }
 }
 

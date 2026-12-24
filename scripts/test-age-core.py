@@ -41,6 +41,7 @@ SOURCES = [
     'Mina/Design/Accessibility.swift',
     'Mina/Features/Alarm/FeedAlarmPlan.swift',
     'Mina/Features/Ask/AskContext.swift',
+    'Mina/Features/Ask/AskDevelopment.swift',
     'Mina/Features/Ask/AskSafety.swift',
     'Mina/Features/History/HistorySearch.swift',
     'Mina/Features/Timers/CareTimerPolicy.swift',
@@ -87,6 +88,7 @@ WITHOUT = {
 TESTS = [
     'MinaTests/AgeCoreTests.swift',
     'MinaTests/AgePersistenceTests.swift',
+    'MinaTests/AskDevelopmentTests.swift',
     'MinaTests/AskTests.swift',
     'MinaTests/BackupImportTests.swift',
     'MinaTests/CSVExportTests.swift',
