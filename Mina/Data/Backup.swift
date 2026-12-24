@@ -151,7 +151,11 @@ enum Backup {
             // Not now: the whole file would be this phone's newest entries,
             // and "undo the last entry" would delete one of them.
             entry.createdAt = item.createdAt ?? item.startedAt
-            entry.deviceID = Prefs.deviceID
+            // A file doesn't say which phone it was. The partner's entries must
+            // not make this one the partner's: shifts ring the phone that logs
+            // under a name.
+            let by = item.loggedBy ?? ""
+            entry.deviceID = by.isEmpty || Shifts.isMyName(by) ? Prefs.deviceID : nil
             entry.kindRaw = item.kind
             entry.startedAt = item.startedAt
             entry.endedAt = item.endedAt
