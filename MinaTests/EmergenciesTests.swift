@@ -4,6 +4,21 @@ import XCTest
 /// Whom to call and when. The words were checked against the AAP's pages one by
 /// one; these keep a later edit from turning them into something else.
 final class EmergenciesTests: XCTestCase {
+    /// The list on top is how a topic is found. "Other reasons" says nothing by
+    /// itself, and what stands under it has to be in there, in every region.
+    func testTheListOnTopSaysWhatIsInEachTopic() throws {
+        XCTAssertEqual(Set(Emergencies.topics.map(\.title)).count, Emergencies.topics.count, "a title is tapped to get to one topic")
+        for region in HelpRegion.allCases {
+            let topics = Emergencies.topics(ageDays: 400, in: region), other = try XCTUnwrap(topics.first { $0.id == "other" })
+            let hint = try XCTUnwrap(other.hint), lines = other.lines.map(\.text).joined(separator: " ").lowercased()
+            for word in hint.lowercased().components(separatedBy: CharacterSet.letters.inverted) where word.count > 1 && word != "vomiting" && word != "that" {
+                XCTAssertTrue(lines.contains(word.hasSuffix("s") ? String(word.dropLast()) : word), "\(word), \(region)")
+            }
+            XCTAssertTrue(lines.contains("vomits blood"))
+            XCTAssertEqual(hint.components(separatedBy: ", ").count, other.lines.count, "one for each line")
+        }
+    }
+
     private var lines: [Emergencies.Line] { Emergencies.topics.flatMap(\.lines) }
     private func text(_ id: String) throws -> String {
         try XCTUnwrap(Emergencies.topics.first { $0.id == id }).aloud.joined(separator: " ")

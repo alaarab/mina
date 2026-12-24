@@ -4,7 +4,8 @@ import SwiftUI
 /// Ask. The numbers come first, then what can have happened, each a tap from its
 /// lines: they are many screens long, and she has seconds.
 struct EmergenciesView: View {
-    let stage: GuideStage
+    /// None before there is a birthday.
+    let stage: GuideStage?
     let ageDays: Int?
 
     /// Where VoiceOver goes when a title in the list is tapped: scrolling alone would leave it on the list.
@@ -23,8 +24,8 @@ struct EmergenciesView: View {
                         Text("What's happening?")
                             .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
                             .accessibilityAddTraits(.isHeader)
-                        ForEach(topics, id: \.title) { topic in jump(to: topic.id, title: topic.title, proxy) }
-                        jump(to: Self.atHerAge, title: Self.atHerAge, proxy)
+                        ForEach(topics, id: \.title) { topic in jump(to: topic.id, title: topic.title, hint: topic.hint, proxy) }
+                        jump(to: Self.atHerAge, title: Self.atHerAge, hint: nil, proxy)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minaCard()
@@ -59,16 +60,18 @@ struct EmergenciesView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func jump(to id: String, title: String, _ proxy: ScrollViewProxy) -> some View {
+    private func jump(to id: String, title: String, hint: String?, _ proxy: ScrollViewProxy) -> some View {
         Button {
             proxy.scrollTo(id, anchor: .top)
             heading = id
         } label: {
             HStack(spacing: 8) {
-                Text(title)
-                    .font(.mina(.body)).foregroundStyle(MinaTheme.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.mina(.body)).foregroundStyle(MinaTheme.text)
+                    if let hint { Text(hint).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold)).foregroundStyle(MinaTheme.textMuted)

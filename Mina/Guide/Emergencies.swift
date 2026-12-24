@@ -45,6 +45,8 @@ enum Emergencies {
     struct Topic: Identifiable {
         let id: String
         var title: String
+        /// Under its title in the list to tap, where the title alone doesn't say what is in it.
+        var hint: String? = nil
         /// Read before anything else, where the page has one sentence that covers the rest.
         var summary: Line? = nil
         var groups: [Group]
@@ -287,7 +289,7 @@ enum Emergencies {
                 Line(text: "You think it's serious.", sources: [.burn]),
             ]),
         ]),
-        Topic(id: "other", title: "Other reasons to call 911", groups: [
+        Topic(id: "other", title: "Other reasons to call 911", hint: "Bleeding, allergic reaction, underwater, vomiting blood, dehydrated, a rash that spreads fast", groups: [
             Group(step: .call911, lines: [
                 // "Is bleeding and you can't stop it"; "Bleeding that cannot be stopped"
                 Line(text: "She's bleeding and you can't stop it.", sources: [.needs911, .ems]),

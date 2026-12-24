@@ -4,6 +4,30 @@ final class EmergenciesUITests: XCTestCase {
     func testEmergencies() { open(size: "UICTContentSizeCategoryL", name: "default text") }
     func testEmergenciesAtAccessibilityTextSize() { open(size: "UICTContentSizeCategoryAccessibilityXXXL", name: "accessibility XXXL") }
 
+    func testAskAlwaysLeadsToEmergencies() { ask(size: "UICTContentSizeCategoryL", name: "default text") }
+    func testAskAlwaysLeadsToEmergenciesAtAccessibilityTextSize() { ask(size: "UICTContentSizeCategoryAccessibilityXXXL", name: "accessibility XXXL") }
+
+    /// Before anything is typed, and with the keyboard up.
+    private func ask(size: String, name: String) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-seed-days", "20", "-UIPreferredContentSizeCategoryName", size, "-AppleLocale", "en_US"]
+        app.launch()
+        let open = app.buttons["Ask"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        let bar = app.buttons["Emergencies: whom to call"].firstMatch
+        tap(open, in: app) { bar.exists }
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertLessThan(bar.frame.height, app.frame.height / 8, "one line in every size")
+        keep(app.screenshot(), "Ask, \(name)")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Question")).firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(bar.isHittable, "with the keyboard up")
+        keep(app.screenshot(), "Ask, keyboard, \(name)")
+        tap(bar, in: app) { app.navigationBars["Emergencies"].exists }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Call 911")).firstMatch.isHittable, "the call is one tap away")
+    }
+
     /// 911 may ring nobody there, so there is nothing to tap and the words come first.
     func testEmergenciesOutsideTheUS() {
         continueAfterFailure = false

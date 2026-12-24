@@ -29,20 +29,27 @@ enum AskSafety {
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
-        // Dictation and the keyboard both type a curly apostrophe.
-        let asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        let asked = AskWords.aboutHer(question)
         let matched = topics.filter { matches($0.asked, in: asked) }
         return region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
     }
 
     /// What is shown above the model's answer, under the emergencies the question
     /// is about. Where the Guide has neither, say for a rash or a pea up her nose,
-    /// the answer would stand there by itself. Of "Other reasons to call 911" only the
+    /// or Ask doesn't know what the question is about, the answer would stand there by
+    /// itself. Of "Other reasons to call 911" only the
     /// line that matched is shown, and she may need help without being that ill.
     static func aboveTheAnswer(to question: String, stage: GuideStage?, emergencies: [Emergencies.Topic], in region: HelpRegion) -> [String] {
-        let help = help(for: question, stage: stage, in: region), asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        let help = help(for: question, stage: stage, in: region)
         if help.isEmpty, !emergencies.isEmpty, emergencies.allSatisfy({ $0.id == "other" }) { return [region.text(Emergencies.ifInDanger)] }
-        return help.isEmpty && emergencies.isEmpty && (AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)) ? [ifWorried] : help
+        return help.isEmpty && emergencies.isEmpty && mayNeedHelp(question) ? [ifWorried] : help
+    }
+
+    /// Everything but what is plainly ordinary. No list of signs is ever whole: of new
+    /// ways to say that something is wrong, the ones here miss four in ten.
+    private static func mayNeedHelp(_ question: String) -> Bool {
+        let asked = AskWords.aboutHer(question)
+        return AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked) || !AskOrdinary.isOrdinary(question)
     }
 
     private static let seemsWrong = #"\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\beyes\b.{0,20}\broll\w*\b.{0,6}\bback\b|\bhaving (a )?fits?\b|\b(bleach|ammonia|detergent|cleaner|chemicals?)\b.{0,30}\b(eyes?|skin)\b|\bunder ?water\b|\b(banged|smashed|whacked) (her|his)\b|\bstuck (up|in) (her|his) (nose|ears?)\b|\bacting (really |very )?(weird|strange|odd|funny|off|differently)\b|\bout of it\b|\bcough\w*|\b(very|so|really|too|seems|looks|is) weak\b"#
@@ -53,7 +60,7 @@ enum AskSafety {
     struct GuideReply {
         /// Whom to call for what may have happened.
         let emergencies: [Emergencies.Topic]
-        /// The guide's lines about what was asked.
+        /// The guide's lines about what was asked, or `ifWorried` above what isn't about that.
         let help: [String]
         /// What the lists say, and `Development.ifNotYet`.
         var notYet: [String] = []
@@ -81,13 +88,20 @@ enum AskSafety {
             return GuideReply(emergencies: emergencies, help: help, notYet: notYet, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [], ideas: ideas, notes: notes)
         }
         if let development, !development.unwell {
+            // About her parent: the note itself says whom to call.
+            if notes.contains(where: { $0.id == "parents" }) {
+                return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: "This is what the Guide says about that, going by the words you used.", list: [], ideas: ideas, notes: notes)
+            }
+            // "She won't look at me" can be a milestone and can be tonight. Ask can't tell which, so whom to call comes first.
+            let comesFirst = development.notYet || mayNeedHelp(question)
             let text = development.notYet
-                ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing, so it leaves that to her clinician."
+                ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing. Her clinician can."
                 : "This is what the Guide says about that, going by the words you used."
-            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: text, list: [], ideas: ideas, notes: notes)
+            return GuideReply(emergencies: emergencies, help: comesFirst ? [ifWorried] : [], notYet: notYet, text: comesFirst ? text : text + " " + ifWorried, list: [], ideas: ideas, notes: notes)
         }
         guard development == nil else {
-            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: "She may be hurt or ill too, and Ask can't tell. \(whoToCall) This is the Guide's whole list of when to get help:", list: lines)
+            return GuideReply(emergencies: emergencies, help: emergencies.isEmpty ? [ifWorried] : [], notYet: notYet,
+                              text: "She may be hurt or ill too, and Ask can't tell. \(emergencies.isEmpty ? "" : whoToCall + " ")This is the Guide's whole list of when to get help:", list: lines)
         }
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])

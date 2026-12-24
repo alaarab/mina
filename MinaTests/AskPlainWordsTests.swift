@@ -119,7 +119,7 @@ final class AskPlainWordsTests: XCTestCase {
         // These had the general sentence until the Guide had a line for them.
         XCTAssertEqual(above("her soft spot is sunken").lines, [Guidance.callTheDoctor[1]])
         XCTAssertEqual(above("she cries with no tears", ageDays: 600).lines, Guidance.olderCallTheDoctor)
-        XCTAssertEqual(above("she cries with no tears", ageDays: 20).lines, [], "a newborn has none yet")
+        XCTAssertEqual(above("she cries with no tears", ageDays: 20).lines, [AskSafety.ifWorried], "a newborn has none yet, so not the line about dehydration")
         XCTAssertEqual(above("she got a blood test", ageDays: 20).lines, [])
         XCTAssertEqual(above("she got bleach in her eye").emergencies, ["contact"])
         XCTAssertEqual(above("she went underwater in the tub").emergencies, ["other"])
