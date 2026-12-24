@@ -265,7 +265,7 @@ struct RootView: View {
 
     private func merge(_ offer: MergeOffer) {
         do {
-            let moved = try Logbook.shared.merge(offer.local, into: offer.shared, in: context)
+            let moved = try offer.merge(in: context)
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
         } catch {
             unmerged.insert(offer.local.objectID)

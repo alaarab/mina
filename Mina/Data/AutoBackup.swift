@@ -9,7 +9,8 @@ import UIKit
 /// newest seven stay, then one a week for four more weeks: a slip is mostly
 /// noticed the next day, a gap in the log at the next monthly checkup. The
 /// fullest copy stays whatever its age, so a log that lost its entries, or is
-/// still coming down from iCloud, can't push a good copy out.
+/// still coming down from iCloud, can't push a good copy out. One more is made
+/// right before a merge removes the log. After that nothing thins them out.
 ///
 /// A copy is a file as `Backup` writes it, without the pictures. A year of
 /// those is tens of megabytes, too much to have twelve times over or in memory
@@ -79,13 +80,16 @@ struct AutoBackup {
             guard url.pathExtension == "json", parts.count == 2, let seconds = TimeInterval(parts[0]), let entries = Int(parts[1]) else { return nil }
             return Copy(url: url, date: Date(timeIntervalSince1970: seconds), entries: entries, bytes: Self.size(of: url))
         }
-        .sorted { $0.date > $1.date }
+        .sorted(by: Self.isNewer)
     }
+
+    /// Two in the same second: a feed came in while the last one was made.
+    private static func isNewer(_ one: Copy, _ other: Copy) -> Bool { (one.date, one.entries) > (other.date, other.entries) }
 
     /// Copies of logs that are no longer on this phone.
     func copies(notOf babyIDs: Set<UUID>) -> [Copy] {
         contents(of: root).compactMap { UUID(uuidString: $0.lastPathComponent) }.filter { !babyIDs.contains($0) }
-            .flatMap(copies).sorted { $0.date > $1.date }
+            .flatMap(copies).sorted(by: Self.isNewer)
     }
 
     private func contents(of folder: URL) -> [URL] {
@@ -191,9 +195,13 @@ struct AutoBackup {
 
     /// Makes today's copy, unless there is one, nothing has changed since the
     /// last, or the log is empty. Older ones go only once it is safely written.
+    ///
+    /// `isLast`: a merge is about to remove this log, so there is no tomorrow to
+    /// try again. It is made whatever there is from today, takes as long as the
+    /// pictures need, and is an error if one of them doesn't fit.
     @discardableResult
-    func save(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current) throws -> Copy? {
-        guard let id = baby.id, !hasCopy(of: id, from: now, calendar: calendar) else { return nil }
+    func save(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current, isLast: Bool = false) throws -> Copy? {
+        guard let id = baby.id, isLast || !hasCopy(of: id, from: now, calendar: calendar) else { return nil }
         let earlier = copies(of: id)
         var file = try Backup.makeFile(baby: baby, in: context, pictures: false)
         guard !file.entries.isEmpty else { return nil }
@@ -202,21 +210,27 @@ struct AutoBackup {
 
         let folder = folder(id)
         try prepare(folder)
+        // First, so that trying again on a full phone doesn't leave a copy each
+        // time and push the older ones out.
+        if isLast { try savePictures(of: baby, to: folder, in: context, all: true) }
         var copy: Copy?
-        if try !isUnchanged(file, since: earlier) {
+        if try isLast || !isUnchanged(file, since: earlier) {
             let seconds = Int(now.timeIntervalSince1970)
             file.exportedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
             let data = try Backup.encode(file, as: .sortedKeys)
             guard freeSpace(root) - data.count >= Self.roomForTheLog else { throw CocoaError(.fileWriteOutOfSpace) }
             let new = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
             try write(data, to: new.url)
-            for old in Self.surplus([new] + earlier) { try? FileManager.default.removeItem(at: old.url) }
+            // Never the new one, also when the clock was ahead and the others look newer.
+            for old in Self.surplus([new] + earlier) where old.url != new.url { try? FileManager.default.removeItem(at: old.url) }
             dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
             copy = new
         }
         // After the entries, which the copy is for. One that can't be kept now
         // is tried again the next day, changed log or not.
-        do { try savePictures(of: baby, to: folder, in: context) } catch { NSLog("automatic backup, pictures: \(error)") }
+        if !isLast {
+            do { try savePictures(of: baby, to: folder, in: context) } catch { NSLog("automatic backup, pictures: \(error)") }
+        }
         return copy
     }
 
@@ -268,17 +282,20 @@ struct AutoBackup {
 
     /// Adds the ones that aren't here yet, while there is room for them. Named
     /// after the entry and its thumbnail, so a changed picture is a new file.
-    private func savePictures(of baby: Baby, to folder: URL, in context: NSManagedObjectContext) throws {
+    /// With `all`, one there is no room for is an error, and only the room the
+    /// log needs is kept free.
+    private func savePictures(of baby: Baby, to folder: URL, in context: NSManagedObjectContext, all: Bool = false) throws {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND photoThumb != nil", baby)
         let saved = pictures(in: folder)
         let names = Set(saved.map(\.lastPathComponent))
-        var room = min(Self.pictureLimit - saved.reduce(0) { $0 + Self.size(of: $1) }, freeSpace(root) - Self.roomForPictures)
+        var room = all ? freeSpace(root) - Self.roomForTheLog
+            : min(Self.pictureLimit - saved.reduce(0) { $0 + Self.size(of: $1) }, freeSpace(root) - Self.roomForPictures)
         // A year of them takes longer than iOS lets Mina finish once a parent
         // has left. The rest are for tomorrow.
         let deadline = Date.now.addingTimeInterval(5)
         for entry in try context.fetch(request) {
-            guard room > 0, Date.now < deadline else { return }
+            guard all || (room > 0 && Date.now < deadline) else { return }
             guard let id = entry.id?.uuidString, let thumb = entry.photoThumb else { continue }
             // FNV-1a, because `hashValue` is different at every launch.
             let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
@@ -287,7 +304,11 @@ struct AutoBackup {
             // One in memory at a time.
             try autoreleasepool {
                 defer { context.refresh(entry, mergeChanges: false) }
-                guard let picture = entry.photo, picture.count <= room else { return }
+                guard let picture = entry.photo else { return }
+                guard picture.count <= room else {
+                    if all { throw CocoaError(.fileWriteOutOfSpace) }
+                    return
+                }
                 try write(picture, to: folder.appendingPathComponent(name))
                 room -= picture.count
                 for old in saved where old.lastPathComponent.hasPrefix(id) { try? FileManager.default.removeItem(at: old) }

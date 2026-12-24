@@ -641,12 +641,15 @@ final class Logbook: @unchecked Sendable {
     /// iCloud write on: whatever came in meanwhile moves too, and `local` stays
     /// if the partner's phone has deleted `target`.
     ///
+    /// `beforeRemoval` gets `local` once all of it is saved in `target`, and
+    /// throws to keep it. The app backs it up there: see `MergeOffer.merge`.
+    ///
     /// Known and left: a parent who merges on an iPhone and an iPad before
     /// either has heard from the other has it all twice, with the same ids. And
     /// a feed both parents logged, each in their own log, stays double if it was
     /// before yesterday, because Today only asks about the last two days.
     @discardableResult
-    func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
+    func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext, beforeRemoval: (Baby) throws -> Void = { _ in }) throws -> Int {
         guard local != target else { return 0 }
         // What a view-only participant writes never reaches the shared log.
         if persistence.isShared(target), !persistence.container.canUpdateRecord(forManagedObjectWith: target.objectID) { throw LogbookError.viewOnly }
@@ -660,6 +663,7 @@ final class Logbook: @unchecked Sendable {
             let entries = try context.fetch(request)
             // Saved first, or merging again couldn't tell what had been copied.
             for entry in entries where entry.id == nil { entry.id = UUID() }
+            if local.id == nil { local.id = UUID() }   // backups go by it
             try Self.commit(context)
             try requireLog(target, in: context)
             let before = moved
@@ -685,6 +689,9 @@ final class Logbook: @unchecked Sendable {
         }
         while try copyTheRest() {}
         defer { didChangeEntries(for: target, in: context) }
+        try beforeRemoval(local)
+        // That takes a moment as well.
+        while try copyTheRest() { try beforeRemoval(local) }
         try endLeftovers(in: target, in: context)
         rememberMerge(of: local, into: target)
         context.delete(local)
