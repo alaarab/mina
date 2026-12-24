@@ -64,6 +64,7 @@ final class ReminderBackupTests: XCTestCase {
 
     func testKileysFeedMovesItOutOfTheWay() throws {
         try bottle(at(3, 20))
+        logbook.lastFeed(for: baby, in: context)?.deviceID = "kileys-phone"
         // Fed in Kiley's shift, and due again in it.
         XCTAssertNil(try reminder(at(3, 21)))
     }

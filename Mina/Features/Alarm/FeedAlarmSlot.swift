@@ -24,6 +24,7 @@ struct FeedAlarmSlot {
         case armedFor = "feedAlarmArmedForFeed"    // the last-feed time the current alarm was built from
         case ringsAt = "feedAlarmRingsAt"
         case isBackup = "feedAlarmIsBackup"        // for a feed due in the partner's shift
+        case wasPartners = "feedAlarmWasPartners"  // that feed was theirs at the last look
         case dismissedAt = "feedAlarmDismissedAt"  // stopped, and no feed logged since
     }
 
@@ -54,6 +55,17 @@ struct FeedAlarmSlot {
         set { if newValue != known { Prefs.defaults.set(newValue, forKey: knownKey) } }
     }
 
+    /// The known babies whose log has left this phone. While part of the log
+    /// can't be opened, one that is missing is only unread, and keeps her alarm.
+    static func gone(from babies: [FeedAlerts.Outlook], logOpened: Bool) -> [String] {
+        logOpened ? known.filter { id in !babies.contains { $0.babyID == id } } : []
+    }
+
+    static func remember(_ babies: [FeedAlerts.Outlook], logOpened: Bool) {
+        let read = babies.map(\.babyID)
+        known = read + (logOpened ? [] : known.filter { !read.contains($0) })
+    }
+
     static var shown: FeedAlarmSlot {
         let selected = Prefs.selectedBabyID?.uuidString
         return FeedAlarmSlot(babyID: known.first { $0 == selected } ?? known.first ?? "")
@@ -68,13 +80,17 @@ struct FeedAlarmSlot {
 
     // MARK: Keeping the system in step
 
-    /// Makes the alarms iOS holds match what the log asks for each baby.
-    static func sync(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], with system: AlarmSystem, settingsChanged: Bool, now: Date) async {
-        if let shown = babies.first { FeedAlarmSlot(babyID: shown.babyID).adoptSingleAlarm() }
+    /// Makes the alarms iOS holds match what the log asks for each baby. With
+    /// part of the log closed, an alarm that belongs to none of them may be hers
+    /// whose log it is, and is left alone.
+    static func sync(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], with system: AlarmSystem, settingsChanged: Bool, logOpened: Bool = true, now: Date) async {
         for id in gone { FeedAlarmSlot(babyID: id).forget(with: system) }
-        let slots = babies.map { FeedAlarmSlot(babyID: $0.babyID) }
-        // An alarm of ours that no baby's record names can't be moved or stopped.
-        for id in Set(system.held() ?? []).subtracting(slots.compactMap(\.alarmID)) { system.cancel(id) }
+        if logOpened {
+            if let shown = babies.first { FeedAlarmSlot(babyID: shown.babyID).adoptSingleAlarm() }
+            let slots = babies.map { FeedAlarmSlot(babyID: $0.babyID) }
+            // An alarm of ours that no baby's record names can't be moved or stopped.
+            for id in Set(system.held() ?? []).subtracting(slots.compactMap(\.alarmID)) { system.cancel(id) }
+        }
         // Should iOS limit how many there can be, the first one due has its place.
         for baby in babies.sorted(by: { ($0.alarm.due ?? .distantFuture) < ($1.alarm.due ?? .distantFuture) }) {
             await FeedAlarmSlot(babyID: baby.babyID).sync(baby, with: system, settingsChanged: settingsChanged, now: now)
@@ -86,14 +102,17 @@ struct FeedAlarmSlot {
         if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
         // An id we stored but the system no longer holds (a restored phone) is no alarm at all.
         let held = system.held()
+        let isBackup = value(.isBackup) as? Bool ?? false
         let armed = FeedAlarmPlan.Armed(
             feed: armedFor,
             // 1.1.1 and earlier didn't store the time; it was this feed's.
             ringsAt: ringsAt ?? need.due,
             isScheduled: alarmID.map { held?.contains($0) ?? true } ?? false,
-            isBackup: value(.isBackup) as? Bool ?? false,
+            isBackup: isBackup,
+            wasPartners: value(.wasPartners) as? Bool ?? isBackup,
             isDismissed: dismissedAt != nil)
         let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
+        if value(.wasPartners) as? Bool != !need.onDutyThen { set(!need.onDutyThen, for: .wasPartners) }
         if step == .keep { return }
         if let alarmID { system.cancel(alarmID) }
         set(nil, for: .alarmID)

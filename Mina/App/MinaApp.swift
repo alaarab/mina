@@ -204,7 +204,7 @@ private struct LogUnavailable: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.largeTitle)
-                    .foregroundStyle(MinaTheme.danger)
+                    .foregroundStyle(MinaTheme.dangerText)
                     .accessibilityHidden(true)
                 Text("Mina couldn't open the log")
                     .font(.mina(.title3, weight: .bold))

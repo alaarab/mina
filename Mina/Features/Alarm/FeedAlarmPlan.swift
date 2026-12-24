@@ -28,8 +28,8 @@ enum FeedAlarmPlan {
         /// Quiet when it would ring here, as an alarm or as a backup.
         var quietThen = false
         var quietNow = false
-        /// Somebody has this phone in hand: they logged the feed on it, or Mina
-        /// is on screen.
+        /// Somebody has this phone in hand: they logged the feed on it just now,
+        /// or Mina is on screen.
         var isAttended = false
     }
 
@@ -37,14 +37,15 @@ enum FeedAlarmPlan {
     /// Mina for iCloud when it sees fit, and not at all once Mina has been
     /// force-quit. The phone that knows of it rings later if nobody has.
     enum Backup: Equatable {
-        case none      // the partner tapped "I'm on", phone in hand
+        case none      // the partner tapped "I'm on" after it was logged, phone in hand
         case ifArmed   // not this phone's feed; it only keeps what it had
-        case wanted    // on now, or when she was fed
+        case wanted    // logged here, or this phone was on, then or now
 
-        /// Counting the shift she was fed in, not only the one now: the 1:50
-        /// bottle is often logged at 2:10, after the handover.
-        init(takenOver: Bool, onDutyNow: Bool, onDutyWhenFed: Bool) {
-            self = takenOver ? .none : onDutyNow || onDutyWhenFed ? .wanted : .ifArmed
+        /// Logged here is reason enough, whoever's shift it was: no other phone
+        /// is sure to know of it. Counting the shift she was fed in, not only the
+        /// one now: the 1:50 bottle is often logged at 2:10, after the handover.
+        init(takenOverSince: Bool, loggedHere: Bool, onDutyNow: Bool, onDutyWhenFed: Bool) {
+            self = takenOverSince ? .none : loggedHere || onDutyNow || onDutyWhenFed ? .wanted : .ifArmed
         }
     }
 
@@ -55,6 +56,8 @@ enum FeedAlarmPlan {
         var ringsAt: Date?
         var isScheduled = false
         var isBackup = false
+        /// At the last look that feed was the partner's to ring for.
+        var wasPartners = false
         /// Stopped by hand, with no feed logged since.
         var isDismissed = false
     }
@@ -67,6 +70,8 @@ enum FeedAlarmPlan {
     /// A feed this phone hears of late still rings if it came due no longer ago
     /// than this. Anything older is an iCloud catch-up, not a hungry baby.
     static let latestRing: TimeInterval = 60 * 60
+    /// How long a parent who logged a feed counts as up and looking at the phone.
+    static let stillUp: TimeInterval = 15 * 60
     /// How soon a late one rings: time for the rest of the catch-up, which may
     /// hold a newer feed, to arrive first.
     static let lateLead: TimeInterval = 2 * 60
@@ -77,9 +82,18 @@ enum FeedAlarmPlan {
         let backsUp = !need.onDutyThen && (need.backup == .wanted || need.backup == .ifArmed && sameFeed && armed.isScheduled)
         if backsUp { due += backupDelay }
         let rings = need.onDutyThen || backsUp
+        // "I'm on" and "Hand off" change whose feed it is. Just heard of, or just
+        // handed over, and already due: late beats never here too, unless the
+        // parent is up and looking at it.
+        let changedHands = sameFeed && armed.wasPartners == need.onDutyThen
+        let ringsLate = (!sameFeed || changedHands) && !settingsChanged && need.onDutyThen && need.onDutyNow && !need.quietNow && !need.isAttended
+            && due <= now.addingTimeInterval(shortestLead) && now.timeIntervalSince(due) <= latestRing
+        let late = now.addingTimeInterval(lateLead)
         if sameFeed, !settingsChanged {
-            // Stopped: it stays stopped until she's fed again.
-            if armed.isDismissed, !armed.isScheduled { return .keep }
+            // Stopped: it stays stopped until she's fed again. But the parent who
+            // stopped it and handed over is going back to bed, and the one it was
+            // handed to hasn't been woken.
+            if armed.isDismissed, !armed.isScheduled, !changedHands { return .keep }
             // Ringing or snoozed: a screen refresh must not take the snooze away.
             // Handing the shift over does, and leaves a backup.
             if armed.isScheduled, let ringsAt = armed.ringsAt, ringsAt <= now {
@@ -91,14 +105,10 @@ enum FeedAlarmPlan {
         if sameFeed, armed.isScheduled, let ringsAt = armed.ringsAt {
             if abs(ringsAt.timeIntervalSince(due)) < 1, armed.isBackup == backsUp { return .keep }
             // Her predicted time slid to a moment that's gone: late beats never.
-            if !settingsChanged, due <= now.addingTimeInterval(shortestLead) { return .keep }
+            if !settingsChanged, due <= now.addingTimeInterval(shortestLead), !ringsLate || ringsAt <= late { return .keep }
         }
         if due > now.addingTimeInterval(shortestLead) { return .arm(due) }
-        // Just heard of, and already due. Late beats never here too, unless it's
-        // no longer this phone's shift or the parent is up and looking at it.
-        guard !sameFeed, !settingsChanged, need.onDutyThen, need.onDutyNow, !need.quietNow, !need.isAttended,
-              now.timeIntervalSince(due) <= latestRing else { return .clear }
-        return .arm(now.addingTimeInterval(lateLead))
+        return ringsLate ? .arm(late) : .clear
     }
 
     /// What the alarm says when it rings.
