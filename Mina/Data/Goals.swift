@@ -37,6 +37,9 @@ enum Goals {
     /// (2½ oz per pound). Below that, and before a weight is logged, the guide's
     /// per-feed range times its feed count.
     static let mlPerKiloPerDay = 150.0
+    /// Where that rule stops. The guide, month 3: "more than 32 oz is worth
+    /// mentioning to the doctor". A goal can't ask for what it warns about.
+    static let mostMLPerDay = 32 * VolumeUnit.millilitersPerOunce
 
     /// Whole-day targets for a stage, with any custom overrides applied.
     /// `weightGrams` is her latest logged weight; volume scales with it.
@@ -50,7 +53,7 @@ enum Goals {
             if let feeds = stage.expectation.feedsPerDay, let volume = stage.expectation.mlPerFeed {
                 t[.volume] = Double(feeds.lowerBound) * volume.lowerBound
                 if let weightGrams, weightGrams > 0, (ageDays ?? 0) >= 7 {
-                    t[.volume] = weightGrams / 1000 * mlPerKiloPerDay
+                    t[.volume] = min(mostMLPerDay, weightGrams / 1000 * mlPerKiloPerDay)
                 }
                 t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
             }
