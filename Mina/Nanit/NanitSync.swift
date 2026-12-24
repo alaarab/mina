@@ -173,7 +173,7 @@ final class NanitSync: ObservableObject {
             }
         }
         if changed {
-            try context.save()
+            try Logbook.commit(context)
             Logbook.shared.didChangeEntries(for: target, in: context, feedChanged: false)
         }
         Prefs.defaults.set(Array(processed.sorted().suffix(1000)), forKey: Self.processedKey)

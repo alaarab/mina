@@ -30,8 +30,8 @@ xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'generic/platform=i
 `~/Projects/deploy-ios-apps.sh Mina` builds and installs it alongside the other apps.
 
 Tests: `xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test`.
-The ones that need only Foundation (totals, goals, predictions, guide stages, quiet hours) also run in seconds with
-`python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed.
+Most also run in under a minute with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed:
+totals, goals, predictions, the guide and Ask, and, on an in-memory stand-in for Core Data, timers, failed saves, merging and backups.
 
 The Python icon and App Store Connect tools need Python 3.11+ and the locked
 dependencies below. The iOS app uses only Apple frameworks; there are no Swift
@@ -167,6 +167,10 @@ A question about a warning sign (fever, breathing, color, waking, vomiting, wet
 diapers, jaundice, stool, crying) shows the Guide's own "When to get help" lines
 above the answer, word for word, even if the model fails or refuses. The matching
 is in `Mina/Features/Ask/AskSafety.swift`; the wording is in `Guidance`.
+
+On iOS 17 and on phones without Apple Intelligence, those lines are all Ask does,
+and it says so. When none match it shows the whole list and says that isn't a sign
+that nothing is wrong.
 
 Tap the mic to dictate (on-device speech recognition only) and the speaker to
 have answers read aloud; with the speaker on, tapping the mic again to finish
