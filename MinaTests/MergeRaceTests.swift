@@ -96,6 +96,7 @@ final class MergeRaceTests: XCTestCase {
     // MARK: What was sent to the old log
 
     /// The watch keeps a tap until the phone is in reach, with the baby it was for.
+    @MainActor
     func testAWatchTapMadeBeforeTheMergeGoesIntoTheSharedLog() async throws {
         let context = persistence.container.viewContext
         let old = try logbook.createBaby(name: "Mina", birthDate: start, in: context), next = try logbook.createBaby(name: "Mina", birthDate: start, in: context)

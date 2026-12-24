@@ -15,7 +15,7 @@ import UIKit
 final class PersistenceController: ObservableObject {
     static let cloudContainerIdentifier = "iCloud.com.alaarab.mina"
     static var isExtension: Bool { Bundle.main.bundleURL.pathExtension == "appex" }
-    static let shared = PersistenceController(cloud: !isExtension)
+    static let shared = PersistenceController(cloud: !isExtension && Prefs.freshInstall == nil, folder: Prefs.freshInstall)
 
     static let appAuthor = "mina"
     static let widgetAuthor = "mina-widget"

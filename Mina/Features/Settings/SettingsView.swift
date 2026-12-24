@@ -631,10 +631,12 @@ private struct ShiftBlockRow: View {
     let isMine: Bool
     let isStandIn: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Somebody has typed here since it opened. Megan starts out as "Me".
+    @State private var typed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Who", text: $block.name)
+            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) ? "Your partner" : "Who"))
             // Two times and a button don't fit side by side once text is large,
             // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {
@@ -658,6 +660,13 @@ private struct ShiftBlockRow: View {
                     .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
             }
         }
+    }
+
+    /// The other phone signs as "Me" until it has a name. Read here, that would
+    /// be this parent. Only what is typed is saved.
+    private var who: Binding<String> {
+        Binding(get: { Shifts.isYourPartner(block) && !typed ? "" : block.name },
+                set: { if $0 != who.wrappedValue { typed = true; block.name = $0 } })
     }
 
     private var stacked: some View {
@@ -694,6 +703,9 @@ private struct ShiftBlockRow: View {
 extension Shifts {
     /// The name on a new block while this phone has none.
     static let unnamed = "Me"
+
+    /// Another phone's block, without a name anybody here would know.
+    static func isYourPartner(_ block: ShiftBlock) -> Bool { block.deviceID != Prefs.deviceID && isUnnamed(block.name) }
 
     static func tiedToThisPhone(for baby: Baby) -> Set<UUID> {
         Set(blocks(for: baby).filter { $0.deviceID == Prefs.deviceID }.map(\.id))
