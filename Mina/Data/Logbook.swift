@@ -422,7 +422,7 @@ final class Logbook: @unchecked Sendable {
 
     /// Sets the end and turns the raw side log into "left 8m · right 6m", with
     /// the side she finished on last.
-    private func finishNursing(_ entry: LogEntry, at date: Date) {
+    func finishNursing(_ entry: LogEntry, at date: Date) {
         var log = Self.sideLog(of: entry)
         let start = entry.startedAt ?? date, end = max(date, start)
         if !log.isEmpty { log[0].since = start }

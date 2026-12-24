@@ -99,9 +99,11 @@ the session is written outside the Keychain. Requests time out at 20 seconds.
   through a Focus, and free note text is cut to 120 characters so a long private
   note cannot spill onto a lock screen in full.
 - Both bundles ship a `PrivacyInfo.xcprivacy` declaring no tracking, no
-  collected data types, and `UserDefaults` as the only required-reason API, with
+  collected data types, and `UserDefaults` as a required-reason API, with
   reasons `1C8F.1` (App Group) and `CA92.1` (this target's own defaults, read
-  once to migrate pre-App-Group settings).
+  once to migrate pre-App-Group settings). The app also declares free disk
+  space, reason `E174.1`: automatic backups stop while the phone is nearly full,
+  so the log can still be saved. The number is never stored or sent.
 
 ## Out of scope
 
