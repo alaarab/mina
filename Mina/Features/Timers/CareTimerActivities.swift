@@ -9,6 +9,9 @@ enum CareTimerActivities {
     private static let jobs = SerialTasks()
     private static var observers: [NSObjectProtocol] = []
     private static var expiry: Task<Void, Never>?
+    /// Timers whose activity has been put up and not taken down here. One of
+    /// these with nothing on screen was swiped away, and stays away.
+    private static var shown: Set<UUID>?
 
     static func start() {
         guard observers.isEmpty else { return }
@@ -32,19 +35,27 @@ enum CareTimerActivities {
         let policy = CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
         let running = policy.running(for: Logbook.shared.currentBaby(in: context), in: context)
         let ids = Set(running.map(\.id))
+        var shown = (Self.shown ?? Set(Activity<CareTimerAttributes>.activities.map(\.attributes.entryID))).intersection(ids)
+        defer { Self.shown = shown }
         for activity in Activity<CareTimerAttributes>.activities where !ids.contains(activity.attributes.entryID) {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
         for snapshot in running {
             let deadline = snapshot.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge)
             let content = ActivityContent(state: CareTimerAttributes.ContentState(startedAt: snapshot.startedAt, detail: snapshot.detail), staleDate: deadline)
-            let matches = Activity<CareTimerAttributes>.activities.filter { $0.attributes.entryID == snapshot.id }
+            // An ended activity can still be listed, and takes no more updates.
+            // Counting it left nothing on the Lock Screen after Undo set a
+            // stopped timer running again.
+            let matches = Activity<CareTimerAttributes>.activities.filter {
+                $0.attributes.entryID == snapshot.id && $0.activityState != .ended && $0.activityState != .dismissed
+            }
             if let activity = matches.first {
+                shown.insert(snapshot.id)
                 await activity.update(content)
                 for duplicate in matches.dropFirst() { await duplicate.end(nil, dismissalPolicy: .immediate) }
-            } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+            } else if !shown.contains(snapshot.id), ActivityAuthorizationInfo().areActivitiesEnabled {
                 let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)
-                _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
+                if (try? Activity.request(attributes: attributes, content: content, pushType: nil)) != nil { shown.insert(snapshot.id) }
             }
         }
         expiry?.cancel()
