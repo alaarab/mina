@@ -25,6 +25,7 @@ struct WidgetLogBottleIntent: LiveActivityIntent {
         var draft = EntryDraft(kind: .bottle)
         draft.amountML = Prefs.lastBottleML
         logFromWidget(draft)
+        await FeedAlerts.settle()
         return .result()
     }
 }
@@ -113,6 +114,7 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
                 _ = try? Logbook.shared.endNursing(running, in: context)
             }
         }
+        await FeedAlerts.settle()
         return .result()
     }
 }

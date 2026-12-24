@@ -62,6 +62,7 @@ struct LogBottleIntent: AppIntent {
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
         Prefs.rememberBottle(ml: milliliters)
+        await FeedAlerts.settle()
         let amountText = Prefs.unit.format(ml: milliliters)
         return .result(dialog: "Logged \(amountText) for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
     }
@@ -93,6 +94,7 @@ struct LogNursingIntent: AppIntent {
             draft.endedAt = minutes == nil ? nil : now
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
+        await FeedAlerts.settle()
         var text = "Logged nursing on the \(side.title.lowercased())"
         if let minutes { text += " for \(minutes) minutes" }
         return .result(dialog: "\(text) for \(snapshot.babyName).")
@@ -305,6 +307,7 @@ struct UndoLastEntryIntent: AppIntent {
         let result = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
             try Logbook.shared.undoLastEntry(for: baby, in: context)
         }
+        await FeedAlerts.settle()
         guard let result else {
             return .result(dialog: "There isn't a recent entry from this phone to undo.")
         }

@@ -27,19 +27,12 @@ struct MinaApp: App {
             WeeklyDigest.schedule(for: baby, in: context)
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
-        Logbook.feedLogged = { baby, context in
-            let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-            let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-            if Shifts.thisPhoneIsOn(for: baby) {
-                FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName)
-            } else {
-                FeedAlarm.cancel()
-            }
-        }
+        Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }
         }
         CareTimerActivities.start()
+        FeedAlerts.start()
         Self.startRecoveryExportIfNeeded(persistence: persistence)
     }
 

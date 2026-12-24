@@ -77,11 +77,12 @@ enum Quiet {
 
     static func pause(_ pause: Pause, now: Date = .now) {
         until = pause.until(from: now)
-        FeedAlarm.cancel()
-        Reminders.scheduleFeed(nil, babyName: "")
+        // Not a plain cancel: an alarm due after the pause ends still has to ring.
+        FeedAlerts.refresh()
     }
 
     static func resume() {
         until = nil
+        FeedAlerts.refresh()
     }
 }

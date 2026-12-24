@@ -1,0 +1,82 @@
+import CoreData
+import Foundation
+import UIKit
+
+/// Keeps this phone's feed alarm and feed reminder in step with the log.
+///
+/// Every trigger (a tap, Siri, a widget, the watch, the partner's entry, an
+/// edit, a shift, quiet) asks for the same thing: read what is saved now and
+/// make the alarm match. Nothing passes in a feed time of its own, so a screen
+/// that hasn't redrawn in the background can't put an old alarm back.
+enum FeedAlerts {
+    private static let jobs = SerialTasks()
+    private static let bursts = Throttle(interval: 1)
+    private static var observers: [NSObjectProtocol] = []
+
+    static func start() {
+        guard observers.isEmpty else { return }
+        for name in [Notification.Name.NSManagedObjectContextDidSave,           // edits, "I'm on", shifts
+                     UIApplication.didBecomeActiveNotification,
+                     UIApplication.significantTimeChangeNotification] {         // time zone, daylight saving
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                bursts.call { refresh() }
+            })
+        }
+        refresh()
+    }
+
+    /// `settingsChanged` is for the alarm's own settings: a new gap may ring
+    /// again for a feed whose alarm was already stopped.
+    static func refresh(settingsChanged: Bool = false) {
+        jobs.enqueue { await reconcile(settingsChanged: settingsChanged) }
+    }
+
+    /// Waits for the work queued so far. An intent runs with the app in the
+    /// background, and iOS may suspend it as soon as the intent returns: before
+    /// that, the alarm has to have moved.
+    static func settle() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            jobs.enqueue { done.resume() }
+        }
+    }
+
+    // MARK: Reading
+
+    struct Outlook {
+        var babyName = ""
+        var alarm = FeedAlarmPlan.Need()
+        var reminder: FeedPrediction?
+    }
+
+    /// Always the selected baby: with twins, a bottle Siri logs for the other
+    /// one must not take this one's alarm with it. Nil when the log can't be read.
+    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now) -> Outlook? {
+        guard let babies = try? context.fetch(Baby.request()) else { return nil }
+        var outlook = Outlook()
+        guard let baby = logbook.persistence.preferredBaby(from: babies) else {
+            // Launched before the first unlock after a restart, the log can't be
+            // opened and reads as empty. That is not "no alarm wanted".
+            return logbook.persistence.loadError == nil ? outlook : nil
+        }
+        let feeds = logbook.recentFeedTimes(for: baby, in: context)
+        let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: now)
+        outlook.babyName = baby.displayName
+        outlook.alarm.feed = feeds.first
+        outlook.alarm.quietNow = Quiet.isQuiet(at: now)
+        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: prediction) {
+            outlook.alarm.due = due
+            outlook.alarm.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
+            outlook.alarm.quietThen = Quiet.isQuiet(at: due)
+        }
+        if let prediction, Shifts.thisPhoneIsOn(for: baby, at: prediction.expectedAt) { outlook.reminder = prediction }
+        return outlook
+    }
+
+    private static func reconcile(settingsChanged: Bool) async {
+        let now = Date.now
+        let context = PersistenceController.shared.newBackgroundContext()
+        guard let current = await context.perform({ outlook(logbook: .shared, in: context, now: now) }) else { return }
+        Reminders.scheduleFeed(current.reminder, babyName: current.babyName, now: now)
+        await FeedAlarm.update(for: current.alarm, babyName: current.babyName, settingsChanged: settingsChanged, now: now)
+    }
+}

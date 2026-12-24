@@ -61,6 +61,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                     throw LogbookError.notSetUp
                 }
                 let text = try await self.perform(message["action"] as? String ?? "", babyID: babyID)
+                await FeedAlerts.settle()
                 self.refresh()
                 replyHandler(["ok": true, "message": text])
             } catch {
