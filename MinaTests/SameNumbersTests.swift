@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// Two screens, one number.
+/// What the made-up logs of `MadeUpLogTests` turned up, one small case each.
 final class SameNumbersTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
@@ -52,5 +52,20 @@ final class SameNumbersTests: XCTestCase {
         XCTAssertEqual(yesterday.day, at(-1, 0))
         XCTAssertEqual(yesterday.summary.sleepSeconds, 3600, "not ten hours")
         XCTAssertEqual(yesterday.entries.count, 1)
+    }
+
+    /// Nothing was logged yesterday, but she had fallen asleep the evening
+    /// before it, and Today fetches that sleep. It took it to mean the log
+    /// covered all of today, and at ten at night no wet diaper was a warning.
+    func testASkippedDayIsNoWorryAboutHerDiapers() throws {
+        try log(.sleep, at(-2, 21), to: at(-1, 6))
+        try log(.bottle, at(0, 20))
+        let now = at(0, 22)
+        let summary = DaySummary(entries: try shownOnToday(now: now), day: now, now: now)
+        XCTAssertEqual(summary.coveredFrom, at(0, 20))
+        let goals = Goals.evaluate(summary: summary, lastFeed: at(0, 20), stage: Guidance.stage(forAgeDays: 10), ageDays: 10, now: now)
+        XCTAssertNil(Goals.concern(goals, ageDays: 10))
+        // Without that sleep it was already so, as for the widgets and Siri, which don't fetch it.
+        XCTAssertEqual(DaySummary(entries: logbook.entries(for: baby, from: at(-1, 0), in: context), day: now, now: now).coveredFrom, at(0, 20))
     }
 }
