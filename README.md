@@ -142,9 +142,10 @@ guide does. Targets follow the guide's ranges unless you set your own under
 Settings → Goals (a pediatrician's plan). The lock-screen widget shows the same
 numbers, and "how is my baby doing today" includes them.
 
-Sunday at 7 PM, one notification: the week's feeds, bottle ounces a day, wet
+Sunday at 7 PM, one notification: the week's feeds, bottle amount a day, wet
 and dirty diapers, sleep a day, longest stretch, and how it moved since last
-week. Built on the phone from the log. Toggle in Settings → Notifications.
+week. With more than one baby it has a line for each: feeds first, then as many
+of the numbers as fit on the Lock Screen. Built on the phone from the log. Toggle in Settings → Notifications.
 
 ## Looking back
 

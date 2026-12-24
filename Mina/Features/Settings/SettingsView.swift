@@ -164,7 +164,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
                     Toggle("Sunday evening digest", isOn: $weeklyDigest)
-                        .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(for: baby, in: context) }
+                        .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(in: context) }
                     Toggle("Visit & vaccine reminders", isOn: $careReminders)
                         .onChange(of: careReminders) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
                     Toggle("Remind me when a feed is due", isOn: $feedReminders)
@@ -189,7 +189,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
+                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week; with more than one baby, a line for each. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, and moves itself every time a feed is logged. Stopping it only means you're up: it logs nothing, and Today asks whether she ate.")
                 }
 
                 Section {

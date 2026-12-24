@@ -91,6 +91,7 @@ TESTS = [
     'MinaTests/CSVExportTests.swift',
     'MinaTests/CareTimerPolicyTests.swift',
     'MinaTests/DailyAverageTests.swift',
+    'MinaTests/DigestForEveryBabyTests.swift',
     'MinaTests/DirtyDiaperGoalTests.swift',
     'MinaTests/EntryInputTests.swift',
     'MinaTests/FailedSaveTests.swift',

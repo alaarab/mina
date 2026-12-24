@@ -25,7 +25,7 @@ struct MinaApp: App {
         EntryIndex.refresh()
         Logbook.anyEntryLogged = { baby, context in
             LogUnits.match(baby, in: context)   // also runs as iCloud delivers a log
-            WeeklyDigest.schedule(for: baby, in: context)
+            WeeklyDigest.schedule(in: context)
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
@@ -140,7 +140,7 @@ struct RootView: View {
                 MainTabs(baby: baby).id(baby.objectID)
                     .task { LogUnits.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
-                    .task { WeeklyDigest.schedule(for: baby, in: context) }
+                    .task { WeeklyDigest.schedule(in: context) }
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
             } else if let error = persistence.loadError {
