@@ -39,6 +39,9 @@ struct AutoBackup {
     /// Pictures past their limit are left out; the entries never are.
     static let copyLimit = 50_000_000
     static let pictureLimit = 150_000_000
+    /// How much of the pictures is in memory at once while they are put back.
+    /// All of them are more than iOS lets Mina hold on an older phone.
+    var batch = 10_000_000
 
     /// What a copy has to leave free on the phone, in bytes: a feed that can't
     /// be saved is worse than a day without a copy. The log needs a few
@@ -105,7 +108,7 @@ struct AutoBackup {
 
     private static var observer: NSObjectProtocol?
     private static let jobs = SerialTasks()
-    private static let awake = BackgroundTime("Making the automatic backup")
+    private static let awake = BackgroundTime("Making or reading an automatic backup")
     @MainActor private static var openings = 0
 
     static func start() {
@@ -282,15 +285,46 @@ struct AutoBackup {
     }
 
     /// Puts that back the way a file is imported: nothing in the log changes.
+    /// Stopped halfway, what is back is whole, and the rest is still missing
+    /// from the log: going back to the copy again puts it there.
     func restore(_ copy: Copy, to baby: Baby, in context: NSManagedObjectContext) throws -> (entries: Int, lostPictures: Int) {
-        var file = try missing(from: copy, in: baby, context: context)
+        Self.awake.begin()
+        Self.awake.claim()
+        defer { Self.awake.end() }
+        let file = try missing(from: copy, in: baby, context: context)
         let pictures = Dictionary(pictures(in: copy.url.deletingLastPathComponent()).map { (Self.entryID(ofPicture: $0), $0) }) { first, _ in first }
         var lost = 0
-        for index in file.entries.indices where file.entries[index].photo != nil {
-            file.entries[index].photo = pictures[file.entries[index].id.uuidString].flatMap { try? Data(contentsOf: $0) }
-            if file.entries[index].photo == nil { lost += 1 }
+        func picture(of entry: Backup.Entry) throws -> Data? {
+            guard let url = pictures[entry.id.uuidString] else { lost += 1; return nil }
+            do { return try Data(contentsOf: url) } catch {
+                // With the phone locked the copy can't be read either. That is a
+                // reason to stop, not to put the entry back without its picture.
+                _ = try Data(contentsOf: copy.url)
+                lost += 1
+                return nil
+            }
         }
-        return (try Backup.add(file, to: baby, in: context), lost)
+        // Newest first: a timer is over by the time the next one starts, so that
+        // one has to be in the log before it.
+        var rest = file.entries.sorted { ($0.startedAt, $0.endedAt == nil ? 0 : 1) > ($1.startedAt, $1.endedAt == nil ? 0 : 1) }[...]
+        var added = 0
+        do {
+            while !rest.isEmpty {
+                try autoreleasepool {
+                    var part = file, bytes = 0
+                    part.entries = []
+                    while var entry = rest.popFirst() {
+                        if entry.photo != nil { entry.photo = try picture(of: entry) }
+                        bytes += entry.photo?.count ?? 0
+                        part.entries.append(entry)
+                        if bytes >= batch { break }
+                    }
+                    added += try Backup.add(part, to: baby, in: context)
+                    context.refreshAllObjects()   // lets go of the pictures
+                }
+            }
+        } catch { throw added > 0 ? Backup.Stopped(added: added, cause: error) : error }
+        return (added, lost)
     }
 
     /// For a parent who wants something they deleted gone from here as well.

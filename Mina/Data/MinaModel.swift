@@ -321,7 +321,7 @@ extension LogEntry {
     /// An open sleep or nursing entry by the rules the totals use: whether it is
     /// the one going right now, and when it ended if it isn't. The entry after
     /// it is all that takes, so a list never needs the whole log for one row.
-    private func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
+    func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
         guard kind == .sleep || kind == .nursing, endedAt == nil, let startedAt else { return nil }
         var timers = [self]
         if let baby, let context = managedObjectContext {

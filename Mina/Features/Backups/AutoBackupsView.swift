@@ -132,7 +132,9 @@ struct AutoBackupsView: View {
 
     @MainActor private func load() async {
         let log = PersistenceController.shared.loadError != nil ? nil : try? await Logbook.shared.perform(babyID: baby.id) { context, baby in
-            (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try Logbook.shared.entryIDs(for: baby, in: context).count)
+            let entries = LogEntry.request()
+            entries.predicate = NSPredicate(format: "baby == %@", baby)
+            return (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try context.count(for: entries))
         }
         copies = baby.id.map(AutoBackup().copies(of:)) ?? []
         shortage = PersistenceController.shared.isShared(baby) ? nil : AutoBackup().shortage
@@ -168,6 +170,7 @@ struct AutoBackupsView: View {
             do {
                 status = try await work().map { Status(copy: copy.id, text: $0) }
             } catch {
+                await load()   // Some of it can be back.
                 status = Status(copy: copy.id, text: AutoBackupWords.failure(error), failed: true)
             }
             working = false
@@ -196,8 +199,12 @@ enum AutoBackupWords {
             + (lostPictures > 0 ? " \(Format.count(lostPictures, "picture")) could not be brought back." : "")
     }
 
-    /// Nothing is half done: a save that fails is taken back whole.
+    /// No entry is half back: a save that fails is taken back whole.
     static func failure(_ error: Error) -> String {
+        if let stopped = error as? Backup.Stopped {
+            return "Put back \(Format.count(stopped.added, "entry", "entries")), then it stopped. "
+                + (isOutOfSpace(stopped.cause) ? "This phone is out of storage. Free up some space, then tap the copy again for the rest." : "Tap the copy again for the rest.")
+        }
         if isOutOfSpace(error) { return "The log hasn't changed. This phone is out of storage. Free up some space, then tap the copy again." }
         if let own = (error as? LocalizedError)?.errorDescription { return "The log hasn't changed. \(own)" }
         return "The log hasn't changed. Mina couldn't use this copy, so try another one. \(error.localizedDescription)"

@@ -137,6 +137,12 @@ enum Backup {
         try add(try decode(data), to: baby, in: context)
     }
 
+    /// Part of a file is in the log, saved and whole. Doing it again adds the rest.
+    struct Stopped: Error {
+        let added: Int
+        let cause: Error
+    }
+
     @discardableResult
     static func add(_ file: File, to baby: Baby, in context: NSManagedObjectContext) throws -> Int {
         try Logbook.shared.requireWriteAccess(to: baby)
@@ -180,9 +186,9 @@ enum Backup {
             added.append(entry)
         }
         // A timer in the file was going when the file was made, not now. That is
-        // as long as anyone can say it went on.
+        // as long as anyone can say it went on, or until the next one started.
         let open = added.filter { $0.isOngoingSleep || $0.isOngoingNursing }
-        let ends = open.map { OpenTimers.end(of: $0, in: added, now: max(file.exportedAt, $0.startedAt ?? file.exportedAt)) }
+        let ends = open.map { $0.openTimer(now: max(file.exportedAt, $0.startedAt ?? file.exportedAt))?.end ?? file.exportedAt }
         for (timer, end) in zip(open, ends) {
             if timer.kind == .nursing { Logbook.shared.finishNursing(timer, at: end) } else { timer.endedAt = end }
         }
