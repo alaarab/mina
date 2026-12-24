@@ -77,11 +77,10 @@ final class FeedAlertsTests: XCTestCase {
         try bottle(at: at(12, 0), for: baby)
         Quiet.until = Quiet.Pause.hour.until(from: at(13, 0))
         var outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(13, 0)))
-        XCTAssertTrue(outlook.alarm.quietNow)
-        XCTAssertFalse(outlook.alarm.quietThen, "quiet ends at 2, the alarm is for 3")
+        XCTAssertEqual(FeedAlarmPlan.step(for: outlook.alarm, armed: .init(), now: at(13, 0)), .arm(at(15, 0)), "quiet ends at 2, the alarm is for 3")
         Quiet.until = Quiet.Pause.threeHours.until(from: at(13, 0))
         outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(13, 0)))
-        XCTAssertTrue(outlook.alarm.quietThen)
+        XCTAssertEqual(FeedAlarmPlan.step(for: outlook.alarm, armed: .init(), now: at(13, 0)), .clear)
     }
 
     func testTheOtherTwinsBottleDoesNotMoveTheAlarm() throws {

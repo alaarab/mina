@@ -22,10 +22,12 @@ struct FeedAlarmSlot {
     private enum Key: String, CaseIterable {
         case alarmID = "feedAlarmID"
         case armedFor = "feedAlarmArmedForFeed"    // the last-feed time the current alarm was built from
+        case entry = "feedAlarmEntry"              // the id of that feed, whose time may be corrected
         case ringsAt = "feedAlarmRingsAt"
         case isBackup = "feedAlarmIsBackup"        // for a feed due in the partner's shift
-        case wasPartners = "feedAlarmWasPartners"  // that feed was theirs at the last look
+        case turn = "feedAlarmTurn"                // whose that feed was at the last look
         case dismissedAt = "feedAlarmDismissedAt"  // stopped, and no feed logged since
+        case isStopped = "feedAlarmIsStopped"      // the last one; a backup may have been set after it
     }
 
     private func name(_ key: Key) -> String { babyID.isEmpty ? key.rawValue : "\(key.rawValue).\(babyID)" }
@@ -98,41 +100,55 @@ struct FeedAlarmSlot {
     }
 
     private func sync(_ baby: FeedAlerts.Outlook, with system: AlarmSystem, settingsChanged: Bool, now: Date) async {
+        var baby = baby
         let need = baby.alarm
-        if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
         // An id we stored but the system no longer holds (a restored phone) is no alarm at all.
         let held = system.held()
-        let isBackup = value(.isBackup) as? Bool ?? false
+        let isScheduled = alarmID.map { held?.contains($0) ?? true } ?? false
+        let isStopped = value(.isStopped) as? Bool ?? (dismissedAt != nil)
         let armed = FeedAlarmPlan.Armed(
             feed: armedFor,
+            entry: value(.entry) as? String,
             // 1.1.1 and earlier didn't store the time; it was this feed's.
             ringsAt: ringsAt ?? need.due,
-            isScheduled: alarmID.map { held?.contains($0) ?? true } ?? false,
-            isBackup: isBackup,
-            wasPartners: value(.wasPartners) as? Bool ?? isBackup,
-            isDismissed: dismissedAt != nil)
+            isScheduled: isScheduled,
+            isBackup: value(.isBackup) as? Bool ?? false,
+            turn: (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)),
+            isDismissed: isStopped)
+        if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
+        let turn = FeedAlarmPlan.turn(for: need, armed: armed, now: now)
         let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
-        if value(.wasPartners) as? Bool != !need.onDutyThen { set(!need.onDutyThen, for: .wasPartners) }
-        if step == .keep { return }
+        if step == .keep {
+            if armed.turn != turn { set(turn?.rawValue, for: .turn) }
+            return
+        }
         if let alarmID { system.cancel(alarmID) }
         set(nil, for: .alarmID)
         set(nil, for: .ringsAt)
-        set(need.feed, for: .armedFor)
-        guard case .arm(let date) = step else { return }
-        let id = UUID()
-        do {
-            guard try await system.schedule(id, date, baby) else { return }
+        if case .arm(let date) = step {
+            if turn == .handedOff { baby.alarm.partner = "" }
+            let id = UUID()
+            do {
+                // What iOS turns down is looked at again next time, as if it were new.
+                guard try await system.schedule(id, date, baby) else { return }
+            } catch {
+                NSLog("feed alarm: \(error)")
+                return
+            }
             set(id.uuidString, for: .alarmID)
             set(date, for: .ringsAt)
-            set(!need.onDutyThen, for: .isBackup)
-        } catch {
-            NSLog("feed alarm: \(error)")
+            set(turn?.isBackup ?? false, for: .isBackup)
         }
+        set(need.feed, for: .armedFor)
+        set(need.entry, for: .entry)
+        set(turn?.rawValue, for: .turn)
+        set(false, for: .isStopped)
     }
 
     /// Stopped by hand: this baby's alarm only.
     func stop(with system: AlarmSystem, now: Date = .now) {
         dismissedAt = now
+        set(true, for: .isStopped)
         if let alarmID { system.cancel(alarmID) }
         set(nil, for: .alarmID)
     }

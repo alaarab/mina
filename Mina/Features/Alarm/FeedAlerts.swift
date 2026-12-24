@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import Foundation
 import UIKit
@@ -61,11 +62,11 @@ enum FeedAlerts {
 
     /// One for each baby on this phone, the one Today shows first. Nil when the
     /// log can't be read.
-    static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now) -> [Outlook]? {
+    static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now, hasPartner: (Baby) -> Bool = { _ in false }) -> [Outlook]? {
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
         guard let shown = logbook.persistence.preferredBaby(from: babies) else { return logbook.persistence.loadError == nil ? [] : nil }
         let outlooks = oneLogEach(babies, shown: shown, isShared: logbook.persistence.isShared)
-            .map { outlook(logbook: logbook, in: context, for: $0, now: now) }
+            .map { outlook(logbook: logbook, in: context, for: $0, now: now, hasPartner: hasPartner) }
         // One that can't be read isn't one that is gone.
         return outlooks.contains { $0 == nil } ? nil : outlooks.compactMap { $0 }
     }
@@ -85,7 +86,9 @@ enum FeedAlerts {
 
     /// For the baby Today shows unless told otherwise. A bottle for the other
     /// twin says nothing about this one. Nil when the log can't be read.
-    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, for chosen: Baby? = nil, now: Date = .now) -> Outlook? {
+    /// `hasPartner` is what the share says; the log can show it as well.
+    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, for chosen: Baby? = nil, now: Date = .now,
+                        hasPartner: (Baby) -> Bool = { _ in false }) -> Outlook? {
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
         var outlook = Outlook()
         guard let baby = chosen ?? logbook.persistence.preferredBaby(from: babies) else {
@@ -103,7 +106,7 @@ enum FeedAlerts {
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.alarm.feed = feeds.first
-        outlook.alarm.quietNow = Quiet.isQuiet(at: now)
+        outlook.alarm.entry = recent.first?.id?.uuidString
         let onDutyNow = Shifts.thisPhoneIsOn(for: baby, at: now)
         let loggedHere = recent.first?.isFromPartner == false
         let loggedAt = recent.first?.createdAt ?? feeds.first ?? .distantPast
@@ -116,10 +119,15 @@ enum FeedAlerts {
             need.due = due
             need.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
             need.onDutyNow = onDutyNow
-            need.quietThen = Quiet.isQuiet(at: need.onDutyThen ? due : due.addingTimeInterval(FeedAlarmPlan.backupDelay))
             need.isAttended = loggedHere && now.timeIntervalSince(loggedAt) < FeedAlarmPlan.stillUp
+            let name = Shifts.onDutyName(for: baby, at: due)
+            need.isAnyones = name == nil
+            // It only matters once she's due, and costs a search.
+            if need.isAnyones, due <= now {
+                need.hasPartner = logbook.persistence.isShared(baby) || hasPartner(baby) || Shifts.hasPartner(for: baby, in: context, now: now)
+            }
             guard !need.onDutyThen else { return }
-            need.partner = Shifts.onDutyName(for: baby, at: due) ?? ""
+            need.partner = name ?? ""
             need.backup = backup
         }
         outlook.reminderNeed = outlook.alarm
@@ -137,6 +145,13 @@ enum FeedAlerts {
         return outlook
     }
 
+    /// Whether the parent this log was shared with is on it. They may not have
+    /// logged anything yet.
+    private static func partnerAccepted(_ baby: Baby) -> Bool {
+        let share = (try? PersistenceController.shared.container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
+        return share?.participants.contains { $0.role != .owner && $0.acceptanceStatus == .accepted } ?? false
+    }
+
     private static func reconcile(settingsChanged: Bool) async {
         // Every save asks for this, a test's too. The app's own log is empty
         // then, and it would clear the alarms the test had just set.
@@ -147,7 +162,7 @@ enum FeedAlerts {
         // Asked before reading: a store that opens in between is read next time.
         let logOpened = PersistenceController.shared.loadError == nil
         let context = PersistenceController.shared.newBackgroundContext()
-        guard var babies = await context.perform({ outlooks(logbook: .shared, in: context, now: now) }) else { return }
+        guard var babies = await context.perform({ outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted) }) else { return }
         if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
             for index in babies.indices {
                 babies[index].alarm.isAttended = true

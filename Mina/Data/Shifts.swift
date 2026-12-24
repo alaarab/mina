@@ -83,4 +83,19 @@ enum Shifts {
     private static func name(_ name: String, on deviceID: String?) -> String {
         deviceID != Prefs.deviceID && isUnnamed(name) ? "" : name
     }
+
+    // MARK: Is there anybody else
+
+    /// How long a phone that logs nothing is still taken for a parent's.
+    private static let partnerSpan: TimeInterval = 14 * 86_400
+
+    /// Whether her log shows a second parent. This one's old phone isn't one.
+    static func hasPartner(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        if blocks(for: baby).contains(where: { !isMine($0) }) { return true }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND deviceID != %@ AND startedAt >= %@",
+                                        baby, Prefs.deviceID, now.addingTimeInterval(-partnerSpan) as NSDate)
+        request.fetchLimit = 50
+        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") }
+    }
 }
