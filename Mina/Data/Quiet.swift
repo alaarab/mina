@@ -19,7 +19,7 @@ enum Quiet {
             switch self {
             case .hour: return "1 hour"
             case .threeHours: return "3 hours"
-            case .morning: return "Until \(morningHour) AM"
+            case .morning: return "Until \(Format.time(until(from: .now)))"
             case .indefinite: return "Until I turn it back on"
             }
         }
