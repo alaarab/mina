@@ -259,7 +259,7 @@ private struct TodayContent: View {
                     .accessibilityElement(children: .combine)
                 } trailing: {
                     if Quiet.until != nil {
-                        Button("Resume") { resumeAlerts() }.buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
+                        Button("Resume") { once { resumeAlerts() } }.buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityLabel("Resume alerts")
                     }
                 }
@@ -277,8 +277,10 @@ private struct TodayContent: View {
                     Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityLabel("Log a bottle")
                     Button {
-                        FeedAlarm.pendingDismissal = nil
-                        dismissedPromptTick &+= 1
+                        once {
+                            FeedAlarm.pendingDismissal = nil
+                            dismissedPromptTick &+= 1
+                        }
                     } label: {
                         Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -305,11 +307,11 @@ private struct TodayContent: View {
                     .accessibilityElement(children: .combine)
                 } trailing: {
                     if Shifts.tookOver(baby) {
-                        Button("Hand off") { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } }
+                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to both phones")
                     } else {
-                        Button { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } label: { Text("I'm on").fillLabel() }
+                        Button { once { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text("I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
@@ -637,9 +639,10 @@ private struct TodayContent: View {
     // Actions stamp the moment of the tap, not `now`: that is the last time the
     // screen was drawn, up to a minute ago.
 
-    /// Sleep and Woke up (and Nurse and Done) trade places as soon as one is
-    /// tapped, so the second half of a double tap would land on the opposite
-    /// button and stop the timer it just started.
+    /// Sleep and Woke up (and Nurse and Done, and I'm on and Hand off) trade
+    /// places as soon as one is tapped, so the second half of a double tap would
+    /// land on the opposite button and stop the timer it just started. A row that
+    /// goes away with its button has the next row's in its place.
     private func once(_ action: () -> Void) {
         guard Date.now.timeIntervalSince(lastTap) > 0.8 else { return }
         lastTap = .now
