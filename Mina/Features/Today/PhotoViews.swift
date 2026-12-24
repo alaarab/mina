@@ -39,6 +39,7 @@ struct PhotoAttachment: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .onTapGesture { viewing = true }
+                        .accessibilityAction { viewing = true }
                         .accessibilityLabel("Photo, opens viewer")
                         .accessibilityAddTraits(.isButton)
                         .overlay(alignment: .topTrailing) {

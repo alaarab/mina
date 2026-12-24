@@ -289,7 +289,8 @@ private struct TodayContent: View {
                 .sensoryFeedback(.warning, trigger: promptShown)
                 Divider()
             }
-            if TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared) {
+            let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            if showsWhoIsOn {
                 StatusRow(symbol: Shifts.thisPhoneIsOn(for: baby, at: now) ? "person.fill.checkmark" : "person.fill",
                           color: Shifts.thisPhoneIsOn(for: baby, at: now) ? MinaTheme.diaper : MinaTheme.textMuted) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -313,9 +314,10 @@ private struct TodayContent: View {
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
                 }
-                ShiftAlarmNotice(baby: baby, now: now)
-                Divider()
             }
+            // Not only about shifts: it also says when a twin's alarm went off.
+            ShiftAlarmNotice(baby: baby, now: now)
+            if showsWhoIsOn { Divider() }
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
@@ -337,6 +339,7 @@ private struct TodayContent: View {
             .contentShape(Rectangle())
             .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
             .accessibilityElement(children: .combine)
+            .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
             .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
             .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
             if let nursing = day.nursing, let since = nursing.startedAt {
