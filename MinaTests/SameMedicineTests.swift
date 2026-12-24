@@ -108,6 +108,70 @@ final class SameMedicineTests: XCTestCase {
         XCTAssertTrue(try asked(now: evening).contains("No medicine is logged. That isn't proof that none was given."))
     }
 
+    // MARK: "Did you both log this?"
+
+    private func pairs() -> [LikelyDuplicate] { LikelyDuplicate.find(in: logbook.entries(for: baby, from: .distantPast, in: context)) }
+
+    func testADoseUnderTwoNamesIsAskedAbout() throws {
+        try log("Tylenol · 2.5 ml", by: "Dad")
+        try log("acetaminophen", minutes: 3, by: Prefs.deviceID)
+        // Given with it, and in the way: any third entry of a kind used to end the question.
+        try log("Vitamin D · 400 IU", minutes: 4, by: Prefs.deviceID)
+        let question = try XCTUnwrap(pairs().first)
+        XCTAssertEqual(pairs().count, 1)
+        XCTAssertEqual([question.first.label, question.second.label], ["Tylenol · 2.5 ml", "acetaminophen"])
+    }
+
+    func testTheSameNameWrittenTwoWaysIsAskedAbout() throws {
+        for (day, (one, other)) in [("Vitamin D", "vitamin d · 400 IU"), ("Infants' Tylenol 2.5 ml", "tylenol · 2.5ml"), ("Children’s Motrin", "Advil"), ("Gripe water", "gripe water")].enumerated() {
+            try log(one, minutes: Double(day) * 1440, by: "Dad")
+            try log(other, minutes: Double(day) * 1440 + 2, by: "Mom")
+        }
+        XCTAssertEqual(pairs().count, 4)
+    }
+
+    /// A wrong yes deletes a dose she was given.
+    func testWhatMayNotBeTheSameDoseIsNotAskedAbout() throws {
+        for (day, (one, other)) in [("Tylenol", "Motrin"), ("Tylenol · 2.5 ml", "acetaminophen · 5 ml"), ("Tylenol Cold", "acetaminophen"), ("Tylenol", "Vitamin D"),
+                                    ("", ""), ("2.5 ml", "2.5 ml"), ("Tylenol and Motrin", "Tylenol")].enumerated() {
+            try log(one, minutes: Double(day) * 1440, by: "Dad")
+            try log(other, minutes: Double(day) * 1440 + 2, by: "Mom")
+        }
+        XCTAssertEqual(pairs().map { [$0.first.label, $0.second.label] }, [])
+        try log("Tylenol", minutes: 20_000, by: "Dad")
+        try log("acetaminophen", minutes: 20_010, by: "Mom")
+        XCTAssertEqual(pairs().count, 0, "ten minutes on")
+        try log("Tylenol", minutes: 30_000, by: "Dad")
+        try log("Tylenol", minutes: 30_002, by: "Mom")
+        try log("acetaminophen", minutes: 30_030, by: "Dad")
+        XCTAssertEqual(pairs().count, 0, "a third one near, and there is no saying which two")
+    }
+
+    /// The sheet promises that the other entry gets what only this one says.
+    func testSameOneKeepsTheDoseAndTheNameAsItWasTyped() throws {
+        let theirs = try log("Tylenol", by: "Dad")
+        try log("acetaminophen · 2.5 ml", minutes: 3, by: Prefs.deviceID, note: "for her shots")
+        let kept = try logbook.keepFirst(of: try XCTUnwrap(pairs().first), in: context)
+        XCTAssertEqual(theirs.label, "Tylenol · 2.5 ml")
+        XCTAssertEqual(theirs.note, "for her shots")
+        try logbook.separate(kept, for: baby, in: context)
+        XCTAssertEqual(theirs.label, "Tylenol")
+        XCTAssertEqual(pairs().count, 1)
+    }
+
+    func testTheQuestionSaysThatTwoDosesStayTwo() throws {
+        try log("Tylenol", by: "Dad")
+        try log("acetaminophen", minutes: 3, by: "Mom")
+        try log("", kind: .bath, by: "Dad")
+        try log("", kind: .bath, minutes: 3, by: "Mom")
+        let questions = pairs().compactMap(DuplicateQuestion.init)
+        XCTAssertEqual(questions.count, 2)
+        for question in questions {
+            XCTAssertEqual(question.explanation.contains("If you each gave her a dose, or aren't sure, choose “Both happened”."), question.pair.first.kind == .medicine, question.explanation)
+            XCTAssertTrue(question.explanation.contains("“Same one” deletes yours"))
+        }
+    }
+
     // MARK: Siri, Shortcuts and Spotlight
 
     func testSiriAndSpotlightFindItUnderAnyName() throws {
