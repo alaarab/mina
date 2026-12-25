@@ -50,4 +50,15 @@ final class SickNightTests: XCTestCase {
         }
         for reading in [96.8, 36, 98.6, 37, 9, 0] { XCTAssertNil(advice(reading, days: 3), "\(reading)") }
     }
+
+    // MARK: The medicine
+
+    func testFeverMedicineBeforeThreeMonthsSaysToHaveHerSeenFirst() {
+        for name in ["Tylenol", "infant acetaminophen", "Motrin"] {
+            XCTAssertEqual(MedicineName.beforeSheIsSeen(name, birthDate: born(days: 40), on: now), Guidance.feverUnderThreeMonths, name)
+            XCTAssertEqual(MedicineName.beforeSheIsSeen(name, birthDate: nil, on: now), Guidance.feverUnderThreeMonths, name)
+            XCTAssertNil(MedicineName.beforeSheIsSeen(name, birthDate: born(days: 120), on: now), name)
+        }
+        for name in ["", "Vitamin D", "Tyl"] { XCTAssertNil(MedicineName.beforeSheIsSeen(name, birthDate: born(days: 40), on: now), name) }
+    }
 }

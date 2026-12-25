@@ -90,6 +90,7 @@ struct ExtraSheet: View {
                                 .foregroundStyle(logged.isVitamin ? MinaTheme.textSecondary : MinaTheme.text)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
                         TextField("Dose", text: $dose)
                     }
                     if logged?.mayBeTwice == true { TwiceSection() }
@@ -253,6 +254,11 @@ enum MedicineName {
         guard beside != nil else { return Notice(text: "Last logged \(Format.spokenAgo(from: at, to: now)): \(logged).", isVitamin: isVitamin, mayBeTwice: false) }
         let apart = distance(entry) < 60 ? "at the same time as" : "\(Format.spokenDuration(distance(entry))) \(at < start ? "before" : "after")"
         return Notice(text: "Already logged: \(logged), \(apart) this one.", isVitamin: isVitamin, mayBeTwice: !isVitamin)
+    }
+
+    /// Before three months a fever comes first, and the two medicines Mina knows are for one.
+    static func beforeSheIsSeen(_ name: String, birthDate: Date?, on date: Date) -> String? {
+        !Medicines.named(in: name).isEmpty && TemperatureAdvice.isUnderThreeMonths(birthDate, on: date) ? Guidance.feverUnderThreeMonths : nil
     }
 
     /// The entries of a medicine, under any name Mina has for it, newest first, among the last hundred of any.
