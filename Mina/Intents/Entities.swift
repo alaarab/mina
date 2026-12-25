@@ -121,6 +121,7 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
     /// shortcut that held on to Ben's bottle found nothing.
     static func entries(where condition: NSPredicate? = nil, newest limit: Int = 0, logbook: Logbook = .shared) async throws -> [LogEntryEntity] {
         let unit = Prefs.unit, persistence = logbook.persistence, context = persistence.newBackgroundContext()
+        nonisolated(unsafe) let condition = condition   // only read, and by nobody else meanwhile
         return try await context.perform {
             let children = BabyQuery.one(ofEach: try context.fetch(Baby.request()), persistence: persistence)
             guard !children.isEmpty else { throw LogNotOpenError.instead(of: LogbookError.notSetUp, logOpened: persistence.loadError == nil) }
@@ -229,7 +230,7 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             // The day after too: a timer nobody stopped ends where the next one starts.
             let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
             let entries = logbook.entries(for: baby, from: from, to: to, in: context)
-            var entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            let entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
             entity.spoken += LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? start, now: now)
             return entity
         } } catch { throw LogNotOpenError.instead(of: error, logOpened: logbook.persistence.loadError == nil) }

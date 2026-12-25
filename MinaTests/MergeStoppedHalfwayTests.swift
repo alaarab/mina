@@ -6,7 +6,7 @@ import XCTest
 /// fail or be the last before the phone dies.
 final class MergeStoppedHalfwayTests: XCTestCase {
     private struct DiskFull: Error {}
-    private final class CountingContext: NSManagedObjectContext {
+    private final class CountingContext: NSManagedObjectContext, @unchecked Sendable {
         var saves = 0
         var failingSave: Int?
         var beforeSave: () -> Void = {}

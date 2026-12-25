@@ -45,7 +45,7 @@ final class ShareManager: ObservableObject {
                 throw ShareError.noAccount(status)
             }
             let container = persistence.container
-            let share = try await ICloudAnswer.wait(.seconds(30), else: ShareError.timedOut) {
+            let share = try await ICloudAnswer.wait(.seconds(30), else: ShareError.timedOut) { @MainActor in   // `baby` is this thread's
                 try await container.share([baby], to: nil).1
             }
             share[CKShare.SystemFieldKey.title] = "\(baby.displayName)'s log" as CKRecordValue

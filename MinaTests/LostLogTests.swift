@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class LostLogTests: XCTestCase {
     /// A phone that can run full, as in `FailedSaveTests`.
-    private final class FullContext: NSManagedObjectContext {
+    private final class FullContext: NSManagedObjectContext, @unchecked Sendable {
         /// How many saves still go through. Nil for all.
         var room: Int?
         override func save() throws {
@@ -51,7 +51,7 @@ final class LostLogTests: XCTestCase {
         func entries(of baby: Baby) -> [LogEntry] { logbook.entries(for: baby, from: .distantPast, in: context) }
     }
 
-    private static let start = Date(timeIntervalSince1970: 1_780_000_000)
+    private nonisolated static let start = Date(timeIntervalSince1970: 1_780_000_000)
     private let start = LostLogTests.start
     private var phone = Phone()
 

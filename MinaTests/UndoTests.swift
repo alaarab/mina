@@ -108,7 +108,7 @@ final class UndoTests: XCTestCase {
     // MARK: When the save fails
 
     private struct DiskFull: Error {}
-    private final class FlakyContext: NSManagedObjectContext {
+    private final class FlakyContext: NSManagedObjectContext, @unchecked Sendable {
         var failing = false
         override func save() throws {
             if failing { throw DiskFull() }

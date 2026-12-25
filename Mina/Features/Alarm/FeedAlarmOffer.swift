@@ -32,8 +32,9 @@ enum FeedAlarmOffer {
 
     /// Whether the row below is on Today, unless who is on stands there instead.
     @MainActor
-    static func isUp(isForHer: Bool, visit: TodayVisit = .shared) -> Bool {
-        isForHer && visit.hasRoom && visit.offersAlarm && isOpen(
+    static func isUp(isForHer: Bool, visit: TodayVisit? = nil) -> Bool {
+        let visit = visit ?? .shared
+        return isForHer && visit.hasRoom && visit.offersAlarm && isOpen(
             alarm: Prefs.defaults.object(forKey: FeedAlarm.onKey) as? Bool,
             remindersOn: Prefs.defaults.bool(forKey: Reminders.feedKey),
             answered: Prefs.defaults.bool(forKey: answeredKey))
