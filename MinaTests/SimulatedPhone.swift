@@ -22,7 +22,7 @@ final class SimulatedPhone {
 
     /// What iOS holds, and what has gone off. A snoozed alarm is held too.
     private(set) var alarms: [UUID: Date] = [:]
-    private var snoozed: [UUID: Date] = [:]
+    private(set) var snoozed: [UUID: Date] = [:]
     /// The reminder iOS holds. One that has come is no longer there.
     private(set) var reminder: Date?
     var rang: [Date] = []

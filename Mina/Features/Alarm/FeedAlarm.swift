@@ -50,12 +50,16 @@ enum FeedAlarm {
         return lastFeed.addingTimeInterval(Double(gapMinutes) * 60)
     }
 
-    /// The alarms iOS has of Mina's, or nil when it can't say.
-    static func held() -> [UUID]? {
+    /// The alarms iOS has of Mina's, or nil when it can't say. A snoozed one is
+    /// among them, counting down: iOS drops an alarm once it "fires and stops".
+    static func held() -> (all: [UUID], snoozed: [UUID])? {
         #if canImport(AlarmKit)
-        if #available(iOS 26.0, *) { return AlarmSystem.alarmKit.held() }
+        if #available(iOS 26.0, *) {
+            guard let alarms = try? AlarmManager.shared.alarms else { return nil }
+            return (alarms.map(\.id), alarms.filter { $0.state == .countdown }.map(\.id))
+        }
         #endif
-        return []
+        return ([], [])
     }
 
     /// Makes the system's alarms match what the log asks for. Called only by

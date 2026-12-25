@@ -6,6 +6,8 @@ import Foundation
 /// parent goes back to sleep on it.
 enum NextAlarm: Equatable {
     case alarm(Date)
+    /// It is ringing, or nobody stopped it.
+    case wentOff(Date)
     case snoozed
     /// A notification, which silent mode keeps quiet.
     case reminder(Date)
@@ -21,22 +23,24 @@ enum NextAlarm: Equatable {
         case past
         /// "Ring after: Predicted", with too little to go by.
         case noGuess
-        case partners(String)
+        /// The other parent is on when she is due, or is on now and she was due before.
+        case partners(String, at: Date?)
         case quiet(Date)
         /// It should be there, and iOS doesn't have it.
         case missing
     }
 
-    /// `held` are the alarms iOS has, nil when it can't say, and `pending` the
-    /// notifications. Nil when there is nothing to say, or nothing sure.
-    static func find(for baby: FeedAlerts.Outlook, held: [UUID]?, pending: Set<String>, isSupported: Bool = FeedAlarm.isSupported, now: Date = .now) -> NextAlarm? {
+    /// `held` are the alarms iOS has, nil when it can't say, `snoozed` those of them
+    /// that are, and `pending` the notifications. Nil when there is nothing to say,
+    /// or nothing sure.
+    static func find(for baby: FeedAlerts.Outlook, held: [UUID]?, snoozed: [UUID] = [], pending: Set<String>, isSupported: Bool = FeedAlarm.isSupported, now: Date = .now) -> NextAlarm? {
         guard baby.alarm.feed != nil else { return nil }
         let isAlarm = isSupported && (FeedAlarm.isOn || !Reminders.feedRemindersOn)
         let slot = FeedAlarmSlot(babyID: baby.babyID)
         if isSupported, FeedAlarm.isOn {
             guard let held else { return nil }
             if let set = slot.scheduled(among: held) {
-                if set.date <= now { return .snoozed }
+                if set.date <= now { return snoozed.contains(set.id) ? .snoozed : .wentOff(set.date) }
                 return set.turn?.isBackup == true ? .backup(set.date, isAlarm: true, partner: partner(baby.alarm, set.turn)) : .alarm(set.date)
             }
         }
@@ -53,8 +57,11 @@ enum NextAlarm: Equatable {
         if isAlarm ? Prefs.defaults.bool(forKey: FeedAlarm.blockedKey) : Reminders.areRefused { return .blocked }
         let need = isAlarm ? baby.alarm : baby.reminderNeed
         guard let due = need.due else { return isAlarm ? .noGuess : .past }
-        if wasStopped || due <= now.addingTimeInterval(FeedAlarmPlan.shortestLead) { return .past }
-        if !need.onDutyThen { return .partners(need.partner ?? "") }
+        // Before "until the next feed is logged": to the parent who isn't on, that
+        // reads as if nothing rang for her anywhere.
+        let isAhead = due > now.addingTimeInterval(FeedAlarmPlan.shortestLead)
+        if isAhead ? !need.onDutyThen : !need.onDutyNow { return .partners(need.partner ?? "", at: isAhead ? due : nil) }
+        if wasStopped || !isAhead { return .past }
         return Quiet.isQuiet(at: due) ? .quiet(due) : .missing
     }
 
@@ -64,7 +71,8 @@ enum NextAlarm: Equatable {
     var text: String {
         switch self {
         case .alarm(let date): return "Alarm at \(Format.time(date))"
-        case .snoozed: return "Alarm snoozed"
+        case .wentOff(let date): return "Alarm went off at \(Format.time(date))"
+        case .snoozed: return "Alarm snoozed, rings again within 10 min"
         case .reminder(let date): return "Reminder at \(Format.time(date)), not an alarm"
         case .backup(let date, let isAlarm, let partner):
             let backup = "Backup \(isAlarm ? "alarm" : "reminder") at \(Format.time(date))"
@@ -76,7 +84,8 @@ enum NextAlarm: Equatable {
             case .blocked: return "\(none): \(isAlarm ? "alarms" : "notifications") are off for Mina"
             case .past: return "\(none) until the next feed is logged"
             case .noGuess: return "\(none) yet: too few feeds to go by"
-            case .partners(let name): return "\(none) here: \(name.isEmpty ? "your partner" : name) is on then"
+            case .partners(let name, let due):
+                return "\(none) on this phone" + (due.map { ": \(name.isEmpty ? "your partner" : name) is on at \(Format.time($0))" } ?? "")
             case .quiet(let due): return "\(none): this phone is quiet at \(Format.time(due))"
             case .missing: return "\(none): iOS didn't set it"
             }
@@ -85,7 +94,7 @@ enum NextAlarm: Equatable {
 
     var symbol: String {
         switch self {
-        case .alarm, .snoozed, .backup(_, isAlarm: true, partner: _): return "alarm"
+        case .alarm, .wentOff, .snoozed, .backup(_, isAlarm: true, partner: _): return "alarm"
         case .reminder, .backup: return "bell"
         case .none: return "bell.slash"
         }
@@ -100,7 +109,7 @@ enum NextAlarm: Equatable {
     func isOver(_ now: Date) -> Bool {
         switch self {
         case .alarm(let date), .reminder(let date), .backup(let date, _, _): return date <= now
-        case .snoozed: return true
+        case .wentOff, .snoozed: return true
         case .none: return false
         }
     }
@@ -114,7 +123,7 @@ final class NextAlarms: ObservableObject {
 
     static func look(at babies: [FeedAlerts.Outlook]) async {
         let held = FeedAlarm.held(), pending = await Reminders.pending(), now = Date.now
-        let found = Dictionary(babies.compactMap { baby in NextAlarm.find(for: baby, held: held, pending: pending, now: now).map { (baby.babyID, $0) } }) { first, _ in first }
+        let found = Dictionary(babies.compactMap { baby in NextAlarm.find(for: baby, held: held?.all, snoozed: held?.snoozed ?? [], pending: pending, now: now).map { (baby.babyID, $0) } }) { first, _ in first }
         if shared.found != found { shared.found = found }
     }
 }

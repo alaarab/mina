@@ -42,7 +42,7 @@ final class NextAlarmTests: XCTestCase {
     private func says(_ phone: SimulatedPhone, at now: Date, held: [UUID]?? = nil) async throws -> NextAlarm? {
         try await phone.use {
             let baby = try XCTUnwrap(FeedAlerts.outlook(logbook: phone.logbook, in: phone.context, for: phone.baby, now: now))
-            return NextAlarm.find(for: baby, held: held ?? Array(phone.alarms.keys), pending: phone.reminder == nil ? [] : ["next-feed.\(baby.babyID)"], isSupported: true, now: now)
+            return NextAlarm.find(for: baby, held: held ?? Array(phone.alarms.keys), snoozed: Array(phone.snoozed.keys), pending: phone.reminder == nil ? [] : ["next-feed.\(baby.babyID)"], isSupported: true, now: now)
         }
     }
 
@@ -59,10 +59,13 @@ final class NextAlarmTests: XCTestCase {
         XCTAssertNil(unknown, "iOS can't say, so Today doesn't either")
     }
 
-    func testSnoozedThenStopped() async throws {
+    func testItGoesOffIsSnoozedThenStopped() async throws {
         try start(evening: at(21))
         try await dads.refresh(at(22))
         dads.pass(at(0))
+        let ringing = try await says(dads, at: at(0))
+        XCTAssertEqual(ringing, .wentOff(at(0)))
+        XCTAssertEqual(ringing?.text, "Alarm went off at \(Format.time(at(0)))", "it said snoozed while it rang")
         dads.snooze(at(0))
         try await dads.refresh(at(0, 2), onScreen: true)
         let snoozed = try await says(dads, at: at(0, 2))
@@ -87,10 +90,23 @@ final class NextAlarmTests: XCTestCase {
         try await moms.takeOver(at(1, 5))
         try await dads.hears(from: moms, at: at(1, 6))
         let none = try await says(dads, at: at(1, 6))
-        XCTAssertEqual(none, NextAlarm.none(.partners("Mom"), isAlarm: true))
-        XCTAssertEqual(none?.text, "No alarm here: Mom is on then")
+        XCTAssertEqual(none, NextAlarm.none(.partners("Mom", at: at(3, 12)), isAlarm: true))
+        XCTAssertEqual(none?.text, "No alarm on this phone: Mom is on at \(Format.time(at(3, 12)))")
         let theirs = try await says(moms, at: at(1, 6))
         XCTAssertEqual(theirs, .alarm(at(3, 12)))
+    }
+
+    /// Mom's phone rang, and Dad's said "No alarm until the next feed is logged".
+    func testWhileTheOtherPhoneRings() async throws {
+        try start(evening: at(21))
+        try await moms.takeOver(at(21, 5))
+        try await dads.hears(from: moms, at: at(21, 6))
+        try await moms.refresh(at(0, 1), onScreen: true)
+        try await dads.refresh(at(0, 1), onScreen: true)
+        let rings = try await says(moms, at: at(0, 1))
+        XCTAssertEqual(rings, .wentOff(at(0)))
+        let silent = try await says(dads, at: at(0, 1))
+        XCTAssertEqual(silent?.text, "No alarm on this phone")
     }
 
     func testPausedOverTheNextFeedAndPastIt() async throws {
