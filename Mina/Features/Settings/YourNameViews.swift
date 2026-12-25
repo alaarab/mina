@@ -100,8 +100,8 @@ struct YourNameCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 4) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("What should your partner call you?").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
-                        Text("It goes on what you log, so you both know who did the 3 AM feed.").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        Text("What should \(baby.hasManyPhones ? "the others" : "your partner") call you?").font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                        Text("It goes on what you log, so \(baby.hasManyPhones ? "everyone knows" : "you both know") who did the 3 AM feed.").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)

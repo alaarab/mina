@@ -89,7 +89,7 @@ enum Shifts {
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
-        onDutyName(for: baby, at: date).map { $0.isEmpty ? "Your partner" : $0 }
+        onDutyName(for: baby, at: date).map { $0.isEmpty ? (baby.hasManyPhones ? "Someone else" : "Your partner") : $0 }
     }
 
     /// Who is on: nil for nobody, and empty for another phone without a name.
@@ -106,6 +106,22 @@ enum Shifts {
 
     /// How long a phone that logs nothing is still taken for a parent's.
     private static let partnerSpan: TimeInterval = 14 * 86_400
+
+    /// Whether more than two phones have her log: `people` are on the share, this
+    /// parent too, or two others log for her.
+    static func areManyPhones(for baby: Baby, people: Int, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        if people > 2 { return true }
+        var known = [Prefs.deviceID] + SharingEnded.phones(without: baby)
+        for _ in 0..<2 {
+            let request = LogEntry.request()
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "baby == %@ AND deviceID != nil AND startedAt >= %@", baby, now.addingTimeInterval(-partnerSpan) as NSDate)]
+                + known.map { NSPredicate(format: "deviceID != %@", $0) })
+            request.fetchLimit = 1
+            guard let phone = (try? context.fetch(request))?.first?.deviceID else { return false }
+            known.append(phone)
+        }
+        return true
+    }
 
     /// Whether her log shows a second parent. This one's old phone isn't one.
     static func hasPartner(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) -> Bool {

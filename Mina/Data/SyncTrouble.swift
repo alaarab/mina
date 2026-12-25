@@ -74,7 +74,7 @@ struct SyncTroubles: Equatable {
     }
 
     private static func full(inPartnersLog: Bool) -> (title: String, remedy: String) {
-        inPartnersLog ? ("Your partner's iCloud storage is full", "It's sent once they have made room.")
+        inPartnersLog ? ("\(Prefs.manyPhones.isEmpty ? "Your partner's iCloud storage" : "The iCloud storage of the parent who shared the log") is full", "It's sent once they have made room.")
             : ("Your iCloud storage is full", "\(SyncTrouble.makeRoom), and it's sent.")
     }
 

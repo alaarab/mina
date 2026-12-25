@@ -38,11 +38,11 @@ enum NotificationAsk {
 }
 
 extension NotificationAsk.Reason {
-    var title: String { self == .partner ? "Know when your partner logs" : "The week, on Sunday evening" }
+    var title: String { self == .partner ? "Know when \(Prefs.manyPhones.isEmpty ? "your partner logs" : "others log")" : "The week, on Sunday evening" }
 
     var message: String {
         let what = self == .partner
-            ? "Mina can tell this phone what was just logged on the other one, so nobody has to ask when she last ate."
+            ? "Mina can tell this phone what was just logged on \(Prefs.manyPhones.isEmpty ? "the other one" : "another one"), so nobody has to ask when she last ate."
             : "On Sundays at \(Format.time(WeeklyDigest.nextFireDate())), Mina can sum up the week's feeds, diapers and sleep next to the week before."
         return what + " You'll be asked to allow notifications next."
     }

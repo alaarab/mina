@@ -36,20 +36,24 @@ enum ShiftAlarmGap: Equatable {
         }
     }
 
-    var detail: String {
+    var detail: String { detail(hasManyPhones: false) }
+
+    func detail(hasManyPhones: Bool) -> String {
+        let others = hasManyPhones ? "Nobody else's alarm rings on time during your shift" : "Your partner's alarm won't ring on time during your shift"
         switch self {
-        case .off, .blocked, .quiet: return "Your partner's alarm won't ring on time during your shift."
-        case .unsupported: return "Your partner's alarm won't ring on time during your shift, and this iPhone needs iOS 26 to ring one. A reminder is a notification: silent mode or a Focus keeps it quiet."
-        case .refused: return "Your partner's alarm won't ring on time during your shift, and this phone can't say when a feed is due."
+        case .off, .blocked, .quiet: return "\(others)."
+        case .unsupported: return "\(others), and this iPhone needs iOS 26 to ring one. A reminder is a notification: silent mode or a Focus keeps it quiet."
+        case .refused: return "\(others), and this phone can't say when a feed is due."
         }
     }
 
     /// Under "Nobody's on". The feed alarm and the reminder are off until a
     /// parent turns them on, so "both phones ring" can be true of neither.
-    static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool) -> String {
-        if isSupported, isOn, !isBlocked { return "Alarms and alerts go to both phones" }
-        if remindersOn, !isRefused { return "Reminders and alerts go to both phones" }
-        return "Alerts go to both phones, but nothing on this one says when a feed is due. You can turn that on in Settings, under Notifications."
+    static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, hasManyPhones: Bool = false) -> String {
+        let all = hasManyPhones ? "every phone" : "both phones"
+        if isSupported, isOn, !isBlocked { return "Alarms and alerts go to \(all)" }
+        if remindersOn, !isRefused { return "Reminders and alerts go to \(all)" }
+        return "Alerts go to \(all), but nothing on this one says when a feed is due. You can turn that on in Settings, under Notifications."
     }
 
     // MARK: On Today
@@ -60,27 +64,29 @@ enum ShiftAlarmGap: Equatable {
         let turn: Date?
         /// This parent may have an iPad, and only one of the two is to ring.
         var hasOtherPhone = false
+        var hasManyPhones = false
 
         func title(now: Date) -> String { turn.map { gap.title(turn: $0, now: now, hasOtherPhone: hasOtherPhone) } ?? "Your feed alarm can't ring" }
         var detail: String {
             if turn == nil { return "Alarms are off for Mina in this iPhone's settings." }
-            return (hasOtherPhone ? "That's fine if your other phone rings. " : "") + gap.detail
+            return (hasOtherPhone ? "That's fine if your other phone rings. " : "") + gap.detail(hasManyPhones: hasManyPhones)
         }
     }
 
     /// An alarm that is on but that iOS doesn't let ring is said without a turn
     /// coming up as well: with no shifts, everybody's phone is to ring.
-    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: (Date) -> Bool,
+    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, hasManyPhones: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: (Date) -> Bool,
                         dismissed: Bool, blockedDismissed: Bool) -> Notice? {
         if !dismissed, let turn, turn.timeIntervalSince(now) < notice,
            let gap = find(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isQuiet: isQuiet(turn)) {
-            return Notice(gap: gap, turn: turn, hasOtherPhone: hasOtherPhone)
+            return Notice(gap: gap, turn: turn, hasOtherPhone: hasOtherPhone, hasManyPhones: hasManyPhones)
         }
         return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
     }
 }
 
 struct NobodyIsOn: View {
+    let hasManyPhones: Bool
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
@@ -88,7 +94,7 @@ struct NobodyIsOn: View {
 
     var body: some View {
         Text("Nobody's on").font(.mina(.headline))
-        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused))
+        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, hasManyPhones: hasManyPhones))
             .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
     }
 }
@@ -200,7 +206,7 @@ struct ShiftAlarmNotice: View {
         OtherBabyAlarmPrompt(shown: baby, now: now)
         let turn = Shifts.nextTurn(for: baby, from: now)
         if let notice = ShiftAlarmGap.onToday(turn: turn, now: now, hasOtherPhone: turn.map { Shifts.isOnOtherPhone(for: baby, at: $0) } ?? false,
-                                              isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
+                                              hasManyPhones: baby.hasManyPhones, isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
                                               remindersOn: remindersOn, isRefused: isRefused, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {

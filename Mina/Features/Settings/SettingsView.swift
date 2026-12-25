@@ -163,7 +163,7 @@ struct SettingsView: View {
                     if let value, value != birthDate { birthDate = value }
                 }
             if isViewOnly {
-                Text("You can only view this log. To add to it, ask your partner to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
+                Text("You can only view this log. To add to it, ask \(baby.hasManyPhones ? "the parent who shared it" : "your partner") to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
             if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
@@ -229,7 +229,7 @@ struct SettingsView: View {
             Text("Sharing")
         } footer: {
             if persistence.isShared(baby) || people.contains(where: { !$0.isOwner && $0.accepted }) {
-                Text("Your name goes on what you log, in your partner's alerts and in shifts.")
+                Text("Your name goes on what you log, in \(baby.hasManyPhones ? "the others'" : "your partner's") alerts and in shifts.")
             } else {
                 Text("Your partner installs Mina first, and both phones need to be signed in to iCloud. Then send the invite by Messages. When your partner opens it, this log appears on their phone, and what either of you logs shows up on both.")
             }
@@ -257,7 +257,7 @@ struct SettingsView: View {
             }
             Toggle("Remind me when a feed is due", isOn: $feedReminders)
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
-            Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
+            Toggle(baby.hasManyPhones ? "Alert me when others log" : "Alert me when my partner logs", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
                 .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
             Toggle("Sunday evening digest", isOn: $weeklyDigest)
@@ -278,9 +278,11 @@ struct SettingsView: View {
         } header: {
             Text("Who's on")
         } footer: {
-            Text("For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged or that were during its own shift, and can't tell when your phone is off or its battery is empty. Charge the one that's on.")
+            Text(baby.hasManyPhones ? Self.whoIsOnOfMany : "For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged or that were during its own shift, and can't tell when your phone is off or its battery is empty. Charge the one that's on.")
         }
     }
+
+    private static let whoIsOnOfMany = "One person is on at a time. Their phone rings the feed alarm and is told what the others log; with nobody on, every phone is. Take over with “I'm on” on Today, or set a schedule here. It is the same every day: a sitter who comes on some evenings taps “I'm on” then, and “Hand off” on leaving.\n\nIf a feed is 30 minutes overdue and nothing is logged, other phones may ring too: a backup alarm, in case the first one wasn't heard. If one shouldn't, turn its feed alarm and reminder off. A phone backs up only feeds it logged or that were during its own shift, or while nobody was on, and can't tell when another is off or its battery is empty. Charge the one that's on."
 
     private var quietSection: some View {
         Section {
@@ -298,7 +300,7 @@ struct SettingsView: View {
         } header: {
             Text("Quiet")
         } footer: {
-            Text("During quiet hours this phone gets no feed alarm, feed reminders or partner alerts. Your partner's phone has its own.")
+            Text("During quiet hours this phone gets no feed alarm, feed reminders or partner alerts. \(baby.hasManyPhones ? "Every phone" : "Your partner's phone") has its own.")
         }
     }
 
@@ -621,7 +623,7 @@ struct ShiftsView: View {
         Form {
             Section {
                 ForEach($blocks) { $block in
-                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id))
+                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id), hasManyPhones: baby.hasManyPhones)
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
                 Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
@@ -631,8 +633,8 @@ struct ShiftsView: View {
                 Text("Schedule")
             } footer: {
                 Text((SharingEnded.clearedAt(baby).map { SharingEnded.notice($0) + "\n\n" } ?? "")
-                     + (hasOthers ? "These are \(baby.displayName)'s shifts, on both phones. Each baby has her own, so set them up there as well. " : "")
-                     + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to both phones.")
+                     + (hasOthers ? "These are \(baby.displayName)'s shifts, on \(baby.hasManyPhones ? "every phone" : "both phones"). Each baby has her own, so set them up there as well. " : "")
+                     + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to \(baby.hasManyPhones ? "every phone" : "both phones").")
             }
             Section {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
@@ -683,13 +685,14 @@ private struct ShiftBlockRow: View {
     @Binding var block: ShiftBlock
     let isMine: Bool
     let isStandIn: Bool
+    let hasManyPhones: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Somebody has typed here since it opened. Megan starts out as "Me".
     @State private var typed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) ? "Your partner" : "Who"))
+            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) && !hasManyPhones ? "Your partner" : "Who"))
             // Two times and a button don't fit side by side once text is large,
             // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {
@@ -776,7 +779,7 @@ extension Shifts {
     }
 
     /// Without the name in it, or it would change at every letter typed above it.
-    static let standInNotice = "No other phone has logged under this name yet, so this phone will ring for this shift. If it's your partner's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something."
+    static var standInNotice: String { "No other phone has logged under this name yet, so this phone will ring for this shift. If it's \(Prefs.manyPhones.isEmpty ? "your partner's" : "someone else's"), ask them to enter this same name in Settings on their phone, under Sharing, and then log something." }
 }
 
 

@@ -58,9 +58,10 @@ enum SharedLogs {
         let now = Dictionary(babies.filter(isShared).compactMap { baby in baby.id.map { ($0.uuidString, baby.displayName) } }) { first, _ in first }
         if now != before { known = now }
         let here = Set(babies.map { $0.displayName.lowercased() })
-        let gone = before.filter { now[$0.key] == nil && !here.contains($0.value.lowercased()) }.map(\.value).sorted()
+        let left = before.filter { now[$0.key] == nil && !here.contains($0.value.lowercased()) }, gone = left.map(\.value).sorted()
         guard !gone.isEmpty else { return nil }
-        return "\(gone.map { "\($0)'s" }.joined(separator: " and ")) log isn't on this phone any more, because sharing was stopped or this phone signed out of iCloud. There is no feed alarm and no reminder for it here now.\n\nIf your partner stopped sharing it, the log is still on their phone, and a new invite brings it back."
+        let owner = left.keys.contains(where: Prefs.manyPhones.contains) ? "the parent who shared it stopped that" : "your partner stopped sharing it"
+        return "\(gone.map { "\($0)'s" }.joined(separator: " and ")) log isn't on this phone any more, because sharing was stopped or this phone signed out of iCloud. There is no feed alarm and no reminder for it here now.\n\nIf \(owner), the log is still on their phone, and a new invite brings it back."
     }
 
     /// This parent is leaving the log by hand, and needn't be told.

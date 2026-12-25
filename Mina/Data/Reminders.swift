@@ -93,7 +93,7 @@ enum Reminders {
             let partner = baby.reminderNeed.partner ?? ""
             content.title = "No feed logged for \(baby.babyName) yet"
             let whose = next.turn == .handedOff ? "You handed off" : "It's \(partner.isEmpty ? "your partner" : partner)'s shift"
-            content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn == .handedOff ? "your partner's" : "their") phone hasn't heard."
+            content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn != .handedOff ? "their phone hasn't" : baby.hasManyPhones ? "the other phones haven't" : "your partner's phone hasn't") heard."
         }
         content.sound = .default
         content.threadIdentifier = "reminders"

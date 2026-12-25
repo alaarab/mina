@@ -138,7 +138,7 @@ struct FeedAlarmSlot {
         set(nil, for: .alarmID)
         set(nil, for: .ringsAt)
         if case .arm(let date) = step {
-            if turn == .handedOff { baby.alarm.partner = "" }
+            if turn == .handedOff { baby.alarm.partner = baby.unnamedOther }
             let id = UUID()
             do {
                 // What iOS turns down is looked at again next time, as if it were new.
