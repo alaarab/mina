@@ -67,6 +67,9 @@ struct GuideView: View {
                     }
                     GuideSection(title: "Diapers", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper, items: stage.diapers)
                     GuideSection(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, items: stage.sleep)
+                    if stage.startMonth.map({ $0 < 12 }) ?? true {
+                        GuideSection(title: "Safe sleep", symbol: "bed.double.fill", color: MinaTheme.sleep, items: Guidance.safeSleep)
+                    }
                     GuideSection(title: "Growth", symbol: "chart.line.uptrend.xyaxis", color: MinaTheme.accent, items: stage.growth)
                     if !stage.milestones.isEmpty { milestoneSection }
                     GuideSection(title: "Checkups", symbol: "stethoscope", color: MinaTheme.note, items: stage.checkups)

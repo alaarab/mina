@@ -110,6 +110,7 @@ enum Guidance {
         ("AAP: why not cow's milk yet", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/Why-Formula-Instead-of-Cows-Milk.aspx"),
         ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/how-to-safely-prepare-formula-with-water.aspx"),
         ("AAP: preventing choking", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/Choking-Prevention.aspx"),
+        ("AAP: safe sleep", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/A-Parents-Guide-to-Safe-Sleep.aspx"),
         ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
     ]
 
@@ -194,7 +195,6 @@ enum Guidance {
         "Burp her midway through and after feeds. Hiccups and spit-up are normal.",
         "Sponge baths until the cord stump falls off, then 2–3 baths a week is plenty.",
         "Peeling skin, baby acne and tiny white bumps (milia) in the first weeks clear on their own.",
-        "Back to sleep, every sleep, on a firm flat surface with nothing loose. Room-share, don't bed-share, for at least 6 months.",
         // "Babies in the first 6 months after birth do not need water or other liquids such as juices in addition to formula or breast milk, unless a
         // pediatrician specifically advises you otherwise."; "Extra water … can lead to major health problems, including seizures. So, always mix formula
         // as directed by the manufacturer"; "Infant botulism occurs mostly in babies younger than 6 months of age."
@@ -209,6 +209,48 @@ enum Guidance {
         "Offer one food at a time at first. Mina can tag the nine common allergens so you can tell the clinician exactly what she tried and when.",
         "Use soft textures and upright, supervised feeding. Ask her clinician about allergen timing, especially with severe eczema or an existing food allergy.",
     ]
+
+    // MARK: Safe sleep
+
+    // The AAP's page on safe sleep, read December 25, 2026. "Unless mentioned otherwise, all these recommendations are for babies up to 1 year of age."
+    // A line each, because Ask shows the ones it was asked about.
+
+    // "Place your baby on their back for all naps & at night."; "The side position is just as dangerous as the stomach position"
+    // "But if they're comfortable rolling both ways (back to tummy, tummy to back), then you don't need to keep turning your baby to their back again.
+    // Just be sure that there are no blankets, pillows, stuffed toys or bumper pads in your baby's bed."
+    static let onHerBack = "On her back for every nap and every night, never on her side or tummy. Once she rolls both ways with ease, you don't need to keep turning her back, as long as nothing else is in her bed."
+
+    // "Place your baby in a crib, bassinet, portable crib or play yard"; "Any surface that inclines more than 10 degrees isn't safe"
+    // "Use a fitted sheet only—nothing else should be in the crib with your baby."
+    static let bareCrib = "In a crib, bassinet or play yard, on a firm, flat mattress with a fitted sheet and nothing else: no pillow, blanket, bumper or toy."
+
+    // "share a room with your baby for at least the first 6 months of life"; "avoid bed sharing with their baby under any circumstances"
+    // "If you bring your baby into your bed to feed or comfort them, place them back in their own sleep space before you go to sleep."
+    // "If there is any possibility that you might fall asleep while your baby is in your bed, remove pillows, blankets, sheets and other items that could cover
+    // your baby's face, head or neck or lead to overheating. If you do fall asleep, be sure to move your baby back to their own sleep space as soon as you wake up."
+    // On another page: "there is no safe way to sleep with your baby on the same bed, chair, couch or other surface."
+    static let herOwnBed = "In your room for at least her first 6 months, but never in your bed: there is no safe way to share it. If you feed her there, put her back in her own before you go to sleep. In case you nod off all the same, first take away pillows, blankets, sheets and anything else that could cover her or make her too hot, and move her back as soon as you wake."
+
+    // "Avoid falling asleep with your baby in other spots, too. The risk of sleep-related infant death is up to 67 times higher when infants sleep with someone
+    // on a couch, soft armchair or cushion."
+    static let neverOnASofa = "Never asleep with someone on a sofa, soft armchair or cushion. That is far worse: the risk there is up to 67 times higher."
+
+    // "If your baby falls asleep in a car seat, stroller, swing, infant carrier or sling, you should move them to a firm sleep surface on their back as soon as possible."
+    static let outOfHerSeat = "If she falls asleep in a car seat, stroller, swing, carrier or sling, move her to a firm, flat bed on her back as soon as you can."
+
+    // "Your baby only needs one more layer than you would wear"; "If you're worried about your baby getting cold, you can dress them in layers of clothing or use
+    // a wearable blanket."; "Don't put a hat on your baby while indoors once you're home from the hospital."; "Don't use weighted blankets, sleepers, swaddles or
+    // other weighted objects on or near your baby."; "sweating, a hot chest or flushed skin"
+    static let notTooWarm = "One layer more than you wear, or a wearable blanket if you think she's cold. No hat indoors, and nothing weighted. Sweating, a hot chest or flushed skin mean she is too warm."
+
+    // "When your baby looks like they're trying to roll over, you should stop swaddling them. The risk of suffocation is higher if your baby rolls to their stomach
+    // while they're swaddled. Rolling over usually happens around 3 to 4 months, but it can happen earlier."
+    static let stopSwaddling = "Stop swaddling her once she looks like she's trying to roll, usually around 3 to 4 months or sooner."
+
+    // "Don't smoke anywhere near your baby, even if you're outside. This includes vaping"
+    static let noSmoke = "No smoking or vaping anywhere near her, outside too."
+
+    static let safeSleep = [onHerBack, bareCrib, herOwnBed, neverOnASofa, outOfHerSeat, notTooWarm, stopSwaddling, noSmoke]
 
     // MARK: Not yet
 
