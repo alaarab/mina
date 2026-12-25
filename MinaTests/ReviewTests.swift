@@ -4,6 +4,16 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testVersionOneBackupWithoutPhotoCountersRestores() throws {
+        let url = try XCTUnwrap(Bundle(for: ReviewTests.self).url(forResource: "backup-v1", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(try Backup.importData(data, into: baby, in: context), 1)
+        let bottle = try XCTUnwrap(book.lastFeed(for: baby, in: context))
+        XCTAssertEqual(bottle.amountML, 120)
+        XCTAssertNil(bottle.photo)
+        XCTAssertEqual(try Backup.importData(data, into: baby, in: context), 0)
+    }
+
     func testWakeClosesCompetingSleepsAndCountsTheirUnionOnce() throws {
         let start = Calendar.current.startOfDay(for: .now)
         let first = try book.add(EntryDraft(kind: .sleep, startedAt: start.addingTimeInterval(-600)), to: baby, in: context)

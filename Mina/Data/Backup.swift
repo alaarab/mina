@@ -37,6 +37,26 @@ enum Backup {
         var photoCount = 0
         var photoBytes = 0
         var entries: [Entry]
+
+        init(babyName: String, birthDate: Date?, photoCount: Int, photoBytes: Int, entries: [Entry]) {
+            self.babyName = babyName
+            self.birthDate = birthDate
+            self.photoCount = photoCount
+            self.photoBytes = photoBytes
+            self.entries = entries
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            version = try values.decode(Int.self, forKey: .version)
+            app = try values.decode(String.self, forKey: .app)
+            exportedAt = try values.decode(Date.self, forKey: .exportedAt)
+            babyName = try values.decode(String.self, forKey: .babyName)
+            birthDate = try values.decodeIfPresent(Date.self, forKey: .birthDate)
+            photoCount = try values.decodeIfPresent(Int.self, forKey: .photoCount) ?? 0
+            photoBytes = try values.decodeIfPresent(Int.self, forKey: .photoBytes) ?? 0
+            entries = try values.decode([Entry].self, forKey: .entries)
+        }
     }
 
     static func makeFile(baby: Baby, in context: NSManagedObjectContext) throws -> File {

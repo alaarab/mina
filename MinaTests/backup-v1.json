@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "app": "Mina",
+  "exportedAt": "2025-01-10T12:00:00Z",
+  "babyName": "Test",
+  "birthDate": "2025-01-01T00:00:00Z",
+  "entries": [
+    {
+      "id": "58B6A86F-AC88-4751-A9E6-43B06C6B1EF7",
+      "kind": "bottle",
+      "startedAt": "2025-01-10T10:00:00Z",
+      "amountML": 120,
+      "weightGrams": 0,
+      "lengthCM": 0,
+      "headCM": 0,
+      "temperatureC": 0
+    }
+  ]
+}
