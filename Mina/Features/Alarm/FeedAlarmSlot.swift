@@ -162,8 +162,11 @@ struct FeedAlarmSlot {
         set(false, for: .isStopped)
     }
 
-    /// Stopped by hand: this baby's alarm only.
+    /// Stopped by hand: this baby's alarm only, and only the one that rang. iOS can
+    /// start Mina for this tap, and by then the alarm may have moved on to a feed
+    /// the partner has logged since. 1.1.1 didn't store when it rings.
     func stop(with system: AlarmSystem, now: Date = .now) {
+        guard ringsAt.map({ $0 <= now }) ?? (alarmID != nil) else { return }
         dismissedAt = now
         set(true, for: .isStopped)
         if let alarmID { system.cancel(alarmID) }
