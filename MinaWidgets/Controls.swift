@@ -6,7 +6,7 @@ import WidgetKit
 /// Add them from Control Center → + → Mina. Each reads the shared store the
 /// way the widgets do and reloads when the app or a widget logs something.
 /// Control Center opens on a locked phone, so amounts and times are redacted
-/// there like the widgets'. On and off stay visible: a toggle that hides which
+/// there. On and off stay visible: a toggle that hides which
 /// way it is set can't be used in the dark. So does a tap that wasn't saved.
 
 @available(iOS 18.0, *)
@@ -68,7 +68,7 @@ struct NursingControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby)) { isOn in
+            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby, side: state.suggestedSide)) { isOn in
                 Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart")
                     .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Stop nursing" : "Start nursing")

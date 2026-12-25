@@ -173,7 +173,8 @@ def check_project(errors):
     if entries.get((*app, "ITSAppUsesNonExemptEncryption")) != "false":
         errors.append("project.yml: Mina ITSAppUsesNonExemptEncryption must be false")
     for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription",
-                "NSSpeechRecognitionUsageDescription", "NSAlarmKitUsageDescription"):
+                "NSSpeechRecognitionUsageDescription", "NSAlarmKitUsageDescription",
+                "NSPhotoLibraryAddUsageDescription"):
         value = entries.get((*app, key), "")
         if not unquote(value).strip() or value.lower() in ("null", "~", "false", "true", "[]", "{}"):
             errors.append(f"project.yml: Mina {key} must be a non-empty usage string")

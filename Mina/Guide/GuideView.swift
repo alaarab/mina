@@ -58,6 +58,12 @@ struct GuideView: View {
                         GuideLinkCard(title: "Visits & vaccines", detail: "Dates from her birthday · tap to track", symbol: "calendar.badge.clock", color: MinaTheme.note)
                     }
                     .buttonStyle(.plain)
+                    if MilkStorage.isInGuide(months: stage.startMonth ?? 0) {
+                        NavigationLink { MilkStorageView(months: stage.startMonth ?? 0) } label: {
+                            GuideLinkCard(title: MilkStorage.title, detail: MilkStorage.detail(months: stage.startMonth ?? 0), symbol: "clock.fill", color: MinaTheme.bottle)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     GuideSection(title: "Feeding", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle, items: stage.feeding)
                     if stage.startMonth == 6 || stage.startMonth == 9 {
                         GuideSection(title: "Starting solids", symbol: EntryKind.solid.symbol, color: EntryKind.solid.color, items: Guidance.solids)

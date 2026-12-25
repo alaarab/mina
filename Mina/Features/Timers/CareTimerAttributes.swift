@@ -51,9 +51,10 @@ enum TimerTap {
     /// Asks for a side, as the switches in Control Center ask for a state: the
     /// second half of a double tap asks for the one she is on already.
     static func switchSide(_ timer: UUID, to side: NursingSide?, logbook: Logbook = .shared, now: Date = .now) -> Answer {
-        answer(timer, logbook, now) { entry, _, context in
+        answer(timer, logbook, now) { entry, baby, context in
             guard entry.isOngoingNursing else { return logged(entry, now) }
-            if side == nil || ControlState.currentSide(of: entry) != side { try logbook.switchNursingSide(entry, at: now, in: context) }
+            guard let running = logbook.ongoingNursing(for: baby, in: context) else { return logged(try endLeftover(entry, logbook, now, context), now) }
+            if side == nil || ControlState.currentSide(of: running) != side { try logbook.switchNursingSide(running, at: now, in: context) }
             return Answer(at: now)
         }
     }
@@ -64,8 +65,15 @@ enum TimerTap {
         answer(timer, logbook, now) { entry, baby, context in
             if entry.kind == .sleep { return logged(try logbook.endSleep(for: baby, at: now, in: context) ?? entry, now) }
             guard entry.isOngoingNursing else { return logged(entry, now) }
-            return logged(try logbook.endNursing(logbook.ongoingNursing(for: baby, in: context) ?? entry, at: now, in: context), now)
+            guard let running = logbook.ongoingNursing(for: baby, in: context) else { return logged(try endLeftover(entry, logbook, now, context), now) }
+            return logged(try logbook.endNursing(running, at: now, in: context), now)
         }
+    }
+
+    /// Both parents timed one feed, and the other phone has stopped the later timer. This
+    /// one was over when that began: ended now, it added the time since to the feed.
+    private static func endLeftover(_ entry: LogEntry, _ logbook: Logbook, _ now: Date, _ context: NSManagedObjectContext) throws -> LogEntry {
+        try logbook.endNursing(entry, at: entry.openTimer(now: now)?.end ?? now, in: context)
     }
 
     private static func answer(_ timer: UUID, _ logbook: Logbook, _ now: Date, _ work: (LogEntry, Baby, NSManagedObjectContext) throws -> Answer) -> Answer {

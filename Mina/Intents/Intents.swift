@@ -33,14 +33,21 @@ extension DiaperKind: AppEnum {
 // MARK: Logging intents
 
 
-/// Shared by every logging intent: picks the baby, asking when a household
-/// has more than one and none was named.
+/// Shared by every logging intent: picks the baby. When a household has more
+/// than one, and none was named or picked, it says so and logs nothing.
 enum BabyChoice {
     static func resolve(_ chosen: BabyEntity?) async throws -> UUID? {
         let persistence = PersistenceController.shared
         if persistence.loadError != nil { await MainActor.run { persistence.openMissingStores() } }
         let babies = (try? await BabyQuery().suggestedEntities()) ?? []
-        return try pick(chosen?.id, from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
+        return try pick(log(of: chosen, among: babies), from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
+    }
+
+    /// The log of hers that Mina shows. A shortcut from before a parent joined the
+    /// partner's holds the id of their own, and what went in there nobody saw.
+    static func log(of chosen: BabyEntity?, among offered: [BabyEntity]) -> UUID? {
+        guard let chosen, !offered.contains(where: { $0.id == chosen.id }) else { return chosen?.id }
+        return offered.first { $0.name.lowercased() == chosen.name.lowercased() }?.id ?? chosen.id
     }
 
     /// Nil leaves it to `Logbook.perform`: there is one baby, or none. A log that
@@ -134,6 +141,7 @@ struct LogNursingIntent: AppIntent {
     /// Minutes said out loud beat the timer's, which may have been started late
     /// or left on; its start, and the sides tapped on it, stay.
     static func record(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> (EntrySnapshot, stoppedTimer: Bool) {
+        if let minutes, Double(minutes) * 60 > CareTimerPolicy.maximumAge { throw TooLongError(minutes: minutes) }
         if let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
             if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
                 var end = now
@@ -153,6 +161,13 @@ struct LogNursingIntent: AppIntent {
         draft.endedAt = now
         return (EntrySnapshot(entry: try logbook.add(draft, to: baby, in: context)), false)
     }
+}
+
+/// A shortcut that hands on seconds: twenty minutes were logged as 1200, and her last feed was then 20 hours ago.
+struct TooLongError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
+    let minutes: Int
+    var errorDescription: String? { "\(minutes) minutes is too long for one feed, so nothing was logged." }
+    var localizedStringResource: LocalizedStringResource { "\(minutes) minutes is too long for one feed, so nothing was logged." }
 }
 
 struct LogDiaperIntent: AppIntent {
@@ -444,7 +459,7 @@ struct UndoLastEntryIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var babyID = baby?.id
+        var babyID = try await baby == nil ? nil : BabyChoice.resolve(baby)
         if babyID == nil {
             let context = PersistenceController.shared.newBackgroundContext()
             let stopWasLast: Bool

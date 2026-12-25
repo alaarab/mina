@@ -55,6 +55,7 @@ struct MinaSnapshot {
             let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
+            let dates = WidgetTimeline.dates(dates, asleepSince: sleepingSince)
             let weight = Logbook.shared.latestWeight(for: baby, in: context)
             let custom = Logbook.shared.goals(setFor: baby, in: context)
             // Two days back, for whether she mostly nurses: asked once, it was yesterday's answer after midnight.
@@ -322,8 +323,9 @@ struct MinaStatusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MinaStatus", provider: MinaProvider()) { entry in
             StatusWidgetView(entry: entry)
-                // Lock-screen and StandBy families render before the phone is
-                // unlocked; redact the feed and sleep data there.
+                // iOS draws this on a locked phone, too, and shows what it says. Marked,
+                // it is hidden there once a parent turns Lock Screen widgets off in
+                // iOS Settings.
                 .privacySensitive()
                 .containerBackground(MinaTheme.card, for: .widget)
         }
