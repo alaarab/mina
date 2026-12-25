@@ -1,5 +1,6 @@
 import CoreData
 import SwiftUI
+import UIKit
 
 /// One sheet for the less frequent kinds: pumping, growth, medicine, tummy
 /// time and temperature. Bath needs no sheet; it logs on tap.
@@ -97,7 +98,7 @@ struct ExtraSheet: View {
                         Stepper("\(minutes) min", value: $minutes, in: 1...60)
                     }
                 case .temperature:
-                    TemperatureFields(temperature: $temperature, unit: bodyUnit)
+                    TemperatureFields(temperature: $temperature, unit: bodyUnit, birthDate: birthDate, date: start)
                 default:
                     EmptyView()
                 }
@@ -348,19 +349,35 @@ struct GrowthFields: View {
     }
 }
 
-/// A temperature and, at the guide's line, what to do about it.
+/// Whom to call about what was just typed, in the Guide's words.
+private struct CallLine: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "phone.fill")
+            .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
+            .fixedSize(horizontal: false, vertical: true)
+            .task {
+                // It comes up while a number is typed, and VoiceOver said only the digits.
+                do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
+                UIAccessibility.post(notification: .announcement, argument: text)
+            }
+    }
+}
+
+/// A temperature and, where the Guide has one, what to do about it.
 struct TemperatureFields: View {
     @Binding var temperature: Double
     let unit: BodyUnit
     var opened: Double?
+    let birthDate: Date?
+    /// When it was read.
+    let date: Date
 
     var body: some View {
         Section("Temperature") {
             MeasureRow(title: "Reading", quantity: .temperature(unit), value: $temperature, opened: opened)
-            if EntryInput.isFever(typed: temperature) {
-                Label("100.4 °F / 38 °C or higher under 3 months old is a call to the doctor, day or night.", systemImage: "phone.fill")
-                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
-            }
+            if let advice = TemperatureAdvice.text(typed: temperature, birthDate: birthDate, on: date) { CallLine(text: advice) }
         }
     }
 }

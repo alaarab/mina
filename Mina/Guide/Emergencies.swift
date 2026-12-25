@@ -149,6 +149,10 @@ enum Emergencies {
         return Topic(id: "twice", title: "If she had it twice", groups: lines?.groups ?? []).written(for: region)
     }
 
+    /// Said where a temperature is typed as well.
+    // "Low temperature less than 96.8° F (36.0° C) rectally that does not go up with warming"
+    static let lowTemperature = Line(text: "Her rectal temperature is below 96.8°F (36.0°C) and doesn't come up with warming.", sources: [.newborn])
+
     static let topics: [Topic] = [
         Topic(id: "breathing", title: "Trouble breathing, or blue or gray lips", groups: [
             Group(step: .call911, lines: [
@@ -345,8 +349,7 @@ enum Emergencies {
                 Line(text: "Her arms or legs look pale, blue or gray, or the soft spot on top of her head looks swollen.", sources: [.newborn]),
                 // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen." The limit is the Guide's.
                 Line(text: "She has a fever under 12 weeks old: a rectal temperature of 100.4°F (38°C) or higher. Don't give her any fever medicine before she's been seen.", sources: [.newborn]),
-                // "Low temperature less than 96.8° F (36.0° C) rectally that does not go up with warming"
-                Line(text: "Her rectal temperature is below 96.8°F (36.0°C) and doesn't come up with warming.", sources: [.newborn]),
+                lowTemperature,
             ]),
         ]),
     ]

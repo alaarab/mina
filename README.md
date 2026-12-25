@@ -88,8 +88,8 @@ Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
 more menu: growth (weight, length, head), medicine (starts with the
-last one's name, never a dose, and shows when it was last logged), tummy time, bath, temperature (with a fever warning under
-3 months). Weight, length and temperature have their own unit setting (pounds and
+last one's name, never a dose, and shows when it was last logged), tummy time, bath,
+temperature (with what the Guide says about a fever at her age). Weight, length and temperature have their own unit setting (pounds and
 ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
 milliliters). A new install starts in US units in the United States and metric
 elsewhere, or in the units of the log it joins. Updating never changes them.
