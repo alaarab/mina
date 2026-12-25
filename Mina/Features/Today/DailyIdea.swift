@@ -4,20 +4,8 @@ import SwiftUI
 
 // MARK: Rules
 
-enum DailyIdea {
+extension DailyIdea {
     static let onKey = "dailyIdea"
-
-    /// Today's idea for her age. It goes by the date and her birthday and
-    /// nothing kept on a phone, so both parents read the same one. Nil until
-    /// she is born, or while nobody has said when that was.
-    static func pick(birthDate: Date?, on now: Date, calendar: Calendar = .current) -> String? {
-        guard let birthDate, calendar.startOfDay(for: birthDate) <= now else { return nil }
-        let ideas = Development.checklist(birthDate: birthDate, on: now, calendar: calendar).ideas
-        guard !ideas.isEmpty else { return nil }
-        let local = now.timeIntervalSinceReferenceDate + Double(calendar.timeZone.secondsFromGMT(for: now))
-        let day = Int((local / 86_400).rounded(.down)) % ideas.count
-        return ideas[day < 0 ? day + ideas.count : day]
-    }
 
     /// Nobody practices smiling with her at 3 AM.
     static func isDay(_ now: Date, calendar: Calendar = .current) -> Bool { !NightMode.isActive(at: now, calendar: calendar, enabled: true) }
