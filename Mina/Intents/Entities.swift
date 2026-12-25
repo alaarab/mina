@@ -192,11 +192,12 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             spoken = "\(babyName) had no feeds, diapers or sleep logged."   // "0 feeds" is a baby who went without
             return
         }
-        var parts = summary.feeds > 0 || summary.foods == 0 ? [Format.count(summary.feeds, "feed")] : []
+        // None logged is not none, for these as for sleep. Only a toddler's day of meals isn't missing its feeds.
+        var parts = summary.feeds > 0 ? [Format.count(summary.feeds, "feed")] : summary.foods == 0 ? ["no feeds logged"] : []
         if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
         if summary.bottleML > 0 { parts.append("\(unit.format(ml: summary.bottleML)) by bottle") }
         if summary.nursingSeconds > 0 { parts.append("\(Format.count(Int(summary.nursingSeconds / 60), "minute")) nursing") }
-        parts.append("\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")")
+        parts.append(summary.diapers > 0 ? "\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")" : "no diapers logged")
         if summary.sleepSeconds > 0 { parts.append("\(Format.spokenDuration(summary.sleepSeconds)) of sleep") }
         spoken = "\(babyName) had " + parts.joined(separator: ", ") + "." + (summary.sleepSeconds > 0 ? "" : " No sleep was logged.")
     }
