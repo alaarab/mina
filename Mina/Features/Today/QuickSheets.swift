@@ -360,6 +360,8 @@ struct NumberField: View {
 
     var body: some View {
         TextField(title, text: $text, prompt: Text("0"))
+            // With a prompt, iOS tells VoiceOver the number and not what it is.
+            .accessibilityLabel(title)
             .keyboardType(.decimalPad)
             .onAppear { text = EntryInput.text(value) }
             .onChange(of: value) { _, new in
