@@ -388,6 +388,8 @@ private struct TodayContent: View {
             } else {
                 FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             }
+            // One question at a time, and the alarm's comes first.
+            let offersAlarm = !showsWhoIsOn && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             if let nursing = day.nursing, let since = nursing.startedAt {
                 Divider()
                 StatusRow(symbol: "heart.fill", color: MinaTheme.nursing) {
@@ -413,6 +415,7 @@ private struct TodayContent: View {
                             .accessibilityLabel("Done nursing")
                     }
                 }
+                if !isViewOnly, !offersAlarm { TimerOffer(timer: nursing) }
             }
             if let prediction = day.feedPrediction, day.sleeping == nil || prediction.expectedAt > now {
                 Divider()
@@ -463,6 +466,7 @@ private struct TodayContent: View {
                             .font(.mina(.subheadline, weight: .semibold))
                     }
                 }
+                if !isViewOnly, !offersAlarm, day.nursing == nil { TimerOffer(timer: sleeping) }
             }
         }
         .minaCard()

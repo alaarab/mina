@@ -324,21 +324,22 @@ struct SettingsView: View {
     private var displaySection: some View {
         Section {
             Toggle("3 AM dim mode", isOn: $threeAMDimMode)
-            Toggle("Show sleep timer in Dynamic Island", isOn: $sleepActivity)
-                .onChange(of: sleepActivity) { _, enabled in
-                    CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: .sleep)
-                    CareTimerActivities.refresh()
-                }
-            Toggle("Show nursing timer in Dynamic Island", isOn: $nursingActivity)
-                .onChange(of: nursingActivity) { _, enabled in
-                    CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: .nursing)
-                    CareTimerActivities.refresh()
-                }
+            Toggle("Nursing timer on the Lock Screen", isOn: lockScreenTimer(.nursing, isOn: nursingActivity))
+            Toggle("Sleep timer on the Lock Screen", isOn: lockScreenTimer(.sleep, isOn: sleepActivity))
         } header: {
             Text("Display")
         } footer: {
-            Text("Dim mode uses Mina's dark colors from \(NightMode.hours); the screen's brightness stays as it is. Timers show for the selected baby when started on this phone, for up to 8 hours, on the Lock Screen too.")
+            Text("Dim mode uses Mina's dark colors from \(NightMode.hours); the screen's brightness stays as it is.\n\nThe timers have buttons to switch sides and to end them. They show for the selected baby when started on this phone, for up to 8 hours, and in the Dynamic Island on iPhones that have one.")
         }
+    }
+
+    /// Not by watching the switch: this tab stays around, and would take "Turn on" on
+    /// Today for a tap here, which leaves out the timer that runs already.
+    private func lockScreenTimer(_ kind: EntryKind, isOn: Bool) -> Binding<Bool> {
+        Binding(get: { isOn }, set: { enabled in
+            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: kind)
+            Task { @MainActor in CareTimerActivities.refresh() }
+        })
     }
 
     private var unitsSection: some View {
