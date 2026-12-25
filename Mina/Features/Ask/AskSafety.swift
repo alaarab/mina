@@ -8,9 +8,9 @@ enum AskSafety {
     /// What a parent might ask, and the words its lines in the guide use. Too
     /// many matches is fine: the cost is a true sentence nobody needed.
     private static let topics: [(asked: String, guide: String)] = [
-        (fever + #"|\btemps?\b|\btemperature|thermometer|degrees|\b(is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
-        (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
-        (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|(?<!\b(poop|poo|stools?|diapers?)\b.{0,12})\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
+        (fever + #"|\btemps?\b|\btemperature|(?<!\bbatter(y|ies) (in|of|for) (the|her|his|my|our) )thermometer(?! batter)|degrees|\b(is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
+        (#"\bbreath(?!able)|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
+        (AskEmergencies.blueOrGray.joined(separator: "|"), "blue"),
         (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "won't wake|rouse"),
         (notEating, "refuses|dehydration"),
         (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bspit\w*\b.{0,15}\bgreen\b|\bgreen\b.{0,5}\bspit|\bkeep(ing)? (\w+ ){0,2}down\b"#, "vomiting|blood"),
@@ -24,7 +24,7 @@ enum AskSafety {
         (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies|ied)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
     ]
 
-    static let fever = #"\bfever|burning up|\bfeels? (hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#
+    static let fever = #"\bfever|\bburning (up|hot)\b|\bfeels? (\w+ )?(hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#
     static let notEating = #"\b(not|isn't|isnt|hasn't|hasnt|doesn't|doesnt|didn't|didnt|won't|wont|no longer|stopped|stops|barely|hardly) (\w+ ){0,2}(eat|eats|eating|eaten|ate|nursed|drink|drinking|drank|latch|latching)\b|\b(has not|hasn't|hasnt) (been )?fed\b|\b(skipp|miss)(ed|ing) (\w+ ){0,3}(feed(ing)?s?|bottles?)\b|\b(not|no|doesn't|doesnt) (\w+ )?(want|interest|interested)\b.{0,12}\b(eat|eating|feed|nurse|milk|bottle|breast)\b|\bwithout (a |any )?(feed|feeding|eating|bottle|milk)\b"#
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
