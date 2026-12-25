@@ -9,6 +9,8 @@ import Foundation
 /// one Apple Account. So shifts go only if somebody was on the share and is not
 /// any more, or if what a phone logged shows that it is another account's.
 /// Where that leaves a doubt they go: with nobody on, every phone rings.
+///
+/// With three on it, a sitter perhaps, it can also end for one of them.
 enum SharingEnded {
     /// Who is on the share, besides this parent.
     enum Others { case accepted, invited, nobody }
@@ -16,13 +18,16 @@ enum SharingEnded {
     private static let sharedKey = "sharing.withOthers"     // [baby id]
     private static let goneKey = "sharing.gonePhones"       // [baby id: [device id]]
     private static let clearedKey = "shifts.clearedAt"      // [baby id: seconds]
-    static let keys = [sharedKey, goneKey, clearedKey]
+    private static let peopleKey = "sharing.people"         // [baby id: [iCloud's names for them]]
+    static let keys = [sharedKey, goneKey, clearedKey, peopleKey]
 
     /// `others` is nil when the share can't be read, and so is `isOnThisAccount`
-    /// for a phone that nothing is known of. Returns whether shifts were cleared.
+    /// for a phone that nothing is known of. `people` are iCloud's names for those
+    /// who accepted, nil when it hasn't named them all, and `account` is the one a
+    /// phone logs with. Returns whether shifts were cleared.
     @discardableResult
     static func check(_ baby: Baby, in context: NSManagedObjectContext, others: () -> Others?, isOnThisAccount: (String) -> Bool?,
-                      now: Date = .now) throws -> Bool {
+                      people: () -> [String]? = { nil }, account: (String) -> String? = { _ in nil }, now: Date = .now) throws -> Bool {
         let blocks = Shifts.blocks(for: baby)
         let takenOver = baby.onDutyDeviceID != nil && !Shifts.tookOver(baby)
         // Reading the share costs a search, and most logs have no shifts.
@@ -30,8 +35,17 @@ enum SharingEnded {
         let wasShared = shared.contains(id)
         if others == .accepted {
             if !wasShared { shared.append(id) }
-            if gone[id] != nil { gone[id] = nil }
-            return false
+            let on = people()
+            // Whoever is back rings again.
+            if let out = gone[id] {
+                let still = out.filter { phone in on.flatMap { on in account(phone).map { !on.contains($0) } } ?? false }
+                if still != out { gone[id] = still.isEmpty ? nil : still }
+            }
+            guard let on else { return false }
+            let left = Set(known[id] ?? []).subtracting(on)
+            let wasCleared = try !left.isEmpty && clear { $0.flatMap(account).map(left.contains) ?? true }
+            if known[id].map(Set.init) != Set(on) { known[id] = on }
+            return wasCleared
         }
         // An invite taken a minute ago can still read as open here.
         guard wasShared || others == .nobody else { return false }
@@ -39,16 +53,21 @@ enum SharingEnded {
             guard let phone, let isOurs = isOnThisAccount(phone) else { return wasShared }
             return !isOurs && (wasShared || gone[id]?.contains(phone) != true)
         }
-        let left = blocks.filter { Shifts.isMine($0) || !isGone($0.deviceID) }
-        let dropsTap = takenOver && isGone(baby.onDutyDeviceID)
         shared.removeAll { $0 == id }
-        guard left != blocks || dropsTap else { return false }
-        gone[id] = Array(Set((gone[id] ?? []) + blocks.filter { !left.contains($0) }.compactMap(\.deviceID) + (dropsTap ? [baby.onDutyDeviceID].compactMap { $0 } : [])))
-        cleared[id] = now.timeIntervalSince1970
-        if dropsTap { (baby.onDutyDeviceID, baby.onDutyName, baby.onDutySince) = (nil, nil, nil) }
-        if left != blocks { baby.shiftsJSON = String(data: try JSONEncoder().encode(left), encoding: .utf8) }
-        try Logbook.commit(context)
-        return true
+        known[id] = nil
+        return try clear(isGone)
+
+        func clear(_ isGone: (String?) -> Bool) throws -> Bool {
+            let left = blocks.filter { Shifts.isMine($0) || !isGone($0.deviceID) }
+            let dropsTap = takenOver && isGone(baby.onDutyDeviceID)
+            guard left != blocks || dropsTap else { return false }
+            gone[id] = Array(Set((gone[id] ?? []) + blocks.filter { !left.contains($0) }.compactMap(\.deviceID) + (dropsTap ? [baby.onDutyDeviceID].compactMap { $0 } : [])))
+            cleared[id] = now.timeIntervalSince1970
+            if dropsTap { (baby.onDutyDeviceID, baby.onDutyName, baby.onDutySince) = (nil, nil, nil) }
+            if left != blocks { baby.shiftsJSON = String(data: try JSONEncoder().encode(left), encoding: .utf8) }
+            try Logbook.commit(context)
+            return true
+        }
     }
 
     /// The phones that had her log until sharing ended.
@@ -59,7 +78,7 @@ enum SharingEnded {
 
     /// Said on the Shifts screen.
     static func notice(_ cleared: Date) -> String {
-        "Sharing ended, and the shifts and “I'm on” of a phone without this log were cleared on \(cleared.formatted(date: .abbreviated, time: .omitted)). That phone can't ring any more. When nobody is on, every phone with the log rings."
+        "Sharing ended for a phone, and its shifts and “I'm on” were cleared on \(cleared.formatted(date: .abbreviated, time: .omitted)). It can't ring any more. When nobody is on, every phone with the log rings."
     }
 
     static func planned(_ baby: Baby) {
@@ -76,6 +95,10 @@ enum SharingEnded {
     private static var gone: [String: [String]] {
         get { Prefs.defaults.dictionary(forKey: goneKey) as? [String: [String]] ?? [:] }
         set { Prefs.defaults.set(newValue, forKey: goneKey) }
+    }
+    private static var known: [String: [String]] {
+        get { Prefs.defaults.dictionary(forKey: peopleKey) as? [String: [String]] ?? [:] }
+        set { Prefs.defaults.set(newValue, forKey: peopleKey) }
     }
     private static var cleared: [String: Double] {
         get { Prefs.defaults.dictionary(forKey: clearedKey) as? [String: Double] ?? [:] }
