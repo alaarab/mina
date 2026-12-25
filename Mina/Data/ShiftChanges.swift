@@ -13,7 +13,7 @@ extension Shifts {
         try checking(baby)
         try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
         SharingEnded.planned(baby)
-        ShiftsFromBackup.forget(baby)
+        baby.id.map(ShiftsFromBackup.forget)
     }
 
     private static func store(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {

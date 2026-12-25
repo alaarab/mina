@@ -19,8 +19,11 @@ struct LostLog: Identifiable, Equatable {
         // `-fresh-install` starts beside what the simulator already holds.
         guard Prefs.freshInstall == nil else { return [] }
         // Two busy years are 5 MB to read.
-        return await Task.detached(priority: .userInitiated) { AutoBackup().lostLogs() }.value
+        return await Task.detached(priority: .userInitiated) { offered(AutoBackup().lostLogs()) }.value
     }
+
+    /// One a parent removed isn't lost. It comes back only from the backups screen.
+    static func offered(_ logs: [LostLog]) -> [LostLog] { logs.filter { !RemovedLogs.contains($0.id) } }
 
     static func putBack(_ logs: [LostLog]) async throws -> String? {
         let context = PersistenceController.shared.newBackgroundContext()
@@ -90,8 +93,14 @@ extension AutoBackup {
     /// upload takes, she has two whole logs, and only the words on the button's
     /// card ask to do it on one. Merging those two by itself could delete the
     /// one that has meanwhile been shared, with the partner on it.
-    func putBack(_ logs: [LostLog], logbook: Logbook = .shared, in context: NSManagedObjectContext) throws -> String? {
-        guard try context.count(for: Baby.request()) == 0 else { return LostLogWords.anotherCameFirst }
+    ///
+    /// `besideOthers` is for the backups screen, where there are children already.
+    func putBack(_ logs: [LostLog], besideOthers: Bool = false, logbook: Logbook = .shared, in context: NSManagedObjectContext) throws -> String? {
+        if besideOthers {
+            for log in logs { if let home = try home(of: log.copy, in: context) { throw LogIsHere(name: home.displayName) } }
+        } else if try context.count(for: Baby.request()) > 0 {
+            return LostLogWords.anotherCameFirst
+        }
         guard let store = logbook.persistence.privateStore else { throw OwnLogClosed() }
         var notices: [String] = [], started: UUID?
         for log in logs {
@@ -126,6 +135,26 @@ extension AutoBackup {
             if let stopped { notices.append(LostLogWords.stopped(stopped, log)) }
         }
         return notices.isEmpty ? nil : notices.joined(separator: "\n\n")
+    }
+}
+
+extension AutoBackup {
+    /// Each copy has the shifts of its day.
+    func hasShifts(_ copy: Copy) -> Bool { (try? Backup.decode(Data(contentsOf: copy.url)))?.shifts?.isEmpty == false }
+
+    /// The log here that has entries of this copy: hers was merged into it, or put
+    /// back before, perhaps on this parent's iPad. A second one would double them.
+    func home(of copy: Copy, in context: NSManagedObjectContext) throws -> Baby? {
+        let entries = Set(try Backup.decode(try Data(contentsOf: copy.url)).entries.map(\.id))
+        return try context.fetch(Baby.request()).first { try !Logbook.shared.entryIDs(for: $0, in: context).isDisjoint(with: entries) }
+    }
+}
+
+struct LogIsHere: LocalizedError {
+    let name: String
+
+    var errorDescription: String? {
+        "Entries of this backup are in \(name)'s log. To add what is missing there, choose \(name) under Settings → Baby, then open this page again."
     }
 }
 
@@ -167,6 +196,22 @@ enum LostLogWords {
     static let whileJoining = "This phone has a backup of your own log, too. Once the shared log is here, Settings → Automatic backups can add what's missing from it."
 
     static let anotherCameFirst = "A log arrived by itself first, so the backup wasn't put back. It's still in Settings, under Automatic backups."
+
+    /// `log.copy` is the backup that was tapped, not always the newest.
+    static func question(_ log: LostLog, besides shown: String, canAdd: Bool) -> String {
+        "This backup of \(log.name)'s log has \(Format.count(log.copy.entries, "entry", "entries")). \(log.name) comes back with a log of her own, next to the others here. Do this on one device only. Your others get her from iCloud. \(notInIt(log))"
+            + (canAdd ? "\n\nAdd them to \(shown)'s log only if both are the same child: the two can't be separated again." : "")
+    }
+
+    private static func notInIt(_ log: LostLog) -> String {
+        log.hasShifts ? "Goals you changed and sharing aren't in a backup. Her old shifts are offered in Settings, under Shifts, once everyone in them has logged something."
+            : "Goals you changed, shifts and sharing aren't in a backup."
+    }
+
+    /// All of it is back, and on screen.
+    static func back(_ log: LostLog) -> String {
+        "\(log.name) is back with \(Format.count(log.copy.entries, "entry", "entries")), and Mina shows her log now. \(notInIt(log)) To go back to another child, open Settings and, under Baby, change “Showing”."
+    }
 
     static func failure(_ error: Error) -> String { "\(reason(error)) The backup is still here, so you can try again." }
 

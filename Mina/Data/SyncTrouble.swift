@@ -64,6 +64,8 @@ struct SyncTroubles: Equatable {
         Prefs.defaults.removeObject(forKey: Self.dismissedKey(step))
     }
 
+    var isOffline: Bool { current.values.contains(.offline) }
+
     /// For Settings: the one a parent has to do something about comes first.
     var line: String? {
         let steps = current.sorted { $0.key < $1.key }

@@ -35,9 +35,8 @@ enum ShiftsFromBackup {
         return missing.isEmpty ? .ready(blocks) : .waiting(for: missing)
     }
 
-    static func forget(_ baby: Baby) {
-        guard let id = baby.id?.uuidString, kept[id] != nil else { return }
-        kept[id] = nil
+    static func forget(_ baby: UUID) {
+        if kept[baby.uuidString] != nil { kept[baby.uuidString] = nil }
     }
 
     private static var kept: [String: Data] {

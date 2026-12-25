@@ -107,6 +107,10 @@ final class ShiftsInBackupTests: XCTestCase {
         XCTAssertEqual(lost.map(\.hasShifts), [true])
         XCTAssertTrue(LostLogWords.explanation(.ready, hasShifts: true).contains("Your old shifts are offered there"))
         XCTAssertTrue(LostLogWords.explanation(.ready, hasShifts: false).contains("Shifts and sharing aren't in the backup"))
+        XCTAssertEqual(lost.map { backups.hasShifts($0.copy) }, [true])
+        for words in [LostLogWords.question(lost[0], besides: "Ada", canAdd: false), LostLogWords.back(lost[0])] {
+            XCTAssertTrue(words.contains("Goals you changed and sharing aren't in a backup. Her old shifts are offered in Settings, under Shifts"), words)
+        }
         XCTAssertNil(try backups.putBack(lost, logbook: logbook, in: context))
         baby = try XCTUnwrap(try context.fetch(Baby.request()).first)
         XCTAssertEqual(Shifts.blocks(for: baby), [])

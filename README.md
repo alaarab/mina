@@ -223,6 +223,11 @@ one and everything on screen belongs to the selected baby. If you accept a
 share after starting a log with the same name on your own phone, Mina offers to
 merge your entries into the shared log so nothing is typed twice.
 
+**Remove** in the same place takes out a baby added by mistake, on every device
+with your Apple Account. Mina makes a last backup first, and Settings → Automatic
+backups can put it back as a log of its own. The only baby can't be removed
+(rename her instead), nor one whose log is shared.
+
 ## Backup
 
 Settings → Backups of the log exports every entry as a JSON file (AirDrop it, keep it in

@@ -57,6 +57,7 @@ struct SettingsView: View {
     @State private var saveError: String?
     @State private var mergeOffer: MergeOffer?
     @State private var partnersTurn: String?
+    @State private var removal = BabyRemoval()
 
     private let persistence = PersistenceController.shared
 
@@ -115,6 +116,7 @@ struct SettingsView: View {
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
             .errorAlert($partnersTurn, title: "Merge on the other parent's phone")
+            .modifier(RemovingBaby(baby: baby, removal: $removal))
             // Off to another tab, or another baby, in the middle of a name.
             .onDisappear { saveName() }
             // Again on the way back from iOS Settings, where both of these get fixed.
@@ -170,6 +172,7 @@ struct SettingsView: View {
                 Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.shared.displayName)", systemImage: "arrow.triangle.merge") }
             }
             Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
+            RemoveBabyRow(baby: baby, removal: $removal)
         }
     }
 
