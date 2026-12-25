@@ -6,7 +6,7 @@ import XCTest
 /// partner's phone or a backup being put back all write without asking first.
 final class MergeRaceTests: XCTestCase {
     /// Runs something right after one of the saves, as another process would.
-    private final class BusyContext: NSManagedObjectContext {
+    private final class BusyContext: NSManagedObjectContext, @unchecked Sendable {
         var afterNextSave: (() throws -> Void)?
         override func save() throws {
             try super.save()

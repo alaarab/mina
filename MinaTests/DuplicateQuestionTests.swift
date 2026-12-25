@@ -5,7 +5,7 @@ import XCTest
 /// "Did you both log this?" on Today: when it is asked, and what each answer does.
 final class DuplicateQuestionTests: XCTestCase {
     private struct DiskFull: Error {}
-    private final class FlakyContext: NSManagedObjectContext {
+    private final class FlakyContext: NSManagedObjectContext, @unchecked Sendable {
         var failing = false
         override func save() throws {
             if failing { throw DiskFull() }

@@ -7,7 +7,7 @@ import XCTest
 /// has to come out as `Backup.decode` reads it whole.
 final class BigImportTests: XCTestCase {
     private struct Broken: Error {}
-    private final class CountingContext: NSManagedObjectContext {
+    private final class CountingContext: NSManagedObjectContext, @unchecked Sendable {
         var saves = 0
         var failingSave: Int?
         var picturesPerSave: [Int] = []

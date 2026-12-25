@@ -5,7 +5,7 @@ import XCTest
 /// "Mina ate 8 ounces" on a phone that is full. Siri said that it wasn't saved, and the
 /// next bottle started at 8 oz all the same.
 final class SiriBottleNotSavedTests: XCTestCase {
-    private final class FullContext: NSManagedObjectContext {
+    private final class FullContext: NSManagedObjectContext, @unchecked Sendable {
         var isFull = false
         override func save() throws {
             if isFull { throw CocoaError(.fileWriteOutOfSpace) }
