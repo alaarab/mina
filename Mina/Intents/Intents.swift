@@ -40,7 +40,14 @@ enum BabyChoice {
         let persistence = PersistenceController.shared
         if persistence.loadError != nil { await MainActor.run { persistence.openMissingStores() } }
         let babies = (try? await BabyQuery().suggestedEntities()) ?? []
-        return try pick(chosen?.id, from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
+        return try pick(log(of: chosen, among: babies), from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
+    }
+
+    /// The log of hers that Mina shows. A shortcut from before a parent joined the
+    /// partner's holds the id of their own, and what went in there nobody saw.
+    static func log(of chosen: BabyEntity?, among offered: [BabyEntity]) -> UUID? {
+        guard let chosen, !offered.contains(where: { $0.id == chosen.id }) else { return chosen?.id }
+        return offered.first { $0.name.lowercased() == chosen.name.lowercased() }?.id ?? chosen.id
     }
 
     /// Nil leaves it to `Logbook.perform`: there is one baby, or none. A log that
@@ -443,7 +450,7 @@ struct UndoLastEntryIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        var babyID = baby?.id
+        var babyID = try await baby == nil ? nil : BabyChoice.resolve(baby)
         if babyID == nil {
             let context = PersistenceController.shared.newBackgroundContext()
             let stopWasLast: Bool
