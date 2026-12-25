@@ -1,3 +1,4 @@
+import CoreData
 import XCTest
 @testable import Mina
 
@@ -25,5 +26,32 @@ final class LateEntryTests: XCTestCase {
         XCTAssertTrue(EntryInput.canMove(ago(2), by: 5, in: past))
         XCTAssertFalse(EntryInput.canMove(ago(10), by: -5, in: ago(10) ... now))
         XCTAssertFalse(EntryInput.canMove(now.addingTimeInterval(60), by: 5, in: past), "the picker takes one a minute ahead")
+    }
+
+    // MARK: From the bar that offers Undo
+
+    private var logbook: Logbook!
+    private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+
+    override func setUp() { logbook = Logbook(persistence: PersistenceController(inMemory: true)) }
+
+    func testTheBarKnowsWhatItWasAbout() throws {
+        let baby = try logbook.createBaby(name: "Test", birthDate: ago(60 * 24 * 20), in: context)
+        let entry = try logbook.add(EntryDraft(kind: .diaper, startedAt: now), to: baby, in: context)
+        struct DiskFull: Error {}
+        let offer = UndoOffer(message: "Wet diaper logged", entry: entry) { throw DiskFull() }
+        XCTAssertEqual(offer.entryToEdit, entry)
+        XCTAssertEqual(offer.run()?.again?.entryToEdit, entry, "after an Undo that failed")
+        XCTAssertEqual(offer.spoken, "Wet diaper logged. Edit and Undo are at the bottom of the screen.")
+
+        // The partner deleted it in those seconds.
+        try logbook.delete(entry, in: context)
+        XCTAssertNil(offer.entryToEdit)
+    }
+
+    func testWhatIsGoneCanOnlyBeUndone() {
+        let offer = UndoOffer(message: "Bath deleted") {}
+        XCTAssertNil(offer.entryToEdit)
+        XCTAssertEqual(offer.spoken, "Bath deleted. Undo is at the bottom of the screen.")
     }
 }
