@@ -107,6 +107,8 @@ private struct TodayContent: View {
         var feedPrediction: FeedPrediction?
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
+        /// Whom to call and why, under the goals.
+        var concern: String?
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
         var longSleep: LongSleep?
@@ -135,7 +137,9 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = facts.nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, custom: custom)
+            let newborn = NewbornLog(all, now: now)
+            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, newborn: newborn, custom: custom)
+            concern = facts.concern(goals, summary: summary, newborn: newborn)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: facts.isViewOnly, now: now) {
@@ -498,10 +502,10 @@ private struct TodayContent: View {
     /// those would be a swipe away, and this is not to be missed.
     @ViewBuilder
     private func concern(_ day: Day) -> some View {
-        if let concern = Goals.concern(day.goals, ageDays: baby.ageDays(on: now)) {
+        if let concern = day.concern {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).accessibilityLabel(Spoken.text(concern))
                 Spacer(minLength: 0)
             }
             .minaCard(padding: 12)
@@ -643,7 +647,7 @@ private struct TodayContent: View {
         let isAlarmWaiting = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) != nil
             || FeedAlarmSlot.known.contains { $0 != baby.id?.uuidString && FeedAlarmSlot(babyID: $0).dismissedAt != nil }
         // The next feed isn't shown while she sleeps past it.
-        if DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
+        if day.concern == nil, DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
                              goals: day.goals, entries: Array(entries), now: now) {
             DailyIdeaLine(baby: baby, now: now, children: day.facts.children) {
                 offerUndo("Idea of the day turned off") { Prefs.defaults.set(true, forKey: DailyIdea.onKey) }

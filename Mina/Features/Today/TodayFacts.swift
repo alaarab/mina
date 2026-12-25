@@ -34,9 +34,14 @@ final class TodayFacts {
 
     /// Asked here, not in the view, where no test would notice that the weight she
     /// was born with, say, was left out.
-    func goals(for summary: DaySummary, lastFeed: Date?, custom: [Goal.Kind: Double]) -> [Goal] {
+    func goals(for summary: DaySummary, lastFeed: Date?, newborn: NewbornLog? = nil, custom: [Goal.Kind: Double]) -> [Goal] {
         Goals.evaluate(summary: summary, lastFeed: lastFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
-                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore,
+                       lastWet: newborn?.lastWet, onlyBottles: newborn?.onlyBottles ?? false, custom: custom, now: now)
+    }
+
+    func concern(_ goals: [Goal], summary: DaySummary, newborn: NewbornLog) -> String? {
+        newborn.message(goals, summary: summary, weight: weight, birthDate: baby.birthDate, ageDays: baby.ageDays(on: now))
     }
 
     /// An open timer looks up what came after it to say how long it ran.
