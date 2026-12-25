@@ -495,7 +495,7 @@ private struct TodayContent: View {
             if let concern = day.concern {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                    Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                    Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).accessibilityLabel(Spoken.text(concern))
                 }
                 .padding(.top, 2)
             }

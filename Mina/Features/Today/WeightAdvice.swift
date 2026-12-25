@@ -69,15 +69,6 @@ struct WeightAdvice: Equatable {
         }
     }
 
-    /// The line under a weight in the log. Whom to call is only under her newest,
-    /// and only while that is still taken for what she weighs: once she has been
-    /// weighed again, it isn't news.
-    static func line(for entry: LogEntry, newest: LoggedWeight?, birthDate: Date?, now: Date = .now) -> (text: String, isCall: Bool)? {
-        guard entry.kind == .growth, let at = entry.startedAt, let advice = WeightAdvice(grams: entry.weightGrams, on: at, birth: newest?.birth, birthDate: birthDate) else { return nil }
-        let isCall = advice.isCall && newest?.at == at && ChildAge.days(birthDate: at, on: now) <= Goals.daysAWeightHolds
-        return (advice.brief.prefix(1).uppercased() + advice.brief.dropFirst() + (isCall ? ": call her pediatrician" : ""), isCall)
-    }
-
     /// How long Today says it, in days: ours, and in no source. She is weighed again within days when she has lost this much, and a week
     /// later a newborn weighs something else.
     static let daysOnToday = 7
@@ -91,6 +82,15 @@ struct WeightAdvice: Equatable {
         guard (0..<daysOnToday).contains(since) else { return nil }
         let when = since == 0 ? "today" : since == 1 ? "yesterday" : "on \(weight.at.formatted(.dateTime.weekday(.wide)))"
         return "Weighed \(when): \(advice.brief). \(advice.advice)"
+    }
+
+    /// The line under a weight in the log. Whom to call is only under her newest,
+    /// and only while that is still taken for what she weighs: once she has been
+    /// weighed again, it isn't news.
+    static func line(for entry: LogEntry, newest: LoggedWeight?, birthDate: Date?, now: Date = .now) -> (text: String, isCall: Bool)? {
+        guard entry.kind == .growth, let at = entry.startedAt, let advice = WeightAdvice(grams: entry.weightGrams, on: at, birth: newest?.birth, birthDate: birthDate) else { return nil }
+        let isCall = advice.isCall && newest?.at == at && ChildAge.days(birthDate: at, on: now) <= Goals.daysAWeightHolds
+        return (advice.brief.prefix(1).uppercased() + advice.brief.dropFirst() + (isCall ? ": call her pediatrician" : ""), isCall)
     }
 
     /// For a row, which has only the entry. Nothing is looked up for anything but a weight.

@@ -21,6 +21,11 @@ final class WeightOnTodayTests: XCTestCase {
         XCTAssertTrue(line(3115, on: 3, birth: BirthWeight(grams: 3500, at: at(1), isFromHerBirthday: false))?.contains("11% under her weight the day after birth. ") ?? false)
     }
 
+    /// A dash is read as nothing at all.
+    func testItIsReadAloudAsARange() {
+        XCTAssertTrue(Spoken.text(line(3115, on: 3)!).contains("no more than 8 to 10%: call"))
+    }
+
     /// "Lose no more than 8%-10%"
     func testTheUsualLossIsNotNews() {
         XCTAssertNil(line(3220, on: 3), "8%")
