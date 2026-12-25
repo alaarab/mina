@@ -24,8 +24,8 @@ final class Phone111Tests: XCTestCase {
             model.entities.flatMap { entity in
                 entity.properties.map { property in
                     var part = "\(entity.name ?? "").\(property.name), optional: \(property.isOptional)"
-                    if let column = property as? NSAttributeDescription { part += ", type \(column.attributeType.rawValue), external: \(column.allowsExternalBinaryDataStorage)" }
-                    if let link = property as? NSRelationshipDescription { part += ", to \(link.destinationEntity?.name ?? "").\(link.inverseRelationship?.name ?? ""), \(link.minCount) to \(link.maxCount), \(link.deleteRule.rawValue)" }
+                    if let column = property as? NSAttributeDescription { part += ", type \(column.attributeType), external: \(column.allowsExternalBinaryDataStorage)" }
+                    if let link = property as? NSRelationshipDescription { part += ", to \(link.destinationEntity?.name ?? "").\(link.inverseRelationship?.name ?? ""), \(link.minCount) to \(link.maxCount), \(link.deleteRule)" }
                     return part
                 }
             }.sorted()
