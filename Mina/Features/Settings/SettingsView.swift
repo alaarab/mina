@@ -650,6 +650,8 @@ struct ShiftsView: View {
         }
         .navigationTitle("Shifts")
         .navigationBarTitleDisplayMode(.inline)
+        // One shift went only by swiping it away.
+        .toolbar { if !blocks.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } } }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
@@ -864,6 +866,7 @@ struct GoalsSettingsView: View {
         })
         let symbol = kind == .volume ? " \(unit.symbol)" : kind == .sleep || kind == .feedGap ? " h" : ""
         return Stepper("\(label(kind)): \(shown(kind).map { VolumeUnit.trim($0) + symbol } ?? "not set")", value: value, in: range, step: step)
+            .accessibilityLabel(label(kind)).accessibilityValue(shown(kind).map { Spoken.target($0, kind, unit: unit) } ?? "not set")
     }
 
     private func label(_ kind: Goal.Kind) -> String {

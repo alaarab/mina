@@ -320,7 +320,7 @@ private struct TodayContent: View {
                 } trailing: {
                     if !isViewOnly {
                         Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel("Log a bottle")
+                            .accessibilityLabel("Log a bottle").accessibilityInputLabels(["Log it", "Log a bottle"])
                     }
                     Button {
                         once {
@@ -354,12 +354,12 @@ private struct TodayContent: View {
                     if isViewOnly {
                         EmptyView()
                     } else if Shifts.tookOver(baby) {
-                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } }
+                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to \(baby.hasManyPhones ? "every phone" : "both phones")")
                     } else {
                         // On by schedule, the same tap keeps this phone on past the end of it.
-                        Button { once { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
+                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
@@ -543,6 +543,7 @@ private struct TodayContent: View {
                 } label: {
                     QuickButtonLabel(title: "Diaper", subtitle: "Wet or dirty", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper)
                 }
+                .accessibilityInputLabels(["Diaper"])
                 .accessibilityIdentifier("quick-log-diaper")
                 if let sleeping = day.sleeping, let since = sleeping.startedAt {
                     QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
@@ -894,6 +895,8 @@ struct QuickButton: View {
             QuickButtonLabel(title: title, subtitle: subtitle, symbol: symbol, color: color)
         }
         .buttonStyle(.plain)
+        // "Tap Bottle" to Voice Control, which would have it with "Last 4 ounces" after it.
+        .accessibilityInputLabels([title])
         .accessibilityIdentifier("quick-log-" + title.lowercased().replacingOccurrences(of: " ", with: "-"))
     }
 }

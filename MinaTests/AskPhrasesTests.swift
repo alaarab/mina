@@ -50,8 +50,27 @@ final class AskPhrasesTests: XCTestCase {
                 XCTAssertEqual(AskSafety.help(for: question, stage: stage), [], "\(question), \(ageDays) days")
             }
         }
-        // The list for a newborn has neither line, and nothing is made up in its place.
+        // The list for a newborn has no line on her neck, and nothing is made up in its place.
         XCTAssertEqual(AskSafety.help(for: "she has a stiff neck", stage: Guidance.stage(forAgeDays: 20)), [])
+    }
+
+    /// The pages disagree at 3 months, so her line says both.
+    func testUnderSixMonthsCryingWhenSheIsTouchedIsInTheCryingLine() throws {
+        let line = try XCTUnwrap(Guidance.callTheDoctor.last), calls = line.components(separatedBy: ". ")
+        XCTAssertEqual(calls.count, 2, line)
+        XCTAssertTrue(calls[0].contains("touched, moved or held") && calls[0].hasSuffix("call her pediatrician now"), line)
+        XCTAssertTrue(calls[1].contains("touched or moved from 3 months on") && calls[1].hasSuffix("emergency department now."), line)
+        for ageDays in [3, 20, 60, 120, 180] {
+            let stage = Guidance.stage(forAgeDays: ageDays)
+            for question in ["she cries when I touch her", "she cries when I move her", "she screams when I pick her up", "she hurts when I hold her",
+                             "she cries every time someone touches her leg", "crying when she's touched", "she cries if she is moved"] {
+                XCTAssertEqual(AskSafety.help(for: question, stage: stage), [line], "\(question), \(ageDays) days")
+            }
+            for question in ["she cries when I put her down", "she cries when we change her diaper", "she cries when I move her to the crib", "she cries when I pick her up from daycare",
+                             "she cries when I hold her bottle", "how do I hold her when she cries"] {
+                XCTAssertEqual(AskSafety.help(for: question, stage: stage), [], "\(question), \(ageDays) days")
+            }
+        }
     }
 
     /// Two things every newborn does, and neither is a sign.

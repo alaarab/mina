@@ -49,6 +49,7 @@ struct AskView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var question = ""
@@ -86,7 +87,7 @@ struct AskView: View {
             .navigationTitle(babies.count > 1 ? "Ask about \(baby.displayName)" : "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .navigationDestination(isPresented: $showingEmergencies) { EmergenciesView(stage: baby.guideStage(), ageDays: baby.ageDays()) }
+            .navigationDestination(isPresented: $showingEmergencies) { EmergenciesView(stage: baby.guideStage(), ageDays: baby.ageDays(), name: babies.count > 1 ? baby.displayName : nil) }
             .onAppear { checkAvailability(); AskPatterns.prepare() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -170,7 +171,7 @@ struct AskView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { _, _ in
                 let top = readsFromTheTop ? messages.dropLast().last?.id : nil
-                withAnimation(.easeOut(duration: 0.22)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                     if let top { proxy.scrollTo(top, anchor: .top) } else { proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 }
             }
@@ -204,6 +205,7 @@ struct AskView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Ask: \(starter)")
+                    .accessibilityInputLabels([starter])
                 }
             }
             .padding(.top, 4)
@@ -233,6 +235,7 @@ struct AskView: View {
                 .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 .accessibilityLabel("Question")
+                .accessibilityInputLabels(["Question", unavailable == nil ? "Ask about her log" : "What's worrying you"])
             HStack(alignment: .bottom, spacing: 4) {
                 Button { newChat() } label: {
                     Image(systemName: "arrow.counterclockwise")
@@ -390,7 +393,8 @@ struct AskView: View {
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty)
+                    // The model has the rectal limit only, and could call 99.5 under her arm no fever.
+                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths))
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
@@ -636,6 +640,7 @@ private struct AskGuideCredit: View {
 
 /// The "still writing" cursor at the end of a streaming answer.
 private struct AskCaret: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
     var body: some View {
         Capsule()
@@ -643,6 +648,7 @@ private struct AskCaret: View {
             .frame(width: 4, height: 14)
             .opacity(dim ? 0.15 : 1)
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { dim = true }
             }
             .accessibilityHidden(true)

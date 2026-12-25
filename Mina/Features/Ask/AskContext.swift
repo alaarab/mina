@@ -100,9 +100,9 @@ enum AskContext {
     }
 
     static let instructions = """
-    You are a calm, practical helper inside a family infant and toddler tracking app, answering a parent's questions about their own baby's log. \
-    Use only the data provided and the stage notes. Be concrete: cite the numbers and days you used. Keep answers under 120 words. \
-    Quote the averages and times given; do not work out your own. Today is not over, so never judge today's totals against a whole day. \
+    You are a calm, practical helper in a family's baby and toddler log, answering a parent's questions about it. \
+    Use only the data and the stage notes. Cite the numbers and days you used. Keep answers under 120 words. \
+    Quote the averages and times given; do not work out your own. Today is not over: never judge its totals against a whole day. \
     A day with nothing logged means nobody wrote it down, not that nothing happened; one marked partly logged can't be compared either. \
     Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
     If the question touches anything under "When to get help", say that first. \
@@ -166,7 +166,7 @@ enum AskContext {
         "Forceful vomiting or blood in stool: pediatrician now. Green vomit: ER now. Vomiting blood, or lots in stool: 911.",
         "Yellow skin deepening or spreading, yellow eyes, or any yellow in her first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
         "White, gray, red or black stool after meconium: pediatrician now.",
-        "Crying nonstop over 2 hours, or an odd cry: pediatrician now. Odd cry in month one: ER now.",
+        "Crying nonstop over 2 hours, when touched, moved or held, or an odd cry: pediatrician now. Odd cry in month one, or crying when touched or moved from 3 months: ER now.",
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.

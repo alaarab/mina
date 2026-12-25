@@ -164,6 +164,7 @@ private struct OtherBabyAlarmPrompt: View {
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(baby.displayName)'s feed alarm went off \(Format.ago(from: stopped, to: now))").font(.mina(.headline))
+                            .accessibilityLabel(Spoken.text("\(baby.displayName)'s feed alarm went off \(Format.ago(from: stopped, to: now))"))
                         Text("Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -255,6 +256,7 @@ struct NextAlarmLine: View {
 
     private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
+            .accessibilityInputLabels([title])
     }
 }
 
