@@ -55,6 +55,44 @@ enum TodayLog {
     /// last first. "Log it" had the bottle behind it, whoever nursed her.
     static func answers(lastFeed: EntryKind?) -> [EntryKind] { lastFeed == .nursing ? [.nursing, .bottle] : [.bottle, .nursing] }
 
+    // MARK: What it leaves out
+
+    /// The goals that have something to say. The time since her last feed is the first
+    /// thing on the screen already, until the limit is near. And there is no goal in ounces
+    /// for a day of nursing alone: it said "0 oz by bottle" and could never be met. What
+    /// her parents set themselves, `custom`, always shows.
+    static func shown(_ goals: [Goal], for summary: DaySummary, custom: [Goal.Kind: Double]) -> [Goal] {
+        goals.filter { goal in
+            if custom[goal.kind] != nil { return true }
+            switch goal.kind {
+            case .feedGap: return goal.status != .onTrack || goal.guideShortOf != nil
+            case .volume: return summary.nursingCount == 0 || summary.bottleML > 0
+            default: return true
+            }
+        }
+    }
+
+    /// Beside the title of a day. Today's own numbers are in the tiles, all but what was pumped.
+    static func recap(_ summary: DaySummary, isToday: Bool, unit: VolumeUnit) -> String {
+        var parts: [String] = []
+        if !isToday {
+            if summary.feeds > 0 {
+                parts.append(Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
+            }
+            if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
+            if summary.diapers > 0 { parts.append(Format.count(summary.diapers, "diaper")) }
+            if summary.sleepSeconds > 0 { parts.append("\(Format.duration(summary.sleepSeconds)) sleep") }
+        }
+        if summary.pumpedML > 0 { parts.append("\(unit.format(ml: summary.pumpedML)) pumped") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Under "Next feed in 1h 30m".
+    static func line(under prediction: FeedPrediction) -> String {
+        let basis = prediction.basis
+        return "around \(Format.time(prediction.expectedAt)), \(basis.hasPrefix("typical") ? basis : "by \(basis)")"
+    }
+
     static func firstDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today

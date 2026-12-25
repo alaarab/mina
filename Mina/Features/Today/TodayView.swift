@@ -2,10 +2,12 @@ import CoreData
 import SwiftUI
 
 /// The home screen: how long since the last feed, what's running right now, the
-/// day's counts against what's typical for her age, the six one-tap log buttons,
-/// and a timeline of today and yesterday. Everything on it is derived from a
-/// single fetch of the last two days, re-rendered every minute so the relative
-/// times stay honest.
+/// day's counts, the six one-tap log buttons, her goals, and a timeline of today
+/// and yesterday. Everything on it is derived from a single fetch of the last two
+/// days, re-rendered every minute so the relative times stay honest.
+///
+/// It is read with a baby on one arm: a thing is said once, and what hasn't changed
+/// in weeks is in the Guide or in Settings.
 
 // MARK: Screen
 
@@ -89,6 +91,9 @@ private struct TodayContent: View {
     @State private var isViewOnly = false
     @StateObject private var lookups = TodayLookups()
     @ObservedObject private var visit = TodayVisit.shared
+    /// In the card that asks for it until it is saved. Kept here: the card goes at night,
+    /// and starts over when an iPad is turned.
+    @State private var typedName = ""
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -109,6 +114,7 @@ private struct TodayContent: View {
         var feedPrediction: FeedPrediction?
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
+        var shownGoals: [Goal] = []
         /// Whom to call and why, under the goals.
         var concern: String?
         var visitLine: String?
@@ -142,6 +148,7 @@ private struct TodayContent: View {
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             let newborn = NewbornLog(all, now: now)
             goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, newborn: newborn, custom: custom)
+            shownGoals = TodayLog.shown(goals, for: summary, custom: custom)
             concern = facts.concern(goals, summary: summary, newborn: newborn)
             visitLine = facts.visitLine(among: all)
             sections = TodayLog.days(all, now: now)
@@ -178,13 +185,13 @@ private struct TodayContent: View {
                             VStack(alignment: .leading, spacing: 16) {
                                 header
                                 StandInNotice(baby: baby)
-                                YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
-                                longSleep(day)
                                 concern(day)
                                 if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                YourNameCard(baby: baby, name: $typedName)
+                                longSleep(day)
                                 goalsCard(day)
                                 idea(day)
                             }
@@ -197,13 +204,13 @@ private struct TodayContent: View {
                         VStack(alignment: .leading, spacing: 16) {
                             header
                             StandInNotice(baby: baby)
-                            YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
-                            longSleep(day)
                             concern(day)
                             if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            YourNameCard(baby: baby, name: $typedName)
+                            longSleep(day)
                             goalsCard(day)
                             idea(day)
                             timeline(day)
@@ -214,6 +221,7 @@ private struct TodayContent: View {
                 .padding(.bottom, 24)
                 .readableWidth(1100)
             }
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 if let offer = undoOffer {
                     UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onExpire: { show(nil) })
@@ -280,19 +288,19 @@ private struct TodayContent: View {
         if YourNameCard.isDue(for: baby) { due.append(.name) }
         if offersAlarm { due.append(.alarm) }
         if let timer, TimerOffer.isDue(for: timer) { due.append(.lockScreenTimer(timer.kind)) }
-        return visit.question(among: due)
+        return visit.question(among: due, begun: typedName.isEmpty ? nil : .name)
     }
 
     // MARK: Subviews
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(baby.ageDescription(on: now))
-                .font(.mina(.title3, weight: .semibold))
-                .foregroundStyle(MinaTheme.text)
-            Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .font(.mina(.subheadline))
-                .foregroundStyle(MinaTheme.textMuted)
+        let age = Text(baby.ageDescription(on: now)).font(.mina(.title3, weight: .semibold)).foregroundStyle(MinaTheme.text)
+        let date = Text(now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
+            .accessibilityLabel(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        // On one line wherever both fit on it.
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) { age; Spacer(minLength: 0); date }
+            VStack(alignment: .leading, spacing: 2) { age; date }
         }
         .padding(.top, 4)
     }
@@ -300,34 +308,11 @@ private struct TodayContent: View {
     private func statusCard(_ day: Day) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            // She is at it now: "Fed 12m ago" says no more than the timer does.
+            let isNursing = day.nursing != nil && day.nursing == day.lastFeed
             // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
             VStack(alignment: .leading, spacing: 8) {
-                StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
-                            Text("Fed \(Format.ago(from: at, to: now))")
-                                .font(.mina(.headline))
-                                .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
-                            let title = day.facts.title(of: lastFeed, unit: unit)
-                            Text("\(title) at \(Format.time(at)) · tap to edit")
-                                .font(.mina(.subheadline))
-                                .foregroundStyle(MinaTheme.textSecondary)
-                                .accessibilityLabel(Spoken.sentence([title, "at \(Format.time(at))"]))
-                        } else {
-                            Text(day.facts.noFeedTitle)
-                                .font(.mina(.headline))
-                            Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
-                                .font(.mina(.subheadline))
-                                .foregroundStyle(MinaTheme.textSecondary)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
-                .accessibilityElement(children: .combine)
-                .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
-                .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
-                .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
+                if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
                 NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
@@ -345,7 +330,8 @@ private struct TodayContent: View {
                     }
                 }
             }
-            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) {
+            let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
+            if let dismissed = stopped {
                 Divider()
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -408,61 +394,32 @@ private struct TodayContent: View {
             } else {
                 FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             }
-            // One question at a time, and the alarm's comes first.
-            let offersAlarm = !showsWhoIsOn && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
-            if let nursing = day.nursing, let since = nursing.startedAt {
+            // A bottle since it was started is the last feed, and the timer goes on.
+            if !isNursing, let nursing = day.nursing {
                 Divider()
-                StatusRow(symbol: "heart.fill", color: MinaTheme.nursing) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Nursing · \(Format.duration(now.timeIntervalSince(since)))")
-                            .font(.mina(.headline))
-                        Text(nursingSideText(nursing))
-                            .font(.mina(.subheadline))
-                            .foregroundStyle(MinaTheme.textSecondary)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Nursing timer")
-                    .accessibilityValue(Spoken.sentence(["running", Format.duration(now.timeIntervalSince(since)), nursingSideText(nursing)]))
-                } trailing: {
-                    if !isViewOnly {
-                        Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
-                            .buttonStyle(.bordered).tint(MinaTheme.nursing)
-                            .accessibilityLabel("Switch side")
-                        Button { once { endNursing(nursing) } } label: { Text("Done").fillLabel() }
-                            .buttonStyle(.borderedProminent)
-                            .tint(MinaTheme.nursing)
-                            .font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel("Done nursing")
-                    }
-                }
-                if !isViewOnly, !offersAlarm { TimerOffer(timer: nursing) }
+                nursingRow(nursing)
             }
-            if let prediction = day.feedPrediction, day.sleeping == nil || prediction.expectedAt > now {
+            // Not once it is due while she sleeps, or while "Did she eat?" is up there.
+            if let prediction = day.feedPrediction, day.sleeping == nil && stopped == nil || prediction.expectedAt > now {
                 Divider()
                 StatusRow(symbol: "sparkles", color: prediction.expectedAt < now.addingTimeInterval(-15 * 60) ? MinaTheme.warning : MinaTheme.textMuted, small: true) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Next feed \(Predictor.phrase(for: prediction.expectedAt, now: now))")
                             .font(.mina(.subheadline, weight: .semibold))
-                        Text("around \(Format.time(prediction.expectedAt)), every \(Format.duration(prediction.interval)) going by \(prediction.basis)")
+                        Text(TodayLog.line(under: prediction))
                             .font(.mina(.caption))
                             .foregroundStyle(MinaTheme.textMuted)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Spoken.sentence(["Next feed \(Predictor.phrase(for: prediction.expectedAt, now: now))", "around \(Format.time(prediction.expectedAt)), every \(Format.duration(prediction.interval)) going by \(prediction.basis)"]))
+                    .accessibilityLabel(Spoken.sentence(["Next feed \(Predictor.phrase(for: prediction.expectedAt, now: now))", TodayLog.line(under: prediction)]))
                 }
             }
             if let nap = day.napPrediction {
                 Divider()
                 StatusRow(symbol: "moon.zzz", color: nap.expectedAt < now ? MinaTheme.sleep : MinaTheme.textMuted, small: true) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(nap.expectedAt < now ? "Nap window is open" : "Nap window \(Predictor.phrase(for: nap.expectedAt, now: now))")
-                            .font(.mina(.subheadline, weight: .semibold))
-                        Text("about \(Format.duration(nap.wakeWindow)) awake is her limit at this age")
-                            .font(.mina(.caption))
-                            .foregroundStyle(MinaTheme.textMuted)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Spoken.sentence([nap.expectedAt < now ? "Nap window is open" : "Nap window \(Predictor.phrase(for: nap.expectedAt, now: now))", "about \(Format.duration(nap.wakeWindow)) awake is her limit at this age"]))
+                    // How long she can be awake is in the Guide, the same for weeks.
+                    let title = nap.expectedAt < now ? "Nap window is open" : "Nap window \(Predictor.phrase(for: nap.expectedAt, now: now))"
+                    Text(title).font(.mina(.subheadline, weight: .semibold)).accessibilityLabel(Spoken.text(title))
                 }
             }
             if let sleeping = day.sleeping, let since = sleeping.startedAt {
@@ -486,15 +443,87 @@ private struct TodayContent: View {
                             .font(.mina(.subheadline, weight: .semibold))
                     }
                 }
-                if !isViewOnly, !offersAlarm, day.nursing == nil { TimerOffer(timer: sleeping) }
+                TimerOffer(timer: sleeping)
             }
         }
         .minaCard()
     }
 
+    private func lastFeedRow(_ day: Day) -> some View {
+        StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
+                    Text("Fed \(Format.ago(from: at, to: now))")
+                        .font(.mina(.headline))
+                        .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
+                    let title = day.facts.title(of: lastFeed, unit: unit)
+                    Text("\(title) at \(Format.time(at))")
+                        .font(.mina(.subheadline))
+                        .foregroundStyle(MinaTheme.textSecondary)
+                        .accessibilityLabel(Spoken.sentence([title, "at \(Format.time(at))"]))
+                } else {
+                    Text(day.facts.noFeedTitle)
+                        .font(.mina(.headline))
+                    if day.facts.isNew, !isViewOnly {
+                        Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
+                            .font(.mina(.subheadline))
+                            .foregroundStyle(MinaTheme.textSecondary)
+                    }
+                }
+            }
+        } trailing: {
+            // As on the rows below: a tap opens it.
+            if day.lastFeed != nil { RowChevron() }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
+        .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
+        .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
+    }
+
+    @ViewBuilder
+    private func nursingRow(_ nursing: LogEntry) -> some View {
+        let length = Format.duration(now.timeIntervalSince(nursing.startedAt ?? now))
+        StatusRow(symbol: "heart.fill", color: MinaTheme.nursing) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Nursing · \(length)")
+                    .font(.mina(.headline))
+                Text(nursingSideText(nursing))
+                    .font(.mina(.subheadline))
+                    .foregroundStyle(MinaTheme.textSecondary)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { editing = nursing }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Nursing timer")
+            .accessibilityValue(Spoken.sentence(["running", length, nursingSideText(nursing)]))
+            .accessibilityAction { editing = nursing }
+            .accessibilityHint("Opens the feed to edit")
+        } trailing: {
+            if !isViewOnly {
+                Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
+                    .buttonStyle(.bordered).tint(MinaTheme.nursing)
+                    .accessibilityLabel("Switch side")
+                Button { once { endNursing(nursing) } } label: { Text("Done").fillLabel() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(MinaTheme.nursing)
+                    .font(.mina(.subheadline, weight: .semibold))
+                    .accessibilityLabel("Done nursing")
+            }
+        }
+        TimerOffer(timer: nursing)
+    }
+
+    /// Not there without a goal to show: past the Guide's ages it only said to go on logging.
+    @ViewBuilder
     private func goalsCard(_ day: Day) -> some View {
-        let goals = day.goals
-        return VStack(alignment: .leading, spacing: 12) {
+        if !day.shownGoals.isEmpty { goalsList(day) }
+    }
+
+    private func goalsList(_ day: Day) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             let heading = Text("Today's goals").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             let stage = Text("for \(day.stage?.title.lowercased() ?? "her age")").font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             if dynamicTypeSize.isAccessibilitySize {
@@ -502,11 +531,7 @@ private struct TodayContent: View {
             } else {
                 HStack { heading; Spacer(); stage }
             }
-            if goals.isEmpty {
-                Text("Keep logging her routine. Set your own goals in Settings if useful.")
-                    .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
-            }
-            ForEach(goals) { goal in
+            ForEach(day.shownGoals) { goal in
                 HStack(spacing: 12) {
                     GoalRing(progress: goal.progress, status: goal.status, kind: goal.kind)
                     VStack(alignment: .leading, spacing: 2) {
@@ -539,26 +564,24 @@ private struct TodayContent: View {
     private func statsRow(_ day: Day) -> some View {
         let summary = day.summary
         let stage = day.stage
+        // What her age gives is in the goals below, with how she is doing.
         return StatTiles(columns: summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 ? 4 : 3) {
             if summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 {
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged", expect: nil)
+                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks", expect: nil)
                 }
             }
             NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
                 StatTile(title: "Feeds", value: "\(summary.feeds)", color: MinaTheme.bottleText,
-                         detail: feedDetail(summary),
-                         expect: stage.flatMap { $0.expectation.feedsPerDay == nil ? nil : "expect \($0.expectation.feedsText())" })
+                         detail: feedDetail(summary), expect: nil)
             }
             NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
                 StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaperText,
-                         detail: "\(summary.wet) wet · \(summary.dirty) dirty",
-                         expect: stage?.wetDiapers(ageDays: baby.ageDays(on: now)).map { "expect \($0)+ wet" })
+                         detail: "\(summary.wet) wet · \(summary.dirty) dirty", expect: nil)
             }
             NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
                 StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleepText,
-                         detail: Format.count(summary.sleeps, "stretch", "stretches"),
-                         expect: stage.flatMap { $0.expectation.sleepHours == nil ? nil : "expect \($0.expectation.sleepText())" })
+                         detail: Format.count(summary.sleeps, "stretch", "stretches"), expect: nil)
             }
         }
     }
@@ -580,7 +603,7 @@ private struct TodayContent: View {
         .font(.mina(.subheadline, weight: .semibold))
     }
 
-    /// Between the tile and the ring, which both count it. The timeline's
+    /// Below the log buttons: between the tile and the ring, which both count it. The timeline's
     /// "Yesterday" does too.
     @ViewBuilder
     private func longSleep(_ day: Day) -> some View {
@@ -590,22 +613,24 @@ private struct TodayContent: View {
     }
 
     private var viewOnlyLine: some View {
-        Text("You can only view this log. Settings says how to change that.")
+        Text("You can only view this log.")
             .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).padding(.horizontal, 4)
     }
 
     private func quickLog(_ day: Day) -> some View {
-        VStack(spacing: 10) {
+        // What a button is for, until something is logged. Then only what is news: "Last 4 oz".
+        func hint(_ text: String) -> String? { entries.isEmpty ? text : nil }
+        return VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: day.facts.bottleML))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: day.facts.bottleML))" : hint("How much and when"), symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                     sheet = .bottle
                 }
-                if let nursing = day.nursing, let since = nursing.startedAt {
-                    QuickButton(title: "Done nursing", subtitle: "\(Format.duration(now.timeIntervalSince(since))) so far", symbol: "heart.fill", color: MinaTheme.nursing) {
+                if let nursing = day.nursing {
+                    QuickButton(title: "Done nursing", subtitle: nil, symbol: "heart.fill", color: MinaTheme.nursing) {
                         once { endNursing(nursing) }
                     }
                 } else {
-                    QuickButton(title: "Nurse", subtitle: Prefs.lastNursingSide == nil ? "Left or right" : "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
+                    QuickButton(title: "Nurse", subtitle: Prefs.lastNursingSide == nil ? hint("Left or right") : "Start on the \(Prefs.suggestedNursingSide.title.lowercased())", symbol: EntryKind.nursing.symbol, color: MinaTheme.nursing) {
                         sheet = .nursing
                     }
                 }
@@ -614,23 +639,23 @@ private struct TodayContent: View {
                         Button(kind.title) { logDiaper(kind) }
                     }
                 } label: {
-                    QuickButtonLabel(title: "Diaper", subtitle: "Wet or dirty", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper)
+                    QuickButtonLabel(title: "Diaper", subtitle: hint("Wet or dirty"), symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper)
                 }
                 .accessibilityInputLabels(["Diaper"])
                 .accessibilityIdentifier("quick-log-diaper")
-                if let sleeping = day.sleeping, let since = sleeping.startedAt {
-                    QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
+                if let sleeping = day.sleeping {
+                    QuickButton(title: "Woke up", subtitle: nil, symbol: "sun.max.fill", color: MinaTheme.sleep) {
                         once { endSleep(sleeping) }
                     }
                 } else {
-                    QuickButton(title: "Sleep", subtitle: "Start a nap now", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep) {
+                    QuickButton(title: "Sleep", subtitle: hint("Start a nap now"), symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep) {
                         once { log(EntryDraft(kind: .sleep), as: "Sleep started") }
                     }
                 }
-                QuickButton(title: "Pump", subtitle: pumpSubtitle(day), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
+                QuickButton(title: "Pump", subtitle: pumpSubtitle(day) ?? hint("Amount and side"), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
                     sheet = .extra(.pumping)
                 }
-                QuickButton(title: "Note", subtitle: "Anything worth remembering", symbol: EntryKind.note.symbol, color: MinaTheme.note) {
+                QuickButton(title: "Note", subtitle: hint("Anything worth remembering"), symbol: EntryKind.note.symbol, color: MinaTheme.note) {
                     sheet = .note
                 }
             }
@@ -656,7 +681,7 @@ private struct TodayContent: View {
                 VStack(spacing: 6) {
                     Text(isNew ? "Nothing logged yet" : "Nothing logged today or yesterday")
                         .font(.mina(.headline))
-                    Text(isNew ? "Tap a button above to log the first one. To log together, share this with your partner in Settings." : "Everything from before is in Calendar.")
+                    Text(!isNew ? "Everything from before is in Calendar." : isViewOnly ? "What is logged comes up here." : "To log together, share this with your partner in Settings.")
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textMuted)
                         .multilineTextAlignment(.center)
@@ -668,7 +693,7 @@ private struct TodayContent: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // The recap sits beside the day; once text is large it goes underneath.
                     let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline)).accessibilityAddTraits(.isHeader)
-                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted).accessibilityLabel(Spoken.text(dayLine(summary)))
+                    let recap = recapText(TodayLog.recap(summary, isToday: Calendar.current.isDate(date, inSameDayAs: now), unit: unit))
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 2) { title; recap }.padding(.horizontal, 4)
                     } else {
@@ -680,6 +705,11 @@ private struct TodayContent: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func recapText(_ line: String) -> some View {
+        if !line.isEmpty { Text(line).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted).accessibilityLabel(Spoken.text(line)) }
     }
 
     /// One quiet line under the goals: below two days of entries nobody
@@ -706,10 +736,10 @@ private struct TodayContent: View {
 
     // MARK: Text
 
-    private func pumpSubtitle(_ day: Day) -> String {
+    private func pumpSubtitle(_ day: Day) -> String? {
         let pumped = day.summary.pumpedML, stash = day.facts.stashML
         if pumped > 0 { return "\(unit.format(ml: pumped)) today · \(unit.format(ml: stash)) stashed" }
-        return stash != 0 ? "\(unit.format(ml: stash)) stashed" : "Amount and side"
+        return stash != 0 ? "\(unit.format(ml: stash)) stashed" : nil
     }
 
     private func feedDetail(_ summary: DaySummary) -> String {
@@ -717,19 +747,6 @@ private struct TodayContent: View {
         if summary.bottleML > 0 { parts.append(unit.format(ml: summary.bottleML)) }
         if summary.nursingCount > 0 { parts.append("\(summary.nursingCount) nursed") }
         return parts.isEmpty ? "nothing yet" : parts.joined(separator: " · ")
-    }
-
-    /// The one-line recap beside a day header in the timeline.
-    private func dayLine(_ summary: DaySummary) -> String {
-        var parts: [String] = []
-        if summary.feeds > 0 {
-            parts.append(Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
-        }
-        if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
-        if summary.diapers > 0 { parts.append(Format.count(summary.diapers, "diaper")) }
-        if summary.sleepSeconds > 0 { parts.append("\(Format.duration(summary.sleepSeconds)) sleep") }
-        if summary.pumpedML > 0 { parts.append("\(unit.format(ml: summary.pumpedML)) pumped") }
-        return parts.joined(separator: " · ")
     }
 
     /// "On the left" while one side is running; the split once she's switched.
@@ -917,7 +934,7 @@ struct StatTile: View {
 
 struct QuickButtonLabel: View {
     let title: String
-    let subtitle: String
+    let subtitle: String?
     let symbol: String
     let color: Color
     /// Grows with the text, but not so far that the words beside it lose their room.
@@ -939,11 +956,13 @@ struct QuickButtonLabel: View {
                 Text(title)
                     .font(.mina(.headline))
                     .foregroundStyle(MinaTheme.text)
-                Text(subtitle)
-                    .font(.mina(.caption))
-                    .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .minimumScaleFactor(0.9)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.mina(.caption))
+                        .foregroundStyle(MinaTheme.textMuted)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .minimumScaleFactor(0.9)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -959,7 +978,7 @@ struct QuickButtonLabel: View {
 
 struct QuickButton: View {
     let title: String
-    let subtitle: String
+    let subtitle: String?
     let symbol: String
     let color: Color
     let action: () -> Void

@@ -33,7 +33,7 @@ struct CareScheduleView: View {
                     Button {
                         // A second tap opens the entry rather than deleting it and whatever was noted on it.
                         if let ticked { editing = ticked.entry; return }
-                        do { try Logbook.shared.tickCareItem(kind: item.kind, label: item.title, for: baby, in: context) } catch { self.error = error.localizedDescription }
+                        do { try Logbook.shared.tickCareItem(kind: item.kind, label: item.title, for: baby, in: context) } catch { self.error = SaveTrouble.words(for: error) }
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: done ? "checkmark.circle.fill" : "circle")

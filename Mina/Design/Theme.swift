@@ -48,6 +48,12 @@ enum TextShade {
     static let warning = Shade(light: 0x865800, dark: 0xE3A23C)
     static let danger = Shade(light: 0xB5302C, dark: 0xE5716D)
 
+    /// Her sleep in Trends: a full day, today so far, and the line for the longest stretch,
+    /// which runs over the bars. Each is 3:1 or better on what is behind it.
+    static let sleepBar = Shade(light: 0x5B70D4, dark: 0x7C8FE0)
+    static let sleepBarToday = Shade(light: 0x7C8FE0, dark: 0x5C6BB0)
+    static let sleepLine = Shade(light: 0x1D2866, dark: 0xFFFFFF)
+
     static let canvas = Shade(light: 0xFFF7F1, dark: 0x171413)
     static let card = Shade(light: 0xFFFFFF, dark: 0x231F1D)
     static let cardTint = Shade(light: 0xFDEDE3, dark: 0x2E2724)

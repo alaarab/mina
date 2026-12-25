@@ -58,11 +58,12 @@ final class TodayVisit: ObservableObject {
     }
 
     /// The one of these that Today asks now, the most pressing first. Once a visit
-    /// has had its question there is no other, whatever the answer was.
-    func question(among due: [Question]) -> Question? {
+    /// has had its question there is no other, whatever the answer was. `begun` is one
+    /// that has something typed in it already, and comes before the rest.
+    func question(among due: [Question], begun: Question? = nil) -> Question? {
         guard hasRoom else { return nil }
         // Not published: it is settled while Today is drawn, from what it draws.
-        if asked == nil, !hasLogsToMerge { asked = due.first }
+        if asked == nil, !hasLogsToMerge { asked = due.first { $0 == begun } ?? due.first }
         return asked.flatMap { due.contains($0) ? $0 : nil }
     }
 
