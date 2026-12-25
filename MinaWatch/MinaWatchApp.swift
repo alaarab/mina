@@ -9,7 +9,7 @@ struct MinaWatchApp: App {
     @StateObject private var model = WatchModel()
 
     var body: some Scene {
-        WindowGroup { WatchHome().environmentObject(model) }
+        WindowGroup { WatchHome().environmentObject(model).asPosed() }
     }
 }
 
@@ -49,6 +49,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     override init() {
         super.init()
+        #if DEBUG
+        if let state = Pose.state {
+            pose(state)
+            return
+        }
+        #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
@@ -291,3 +297,63 @@ private struct WatchHome: View {
         }
     }
 }
+
+// MARK: - Pictures
+
+private extension View {
+    /// See `Pose`.
+    func asPosed() -> some View {
+        #if DEBUG
+        return Group {
+            if Pose.has("-dimmed") {
+                environment(\.redactionReasons, .privacy).environment(\.isLuminanceReduced, true)
+            } else if Pose.has("-largest") {
+                dynamicTypeSize(.accessibility3)
+            } else {
+                self
+            }
+        }
+        #else
+        return self
+        #endif
+    }
+}
+
+#if DEBUG
+/// Launch arguments of the Debug build, for scripts/watch-pictures.py: `-state asleep`
+/// shows what the watch shows then, without a phone; with `-dimmed` as on a lowered
+/// wrist, with `-largest` in the largest text.
+private enum Pose {
+    static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+
+    static var state: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-state").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }
+}
+
+private extension WatchModel {
+    /// Out of the same words from the phone as ever, `Logbook.watchStatus`.
+    func pose(_ state: String) {
+        let now = Date.now.timeIntervalSince1970
+        var status: [String: Any] = ["babyID": UUID().uuidString, "babyName": "Mina", "lastFeedTitle": "Bottle · 4.25 oz", "lastFeed": now - 80 * 60, "bottleTitle": "4.25 oz", "asOf": now]
+        switch state {
+        case "asleep": status["sleepingSince"] = now - 45 * 60
+        case "nursing": (status["lastFeedTitle"], status["lastFeed"]) = ("Nursing · right", now - 14 * 60)
+        case "nothing": (status["lastFeedTitle"], status["lastFeed"]) = ("No feeds yet", nil)
+        case "two": status.merge(["babyName": "Alexandra-Rose", "lastFeedTitle": "Nursed · right · 1h 14m", "bottleTitle": "180 ml", "sleepingSince": now - 3 * 3600]) { $1 }
+        case "old": status.merge(["lastFeed": now - 27 * 3600, "asOf": now - 26 * 3600]) { $1 }
+        case "viewonly": status.merge(["viewOnly": true, "notSaved": true]) { $1 }
+        case "setup": status = [:]
+        default: break
+        }
+        apply(status)
+        switch state {
+        case "sending": working = true
+        case "queued": (waiting, message) = (true, queuedMessage)
+        case "failed": message = "A tap wasn't saved. Look in Mina on your iPhone."
+        default: break
+        }
+    }
+}
+#endif

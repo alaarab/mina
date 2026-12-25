@@ -3,6 +3,7 @@
 Today and the rows of a log from asking the store on every redraw, every goal on all of her
 weights, and every text that says where something is in Mina right."""
 import ast
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -69,6 +70,30 @@ assert watched("20", "print('a'); raise SystemExit(65)") == (65, ["a"]), "a test
 assert watched("3", "import time\nfor _ in range(8): print('a'); time.sleep(0.5)") == (0, ["a"]), "slow, and says so"
 assert watched("3", "import time; print('a'); time.sleep(50)") == (75, ["a"]), "silent"
 print("Watched output: stops what has gone silent, and nothing else")
+
+# The pictures of the watch: of the smallest, and never a run that waits or fails for them.
+with tempfile.TemporaryDirectory(prefix="mina-watch-") as directory:
+    root = Path(directory)
+    (root / "xcrun").write_text(f"""#!{sys.executable}
+import json, os, sys, time
+simctl, command, *rest = sys.argv[1:]
+if command == "list":
+    watch = lambda name: {{"name": f"Apple Watch {{name}}", "udid": name, "isAvailable": True}}
+    print(json.dumps({{"devices": {{"x.iOS-26-5": [watch("no")], "x.watchOS-9-4": [watch("(40mm)")], "x.watchOS-26-5": [watch("(46mm)"), watch("(42mm)")]}}}}))
+elif command == "bootstatus" and (os.environ["WATCH"] == "never" or rest[0] != "(42mm)"): time.sleep(60)
+elif command == "launch" and os.environ["WATCH"] == "broken": sys.exit(4)
+elif command == "io": open(rest[-1], "w").close()
+""")
+    (root / "xcrun").chmod(0o755)
+    def pictures(how, seconds):
+        environment = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", WATCH=how)
+        run = subprocess.run([sys.executable, str(repo / "scripts/watch-pictures.py"), "Watch.app", str(root / how), seconds], env=environment, capture_output=True, text=True, timeout=30)
+        return run.returncode, len(list((root / how).iterdir()))
+    status, taken = pictures("works", "9")
+    assert status == 0 and 0 < taken < 14, "those there was time for"
+    assert pictures("never", "1") == (0, 0), "a simulator that doesn't start"
+    assert pictures("broken", "9") == (0, 0), "an app that doesn't start"
+print("Watch pictures: as many as there is time for, and no more waiting than that")
 
 # A question to the log reads every entry a child has, so what Today draws goes
 # through TodayFacts, which keeps the answers. Only what a tap does, and a sheet
