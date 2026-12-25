@@ -153,7 +153,7 @@ struct EmergencyCalls: View {
                     }
                 }
                 if let poison = numbers.poison { line(poison, .headline, .semibold).padding(.bottom, 8) }
-                Text(numbers.note)
+                Text(numbers.note(onPad: UIDevice.current.userInterfaceIdiom == .pad))
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

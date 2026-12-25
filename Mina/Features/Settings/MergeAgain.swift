@@ -9,10 +9,10 @@ extension MergeOffer {
 
     /// Two logs that still look like one baby: those of the baby on screen, or
     /// else the first there are. Nil once they are merged or renamed.
-    static func again(in babies: [Baby], shown: Baby, isShared: (Baby) -> Bool) -> MergeOffer? {
+    static func again(in babies: [Baby], shown: Baby, isShared: (Baby) -> Bool, isViewOnly: (Baby) -> Bool = { _ in false }) -> MergeOffer? {
         let name = shown.displayName.lowercased()
-        return find(in: babies, isShared: isShared) { $0.displayName.lowercased() != name }
-            ?? find(in: babies, isShared: isShared) { _ in false }
+        return find(in: babies, isShared: isShared, isViewOnly: isViewOnly) { $0.displayName.lowercased() != name }
+            ?? find(in: babies, isShared: isShared, isViewOnly: isViewOnly) { _ in false }
     }
 
     /// When each parent shared a log with the other, both phones have one of

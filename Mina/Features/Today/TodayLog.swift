@@ -55,6 +55,9 @@ enum TodayLog {
         return "Last \(!eats ? "" : last.kind == .solid ? "meal " : "feed ")logged \(Format.spokenAgo(from: at, to: now))"
     }
 
+    /// Under "Feed alarm went off". Whoever can only view the log has no way to answer.
+    static func afterTheAlarm(canLog: Bool) -> String { canLog ? "Did she eat?" : "No feed has been logged since." }
+
     /// What the first line of Today is about: her last feed, and from her first birthday the
     /// last meal, too. After lunch it still said "Fed 7h ago", of a bottle at breakfast.
     static func lastMeal(among entries: [LogEntry], lastFeed: LogEntry?, isToddler: Bool) -> LogEntry? {

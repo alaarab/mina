@@ -34,6 +34,10 @@ struct DevelopmentView: View {
                 agePicker
                 ideas
                 milestones
+                NavigationLink { MomentsView(baby: baby) } label: {
+                    GuideLinkCard(title: "Moments", detail: "What she has done and her photos, with how old she was", symbol: "photo.fill", color: MinaTheme.warning)
+                }
+                .buttonStyle(.plain)
                 Text("What the research says").font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text)
                     .padding(.horizontal, 4)
                     .accessibilityAddTraits(.isHeader)

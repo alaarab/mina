@@ -48,4 +48,32 @@ final class ViewOnlyInviteTests: XCTestCase {
         let words = try XCTUnwrap(LogbookError.viewOnly.errorDescription)
         XCTAssertTrue(words.hasSuffix("open Settings → Sharing on their phone and let you make changes."), words)
     }
+
+    /// Mina offered to move somebody's own log into one it could change nothing in.
+    func testALogIsNotMergedIntoOneThatCanOnlyBeViewed() throws {
+        let persistence = PersistenceController(inMemory: true), context = persistence.container.viewContext
+        func baby(_ name: String) throws -> Baby {
+            try Logbook(persistence: persistence).createBaby(name: name, birthDate: Date(timeIntervalSince1970: 1_780_000_000), in: context)
+        }
+        for name in ["Mina", "Baby"] {
+            let shared = try baby("Mina"), own = try baby(name), both = [shared, own]
+            func offers(viewOnly: Bool) -> [MergeOffer?] {
+                let isShared: (Baby) -> Bool = { $0 == shared }, isViewOnly: (Baby) -> Bool = { viewOnly && $0 == shared }
+                return [MergeOffer.find(in: both, isShared: isShared, isViewOnly: isViewOnly, skipping: { _ in false }),
+                        MergeOffer.again(in: both, shown: shared, isShared: isShared, isViewOnly: isViewOnly)]
+            }
+            XCTAssertEqual(offers(viewOnly: false).map { $0?.local }, [own, own])
+            XCTAssertEqual(offers(viewOnly: true).map { $0?.local }, [nil, nil])
+        }
+    }
+
+    /// Nothing asks for what this person has no button for.
+    func testNothingAsksThemToLog() {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        func today(canLog: Bool) -> String { MonthGrid.emptyDay(Calendar.current.startOfDay(for: now), sleepSeconds: 0, canLog: canLog, now: now) }
+        XCTAssertEqual(today(canLog: true), "Nothing logged yet today. Her first feed goes in from the Today tab.")
+        XCTAssertEqual(today(canLog: false), "Nothing logged yet today.")
+        XCTAssertEqual(TodayLog.afterTheAlarm(canLog: true), "Did she eat?")
+        XCTAssertEqual(TodayLog.afterTheAlarm(canLog: false), "No feed has been logged since.")
+    }
 }
