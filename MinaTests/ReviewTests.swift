@@ -3,6 +3,23 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testEditingANotePreservesRemoteWakeAndRejectsConflictingNotes() throws {
+        let sleep = try book.add(EntryDraft(kind: .sleep), to: baby, in: context)
+        let original = EntryDraft(entry: sleep)
+        var edit = original
+        edit.note = "Quiet"
+        let wake = original.startedAt.addingTimeInterval(600)
+        try book.endSleep(for: baby, at: wake, in: context)
+        try book.applyEdits(edit, original: original, to: sleep)
+        XCTAssertEqual(sleep.endedAt, wake)
+        XCTAssertEqual(sleep.note, "Quiet")
+        sleep.note = "Changed"
+        edit.startedAt = original.startedAt.addingTimeInterval(60)
+        XCTAssertThrowsError(try book.applyEdits(edit, original: original, to: sleep))
+        XCTAssertEqual(sleep.note, "Changed")
+        XCTAssertEqual(sleep.startedAt, original.startedAt)
+    }
+
     func testMergeIncludesUndatedEntriesAndAbortsWithoutDeletingOnFailure() throws {
         let target = try book.createBaby(name: "Test", birthDate: .now, in: context)
         let entry = try book.add(EntryDraft(kind: .note), to: baby, in: context)

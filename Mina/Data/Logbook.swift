@@ -211,6 +211,44 @@ final class Logbook: @unchecked Sendable {
         }
     }
 
+    struct EditConflict: LocalizedError {
+        var errorDescription: String? { "This entry changed. Reopen it to review the latest version." }
+    }
+
+    /// Validate the whole edit before touching the managed object. A remote
+    /// change only conflicts if both caregivers edited the same field.
+    func applyEdits(_ draft: EntryDraft, original: EntryDraft, to entry: LogEntry) throws {
+        guard entry.managedObjectContext != nil, !entry.isDeleted, entry.kind == original.kind else {
+            throw EditConflict()
+        }
+        let current = EntryDraft(entry: entry)
+        var changes: [() -> Void] = []
+        func change<T: Equatable>(_ field: KeyPath<EntryDraft, T>, _ write: @escaping (T) -> Void) throws {
+            let value = draft[keyPath: field]
+            guard value != original[keyPath: field], value != current[keyPath: field] else { return }
+            guard current[keyPath: field] == original[keyPath: field] else { throw EditConflict() }
+            changes.append { write(value) }
+        }
+        let start = draft.startedAt == original.startedAt ? current.startedAt : draft.startedAt
+        let end = draft.endedAt == original.endedAt ? current.endedAt : draft.endedAt
+        if let end, end < start { throw EditConflict() }
+        try change(\.startedAt) { entry.startedAt = $0 }
+        try change(\.endedAt) { entry.endedAt = $0 }
+        try change(\.amountML) { entry.amountML = $0 }
+        try change(\.side) { entry.side = $0 }
+        try change(\.diaper) { entry.diaper = $0 }
+        try change(\.note) {
+            let text = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            entry.note = text.isEmpty ? nil : text
+        }
+        try change(\.label) {
+            let text = $0.trimmingCharacters(in: .whitespaces)
+            entry.label = text.isEmpty ? nil : text
+        }
+        try change(\.photo) { entry.photo = $0?.full; entry.photoThumb = $0?.thumb }
+        for write in changes { write() }
+    }
+
     func delete(_ entry: LogEntry, in context: NSManagedObjectContext) throws {
         let baby = entry.baby
         let kind = entry.kind

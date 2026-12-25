@@ -359,6 +359,7 @@ struct EntryEditor: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @StoredVolumeUnit private var unit
+    @State private var original: EntryDraft
     @State private var draft: EntryDraft
     @State private var amountDisplay: Double
     @State private var minutes: Int
@@ -376,6 +377,7 @@ struct EntryEditor: View {
     init(entry: LogEntry) {
         _entry = ObservedObject(wrappedValue: entry)
         let draft = EntryDraft(entry: entry)
+        _original = State(initialValue: draft)
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
         let seconds = (draft.endedAt ?? draft.startedAt).timeIntervalSince(draft.startedAt)
@@ -526,17 +528,31 @@ struct EntryEditor: View {
     private func save() {
         var final = draft
         switch draft.kind {
-        case .bottle, .pumping: final.amountML = unit.milliliters(fromDisplay: amountDisplay)
-        case .stash: final.amountML = unit.milliliters(fromDisplay: amountDisplay) * (stashAdding ? 1 : -1)
-        case .solid: final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
-        case .nursing, .tummyTime: final.endedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60)
+        case .bottle, .pumping, .stash:
+            if amountDisplay != unit.display(ml: abs(original.amountML)) || stashAdding != (original.amountML >= 0) {
+                final.amountML = unit.milliliters(fromDisplay: amountDisplay) * (stashAdding ? 1 : -1)
+            }
+        case .solid:
+            let solid = SolidMetadata.decode(original.label)
+            if solid.food != solidFood || Set(solid.allergens) != solidAllergens {
+                final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
+            }
+        case .nursing, .tummyTime:
+            let duration = (original.endedAt ?? original.startedAt).timeIntervalSince(original.startedAt)
+            if minutes != max(1, Int((duration / 60).rounded())) {
+                final.endedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60)
+            } else if original.endedAt != nil {
+                final.endedAt = draft.startedAt.addingTimeInterval(duration)
+            }
         case .sleep: final.endedAt = ongoing ? nil : max(endedAt, draft.startedAt)
         case .diaper, .note, .growth, .medicine, .bath, .temperature, .milestone, .vaccine, .checkup: break
         }
-        Logbook.shared.apply(final, to: entry)
         do {
+            try Logbook.shared.applyEdits(final, original: original, to: entry)
             try context.save()
-            Logbook.widgetsChanged()
+            if let baby = entry.baby {
+                Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
+            }
             saved &+= 1
             dismiss()
         } catch { self.error = error.localizedDescription }
