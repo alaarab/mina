@@ -11,6 +11,7 @@ enum TemperatureAdvice {
             if isOnEitherScale(typed, { $0 > ($1 ? 104 : 40) }) { return "A fever higher than 104°F (40°C): call her pediatrician now." }
             return stage.startMonth == nil ? Guidance.feverFromThreeMonths : "Call her pediatrician about a fever, and now if it's higher than 104°F (40°C)."
         }
+        if stage?.isUnderThreeMonths ?? true, isOnEitherScale(typed, { $0 >= ($1 ? 99 : 37.2) }) { return Guidance.armpitFeverUnderThreeMonths }
         // Below what `Emergencies.lowTemperature` says.
         if isOnEitherScale(typed, { $0 < ($1 ? 96.8 : 36) }), Emergencies.isFirstMonth(ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date) }) {
             let line = Emergencies.lowTemperature.text, step = Emergencies.Step.pediatrician.title

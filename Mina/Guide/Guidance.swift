@@ -129,7 +129,12 @@ enum Guidance {
 
     /// Said where a temperature or a medicine for a fever is typed as well.
     // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
-    static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
+    static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: \(callRightAway)"
+    private static let callRightAway = "call right away, day or night. Don't give her fever medicine before she's been seen."
+
+    /// Only where the number is typed. Mina doesn't ask how it was taken, so to alerts and colors this is no fever.
+    // "Your child has a true fever if": "Under the arm (armpit) temperature: 99° F (37.2° C) or higher"
+    static let armpitFeverUnderThreeMonths = "Under her arm, 99°F (37.2°C) or higher counts as a fever. Under 3 months old: \(callRightAway)"
 
     // "Contact Doctor Within 24 Hours": "Age 3-6 months old with fever"
     // "Call Doctor or Seek Care Now": "Fever higher than 104° F (40° C)"

@@ -81,6 +81,28 @@ final class FeverRuleTests: XCTestCase {
         }
     }
 
+    // MARK: Under the arm
+
+    /// 99.5 °F under a five-week-old's arm is a fever, and the sheet said nothing.
+    func testUnderThreeMonthsAReadingUnderHerArmIsAFeverFrom99() throws {
+        let line = "Under her arm, 99°F (37.2°C) or higher counts as a fever. Under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
+        for days in [0, 5, 35, 60, 88, nil] {
+            for reading in [99, 99.5, 100.3, 37.2, 37.5, 37.9] { XCTAssertEqual(advice(reading, days: days), line, "\(reading), \(days ?? -1) days") }
+            for reading in [98.9, 98.6, 97, 37.1, 37, 36.5] { XCTAssertNil(advice(reading, days: days), "\(reading), \(days ?? -1) days") }
+            for reading in [100.4, 38] { XCTAssertEqual(advice(reading, days: days), Guidance.feverUnderThreeMonths, "however it was taken") }
+        }
+        // What to do is the Guide's own.
+        XCTAssertTrue(Guidance.feverUnderThreeMonths.hasSuffix(try XCTUnwrap(line.range(of: "all right away").map { String(line[$0.lowerBound...]) })))
+        for days in [95, 200, 900] { for reading in [99, 100.3, 37.2, 37.9] { XCTAssertNil(advice(reading, days: days)) } }
+    }
+
+    /// Nobody is asked how it was taken, so nothing else may call it a fever.
+    func testItIsStillNoFeverAnywhereElse() {
+        for reading in [99.5, 100.3, 37.5, 37.9] { XCTAssertFalse(EntryInput.isFever(typed: reading)) }
+        let entry = looseEntry(.temperature, at: now) { $0.temperatureC = 37.5 }
+        XCTAssertFalse(PartnerAlerts.mustBeTold(entry))
+    }
+
     // MARK: What Ask's model reads
 
     func testTheModelReadsTheRuleForHerAge() throws {
