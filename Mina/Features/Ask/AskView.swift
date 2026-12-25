@@ -382,7 +382,8 @@ struct AskView: View {
             #if canImport(FoundationModels)
             if #available(iOS 26.0, *) {
                 do {
-                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty)
+                    // The model has the rectal limit only, and could call 99.5 under her arm no fever.
+                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths))
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
