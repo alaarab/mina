@@ -34,7 +34,7 @@ enum AskSafety {
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
-        let asked = AskWords.aboutHer(question)
+        let asked = AskToddler.withoutTheOrdinary(AskWords.aboutHer(question), stage: stage)
         let matched = topics.filter { matches($0.asked, in: asked) }
         let lines = firstTwoWeeks(question, asked, stage).map(region.text) + region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
         guard stage?.isUnderThreeMonths ?? true, isFeverUnderHerArm(asked) else { return lines }
