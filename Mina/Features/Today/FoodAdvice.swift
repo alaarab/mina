@@ -1,7 +1,7 @@
 import Foundation
 
-/// What the Guide says to keep from her (`Guidance.notYet`), where a food is typed:
-/// honey can kill a baby, and Mina took it down
+/// What the Guide says to keep from her (`Guidance.notYet`), where a food is typed
+/// and where Ask is asked about one: honey can kill a baby, and Mina took it down
 /// without a word.
 ///
 /// Only what the AAP's pages name, by their own words for it. There is no list of
@@ -41,6 +41,25 @@ enum FoodAdvice {
         months(birthDate, on: date) < 12 && AskPatterns.matches(honey, in: withoutNames(names, in: plain(name))) ? Notice(text: Guidance.honey, ifSheHad: Guidance.afterHoney) : nil
     }
 
+    /// The Guide's lines for a question, in its order. Too many is fine: the cost is
+    /// a true sentence nobody needed.
+    static func lines(for question: String, names: [String] = [], birthDate: Date?, on date: Date = .now) -> [String] {
+        let asked = withoutNames(names, in: AskWords.aboutHer(plain(question))), age = months(birthDate, on: date)
+        let everything = AskPatterns.matches(whatNot, in: asked)
+        var lines: [String] = []
+        if age < 12 {
+            if everything || AskPatterns.matches(honey, in: asked) { lines += [Guidance.honey, Guidance.afterHoney] }
+            if everything || AskPatterns.matches(otherMilk, in: asked) { lines.append(Guidance.cowsMilk) }
+            if everything || AskPatterns.matches(juice, in: asked) { lines.append(Guidance.juice) }
+            if everything || AskPatterns.matches(drinksWater, in: asked) { lines.append(Guidance.water) }
+        }
+        if age < 48, everything || chokingRisks.contains(where: { AskPatterns.matches($0.pattern, in: asked) }) { lines.append(Guidance.chokingFoods) }
+        return lines
+    }
+
+    /// Every pattern below, to have them ready before the first question.
+    static var patterns: [String] { [honey, otherMilk, juice, drinksWater, whatNot] + chokingRisks.map(\.pattern) }
+
     // MARK: Words
 
     /// Not when it says there is none.
@@ -55,6 +74,11 @@ enum FoodAdvice {
 
     /// Nor what comes with a lemon or a tin.
     private static let juice = some + #"(?<!\b(lemon|lime|own|its|their|in|with) )juice\b"#
+
+    private static let drinksWater = #"^(?!.*\b(formula|powder|scoops?|baths?|bathing|pool|swim\w*|broke)\b).*(\b(give|giving|gave|given|have|has|having|had|drink\w*|drank|offer\w*|need\w*|start\w*|introduc\w*|sips?( of)?|allowed) ([\w']+ ){0,4}water\b(?! (birth|table|play|wings|park|slide|beads?|wipes?))|\bwater ((can|could|should|may|does|do|is) )?([\w']+ ){0,3}(have|drink|need|give|ok|okay|safe|allowed|bad|dangerous)\b)"#
+
+    /// "What can't she eat", "foods to avoid", "choking hazards".
+    private static let whatNot = #"^(?!.*\b(medicines?|meds|tylenol|motrin|advil|ibuprofen|vitamins?|drops|shots?|vaccin\w*|baths?|if|did|today|yesterday|tonight)\b).*(\b(what|which|any)\b.{0,20}\b(can't|cannot|shouldn't|should not|can not|not|never|avoid|unsafe|dangerous|off[- ]limits)\b.{0,20}\b(eat|have|give|foods?|drink)\b|\bfoods? (to|she should|i should|we should) avoid\b|\b(what|which)\b.{0,20}\bfoods?\b.{0,20}\b(avoid|not|dangerous|unsafe|chok\w*)\b|\bchok\w* (hazards?|risks?)\b)"#
 
     /// "a bit of", "4 oz", "her first": what can stand in front of a drink that is all she had.
     private static let helping = #"((an?|the|some|her|first|little|small|tiny|few|half|full|\d+([.,/]\d+)?|oz|ounces?|ml|mls|sips?|cups?|sippy|bottles?|glass|bit|taste|drinks?|spoons?|spoonfuls?|teaspoons?|tsps?|tbsps?|tablespoons?|drops?|of) )*"#

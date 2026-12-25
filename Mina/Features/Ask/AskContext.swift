@@ -65,7 +65,7 @@ enum AskContext {
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
-        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
+        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region, foods: development == nil) }
         lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         let weight = weight(log, birthDate: birthDate, now: now)
@@ -120,11 +120,14 @@ enum AskContext {
     /// The Guide's lines on whom to call are above the answer, so it must not talk her parent out of it.
     static let emergencyRules = "The parent may be describing an emergency, and the app already shows whom to call above your answer. Never say that she is fine, that it can wait or how to treat her. Answer only what they ask about the log, in a sentence or two."
 
+    /// So are its lines on a food she was asked about.
+    static let foodRules = "The app already shows above your answer what the Guide keeps from her at this age, of the foods and drinks asked about. Never say that she can have any of them yet, or that some won't hurt."
+
     /// The whole of what the model is given with a question.
-    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false) -> String {
-        // One turn fewer makes room for the rules.
-        let history = history(Array(turns.suffix(emergency ? 2 : 3)))
-        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + "\n\nDATA:\n" + data
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false, food: Bool = false) -> String {
+        // One turn fewer makes room for the rules, of either kind.
+        let history = history(Array(turns.suffix(3 - (emergency ? 1 : 0) - (food ? 1 : 0))))
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + (food ? "\n" + foodRules : "") + "\n\nDATA:\n" + data
             // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
             + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }
@@ -139,16 +142,26 @@ enum AskContext {
 
     // MARK: Sections
 
-    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit, region: HelpRegion) -> [String] {
+    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit, region: HelpRegion, foods: Bool) -> [String] {
         // Today's number, as Today and the goals have it: in the first week it climbs daily.
         let wet = stage.wetDiapers(ageDays: ageDays).map { "\($0)+ wet" } ?? stage.expectation.wetText()
-        return [
+        var lines = [
             "Stage: \(stage.title). Milk feeds: \(stage.expectation.feedsText()); bottle amount: \(stage.expectation.perFeedText(unit: unit)); wet diapers: \(wet); sleep: \(stage.expectation.sleepText()).",
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
-            "When to get help: " + help(stage, in: region),
         ]
+        if foods { lines += notYet(stage) }
+        lines.append("When to get help: " + help(stage, in: region))
+        return lines
+    }
+
+    /// `Guidance.notYet` in fewer characters, or "what can I give her for breakfast?" is answered with honey.
+    static func notYet(_ stage: GuideStage) -> [String] {
+        let lines = Guidance.notYet(stage)
+        guard lines.contains(Guidance.chokingFoods) else { return [] }
+        let toFirstBirthday = lines.contains(Guidance.honey) ? "honey, juice or cow's milk to drink before 12 months; " : ""
+        return ["Not yet: \(toFirstBirthday)whole grapes, hot dogs, nuts, seeds, popcorn, hard or sticky candy or raw vegetables before 4 years."]
     }
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
