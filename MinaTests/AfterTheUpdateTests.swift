@@ -70,7 +70,7 @@ final class AfterTheUpdateTests: XCTestCase {
         open(visit)
         XCTAssertEqual(visit.question(among: [.name]), .name)
         open(visit, calm: true)
-        XCTAssertNil(visit.question(among: [.name, .lockScreenTimer]), "the card of the evening is gone at 3 AM")
+        XCTAssertNil(visit.question(among: [.name, .lockScreenTimer(.nursing)]), "the card of the evening is gone at 3 AM")
         XCTAssertFalse(visit.asksToMerge())
         visit.asksNothing()
         XCTAssertFalse(visit.hasRoom, "Mina is active again, in the same visit")
@@ -104,11 +104,12 @@ final class AfterTheUpdateTests: XCTestCase {
     func testAnAnswerDoesNotBringTheNextQuestion() async throws {
         let visit = TodayVisit()
         open(visit)
-        XCTAssertEqual(visit.question(among: [.lockScreenTimer, .name]), .name)
-        XCTAssertNil(visit.question(among: [.lockScreenTimer]), "answered")
-        XCTAssertNil(visit.question(among: [.lockScreenTimer, .alarm]))
+        XCTAssertEqual(visit.question(among: [.name, .lockScreenTimer(.nursing)]), .name)
+        XCTAssertNil(visit.question(among: [.lockScreenTimer(.nursing)]), "answered")
+        XCTAssertNil(visit.question(among: [.alarm, .lockScreenTimer(.nursing)]))
         open(visit)
-        XCTAssertEqual(visit.question(among: [.lockScreenTimer]), .lockScreenTimer)
+        XCTAssertEqual(visit.question(among: [.lockScreenTimer(.nursing)]), .lockScreenTimer(.nursing))
+        XCTAssertNil(visit.question(among: [.lockScreenTimer(.sleep)]), "she fell asleep after it")
     }
 
     /// A name can be half typed when her partner's log brings a sleep of 15 hours.
@@ -116,19 +117,19 @@ final class AfterTheUpdateTests: XCTestCase {
         let visit = TodayVisit()
         open(visit)
         XCTAssertEqual(visit.question(among: [.name]), .name)
-        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .name)
+        XCTAssertEqual(visit.question(among: [.longSleep("15 hours"), .name]), .name)
         XCTAssertFalse(visit.asksToMerge())
         visit.ended()
-        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .name, "a look at a message in between")
+        XCTAssertEqual(visit.question(among: [.longSleep("15 hours"), .name]), .name, "a look at a message in between")
         open(visit)
-        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .longSleep)
+        XCTAssertEqual(visit.question(among: [.longSleep("15 hours"), .name]), .longSleep("15 hours"))
     }
 
     func testAQuestionThatComesDueLaterInTheVisitMayStillBeItsOne() async throws {
         let visit = TodayVisit()
         open(visit)
         XCTAssertNil(visit.question(among: []))
-        XCTAssertEqual(visit.question(among: [.lockScreenTimer]), .lockScreenTimer, "she started to nurse")
+        XCTAssertEqual(visit.question(among: [.lockScreenTimer(.nursing)]), .lockScreenTimer(.nursing), "she started to nurse")
     }
 
     // MARK: Two logs
@@ -154,6 +155,7 @@ final class AfterTheUpdateTests: XCTestCase {
         XCTAssertEqual(visit.question(among: [.name]), .name)
         visit.hasLogsToMerge = true
         XCTAssertFalse(visit.asksToMerge())
+        XCTAssertEqual(visit.question(among: [.name]), .name, "iCloud found the other log while the name was typed")
         open(visit)
         XCTAssertNil(visit.question(among: [.name]), "the card made way")
         XCTAssertTrue(visit.asksToMerge())

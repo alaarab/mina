@@ -8,18 +8,18 @@ import SwiftUI
 final class TodayVisit: ObservableObject {
     static let shared = TodayVisit()
 
-    /// What Mina asks by itself and that can wait, the most pressing first.
-    /// Neither a warning about tonight nor "Did she eat?" is among them.
-    enum Question: Int, Comparable {
+    /// What Mina asks by itself and that can wait. A warning about tonight, "Did
+    /// she eat?" and "One dose or two?" are not among them. With what it is
+    /// about, so that the next one of a kind counts as another question.
+    enum Question: Equatable {
         /// Two logs of one child, so each parent misses half of it.
         case merge
         /// A sleep so long that the day's total is probably wrong.
-        case longSleep
+        case longSleep(String?)
+        case loggedTwice(String)
         case name
         case alarm
-        case lockScreenTimer
-
-        static func < (one: Question, other: Question) -> Bool { one.rawValue < other.rawValue }
+        case lockScreenTimer(EntryKind)
     }
 
     /// Whether anything may ask. Not before it is clear that the question about
@@ -57,12 +57,12 @@ final class TodayVisit: ObservableObject {
         if !hasAsked, !isCalm { hasRoom = true }
     }
 
-    /// The one of these that Today asks now. Once a visit has had its question
-    /// there is no other, whatever the answer was.
+    /// The one of these that Today asks now, the most pressing first. Once a visit
+    /// has had its question there is no other, whatever the answer was.
     func question(among due: [Question]) -> Question? {
-        guard hasRoom, !hasLogsToMerge else { return nil }
+        guard hasRoom else { return nil }
         // Not published: it is settled while Today is drawn, from what it draws.
-        if asked == nil { asked = due.min() }
+        if asked == nil, !hasLogsToMerge { asked = due.first }
         return asked.flatMap { due.contains($0) ? $0 : nil }
     }
 
