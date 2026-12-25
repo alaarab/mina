@@ -98,6 +98,12 @@ enum TodayLog {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
+    /// How many lines a row has for what was logged, and for the note under it. A milestone is
+    /// a memory and has all it needs: "By 2 months: reacts to loud soun…".
+    static func rowLines(_ kind: EntryKind, isLarge: Bool) -> (title: Int?, under: Int?) {
+        kind == .milestone ? (nil, nil) : isLarge ? (3, 2) : (2, 1)
+    }
+
     /// Beside the title of a day. Today's own numbers are in the tiles, all but what was pumped.
     static func recap(_ summary: DaySummary, isToday: Bool, unit: VolumeUnit) -> String {
         var parts: [String] = []
