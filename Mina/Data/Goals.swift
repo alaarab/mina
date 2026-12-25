@@ -229,8 +229,13 @@ enum Goals {
             // two thirds of the goal, on three days of the week before, is all of it.
             // The share is ours; three days is what the digest asks for a daily number.
             let isLogged = v > 0 && (v >= target || sleepBefore.map { $0.filter { $0 / 3600 >= target * 2 / 3 }.count >= 3 } ?? true)
-            let s: Goal.Status = isLogged ? status(v, target) : .onTrack
-            let detail = isLogged ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))"
+            var s: Goal.Status = isLogged ? status(v, target) : .onTrack
+            // "Too sleepy to wake for feeds" is worth a call in the Guide's first days, and a sleepy baby who eats too little has slept enough
+            // hours before anyone. So until two weeks that is never "done": one feed behind the Guide's count by now, or four hours without.
+            let feedsBehind = guide[.feeds].map { Double(summary.feeds) + 1 < $0 * fraction } ?? false, isOverdue = lastFeed.map { now.timeIntervalSince($0) >= wakeAfterHours * 3600 } ?? false
+            let feedsFirst = s == .done && (ageDays ?? 14) < 14 && (feedsBehind || isOverdue)
+            if feedsFirst { s = .behind }
+            let detail = feedsFirst ? "\(Format.duration(summary.sleepSeconds)) · feeds come first: wake her for them" : isLogged ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))"
                 : "\(v > 0 ? "\(Format.duration(summary.sleepSeconds)) logged" : "none logged yet") · \(VolumeUnit.trim(target))h goal"
             goals.append(Goal(kind: .sleep, title: "Sleep", value: v, target: target, unit: "h", status: s, detail: detail))
         }
