@@ -108,6 +108,7 @@ final class OneHandUITests: XCTestCase {
     private func typeAFever(in app: XCUIApplication) -> XCUIElement {
         let save = app.buttons["Save temperature"], field = app.textFields["Reading in degrees Fahrenheit"]
         open("Temperature", in: app) { field.exists }
+        XCTAssertFalse(save.isEnabled, "nothing measured yet")
         wait("Save is at the bottom from the start") { save.isHittable && save.frame.minY > app.frame.height * 0.7 }
         tap(field, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
         replace(field, with: "100.6")

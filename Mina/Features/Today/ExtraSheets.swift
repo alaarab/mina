@@ -17,11 +17,13 @@ struct ExtraSheet: View {
     /// Nil until a time is picked.
     @State private var chosen: Date?
     @State private var note = ""
-    @State private var amount: Double
+    // Empty, both of them. With 3 oz and 98.6 °F filled in, Save alone put a number in the
+    // log that nobody had measured, and a normal temperature is what a doctor goes by.
+    @State private var amount = 0.0
+    @State private var temperature = 0.0
     @State private var side: NursingSide = .both
     @State private var minutes = 5
     @State private var growth: GrowthInput
-    @State private var temperature: Double
     @State private var medicine = ""
     /// What she was given lately, to pick from.
     @State private var given: [MedicineName.Given] = []
@@ -47,9 +49,7 @@ struct ExtraSheet: View {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        _amount = State(initialValue: unit == .ounces ? 3 : 90)
         _growth = State(initialValue: GrowthInput(unit: Prefs.bodyUnit))
-        _temperature = State(initialValue: Prefs.bodyUnit.isImperial ? 98.6 : 37.0)
     }
 
     var body: some View {
@@ -138,7 +138,7 @@ struct ExtraSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { _ in
             DispatchQueue.main.async { lookUpMedicine() }
         }
-        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
+        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || amount > 0 || temperature > 0 || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
     }
 
     /// The baby on Today, chosen the way RootView chooses it.
@@ -426,7 +426,7 @@ struct MeasureRow: View {
             .font(.mina(.title3, weight: .semibold))
             .multilineTextAlignment(.trailing)
         Text(quantity.unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
-        Stepper(title, value: $value, in: quantity.steps(from: value), step: quantity.step).labelsHidden()
+        Stepper(title, value: Binding(get: { value }, set: { value = quantity.nudged(from: value, to: $0) }), in: quantity.steps(from: value), step: quantity.step).labelsHidden()
             .accessibilityValue(Spoken.amount(value, quantity))
     }
 }
