@@ -91,11 +91,12 @@ struct YourNameCard: View {
     @Environment(\.managedObjectContext) private var context
     @AppStorage(Prefs.nameKey, store: Prefs.defaults) private var saved = ""
     @AppStorage(YourName.askedKey, store: Prefs.defaults) private var asked = false
+    @ObservedObject private var visit = TodayVisit.shared
     @State private var name = ""
 
     var body: some View {
         // Whoever can only view the log puts a name on nothing.
-        if saved.isEmpty, !asked, PersistenceController.shared.isShared(baby), !PersistenceController.shared.isViewOnly(baby) {
+        if saved.isEmpty, !asked, visit.hasRoom, PersistenceController.shared.isShared(baby), !PersistenceController.shared.isViewOnly(baby) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 4) {
                     VStack(alignment: .leading, spacing: 2) {
