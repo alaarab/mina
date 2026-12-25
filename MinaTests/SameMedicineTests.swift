@@ -130,17 +130,17 @@ final class SameMedicineTests: XCTestCase {
         XCTAssertEqual(pairs().count, 4)
     }
 
-    /// A wrong yes deletes a dose she was given.
+    /// A wrong yes deletes a dose she was given. `LateDoseTests` has different amounts, and later in the hour.
     func testWhatMayNotBeTheSameDoseIsNotAskedAbout() throws {
-        for (day, (one, other)) in [("Tylenol", "Motrin"), ("Tylenol · 2.5 ml", "acetaminophen · 5 ml"), ("Tylenol Cold", "acetaminophen"), ("Tylenol", "Vitamin D"),
+        for (day, (one, other)) in [("Tylenol", "Motrin"), ("Tylenol Cold", "acetaminophen"), ("Tylenol", "Vitamin D"),
                                     ("", ""), ("2.5 ml", "2.5 ml"), ("Tylenol and Motrin", "Tylenol")].enumerated() {
             try log(one, minutes: Double(day) * 1440, by: "Dad")
             try log(other, minutes: Double(day) * 1440 + 2, by: "Mom")
         }
         XCTAssertEqual(pairs().map { [$0.first.label, $0.second.label] }, [])
         try log("Tylenol", minutes: 20_000, by: "Dad")
-        try log("acetaminophen", minutes: 20_010, by: "Mom")
-        XCTAssertEqual(pairs().count, 0, "ten minutes on")
+        try log("acetaminophen", minutes: 20_060, by: "Mom")
+        XCTAssertEqual(pairs().count, 0, "an hour on")
         try log("Tylenol", minutes: 30_000, by: "Dad")
         try log("Tylenol", minutes: 30_002, by: "Mom")
         try log("acetaminophen", minutes: 30_030, by: "Dad")

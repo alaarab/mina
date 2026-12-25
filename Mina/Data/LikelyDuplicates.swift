@@ -21,9 +21,10 @@ struct LikelyDuplicate {
     /// or a run of diapers, and there is no saying which two belong together.
     static let quiet: TimeInterval = 60 * 60
 
-    /// Medicine too. "Tylenol" and "acetaminophen" minutes apart are one dose
-    /// logged twice, or a dose from each parent, and the question is right in both
-    /// cases. The sheet says to keep both unless a parent is sure.
+    /// Medicine too, and anywhere within the hour, whatever the amounts. "Tylenol" and
+    /// "acetaminophen" are one dose logged twice, or a dose from each parent, and the
+    /// question is right in both cases: neither phone knew of the other's, so nothing else
+    /// tells them. The sheet says to keep both unless a parent is sure. A vitamin is like a bottle.
     /// Not what is often done twice on purpose (temperature, growth, pumping,
     /// stash, tummy time) or is in a parent's own words.
     static let kinds: Set<EntryKind> = [.bottle, .nursing, .diaper, .sleep, .bath, .medicine]
@@ -50,10 +51,22 @@ struct LikelyDuplicate {
 
     private static func start(_ entry: LogEntry) -> Date { entry.startedAt ?? .distantPast }
 
+    // MARK: One dose or two
+
+    /// In seconds.
+    var apart: TimeInterval { abs(Self.start(first).timeIntervalSince(Self.start(second))) }
+    var amountsDiffer: Bool { first.kind == .medicine && !Self.sayTheSameDose(first, second) }
+    /// More like two doses than the rest of what is found.
+    var mayBeTwoDoses: Bool { first.kind == .medicine && (amountsDiffer || apart > Self.closeness) }
+
+    // MARK: Rules
+
     private static func isSameEvent(_ one: LogEntry, _ other: LogEntry) -> Bool {
         guard let phone = one.deviceID, let otherPhone = other.deviceID, phone != otherPhone,
-              !isFromCamera(one), !isFromCamera(other),
-              start(other).timeIntervalSince(start(one)) <= closeness else { return false }
+              !isFromCamera(one), !isFromCamera(other) else { return false }
+        let apart = start(other).timeIntervalSince(start(one))
+        if areDoses(one, other) { return apart < quiet && Medicines.key(of: one.label ?? "") != nil }
+        guard apart <= closeness else { return false }
         if one.kind == .sleep || one.kind == .nursing {
             // Still running, or nobody has said otherwise: when it ends is not
             // known yet. Open but over is a nap a later one followed, or
@@ -64,21 +77,24 @@ struct LikelyDuplicate {
             let bothHaveLength = end > start(one) && otherEnd > start(other)
             if bothHaveLength, abs(end.timeIntervalSince(otherEnd)) > closeness { return false }
         }
-        if one.kind == .medicine {
-            guard Medicines.key(of: one.label ?? "") != nil, agree(MedicineName.dose(in: one.label ?? ""), MedicineName.dose(in: other.label ?? "")) else { return false }
-        }
+        if one.kind == .medicine, !sayTheSameDose(one, other) { return false }
         // 3 oz on one phone is 90 ml on the other, 1.5% more.
         let amounts = [one.amountML, other.amountML].filter { $0 > 0 }.sorted()
         if amounts.count == 2, amounts[1] > amounts[0] * 1.02 { return false }
         return agree(one.side, other.side) && agree(one.diaper, other.diaper) && agree(one.note, other.note)
     }
 
+    /// Of a medicine that isn't plainly a vitamin.
+    private static func areDoses(_ one: LogEntry, _ other: LogEntry) -> Bool {
+        one.kind == .medicine && ![one, other].allSatisfy { Medicines.isPlainlyAVitamin($0.label ?? "") }
+    }
+
     private static func isFromCamera(_ entry: LogEntry) -> Bool { entry.label?.hasPrefix("nanit:") == true }
 
-    /// "2.5 ml" and "2.5mL". In two units nobody here can tell, so it isn't asked.
-    private static func agree(_ dose: String, _ other: String) -> Bool {
-        func plain(_ dose: String) -> String { dose.lowercased().filter { !$0.isWhitespace } }
-        return dose.isEmpty || other.isEmpty || plain(dose) == plain(other)
+    /// "2.5 ml" and "2.5mL", or one doesn't say. In two units nobody here can tell, so that's a no.
+    private static func sayTheSameDose(_ one: LogEntry, _ other: LogEntry) -> Bool {
+        let doses = [one, other].map { MedicineName.dose(in: $0.label ?? "").lowercased().filter { !$0.isWhitespace } }
+        return doses.contains("") || doses[0] == doses[1]
     }
 
     /// The same, or one of them doesn't say.
