@@ -571,7 +571,7 @@ private struct AskEmergencyCard: View {
             // Before the lines: they can be longer than the screen in large text.
             EmergencyCalls(numbers: HelpRegion.current.numbers(poison: topics.contains(where: \.callsPoisonControl)))
             ForEach(topics) { EmergencyLines(topic: $0) }
-            Text("From the Guide, under Emergencies. Source: American Academy of Pediatrics.")
+            Text("From the Guide, under Emergencies. \(Emergencies.credit(for: topics))")
                 .font(.mina(.caption))
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

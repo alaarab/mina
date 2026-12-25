@@ -2,11 +2,14 @@ import Foundation
 
 /// When to call, and whom. Each line is what the American Academy of Pediatrics
 /// says on the page it names, in plainer words; the sentence it comes from is above it.
+/// For bites, eyes, crushed fingers, arms and legs, and a bead in her nose it is the CDC
+/// and medical journals: they write for adults or for doctors, and what they send to a
+/// doctor is under "now" here, as none of them says how long a parent may take.
 /// Change one only with that page open. What the page tells a parent to do is here only
 /// where calling alone would be wrong or half of it, close to its words. There is no dose,
 /// CPR or help for choking, and nothing says to wait.
 /// The words and numbers are for the US; `HelpRegion` turns them into anyone else's.
-/// Pages read December 24, 2026.
+/// Pages read December 24 and 25, 2026.
 enum Emergencies {
     struct Line: Equatable {
         let text: String
@@ -84,8 +87,30 @@ enum Emergencies {
         static let poisonControl = Call(title: "Call Poison Control: 1-800-222-1222", url: "tel:18002221222")
     }
 
+    /// Whose page it is, as named under the lines.
+    enum Publisher: String, CaseIterable {
+        case aap = "American Academy of Pediatrics", cdc = "CDC", journals = "medical journals"
+    }
+
+    /// Under the lines of these topics, where the links are not.
+    static func credit(for topics: [Topic]) -> String {
+        let sources = topics.flatMap(\.lines).flatMap(\.sources).map(\.publisher)
+        let names = Publisher.allCases.filter { sources.contains($0) }.map(\.rawValue)
+        guard names.count > 1, let last = names.last else { return "Source: \(names.first ?? Publisher.aap.rawValue)." }
+        return "Sources: \(names.dropLast().joined(separator: ", ")) and \(last)."
+    }
+
     enum Source: CaseIterable {
         case ems, needs911, newborn, head, poison, medicineSafety, medicineAmount, harmless, object, waterBeads, burn
+        case dogs, cats, rabies, eyeAtWork, eyeInjury, scratchedEye, fingertip, nail, limp, elbow, pulledElbow, nose, earAndNose
+
+        var publisher: Publisher {
+            switch self {
+            case .ems, .needs911, .newborn, .head, .poison, .medicineSafety, .medicineAmount, .harmless, .object, .waterBeads, .burn: .aap
+            case .dogs, .cats, .rabies, .eyeAtWork: .cdc
+            case .eyeInjury, .scratchedEye, .fingertip, .nail, .limp, .elbow, .pulledElbow, .nose, .earAndNose: .journals
+            }
+        }
 
         var title: String {
             switch self {
@@ -100,11 +125,25 @@ enum Emergencies {
             case .object: "AAP: swallowed objects"
             case .waterBeads: "AAP: water beads"
             case .burn: "AAP: burns"
+            case .dogs: "CDC: dogs, and what to do about a bite"
+            case .cats: "CDC: cats, and what to do about a bite or scratch"
+            case .rabies: "CDC: rabies"
+            case .eyeAtWork: "CDC: eye injuries at work"
+            case .eyeInjury: "Community Eye Health: eye injuries"
+            case .scratchedEye: "Cureus: a scratched eye"
+            case .fingertip: "Paediatrics & Child Health: crushed fingertips"
+            case .nail: "Canadian Family Physician: injured nails"
+            case .limp: "Missouri Medicine: a child who limps"
+            case .elbow: "Open Orthopaedics Journal: elbow injuries"
+            case .pulledElbow: "Western Journal of Emergency Medicine: a pulled elbow"
+            case .nose: "Open Access Emergency Medicine: objects in the nose"
+            case .earAndNose: "Children: objects in the ear, nose and throat"
             }
         }
 
         var url: String {
             let site = "https://www.healthychildren.org/English/", checker = site + "tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom="
+            let cdc = "https://www.cdc.gov/", journals = "https://pmc.ncbi.nlm.nih.gov/articles/"
             switch self {
             case .ems: return site + "health-issues/injuries-emergencies/Pages/When-to-Call-Emergency-Medical-Services-EMS.aspx"
             case .needs911: return site + "health-issues/injuries-emergencies/Pages/When-Your-Child-Needs-Emergency-Medical-Services.aspx"
@@ -117,6 +156,19 @@ enum Emergencies {
             case .object: return checker + "Swallowed+Foreign+Object"
             case .waterBeads: return site + "safety-prevention/at-home/Pages/Water-Beads-Harmful.aspx"
             case .burn: return checker + "Burn"
+            case .dogs: return cdc + "healthy-pets/about/dogs.html"
+            case .cats: return cdc + "healthy-pets/about/cats.html"
+            case .rabies: return cdc + "rabies/prevention/index.html"
+            case .eyeAtWork: return cdc + "niosh/docs/2022-136/2022-136.pdf"
+            case .eyeInjury: return journals + "PMC3888392/"
+            case .scratchedEye: return journals + "PMC12981202/"
+            case .fingertip: return journals + "PMC4758423/"
+            case .nail: return journals + "PMC10498896/"
+            case .limp: return journals + "PMC6139944/"
+            case .elbow: return journals + "PMC5721346/"
+            case .pulledElbow: return journals + "PMC6404703/"
+            case .nose: return journals + "PMC5683766/"
+            case .earAndNose: return journals + "PMC8774108/"
             }
         }
     }
@@ -244,6 +296,29 @@ enum Emergencies {
                 Line(text: "It's a coin. Call to be sure.", sources: [.object]),
             ]),
         ]),
+        Topic(id: "nose", title: "Something in her ear or nose", groups: [
+            Group(step: .call911, lines: [
+                // "Call emergency medical services immediately for any of the following: … Difficulty breathing"
+                Line(text: "She has trouble breathing.", sources: [.ems]),
+            ]),
+            Group(step: .emergencyDepartment, lines: [
+                // "or a battery is lodged in their nose, ear, or throat, seek treatment in a hospital emergency department immediately."
+                Line(text: "It's a battery, or could be one.", sources: [.poison]),
+            ]),
+            Group(step: .pediatrician, lines: [
+                // "If you suspect your child swallowed water beads or put them into their ears, seek treatment right away."; "Beans can get swollen in the nasal cavity and
+                // cause pressure on the adjacent nasal mucosa, and may result in septal necrosis, infection, or perforation."
+                Line(text: "It's a water bead, or a bean or a pea. These swell, so get her treated right away.", sources: [.waterBeads, .earAndNose]),
+                // "These children show either atypical symptoms, such as crying, … or no symptoms at all"
+                Line(text: "Anything else is in there, even if it doesn't bother her.", sources: [.earAndNose, .nose]),
+                // "A child with unilateral foul smelling nasal discharge is pathognomonic of a retained NFB."
+                Line(text: "One side of her nose runs and smells bad. Something may be in it.", sources: [.nose]),
+            ]),
+            Group(step: .whatToDo, lines: [
+                // "The removal of NFBs should only be performed by experienced medical personnel as the child with NFBs usually allows only one or two attempts."; "each failure makes subsequent attempts harder"
+                Line(text: "Don't try to get it out yourself. Each try that fails makes the next one harder.", sources: [.nose]),
+            ]),
+        ]),
         Topic(id: "poison", title: "Medicine, cleaning products or other poisons", groups: [
             Group(step: .call911, lines: [
                 // "If your child is unconscious, not breathing, having seizures or other worrisome symptoms from possible poison contact or ingestion, call 911"
@@ -278,6 +353,30 @@ enum Emergencies {
                 Line(text: "Poisonous fumes: take her outside or into fresh air immediately.", sources: [.poison]),
             ]),
         ]),
+        Topic(id: "eye", title: "Something in her eye, or a hurt eye", groups: [
+            Group(step: .emergencyDepartment, lines: [
+                // "Get medical help for cuts, punctures, and objects in the eyes"; penetrating injury: "Refer to an eye unit immediately"
+                Line(text: "Something sharp went into it, or is stuck in it.", sources: [.eyeAtWork, .eyeInjury]),
+                // "an irregular or peaked pupil, corneal infiltrates, hyphema, hypopyon, or marked vision loss, all of which warrant urgent ophthalmologic consultation"
+                Line(text: "There's blood in the colored part, the pupil isn't round, or she can't see well.", sources: [.scratchedEye]),
+            ]),
+            Group(step: .pediatrician, lines: [
+                // "delayed diagnosis or inappropriate management can result in serious complications, including infectious keratitis, corneal ulceration, and permanent vision loss"
+                Line(text: "It was scratched, poked or hit.", sources: [.scratchedEye, .eyeInjury]),
+                // "Refer if the foreign body cannot be removed"; "or the eye becomes more painful"
+                Line(text: "Something in it won't rinse out, or it still hurts.", sources: [.eyeInjury]),
+            ]),
+            Group(step: .whatToDo, lines: [
+                // "Wash any loose foreign body away with clean water."; "If small dust particles or chemicals get in your eye, … Rinse with clean water"
+                Line(text: "Something loose, such as sand: rinse it out with clean water.", sources: [.eyeInjury, .eyeAtWork]),
+                // "objects in the eyes such as metal slivers, … or wood shavings. Do not wash out your eyes or try to remove objects yourself."
+                Line(text: "Something stuck in it: don't rinse the eye, and don't try to take it out.", sources: [.eyeAtWork]),
+                // "Do not rub your eyes if injured by small particles"; "Be very careful not to press on the eye"
+                Line(text: "Don't let her rub it, and don't press on it.", sources: [.eyeAtWork, .eyeInjury]),
+                // "Flush the child's eye by holding the eyelid open and pouring a steady stream of room temperature water into the inner corner"
+                Line(text: "For a cleaning product or another chemical, rinse it now, as “Poison in her eye” says.", sources: [.poison]),
+            ]),
+        ]),
         Topic(id: "burn", title: "A burn", groups: [
             Group(step: .call911, lines: [
                 // "Deep and/or large cut or burn"
@@ -298,6 +397,69 @@ enum Emergencies {
                 Line(text: "It blisters.", sources: [.burn]),
                 // "You think your child has a serious burn"
                 Line(text: "You think it's serious.", sources: [.burn]),
+            ]),
+        ]),
+        Topic(id: "bite", title: "A bite or scratch from an animal", groups: [
+            Group(step: .call911, lines: [
+                // "Is bleeding and you can't stop it"; "Bleeding that cannot be stopped"
+                Line(text: "She's bleeding and you can't stop it.", sources: [.needs911, .ems]),
+            ]),
+            Group(step: .pediatrician, lines: [
+                // "for deep wounds. Seek medical attention right away."; "Serious wounds are characterized by uncontrolled bleeding, extreme pain, and loss of function."
+                Line(text: "It's deep, hurts a lot, or she can't use that part of her body as usual.", sources: [.dogs]),
+                // "you must get medical help right away"; "If you've been in contact with any wildlife or unfamiliar animals, particularly if you've been bitten or scratched"; "You don't know if the dog has been vaccinated against rabies."
+                Line(text: "The animal is wild, a stray or one you don't know, or may not have had its rabies shots.", sources: [.rabies, .dogs]),
+                // "Germs can be spread from dog bites and scratches, even if the wound does not seem deep or serious."; "about 20-80% of reported cat bites and scratches become infected"
+                Line(text: "It broke her skin, even if it looks small. Bites and scratches get infected.", sources: [.dogs, .cats]),
+                // "Infected wounds may be red, painful, or swollen, or cause a fever."; "The wound becomes red, painful, warm or swollen."
+                Line(text: "It turns red, warm, swollen or more painful, or she gets a fever.", sources: [.dogs, .cats]),
+            ]),
+            Group(step: .whatToDo, lines: [
+                // "Wash any wounds immediately with soap and water for 15 minutes to flush out any virus."
+                Line(text: "Wash it right away with soap and water, for 15 minutes.", sources: [.rabies]),
+                // "Apply pressure with a clean, dry cloth to stop the bleeding for deep wounds."
+                Line(text: "If it's deep, press on it with a clean, dry cloth to stop the bleeding.", sources: [.dogs]),
+                // "Let the healthcare provider know that you were bitten by a dog."; "If possible, contact the owner and ensure the animal has a current rabies vaccination."
+                Line(text: "Say what animal it was, and ask its owner about its rabies shots.", sources: [.dogs]),
+            ]),
+        ]),
+        Topic(id: "finger", title: "Fingers shut in a door, or crushed", groups: [
+            Group(step: .call911, lines: [
+                // "Is bleeding and you can't stop it"; "Bleeding that cannot be stopped"
+                Line(text: "She's bleeding and you can't stop it.", sources: [.needs911, .ems]),
+            ]),
+            Group(step: .emergencyDepartment, lines: [
+                // "significant injuries should be assessed and treated in the emergency department"; in the table, beside "Laceration": "ED assessment, laceration repair"
+                // "More severe nail bed injuries can have fragmentation or avulsion of the nail bed. … These injuries should urgently be referred to the ED for repair"
+                Line(text: "The skin is split, or the nail is torn, loose or off.", sources: [.fingertip, .nail]),
+                // In the table, beside "Tuft fracture", "Articular fracture" and "Loss with bone exposed": "ED assessment"
+                Line(text: "The finger is bent or may be broken, a bone shows, or the tip is off.", sources: [.fingertip]),
+            ]),
+            Group(step: .pediatrician, lines: [
+                // "Note that 50% of nail bed injuries have an accompanying DP fracture."
+                Line(text: "There's blood under the nail. The bone may be broken as well.", sources: [.nail]),
+                // The table has "First aid" alone only beside "No injury".
+                Line(text: "It's swollen or bruised, or still hurts.", sources: [.fingertip]),
+            ]),
+        ]),
+        Topic(id: "limb", title: "Won't use an arm, or stand on a leg", groups: [
+            Group(step: .call911, lines: [
+                // "Head injury and/or: … difficulty walking"; "Walking not steady or weakness of arms/legs present now"
+                Line(text: "She hit her head too, and an arm or leg is weak or she can't walk as usual.", sources: [.ems, .head]),
+            ]),
+            Group(step: .emergencyDepartment, lines: [
+                // "Septic arthritis is a medical emergency, which if not addressed promptly may lead to damage within one to two days."; "usually febrile with inability or refusal to ambulate"; "The involved joint is warm, swollen, and erythematous"
+                Line(text: "She has a fever, or a joint is red, warm or swollen.", sources: [.limp]),
+                // "a grossly swollen, bruised, painful elbow, often with significant deformity and a refusal to move the affected limb"; "requiring immediate operative intervention. This is still the case … if the fracture is open"
+                Line(text: "The arm or leg is bent out of shape or very swollen, or a bone shows.", sources: [.elbow]),
+                // "If the hand is pulseless and poorly perfused urgent closed reduction (within 2 hours) … is indicated"; "clinically the hand appears warm and pink … and hence is evidently well perfused"
+                Line(text: "The hand of a hurt arm is cold or pale.", sources: [.elbow]),
+            ]),
+            Group(step: .pediatrician, lines: [
+                // "Is the child unable to bear weight or is the child holding the affected joint in a fixed position are important questions to address and are signs of more serious issues."
+                Line(text: "She won't stand or walk on a leg, even if she didn't fall.", sources: [.limp]),
+                // "“pulling the child along by the hand” … when the child develops sudden pain, begins crying and stops using their arm"; "over half of such injuries are actually self-induced or spontaneous"
+                Line(text: "She won't use an arm. A pull on her hand can do it, and so can something nobody saw.", sources: [.elbow, .pulledElbow]),
             ]),
         ]),
         Topic(id: "other", title: "Other reasons to call 911", hint: "Bleeding, allergic reaction, underwater, vomiting blood, dehydrated, a rash that spreads fast", groups: [

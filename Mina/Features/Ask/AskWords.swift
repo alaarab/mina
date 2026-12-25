@@ -53,6 +53,8 @@ enum AskWords {
         "thermomiter": "thermometer", "thermometor": "thermometer", "termometer": "thermometer", "thermomoter": "thermometer",
         "pacifer": "pacifier", "pacifire": "pacifier", "pacifyer": "pacifier", "passifier": "pacifier", "pasifier": "pacifier", "binkey": "binky",
         "swolen": "swollen", "swollan": "swollen", "conjunctivitus": "conjunctivitis", "thursh": "thrush", "thrsh": "thrush", "pathces": "patches", "pacthes": "patches", "toungue": "tongue", "tounge": "tongue",
+        "scrached": "scratched", "scatched": "scratched", "biten": "bitten", "fingr": "finger", "figner": "finger", "fingur": "finger", "fingrs": "fingers", "figners": "fingers",
+        "slamed": "slammed", "wieght": "weight", "weigth": "weight", "wight": "weight", "nsoe": "nose", "limpping": "limping", "eey": "eye", "elbo": "elbow",
         "heda": "head", "haed": "head", "fontanell": "fontanel", "helmit": "helmet",
         "seperation": "separation", "separtion": "separation", "anxeity": "anxiety", "anxitey": "anxiety", "clingey": "clingy", "visiters": "visitors", "visters": "visitors", "visitros": "visitors",
     ]

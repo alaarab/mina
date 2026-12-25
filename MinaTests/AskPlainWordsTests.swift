@@ -107,7 +107,7 @@ final class AskPlainWordsTests: XCTestCase {
     func testABabyWhoMayBeHurtOrIllAlwaysGetsWhoToCallAboveTheModelsAnswer() {
         for question in ["she has a rash on her tummy", "she looks pale", "she's not herself", "something is wrong with her",
                          "her cord stump fell off",
-                         "she banged her chin", "a pea is stuck in her nose", "she's acting weird", "she has a cough", "she seems weak"] {
+                         "she banged her chin", "she's acting weird", "she has a cough", "she seems weak"] {
             XCTAssertEqual(above(question).lines, [AskSafety.ifWorried], question)
             XCTAssertEqual(above(question).emergencies, [], question)
         }

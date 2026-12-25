@@ -173,7 +173,8 @@ final class AskEmergenciesTests: XCTestCase {
     }
 
     func testEveryTopicCanBeReached() {
-        let questions = ["not breathing", "seizure", "can't wake her", "she hit her head", "swallowed a battery", "swallowed a magnet", "poison", "bleach in her eye", "she got burned", "she's bleeding", "she sleeps a lot today"]
+        let questions = ["not breathing", "seizure", "can't wake her", "she hit her head", "swallowed a battery", "swallowed a magnet", "poison", "bleach in her eye", "she got burned", "she's bleeding", "she sleeps a lot today",
+                         "a bead up her nose", "sand in her eye", "a dog bit her", "her finger got slammed in the door", "she won't use her arm"]
         XCTAssertEqual(Set(questions.flatMap { topics($0, ageDays: 20) }), Set(Emergencies.topics.map(\.id)))
     }
 
