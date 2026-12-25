@@ -47,6 +47,9 @@ final class UnloggedSleepTests: XCTestCase {
         XCTAssertFalse(try self.row(now: at(0, 16)).detail.contains("behind"), "nor in the afternoon")
     }
 
+    /// Known and left: nights of two thirds of the goal or more pass for all of
+    /// her sleep. A family that logs ten hours each night, no naps, and has a
+    /// goal of fourteen still reads "short today".
     func testAFamilyThatLogsOnlyTheNightsIsLeftAlone() throws {
         for day in -8...0 { try sleep(day, 0, 7) }
         XCTAssertEqual(try row().detail, "7h logged · \(VolumeUnit.trim(try row().target))h goal")

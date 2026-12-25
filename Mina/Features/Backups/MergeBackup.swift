@@ -20,6 +20,17 @@ struct StillArriving: LocalizedError {
     }
 }
 
+/// Nothing this phone adds to the shared log gets out, for as long as nobody
+/// makes room. The parent's own log would leave their iCloud, and then be on
+/// this phone alone.
+struct SharedLogFull: LocalizedError {
+    let title: String
+
+    var errorDescription: String? {
+        "Nothing was moved. \(title), so your entries would be on this phone only. Once there is room, merge in Settings, under Baby."
+    }
+}
+
 /// Whether this phone has all of the parent's own log. A new one starts with
 /// none of it, and iCloud brings a long one in pieces, one import after the
 /// other. `SyncMonitor` tells of each.
