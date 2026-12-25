@@ -86,15 +86,19 @@ struct LogBottleIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let milliliters = amount.milliliters
         let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            var draft = EntryDraft(kind: .bottle)
-            draft.amountML = milliliters
-            // Before the save: that is what redraws the widgets' "4 oz" button.
-            Prefs.rememberBottle(ml: milliliters)
-            return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
+            try Self.record(milliliters: milliliters, for: baby, in: context)
         }
         await FeedAlerts.settle()
         let amountText = Prefs.unit.format(ml: milliliters)
         return .result(dialog: "Logged \(amountText) for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
+    }
+
+    static func record(milliliters: Double, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) throws -> EntrySnapshot {
+        var draft = EntryDraft(kind: .bottle)
+        draft.amountML = milliliters
+        let entry = try logbook.add(draft, to: baby, in: context)
+        Prefs.rememberBottle(ml: milliliters)   // only one that was saved
+        return EntrySnapshot(entry: entry)
     }
 }
 
