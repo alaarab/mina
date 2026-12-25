@@ -70,11 +70,12 @@ enum CareSchedule {
         .init(id: "checkup-36m", kind: .checkup, title: "3-year checkup", detail: "Growth and development; plan ongoing well-child care", days: nil, months: 36),
     ]
 
-    /// A planning reminder the morning before the calendar-based visit date.
+    /// A planning reminder the morning before the calendar-based visit date. Not while
+    /// this phone is to be quiet: some parents sleep until noon.
     static func reminderDate(for item: Item, birthDate: Date, now: Date = .now, calendar: Calendar = .current) -> Date? {
         let due = item.due(from: birthDate, calendar: calendar)
         guard let day = calendar.date(byAdding: .day, value: -1, to: due),
-              let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { return nil }
+              let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day).map({ Quiet.afterHours($0, calendar: calendar) }), fire > now else { return nil }
         return fire
     }
 
@@ -106,7 +107,7 @@ enum CareSchedule {
         guard remindersOn, let birthDate = baby.birthDate else { return [] }
         return upcoming(birthDate: birthDate, now: now).filter { !isDone($0.item, baby: baby, in: context) }.map { item, fire in
             let content = UNMutableNotificationContent()
-            content.title = "\(item.title) is coming up"
+            content.title = "\(item.title) \(item.kind == .vaccine ? "are" : "is") coming up"
             content.body = "For \(baby.displayName): \(item.detail). Confirm timing with her clinician."
             content.sound = .default
             content.threadIdentifier = "care"

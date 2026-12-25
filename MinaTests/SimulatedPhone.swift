@@ -15,6 +15,8 @@ final class SimulatedPhone {
 
     let name: String
     var kind = Kind.alarm
+    /// "Ring after". Each phone has its own.
+    var gapMinutes = 180
     var deviceID: String
     let logbook = Logbook(persistence: PersistenceController(inMemory: true))
     let baby: Baby
@@ -97,7 +99,7 @@ final class SimulatedPhone {
 
     static func restore(_ settings: [String: Any]) {
         for key in shared { Prefs.defaults.set(settings[key], forKey: key) }
-        for key in records + [Reminders.feedKey] { Prefs.defaults.removeObject(forKey: key) }
+        for key in records + [Reminders.feedKey, FeedAlarm.gapKey] { Prefs.defaults.removeObject(forKey: key) }
     }
 
     /// Everything Mina does on this phone happens in here. Each phone's baby has
@@ -115,7 +117,7 @@ final class SimulatedPhone {
         Prefs.defaults.set(deviceID, forKey: Prefs.deviceIDKey)
         Prefs.selectedBabyID = picked
         FeedAlarm.isOn = kind == .alarm
-        FeedAlarm.gapMinutes = 180
+        FeedAlarm.gapMinutes = gapMinutes
         Reminders.feedRemindersOn = kind == .reminder
         Quiet.until = quietUntil
         return try await work()

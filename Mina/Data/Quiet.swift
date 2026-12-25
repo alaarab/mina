@@ -90,6 +90,12 @@ enum Quiet {
         return end > now ? end : calendar.date(byAdding: .day, value: 1, to: end) ?? end
     }
 
+    /// The same time, or when the quiet hours it falls into end. A pause by hand
+    /// says nothing about a day weeks ahead.
+    static func afterHours(_ date: Date, calendar: Calendar = .current) -> Date {
+        inHours(date, calendar: calendar) ? hoursEnd(after: date, calendar: calendar) : date
+    }
+
     static func pause(_ pause: Pause, now: Date = .now) {
         until = pause.until(from: now)
         // Not a plain cancel: an alarm due after the pause ends still has to ring.

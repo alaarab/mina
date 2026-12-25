@@ -33,6 +33,16 @@ struct CareTimerAttributes: ActivityAttributes {
     let kind: String
 }
 
+extension LogEntry {
+    /// "Nurse" and "Done" within a minute. Some parents log a feed like that, and some
+    /// never meant to start the timer. By the clock and not by its length: one left on
+    /// for a day is ended where it began.
+    func isStoppedAtOnce(now: Date = .now) -> Bool {
+        guard kind == .nursing, endedAt != nil, let start = startedAt else { return false }
+        return now.timeIntervalSince(start) < 60
+    }
+}
+
 /// The buttons on a timer's Live Activity. They go through `Logbook` as Today's do.
 enum TimerTap {
     /// What the activity has to say about a tap. Nothing, while the timer goes on.
@@ -99,7 +109,9 @@ enum TimerTap {
     /// In the words of Today's message.
     private static func logged(_ entry: LogEntry, _ now: Date) -> Answer {
         let length = Format.duration(entry.duration(now: now) ?? 0)
-        guard entry.kind == .sleep else { return Answer(logged: "Nursing stopped · \(length)", detail: entry.label ?? "", at: now) }
+        guard entry.kind == .sleep else {
+            return Answer(logged: "Nursing stopped · \(length)", detail: entry.isStoppedAtOnce(now: now) ? "Counts as a feed. If not, delete it in Mina." : entry.label ?? "", at: now)
+        }
         guard let start = entry.startedAt, let end = entry.endedAt else { return Answer(logged: "Woke up", at: now) }
         return Answer(logged: "Woke up · slept \(length)", detail: "\(Format.time(start)) to \(Format.time(end))", at: now)
     }

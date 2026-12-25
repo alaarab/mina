@@ -13,12 +13,15 @@ struct UndoOffer: Identifiable {
     let message: String
     /// What the tap logged or stopped. Nil for what it deleted.
     var entry: LogEntry?
+    /// A nursing that was over as soon as it began, to take it out of the log. Undo is
+    /// for a slip on "Done", and sets its timer running again.
+    var notAFeed: LoggedEntry?
     let undo: () throws -> Void
 
     /// Nil once the partner has deleted it.
     var entryToEdit: LogEntry? { entry?.managedObjectContext == nil ? nil : entry }
 
-    var spoken: String { "\(Spoken.text(message)). \(entryToEdit == nil ? "Undo is" : "Edit and Undo are") at the bottom of the screen." }
+    var spoken: String { "\(Spoken.text(message)). \(entryToEdit == nil ? "Undo is" : notAFeed == nil ? "Edit and Undo are" : "Not a feed and Undo are") at the bottom of the screen." }
 
     /// The bar's time goes on while another tab or screen covers it. Counted
     /// from when it came back, "Woke up" was offered for undoing hours later.
@@ -35,8 +38,15 @@ struct UndoOffer: Identifiable {
             try undo()
             return nil
         } catch {
-            return (SaveTrouble.words(for: error), error is UndoRefusal ? nil : UndoOffer(message: message, entry: entry, undo: undo))
+            return (SaveTrouble.words(for: error), error is UndoRefusal ? nil : UndoOffer(message: message, entry: entry, notAFeed: notAFeed, undo: undo))
         }
+    }
+
+    /// For "Done". `resume` sets the timer running again.
+    static func nursingStopped(_ entry: LogEntry, hasAlarm: Bool = FeedAlarm.canRing, now: Date = .now, resume: @escaping () throws -> Void) -> UndoOffer {
+        let isAtOnce = entry.isStoppedAtOnce(now: now)
+        let counts = isAtOnce ? ". It counts as a feed\(hasAlarm ? " and moved the alarm" : "")." : ""
+        return UndoOffer(message: "Nursing stopped · \(Format.duration(entry.duration(now: now) ?? 0))\(counts)", entry: entry, notAFeed: isAtOnce ? LoggedEntry(entry) : nil, undo: resume)
     }
 }
 
@@ -57,6 +67,7 @@ struct UndoBar: View {
     let offer: UndoOffer
     let onUndo: () -> Void
     var onEdit: (LogEntry) -> Void = { _ in }
+    var onNotAFeed: (LogEntry, LoggedEntry) -> Void = { _, _ in }
     let onExpire: () -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -64,15 +75,17 @@ struct UndoBar: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // Three things beside each other leave the words no room once text is large.
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        // Three things beside each other leave the words no room once they are many or large.
+        let layout = dynamicTypeSize.isAccessibilitySize || offer.notAFeed != nil ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             Text(offer.message)
                 .font(.mina(.subheadline, weight: .semibold))
                 .foregroundStyle(MinaTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
-                if let entry = offer.entryToEdit { button("Edit") { onEdit(entry) } }
+                if let entry = offer.entryToEdit {
+                    if let logged = offer.notAFeed { button("Not a feed") { onNotAFeed(entry, logged) } } else { button("Edit") { onEdit(entry) } }
+                }
                 button("Undo", action: onUndo).accessibilityIdentifier("undo")
             }
         }
