@@ -287,6 +287,22 @@ func setSleepFromWidget(_ asleep: Bool?, baby carried: String? = nil, logbook: L
     }
 }
 
+/// The Nursing switch in Control Center. `side` is the one it said it starts on;
+/// nil, on one that said none or was drawn by an earlier build, is the one suggested now.
+func setNursingFromWidget(_ nursing: Bool, side: NursingSide?, baby carried: String? = nil, logbook: Logbook = .shared) {
+    let context = logbook.persistence.container.viewContext
+    context.performAndWait {
+        WidgetTap.save {
+            let baby = try logbook.babyForTap(on: carried, in: context)
+            if nursing {
+                try logbook.startNursing(side: side ?? Prefs.suggestedNursingSide, for: baby, in: context)
+            } else if let running = logbook.ongoingNursing(for: baby, in: context) {
+                try logbook.endNursing(running, in: context)
+            }
+        }
+    }
+}
+
 /// The widget's and Control Center's bottle, pee and poop buttons. A bottle without
 /// an amount is from a button drawn by 1.1.1, and gets the one it showed.
 func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Logbook = .shared) {
@@ -298,7 +314,8 @@ func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Lo
             if draft.kind == .bottle, draft.amountML <= 0 { draft.amountML = logbook.bottleML(for: baby, in: context) }
             // Nothing moves on the widget until Mina has started, so the button is
             // easily tapped twice. The sheets and the watch hold theirs meanwhile.
-            let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), in: context).contains {
+            // From both sides: one logged while the clock was ahead is not a tap before this.
+            let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), to: draft.startedAt.addingTimeInterval(doubleTap), in: context).contains {
                 $0.kind == draft.kind && $0.amountML == draft.amountML && $0.diaper == draft.diaper && $0.deviceID == Prefs.deviceID
             }
             if !isSecondHalf { try logbook.add(draft, to: baby, in: context) }
@@ -370,6 +387,13 @@ enum WidgetTimeline {
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         let extra = [midnight, also].compactMap { $0 }.filter { $0 > now && $0 < now.addingTimeInterval(length) }
         return Set(dates + extra).sorted()
+    }
+
+    /// And one more for when a sleep nobody ended counts as forgotten, if that is after
+    /// the last. "Asleep 31 hr" stayed on the Lock Screen while Mina said she was awake.
+    static func dates(_ drawn: [Date], asleepSince since: Date?) -> [Date] {
+        guard let last = drawn.last, let since, !Logbook.isForgotten(since, at: last) else { return drawn }
+        return drawn + [since.addingTimeInterval(Logbook.forgottenAfter + 1)]
     }
 
     /// When to look again at a log that couldn't be opened. A widget drawn after

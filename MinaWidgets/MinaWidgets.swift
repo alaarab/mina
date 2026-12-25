@@ -55,6 +55,7 @@ struct MinaSnapshot {
             let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
+            let dates = WidgetTimeline.dates(dates, asleepSince: sleepingSince)
             let weight = Logbook.shared.latestWeight(for: baby, in: context)
             let custom = Logbook.shared.goals(setFor: baby, in: context), nurses = Logbook.shared.mostlyNurses(baby, now: first, in: context)
             let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first

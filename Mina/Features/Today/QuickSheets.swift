@@ -478,12 +478,20 @@ struct AmountField: View {
 /// A row of small buttons that wraps onto more lines when large text would
 /// push the last of them off the screen.
 struct ChipRow<Content: View>: View {
-    @ViewBuilder let content: Content
-    @ScaledMetric(relativeTo: .body) private var narrowest = 52.0
+    @ScaledMetric private var narrowest: Double
+    private let content: Content
+
+    /// `narrowest` is the room one button needs, its edges included. With less, the
+    /// words in it break: "-30m" was two lines in the bottle sheet.
+    init(narrowest: Double = 52, @ViewBuilder content: () -> Content) {
+        _narrowest = ScaledMetric(wrappedValue: narrowest, relativeTo: .body)
+        self.content = content()
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { content }
+            HStack(spacing: 4) { content }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 8)], spacing: 8) { content }
         }
     }
@@ -496,7 +504,7 @@ struct TimeChips: View {
     let range: ClosedRange<Date>
 
     var body: some View {
-        ChipRow {
+        ChipRow(narrowest: 68) {
             ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
                 Button { date = EntryInput.moved(date, by: minutes, in: range) } label: {
                     Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)

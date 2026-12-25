@@ -42,6 +42,7 @@ final class OneHandUITests: XCTestCase {
         // The note is the last thing in a bottle, so what its words bring up starts out behind Save.
         let bottle = app.buttons["quick-log-bottle"], milk = app.buttons["Save bottle"], note = app.textFields["Note (optional)"]
         tap(bottle, in: app) { note.exists }
+        XCTAssertEqual(app.buttons["30 minutes earlier"].frame.height, app.buttons["5 minutes earlier"].frame.height, accuracy: 1, "its words are on one line")
         tap(note, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
         note.typeText("white poop")
         let color = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "meconium")).firstMatch
