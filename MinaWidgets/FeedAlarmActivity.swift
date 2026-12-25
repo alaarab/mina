@@ -9,7 +9,7 @@ import ActivityKit
 struct FeedAlarmActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<FeedAlarmMetadata>.self) { context in
-            face(context).lockScreen.activityBackgroundTint(MinaTheme.card)
+            face(context).lockScreen
         } dynamicIsland: { context in
             let face = self.face(context)
             return DynamicIsland {
@@ -53,6 +53,7 @@ struct FeedAlarmActivity: Widget {
         .padding()
         // iOS cuts off what is taller than 160 points.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .onActivityCard()
     }
 
     var leading: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true) }

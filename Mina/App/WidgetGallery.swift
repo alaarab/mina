@@ -21,9 +21,9 @@ extension View {
 /// through it. The sizes are Apple's for a screen of 393 by 852 points.
 ///
 /// These are the views iOS draws, given their size and their numbers by hand. What iOS
-/// adds is not in here: the tint and glass of the Lock Screen, where exactly the island's
-/// parts go, the shape of a control. Only the Debug app has this screen: the release
-/// leaves out this code and, in project.yml, the widgets' own files.
+/// adds is not in here: the glass of the Lock Screen, where exactly the island's parts go,
+/// the shape of a control. Only the Debug app has this screen: the release leaves out this
+/// code and, in project.yml, the widgets' own files.
 private struct WidgetGallery: View {
     @State private var number = 0
     /// Kept, or the times would start again with each page.
@@ -154,6 +154,7 @@ private struct WidgetGallery: View {
                 Tile(name: "one line", width: 158, height: 158) { Text("Nobody can read the end of this line on a small widget.").fitted() }
                 Tile(name: "all lines", width: 158, height: 158) { Text(longest() + " " + longest()).font(.title3).fitted(lines: nil) }
                 Tile(name: "larger than its place", width: 158, height: 72) { Color.gray.frame(width: 100, height: 100) }
+                Card(name: "light by day", fill: MinaTheme.card) { Text("Nursing Mina").padding() }
             }
         }
     }
@@ -194,9 +195,8 @@ private struct WidgetGallery: View {
     /// Either side of the camera, as wide as Apple gives for this screen.
     private func compact(_ name: String, _ leading: some View, _ trailing: some View) -> some View {
         Tile(name: name, width: 230.66, height: 36.67, margin: 0, radius: 18, fill: .black) {
-            HStack(spacing: 126) { leading.frame(width: 52.33); trailing.frame(width: 52.33) }
+            HStack(spacing: 126) { leading.frame(width: 52.33); trailing.frame(width: 52.33) }.environment(\.colorScheme, .dark)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     private func opened(_ name: String, _ face: CareTimerFace) -> some View {
@@ -211,7 +211,6 @@ private struct WidgetGallery: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     @available(iOS 18.0, *) private var controls: some View {
@@ -331,15 +330,27 @@ private struct Tile<Content: View>: View {
     }
 }
 
-/// A Live Activity: as tall as it wants to be, up to 160 points.
+/// A Live Activity: as tall as it wants to be, up to 160 points. As iOS does it, its words
+/// are in the dark whatever the phone is set to, and its background is as the phone is set.
 private struct Card<Content: View>: View {
     let name: String
-    var fill = MinaTheme.card
+    var fill = ActivityCard.tint
     var radius: CGFloat = 24
     @ViewBuilder let content: Content
+    @Environment(\.self) private var phone
+
+    private var canBeRead: Bool { contrast(ActivityCard.words.resolve(in: phone), fill.resolve(in: phone)) >= 4.5 }
+
+    /// WCAG's, from 1 to 21.
+    private func contrast(_ a: Color.Resolved, _ b: Color.Resolved) -> Float {
+        func light(_ color: Color.Resolved) -> Float { 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue }
+        return (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)
+    }
 
     var body: some View {
         content
+            .environment(\.colorScheme, .dark)
+            .background { Color.clear.preference(key: CutOff.self, value: canBeRead ? [] : ["can't be read"]) }
             .marksTooLarge(for: CGSize(width: 371, height: 160))
             .frame(width: 371)
             .frame(maxHeight: 160, alignment: .top)

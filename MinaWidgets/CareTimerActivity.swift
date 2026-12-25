@@ -7,7 +7,7 @@ import WidgetKit
 struct CareTimerActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CareTimerAttributes.self) { context in
-            CareTimerFace(context).lockScreen.activityBackgroundTint(MinaTheme.card)
+            CareTimerFace(context).lockScreen
         } dynamicIsland: { context in
             let face = CareTimerFace(context)
             return DynamicIsland {
@@ -24,6 +24,23 @@ struct CareTimerActivity: Widget {
             }
             .keylineTint(face.color)
         }
+    }
+}
+
+/// The card on the Lock Screen, dark whatever the phone is set to. iOS writes on it as in the
+/// dark, but took the background as the phone is set: white words on a white card, by day.
+/// So neither is left to it. And at 3 AM a light card would glare.
+enum ActivityCard {
+    static let tint = Color(hex: TextShade.card.dark)
+    static let words = Color(hex: 0xF4ECE6)
+}
+
+extension View {
+    func onActivityCard() -> some View {
+        foregroundStyle(ActivityCard.words)
+            .environment(\.colorScheme, .dark)
+            .activityBackgroundTint(ActivityCard.tint)
+            .activitySystemActionForegroundColor(ActivityCard.words)
     }
 }
 
@@ -56,6 +73,7 @@ struct CareTimerActivity: Widget {
         .padding(.vertical, 14)
         // iOS cuts off what is taller than 160 points, and the buttons are at the bottom.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .onActivityCard()
     }
 
     // MARK: Dynamic Island
@@ -153,7 +171,7 @@ private struct TimerButton<Intent: AppIntent>: View {
     var body: some View {
         Button(intent: intent) {
             Text(title).font(.subheadline.weight(.semibold)).fitted(to: 0.7)
-                .foregroundStyle(isMain ? MinaTheme.onFill : MinaTheme.text)
+                .foregroundStyle(isMain ? MinaTheme.onFill : ActivityCard.words)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(isMain ? color : color.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())
