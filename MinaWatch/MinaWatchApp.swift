@@ -20,6 +20,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var message = ""
     @Published var working = false
     private var babyID: String?
+    private var sleepID: String?
 
     override init() {
         super.init()
@@ -34,7 +35,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         guard let babyID, UUID(uuidString: babyID) != nil else { message = "Choose your baby in Mina on iPhone"; return }
         guard WCSession.default.isReachable else { message = "Open Mina on the iPhone"; return }
         working = true
-        WCSession.default.sendMessage(["action": action, "babyID": babyID], replyHandler: { reply in
+        var request: [String: Any] = ["action": action, "babyID": babyID]
+        if action == "sleep" {
+            request["sleeping"] = sleepingSince == nil
+            if let sleepID { request["sleepID"] = sleepID }
+        }
+        WCSession.default.sendMessage(request, replyHandler: { reply in
             Task { @MainActor in
                 self.working = false
                 self.message = reply["message"] as? String ?? "Done"
@@ -58,6 +64,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         babyName = value["babyName"] as? String ?? babyName
         lastFeedTitle = value["lastFeedTitle"] as? String ?? lastFeedTitle
         lastFeed = (value["lastFeed"] as? Double).map(Date.init(timeIntervalSince1970:))
+        sleepID = value["sleepID"] as? String
         sleepingSince = (value["sleepingSince"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
 }

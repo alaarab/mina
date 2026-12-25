@@ -311,7 +311,7 @@ final class Logbook: @unchecked Sendable {
         let timers = sleeps.compactMap(TimerSnapshot.init)
         for sleep in sleeps { sleep.endedAt = max(date, sleep.startedAt ?? date) }
         try context.save()
-        Self.widgetsChanged()
+        didChangeEntries(for: baby, in: context, feedChanged: false)
         for timer in timers { Self.timerChanged?(timer, true) }
         return newest
     }
@@ -369,7 +369,8 @@ final class Logbook: @unchecked Sendable {
             Prefs.lastNursingSide = entry.side == .both ? nil : entry.side
         }
         try context.save()
-        Self.widgetsChanged()
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
         return entry
     }

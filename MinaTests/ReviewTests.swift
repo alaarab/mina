@@ -4,6 +4,27 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    @MainActor
+    func testStaleWatchEndCannotStartOrEndAnotherSleep() async throws {
+        let child = try XCTUnwrap(baby.id)
+        let sleep = try book.add(EntryDraft(kind: .sleep), to: baby, in: context)
+        let id = try XCTUnwrap(sleep.id)
+        let previous = Logbook.anyEntryLogged
+        var refreshed = false
+        defer { Logbook.anyEntryLogged = previous }
+        Logbook.anyEntryLogged = { _, _ in refreshed = true }
+        try book.endSleep(for: baby, in: context)
+        XCTAssertTrue(refreshed)
+        _ = try await WatchBridge.shared.perform("sleep", babyID: child, sleeping: false, sleepID: id, logbook: book)
+        XCTAssertNil(book.ongoingSleep(for: baby, in: context))
+        let next = try book.add(EntryDraft(kind: .sleep), to: baby, in: context)
+        _ = try await WatchBridge.shared.perform("sleep", babyID: child, sleeping: false, sleepID: id, logbook: book)
+        _ = try await WatchBridge.shared.perform("sleep", babyID: child, sleeping: true, logbook: book)
+        context.refreshAllObjects()
+        XCTAssertEqual(book.ongoingSleep(for: baby, in: context), next)
+        XCTAssertEqual(try context.fetch(LogEntry.request()).count, 2)
+    }
+
     func testSpokenNursingWithoutMinutesDoesNotStartATimer() throws {
         let previous = Prefs.lastNursingSide
         defer { Prefs.lastNursingSide = previous }

@@ -37,6 +37,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 "unit": Prefs.unit.rawValue,
             ]
             if let date = last?.startedAt { payload["lastFeed"] = date.timeIntervalSince1970 }
+            if let id = sleep?.id { payload["sleepID"] = id.uuidString }
             if let date = sleep?.startedAt { payload["sleepingSince"] = date.timeIntervalSince1970 }
             try? WCSession.default.updateApplicationContext(payload)
         }
@@ -60,7 +61,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 guard let rawID = message["babyID"] as? String, let babyID = UUID(uuidString: rawID) else {
                     throw LogbookError.notSetUp
                 }
-                let text = try await self.perform(message["action"] as? String ?? "", babyID: babyID)
+                let text = try await self.perform(message["action"] as? String ?? "", babyID: babyID,
+                                                  sleeping: message["sleeping"] as? Bool,
+                                                  sleepID: (message["sleepID"] as? String).flatMap(UUID.init(uuidString:)))
                 self.refresh()
                 replyHandler(["ok": true, "message": text])
             } catch {
@@ -69,7 +72,8 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         }
     }
 
-    func perform(_ action: String, babyID: UUID, logbook: Logbook = .shared) async throws -> String {
+    func perform(_ action: String, babyID: UUID, sleeping: Bool? = nil, sleepID: UUID? = nil,
+                 logbook: Logbook = .shared) async throws -> String {
         try await logbook.perform(babyID: babyID) { context, baby in
             switch action {
             case "bottle":
@@ -83,7 +87,20 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 try logbook.add(draft, to: baby, in: context)
                 return action == "pee" ? "Logged pee" : "Logged poop"
             case "sleep":
-                if try logbook.endSleep(for: baby, in: context) != nil { return "Marked awake" }
+                if let sleeping {
+                    let current = logbook.ongoingSleep(for: baby, in: context)
+                    if sleeping {
+                        guard current == nil else { return "Already asleep" }
+                    } else {
+                        guard let current else { return "Already awake" }
+                        guard let sleepID, current.id == sleepID else { return "Sleep changed on iPhone" }
+                        try logbook.endSleep(for: baby, in: context)
+                        return "Marked awake"
+                    }
+                } else if try logbook.endSleep(for: baby, in: context) != nil {
+                    // Older watches sent only a toggle.
+                    return "Marked awake"
+                }
                 try logbook.add(EntryDraft(kind: .sleep), to: baby, in: context)
                 return "Started sleep"
             default:
