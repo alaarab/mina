@@ -33,13 +33,15 @@ struct SharedLogFull: LocalizedError {
 
 /// Whether this phone has all of the parent's own log. A new one starts with
 /// none of it, and iCloud brings a long one in pieces, one import after the
-/// other. `SyncMonitor` tells of each.
+/// other. `SyncMonitor` tells of each. So does one that signed out of iCloud,
+/// which takes the log away, and in again.
 enum OwnLog {
     /// The latest since Mina was opened, without an end while it goes on.
     static var latest: (end: Date?, failed: Bool)?
 
-    static func imported(until end: Date?, failed: Bool = false, at now: Date = .now) {
+    static func imported(until end: Date?, failed: Bool = false, intoEmptyLog isEmpty: Bool = false, at now: Date = .now) {
         _ = isHere(at: now)   // the one before may have been the last
+        if isEmpty, end == nil { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
         latest = (end, failed)
     }
 
