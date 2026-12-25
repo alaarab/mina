@@ -222,6 +222,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 private struct WatchHome: View {
     @EnvironmentObject private var model: WatchModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.redactionReasons) private var redactionReasons
 
     var body: some View {
         // Redrawn each minute, so a nap nobody ended stops counting after a day,
@@ -237,12 +238,16 @@ private struct WatchHome: View {
         }
     }
 
+    /// While the wrist is down the screen stays on, for anyone to read. Her name, her feeds
+    /// and her sleep are blurred then, as in a timer on the Lock Screen. A tap that wasn't
+    /// saved isn't: it has to be seen.
     private func home(sleepingSince: Date?, asOf: String?) -> some View {
         ScrollView {
             VStack(spacing: 10) {
-                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center).privacySensitive()
                 if let sleepingSince {
                     Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
+                        .privacySensitive()
                 }
                 // The answer to a tap goes here: under the buttons it was off the
                 // bottom of a small watch. Three lines tall either way, so the
@@ -257,6 +262,7 @@ private struct WatchHome: View {
                             // Away from the phone, all of this is how things were.
                             if let asOf { Text(asOf).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
                         }
+                        .privacySensitive()
                         .accessibilityElement(children: .combine)
                     } else {
                         Text(model.message).font(.caption).multilineTextAlignment(.center)
@@ -268,7 +274,8 @@ private struct WatchHome: View {
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 Button { model.send("bottle") } label: {
-                    Label(model.bottleTitle.isEmpty ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
+                    // Blurred as a whole, nobody could tell what it does.
+                    Label(model.bottleTitle.isEmpty || redactionReasons.contains(.privacy) ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
                 }
                 .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
                 .disabled(model.working || model.viewOnly)
