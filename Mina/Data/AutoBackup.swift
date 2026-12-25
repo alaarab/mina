@@ -222,9 +222,11 @@ struct AutoBackup {
         if try isLast || !isUnchanged(file, since: earlier) {
             let seconds = Int(now.timeIntervalSince1970)
             file.exportedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
+            // The newest is the one put back, also after a day with the clock ahead.
+            let date = isLast ? max(file.exportedAt, earlier.first.map { $0.date + 1 } ?? .distantPast) : file.exportedAt
             let data = try Backup.encode(file, as: .sortedKeys)
             guard freeSpace(root) - data.count >= Self.roomForTheLog else { throw CocoaError(.fileWriteOutOfSpace) }
-            let new = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
+            let new = Copy(url: folder.appendingPathComponent("\(Int(date.timeIntervalSince1970))-\(file.entries.count).json"), date: date, entries: file.entries.count, bytes: data.count)
             try write(data, to: new.url)
             // Never the new one, also when the clock was ahead and the others look newer.
             for old in Self.surplus([new] + earlier) where old.url != new.url && !Self.isOnScreen { try? FileManager.default.removeItem(at: old.url) }
