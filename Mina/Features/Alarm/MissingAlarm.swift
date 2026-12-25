@@ -20,10 +20,11 @@ enum MissingAlarm {
 
     /// In a minute: the next thing saved may still get the alarm set, and iOS shows
     /// no notification over Mina itself, where Today says it.
-    static func request(for baby: FeedAlerts.Outlook, due: Date, now: Date, quietUntil: Date?) -> UNNotificationRequest {
+    static func request(for baby: FeedAlerts.Outlook, due: Date, now: Date, quietUntil: Date?, isUnasked: Bool = false) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = "No alarm for \(baby.babyName)'s next feed"
-        content.body = "iOS didn't set it. Open Mina to try again, or set an alarm in the Clock app for \(Format.time(due))."
+        content.body = (isUnasked ? "This iPhone hasn't been asked to allow Mina's alarms. Open Mina to allow them" : "iOS didn't set it. Open Mina to try again")
+            + ", or set an alarm in the Clock app for \(Format.time(due))."
         content.sound = .default
         content.threadIdentifier = "reminders"
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, quietUntil?.timeIntervalSince(now) ?? 0), repeats: false)
@@ -46,10 +47,10 @@ enum MissingAlarm {
             case .leave: break
             case .takeBack: takeBack(baby.babyID)
             case .tell(let due):
-                do {
-                    try await center.add(request(for: baby, due: due, now: now, quietUntil: Quiet.end(now: now)))
-                    Prefs.defaults.set(due, forKey: key(baby.babyID))
-                } catch { NSLog("missing alarm: \(error)") }
+                let isUnasked = Prefs.defaults.bool(forKey: FeedAlarm.unaskedKey)
+                do { try await center.add(request(for: baby, due: due, now: now, quietUntil: Quiet.end(now: now), isUnasked: isUnasked)) } catch { NSLog("missing alarm: \(error)") }
+                // Before the parent has allowed notifications, iOS says yes and keeps none.
+                if await Reminders.pending().contains(name(baby.babyID)) { Prefs.defaults.set(due, forKey: key(baby.babyID)) }
             }
         }
     }

@@ -40,8 +40,9 @@ enum Reminders {
 
     static func scheduleFeeds(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], now: Date = .now) async {
         for id in gone { Prefs.defaults.removeObject(forKey: "\(lastKey).\(id)") }
-        let requests = babies.compactMap { feedRequest(for: $0, now: now) }
+        let (requests, over) = Self.requests(for: babies, now: now)
         let center = UNUserNotificationCenter.current()
+        if !over.isEmpty { center.removeDeliveredNotifications(withIdentifiers: over) }
         // Those that came stay in Notification Center, about a baby Mina no longer has.
         if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone.flatMap(every)) }
         center.removePendingNotificationRequests(withIdentifiers: unwanted(babies.map(\.babyID) + gone, besides: requests.map(\.identifier)))
@@ -55,6 +56,18 @@ enum Reminders {
                 center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
             }
         }
+    }
+
+    /// Those to set, and by name those that have come and that she has been fed since.
+    /// "Last feed was 3h ago" would be on the Lock Screen for whoever gets up next.
+    static func requests(for babies: [FeedAlerts.Outlook], now: Date) -> (set: [UNNotificationRequest], over: [String]) {
+        var set: [UNNotificationRequest] = [], over: [String] = []
+        for baby in babies {
+            let came = last(for: baby.babyID, now: now)
+            if let request = feedRequest(for: baby, now: now) { set.append(request) }
+            if came.isDismissed, let old = came.feed, let new = last(for: baby.babyID, now: now).feed, new > old { over.append("\(feedIdentifier).\(baby.babyID)") }
+        }
+        return (set, over)
     }
 
     /// A new one takes the place of the one with its name. Removing that first
@@ -130,7 +143,7 @@ enum Reminders {
         if next.isBackup {
             let partner = baby.reminderNeed.partner ?? ""
             content.title = "No feed logged for \(baby.babyName) yet"
-            let whose = next.turn == .handedOff ? "You handed off" : "It's \(partner.isEmpty ? "your partner" : partner)'s shift"
+            let whose = next.turn == .handedOff ? "You handed off" : "It\(baby.reminderNeed.nextTurn.map { $0 <= date } ?? false ? " was" : "'s") \(partner.isEmpty ? "your partner" : partner)'s shift"
             content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn != .handedOff ? "their phone hasn't" : baby.hasManyPhones ? "the other phones haven't" : "your partner's phone hasn't") heard."
         }
         content.sound = .default
