@@ -682,7 +682,7 @@ struct EntryEditor: View {
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
                     }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, birth: entry.baby.flatMap { Logbook.shared.birthWeight(for: $0, apartFrom: entry, in: context) }, date: start)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, baby: entry.baby, edited: entry, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:

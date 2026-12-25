@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check Python syntax, exercise dependency-backed tools without credentials, keep
-Today from asking the store on every redraw, and every goal on all of her weights."""
+Today and the rows of a log from asking the store on every redraw, and every goal on all of her weights."""
 import ast
 from pathlib import Path
 import re
@@ -58,6 +58,17 @@ asks = [f"{number}: {line.strip()}" for number, line in enumerate(today, 1)
         if re.search(r"in: context|context\.(fetch|count)", line) and not any(allowed in line for allowed in may_ask)]
 assert any("lookups.facts(" in line for line in today) and not asks, "TodayView.swift asks the store while it draws; see TodayFacts:\n" + "\n".join(asks)
 print("Today: draws from facts it keeps, not from the store")
+
+# So do the rows of an entry and the fields of a weight, wherever they are shown.
+# Handed the entry alone, they had asked four times over for each weight drawn.
+drawn = [f"{name}: {line.strip()}" for name in ("Today/EntryRow", "Today/WeightAdvice", "../Design/Accessibility", "History/HistoryView", "Calendar/CalendarView", "Trends/TrendsView")
+         for line in (repo / f"Mina/Features/{name}.swift").read_text().splitlines()
+         if re.search(r"Logbook\.shared|managedObjectContext(?!\))|\.fetch\(|in: context", line) and "lookups.facts(" not in line]
+once = {"Logbook.swift", "TodayFacts.swift", "SettingsView.swift", "Intents.swift", "MinaWidgets.swift"}
+drawn += [f"{path.name}: {line.strip()}" for folder in ("Mina", "MinaWidgets") for path in (repo / folder).rglob("*.swift") if path.name not in once
+          for line in path.read_text().splitlines() if re.search(r"\.(latest|birth)Weight\(for:", line)]
+assert not drawn, "looked up for every row or key that is drawn; see TodayFacts:\n" + "\n".join(drawn)
+print("Rows and weight fields: say what their screen knows")
 
 # The widgets' and Siri's goals are in code no test runs, and it compiles without
 # the birth weight: a newborn who lost some would get less milk, and sleep longer.

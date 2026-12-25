@@ -40,6 +40,8 @@ final class NewbornWeightTests: XCTestCase {
         WeightAdvice(grams: grams, on: at(day), birth: birth ?? self.birth(), birthDate: at(0, 5), unit: .metric)
     }
 
+    private func facts(_ now: Date) -> TodayFacts { TodayFacts(baby: baby, now: now, logbook: logbook, in: context) }
+
     /// The birth weight has nothing to be held against, nor does one from before it.
     func testTheBirthWeightItselfSaysNothing() {
         XCTAssertNil(advice(3500, day: 0, birth: BirthWeight(grams: 3500, at: at(0), isFromHerBirthday: true)))
@@ -118,22 +120,22 @@ final class NewbornWeightTests: XCTestCase {
 
     func testARowSaysItUnderEachWeight() throws {
         let first = try weigh(3500, 0, 6), third = try weigh(3300, 3), last = try weigh(3400, 15)
-        XCTAssertNil(WeightAdvice.line(for: first, now: at(15, 13)))
-        XCTAssertEqual(WeightAdvice.line(for: third, now: at(15, 13))?.text, "6% under birth weight")
-        let line = try XCTUnwrap(WeightAdvice.line(for: last, now: at(15, 13)))
+        XCTAssertNil(facts(at(15, 13)).line(under: first))
+        XCTAssertEqual(facts(at(15, 13)).line(under: third)?.text, "6% under birth weight")
+        let line = try XCTUnwrap(facts(at(15, 13)).line(under: last))
         XCTAssertEqual(line.text, "3% under birth weight: call her pediatrician")
         XCTAssertTrue(line.isCall)
-        XCTAssertTrue(Spoken.entry(last, unit: .milliliters, now: at(15, 13)).contains("3% under birth weight: call her pediatrician"))
+        XCTAssertTrue(Spoken.entry(last, unit: .milliliters, facts: facts(at(15, 13))).contains("3% under birth weight: call her pediatrician"))
     }
 
     /// Weighed again, or four weeks on, whom to call about it isn't news.
     func testOnlyHerNewestWeightIsWorthACall() throws {
         try weigh(3500, 0, 6)
         let second = try weigh(3400, 15)
-        XCTAssertEqual(WeightAdvice.line(for: second, now: at(43, 13))?.isCall, true)
-        XCTAssertEqual(WeightAdvice.line(for: second, now: at(44, 13))?.text, "3% under birth weight")
+        XCTAssertEqual(facts(at(43, 13)).line(under: second)?.isCall, true)
+        XCTAssertEqual(facts(at(44, 13)).line(under: second)?.text, "3% under birth weight")
         try weigh(3700, 20)
-        XCTAssertEqual(WeightAdvice.line(for: second, now: at(20, 13))?.isCall, false)
+        XCTAssertEqual(facts(at(20, 13)).line(under: second)?.isCall, false)
     }
 
     func testSiriSaysWhatTheSheetWould() throws {

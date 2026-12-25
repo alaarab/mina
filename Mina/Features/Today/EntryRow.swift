@@ -9,7 +9,7 @@ import SwiftUI
 struct EntryRow: View {
     @ObservedObject var entry: LogEntry
     let unit: VolumeUnit
-    let now: Date
+    let facts: TodayFacts
     @ScaledMetric(relativeTo: .body) private var scaled = 42.0
     private var badge: CGFloat { min(scaled, 64) }
 
@@ -47,7 +47,7 @@ struct EntryRow: View {
         // One element per row: "Bottle, 4 ounces, by Mom, 10:00 AM". The
         // photo thumbnail stays reachable as the row's "Photo" action.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Spoken.entry(entry, unit: unit, now: now))
+        .accessibilityLabel(Spoken.entry(entry, unit: unit, facts: facts))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the entry to edit")
     }
@@ -65,11 +65,11 @@ struct EntryRow: View {
 
     private var titles: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(entry.title(unit: unit, now: now))
+            Text(facts.title(of: entry, unit: unit))
                 .font(.mina(.body, weight: .medium))
                 .foregroundStyle(MinaTheme.text)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
-            if let weight = WeightAdvice.line(for: entry, now: now) {
+            if let weight = facts.line(under: entry) {
                 Text(weight.text)
                     .font(.mina(.caption))
                     .foregroundStyle(weight.isCall ? MinaTheme.dangerText : MinaTheme.textMuted)
@@ -86,7 +86,7 @@ struct EntryRow: View {
 
     private var times: some View {
         VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-            Text(Format.time(entry.startedAt ?? now))
+            Text(Format.time(entry.startedAt ?? facts.now))
                 .font(.mina(.subheadline, weight: .medium))
                 .foregroundStyle(MinaTheme.textSecondary)
             if entry.kind == .sleep, let endedAt = entry.endedAt {
@@ -111,7 +111,7 @@ struct EntryRow: View {
 struct EntryList: View {
     let entries: [LogEntry]
     let unit: VolumeUnit
-    let now: Date
+    let facts: TodayFacts
     let onEdit: (LogEntry) -> Void
     let onDelete: ((LogEntry) -> Void)?
     /// "Did you both log this?", by the entry it goes under. Only Today asks.
@@ -121,7 +121,7 @@ struct EntryList: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.objectID) { index, entry in
-                EntryRow(entry: entry, unit: unit, now: now)
+                EntryRow(entry: entry, unit: unit, facts: facts)
                     .onTapGesture { onEdit(entry) }
                     .accessibilityAction { onEdit(entry) }
                     .contextMenu {

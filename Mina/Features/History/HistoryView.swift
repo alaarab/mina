@@ -142,8 +142,10 @@ private struct HistoryList: View {
     let query: String
     let onDelete: ((LogEntry) -> Void)?
 
+    @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
+    @StateObject private var lookups = TodayLookups()
     @State private var editing: LogEntry?
     /// How many entries the list has reached. Finding the days reads every
     /// entry it is given, so handing it the whole log would load the whole log.
@@ -172,6 +174,7 @@ private struct HistoryList: View {
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
+        let facts = lookups.facts(for: baby, now: now, in: context)
         return List {
             if entries.isEmpty {
                 Text(filter.emptyText(query: query, name: name))
@@ -187,7 +190,7 @@ private struct HistoryList: View {
                     // By entry, not by its place in the list: when the partner logs
                     // something, an open photo or swipe would pass to the entry above.
                     ForEach(entries[group.range], id: \.objectID) { entry in
-                        EntryRow(entry: entry, unit: unit, now: now)
+                        EntryRow(entry: entry, unit: unit, facts: facts)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }
