@@ -99,6 +99,11 @@ struct ReportContent: Equatable {
         // about whoever pumped, not about her, so it stays in Mina.
         let elsewhere: Set<EntryKind> = [.note, .solid, .medicine, .temperature, .growth, .checkup, .vaccine, .pumping, .stash]
         let asides = entries.filter { hasNote($0) && !elsewhere.contains($0.kind) && ($0.kind != .milestone || ticked.contains($0.label ?? "")) }
+        /// What was written with one thing logged more than once. Newest first, so the
+        /// earliest is the last, and its note comes first.
+        func written(_ copies: [LogEntry]) -> [String] {
+            copies.reversed().map(note).reduce(into: []) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+        }
         // Ticked or typed on both phones before they synced, a visit is two entries.
         // One on the schedule comes once, whatever the day; a "Weight check" of
         // another day is another one.
@@ -108,6 +113,17 @@ struct ReportContent: Equatable {
             let isScheduled = CareSchedule.items.contains { $0.kind == visit.kind && $0.title == label }
             return visits.filter { $0.kind == visit.kind && $0.label == label && (isScheduled || $0.startedAt.map { calendar.isDate($0, inSameDayAs: day) } ?? false) }
         }
+        // A weight both parents typed in after the visit is two entries. The earliest of
+        // those that say the most is the line, with the notes of the others.
+        func values(_ entry: LogEntry) -> Set<String> { Set(entry.title(unit: unit).components(separatedBy: " · ")) }
+        var sameDay: [LogEntry: [LogEntry]] = [:]
+        for day in Dictionary(grouping: growth, by: { date($0.startedAt) }).values {
+            for entry in day {
+                let fuller = day.filter { values($0).isSuperset(of: values(entry)) }
+                let most = fuller.map { values($0).count }.max()
+                if let line = fuller.last(where: { values($0).count == most }) { sameDay[line, default: []].append(entry) }
+            }
+        }
         // A vitamin and a reflux medicine fill the list in a week. A fever stays on
         // the page, and so does the last dose of each medicine.
         let doses = entries.filter { $0.kind == .medicine || $0.kind == .temperature }
@@ -115,9 +131,9 @@ struct ReportContent: Equatable {
         let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         sections = [
-            section("Growth", growth, limit: 10, footnote: GrowthStandards.aboutOnPaper) { entry in
+            section("Growth", growth.filter { sameDay[$0] != nil }, limit: 10, footnote: GrowthStandards.aboutOnPaper) { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)
-                return "\(date(entry.startedAt)): \(text(entry, percentiles))"
+                return "\(date(entry.startedAt)): \(([entry.title(unit: unit)] + percentiles + written(sameDay[entry] ?? [])).joined(separator: " · "))"
             },
             development?.section,
             section("Foods and allergens\(since)", entries.filter { $0.kind == .solid }, limit: 20) { entry in
@@ -126,9 +142,7 @@ struct ReportContent: Equatable {
             },
             section("Medicine and temperature\(since)", doses, limit: 20, stays: { $0.kind == .temperature || lastDoses[name($0)] === $0 }) { "\(moment($0)): \(text($0))" },
             section("Checkups and vaccines\(since)", visits.filter { copies($0).last === $0 }, limit: 20) { visit in
-                // Newest first, so the earliest is the last, and its note comes first.
-                let written = copies(visit).reversed().map(note).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
-                return "\(date(visit.startedAt)): \(([visit.title(unit: unit)] + written).joined(separator: " · "))"
+                return "\(date(visit.startedAt)): \(([visit.title(unit: unit)] + written(copies(visit))).joined(separator: " · "))"
             },
             section("Notes and milestones\(since)", notes, limit: 15) { "\(date($0.startedAt)): \(text($0))" },
             section("Notes on feeds, diapers, sleep and the rest\(since)", asides, limit: 15) { "\(moment($0)): \(text($0))" },
