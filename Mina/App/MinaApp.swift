@@ -50,6 +50,11 @@ struct MinaApp: App {
         PartnerAlerts.shared.start()
         WatchBridge.shared.start()
         EntryIndex.refresh()
+        // These two run again as Mina becomes active, as Today appears and after a save, so
+        // three or four times in a launch. Nobody waits for them: away from the screen's
+        // thread, one run for the alarm asks her log five questions, about 10 ms in SQLite
+        // with 5,000 entries, and one for the timers none unless a timer is running. One
+        // run too many is better than an alarm that isn't set.
         CareTimerActivities.start()
         FeedAlerts.start()
         WidgetSettings.start()
