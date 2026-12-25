@@ -21,18 +21,20 @@ struct LikelyDuplicate {
     /// or a run of diapers, and there is no saying which two belong together.
     static let quiet: TimeInterval = 60 * 60
 
-    /// Not medicine, ever: a dose given by each parent looks exactly like one
-    /// dose logged twice, and that is the one that must stay in the log. Not
-    /// what is often done twice on purpose (temperature, growth, pumping,
+    /// Medicine too. "Tylenol" and "acetaminophen" minutes apart are one dose
+    /// logged twice, or a dose from each parent, and the question is right in both
+    /// cases. The sheet says to keep both unless a parent is sure.
+    /// Not what is often done twice on purpose (temperature, growth, pumping,
     /// stash, tummy time) or is in a parent's own words.
-    static let kinds: Set<EntryKind> = [.bottle, .nursing, .diaper, .sleep, .bath]
+    static let kinds: Set<EntryKind> = [.bottle, .nursing, .diaper, .sleep, .bath, .medicine]
 
     /// Pairs in `entries`, oldest first. Pass an hour more than is shown on
     /// either side, or a third entry just outside goes unseen.
     static func find(in entries: [LogEntry]) -> [LikelyDuplicate] {
-        struct Group: Hashable { let baby: ObjectIdentifier?, kind: EntryKind }
+        struct Group: Hashable { let baby: ObjectIdentifier?, kind: EntryKind, medicine: String? }
         let groups = Dictionary(grouping: entries.filter { kinds.contains($0.kind) && $0.startedAt != nil }) {
-            Group(baby: $0.baby.map(ObjectIdentifier.init), kind: $0.kind)
+            // Vitamin D given along with it says nothing about the Tylenol.
+            Group(baby: $0.baby.map(ObjectIdentifier.init), kind: $0.kind, medicine: $0.kind == .medicine ? Medicines.key(of: $0.label ?? "") : nil)
         }
         let pairs = groups.values.flatMap { group -> [LikelyDuplicate] in
             let sorted = group.sorted { start($0) < start($1) }
@@ -62,6 +64,9 @@ struct LikelyDuplicate {
             let bothHaveLength = end > start(one) && otherEnd > start(other)
             if bothHaveLength, abs(end.timeIntervalSince(otherEnd)) > closeness { return false }
         }
+        if one.kind == .medicine {
+            guard Medicines.key(of: one.label ?? "") != nil, agree(MedicineName.dose(in: one.label ?? ""), MedicineName.dose(in: other.label ?? "")) else { return false }
+        }
         // 3 oz on one phone is 90 ml on the other, 1.5% more.
         let amounts = [one.amountML, other.amountML].filter { $0 > 0 }.sorted()
         if amounts.count == 2, amounts[1] > amounts[0] * 1.02 { return false }
@@ -69,6 +74,12 @@ struct LikelyDuplicate {
     }
 
     private static func isFromCamera(_ entry: LogEntry) -> Bool { entry.label?.hasPrefix("nanit:") == true }
+
+    /// "2.5 ml" and "2.5mL". In two units nobody here can tell, so it isn't asked.
+    private static func agree(_ dose: String, _ other: String) -> Bool {
+        func plain(_ dose: String) -> String { dose.lowercased().filter { !$0.isWhitespace } }
+        return dose.isEmpty || other.isEmpty || plain(dose) == plain(other)
+    }
 
     /// The same, or one of them doesn't say.
     private static func agree<Value: Equatable>(_ one: Value?, _ other: Value?) -> Bool { one == nil || other == nil || one == other }

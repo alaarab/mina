@@ -30,6 +30,16 @@ enum AskContext {
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        // "When did she last have Tylenol?" can be behind weeks of vitamin D, and be called Panadol there.
+        for medicine in Medicines.all {
+            let request = LogEntry.request()
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue),
+                NSCompoundPredicate(orPredicateWithSubpredicates: medicine.names.map { NSPredicate(format: "label CONTAINS[cd] %@", $0) }),
+            ])
+            request.fetchLimit = 1
+            entries += try context.fetch(request).filter { !entries.contains($0) }
+        }
         // Her last weight, which the milk target goes by: the three above can all be of her head.
         let weighed = LogEntry.request()
         weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
@@ -69,10 +79,17 @@ enum AskContext {
         section("Temperatures", [.temperature], limit: 3, length: 50)
         section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: 5, length: 50)
         if development == nil {
-            let doses = log.filter { $0.kind == .medicine }
-            let lately = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }.count
-            if doses.isEmpty { lines.append("No medicine is logged.") }
-            section("Medicine" + (lately > 0 ? ", \(Format.count(lately, "entry", "entries")) in the last 24 hours" : ""), [.medicine], limit: min(max(4, lately), 9), length: 44)
+            let doses = log.filter { $0.kind == .medicine }, recent = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }
+            if doses.isEmpty { lines.append("No medicine is logged. That isn't proof that none was given.") }
+            // One parent's Tylenol is the other's acetaminophen, and a small model can't be left to know or count that.
+            let known = Medicines.all.compactMap { medicine -> String? in
+                func isIt(_ entry: LogEntry) -> Bool { Medicines.named(in: entry.label ?? "").contains(medicine) }
+                guard let last = doses.first(where: isIt), let at = last.startedAt else { return nil }
+                return "\(medicine.names.joined(separator: "/")): \(recent.filter(isIt).count) logged in 24 hours, last \(text(last, in: log, unit: unit, now: now, length: 26)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
+            }
+            lines += known
+            // Those lines take the room of a few of these.
+            section("Medicine" + (recent.isEmpty ? "" : ", \(Format.count(recent.count, "entry", "entries")) in the last 24 hours"), [.medicine], limit: min(max(4, recent.count), 9 - known.count * 5 / 2), length: 44)
         } else {
             lines.append("Medicine isn't listed here. If asked about it, say to look in History.")
         }

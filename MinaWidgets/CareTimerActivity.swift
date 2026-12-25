@@ -13,8 +13,7 @@ struct CareTimerActivity: Widget {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(context)).font(.headline)
-                    Text(timerInterval: context.state.startedAt...context.state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false)
-                        .font(.subheadline).monospacedDigit()
+                    clock(context).font(.subheadline).monospacedDigit()
                     Text(context.state.detail).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -31,7 +30,7 @@ struct CareTimerActivity: Widget {
                     Text(title(context))
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: context.state.startedAt...context.state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false).monospacedDigit()
+                    clock(context).monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(context.state.detail).font(.caption).foregroundStyle(.secondary)
@@ -53,6 +52,13 @@ struct CareTimerActivity: Widget {
             }
             .keylineTint(color(context.attributes.kind))
         }
+    }
+
+    /// It counts for eight hours, the most a Live Activity runs. After that "8:00:00"
+    /// stood there as how long she had slept, however late it was.
+    private func clock(_ context: ActivityViewContext<CareTimerAttributes>) -> Text {
+        let start = context.state.startedAt
+        return context.isStale ? Text("Since ") + Text(start, style: .time) : Text(timerInterval: start...start.addingTimeInterval(8 * 60 * 60), countsDown: false)
     }
 
     private func symbol(_ kind: String) -> String { kind == EntryKind.nursing.rawValue ? "heart.fill" : "moon.zzz.fill" }

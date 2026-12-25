@@ -57,13 +57,13 @@ final class DuplicateQuestionTests: XCTestCase {
         XCTAssertEqual(asked(on: "Dad").count, 0, "or each could delete theirs, and the feed is gone")
     }
 
-    func testAViewOnlyLogAndMedicineAreNeverAskedAbout() throws {
+    func testAViewOnlyLogIsNeverAskedAbout() throws {
         try log(.medicine, 0, by: "Dad") { $0.label = "Vitamin D" }
         try log(.medicine, 1, by: mine) { $0.label = "Vitamin D" }
-        XCTAssertEqual(asked().count, 0)
+        XCTAssertEqual(asked().count, 1)
         try log(.bath, 0, by: "Dad")
         try log(.bath, 1, by: mine)
-        XCTAssertEqual(asked().count, 1)
+        XCTAssertEqual(asked().count, 2)
         XCTAssertEqual(asked(isViewOnly: true).count, 0)
     }
 

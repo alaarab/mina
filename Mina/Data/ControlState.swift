@@ -13,6 +13,8 @@ struct ControlState: Equatable {
     var name: String?
     /// See `babyToCarry`.
     var tapBaby: String?
+    /// This parent may only look at the log. See `ViewOnlyLog`.
+    var viewOnly = false
     var nursingSince: Date?
     /// The side she is on right now while the timer runs, and since when.
     var nursingSide: NursingSide?
@@ -38,6 +40,7 @@ struct ControlState: Equatable {
             state.hasBaby = true
             state.name = logbook.nameToShow(for: baby, in: context)
             state.tapBaby = logbook.babyToCarry(baby, in: context)
+            state.viewOnly = ViewOnlyLog.isShown(baby)
             if let nursing = logbook.currentNursing(for: baby, at: now, in: context) {
                 state.nursingSince = nursing.startedAt
                 state.nursingSide = Self.currentSide(of: nursing)
@@ -68,7 +71,7 @@ struct ControlState: Equatable {
     var bottleValue: String {
         if let problem { return problem }
         guard hasBaby else { return Self.noLog }
-        return Self.named(unit.format(ml: lastBottleML), name)
+        return Self.named(viewOnly ? Self.onlyView : unit.format(ml: lastBottleML), name)
     }
 
     /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
@@ -79,6 +82,7 @@ struct ControlState: Equatable {
         if let since = nursingSideSince ?? nursingSince {
             return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
         }
+        if viewOnly { return Self.named(Self.onlyView, name) }
         return Self.named(suggestedSide.map { "Start on the \($0.title.lowercased())" } ?? "Start nursing", name)
     }
 
@@ -91,11 +95,31 @@ struct ControlState: Equatable {
 
     /// Without a log to go by, "Awake" would be a guess.
     private static let noLog = "Open Mina"
+    private static let onlyView = "View only"
 
-    /// "Awake", or "Olivia · Awake" on a phone with twins.
+    /// "Awake", or "Olivia · Awake" on a phone with twins. It has one line, cut
+    /// off at the end, so a long name is cut instead: it left no room for the time.
     static func named(_ text: String, _ name: String?) -> String {
-        name.map { "\($0) · \(text)" } ?? text
+        name.map { "\($0.count > 12 ? $0.prefix(10).trimmingCharacters(in: .whitespaces) + "…" : $0) · \(text)" } ?? text
     }
+}
+
+/// The log this parent may only look at. A widget opens the files without iCloud
+/// and can't ask, so the app leaves word. Without it the buttons looked as if they
+/// worked, and each tap got "Not saved".
+enum ViewOnlyLog {
+    private static let key = "widget.viewOnlyBaby"
+
+    /// `baby` is the one shown, if she is only to be looked at. True when that is news.
+    @discardableResult
+    static func remember(_ baby: Baby?) -> Bool {
+        let id = baby?.id?.uuidString
+        guard Prefs.defaults.string(forKey: key) != id else { return false }
+        Prefs.defaults.set(id, forKey: key)
+        return true
+    }
+
+    static func isShown(_ baby: Baby) -> Bool { baby.id != nil && Prefs.defaults.string(forKey: key) == baby.id?.uuidString }
 }
 
 extension Logbook {
@@ -274,9 +298,20 @@ enum WidgetTap {
 /// When a widget redraws without being told to: every half hour, because a
 /// running nap moves the totals, and at midnight, when they start again.
 enum WidgetTimeline {
+    /// How long a timeline lasts before the widget asks for the next.
+    static let length: TimeInterval = 4 * 3600
+
+    /// iOS decides when a widget is redrawn, and the last entry stands there until
+    /// then. One from 6 PM still had yesterday's totals up at breakfast, as today's.
+    static func late(from drawn: Date) -> Date { drawn.addingTimeInterval(length + 3600) }
+
+    /// "Not updated since Tue 6:15 PM", in place of the totals from `late` on.
+    static func notSince(_ drawn: Date, at date: Date) -> String? {
+        date < late(from: drawn) ? nil : "Not updated since \(drawn.formatted(.dateTime.weekday(.abbreviated))) \(Format.time(drawn))"
+    }
+
     /// `also` is when something else shown runs out.
     static func dates(from now: Date, also: Date? = nil, calendar: Calendar = .current) -> [Date] {
-        let length: TimeInterval = 4 * 3600
         let dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         let extra = [midnight, also].compactMap { $0 }.filter { $0 > now && $0 < now.addingTimeInterval(length) }

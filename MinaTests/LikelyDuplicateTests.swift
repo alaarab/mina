@@ -65,9 +65,12 @@ final class LikelyDuplicateTests: XCTestCase {
         XCTAssertEqual(offered(bottle(0, phone: nil), bottle(1, phone: nil)), 0)
     }
 
-    func testADoseIsNeverCalledADuplicate() {
+    /// One dose logged twice, or a dose from each parent: the question fits both.
+    /// It was never asked about medicine; `SameMedicineTests` has when it is.
+    func testADoseIsAskedAboutAndWhatIsDoneTwiceOnPurposeIsNot() {
         func dose(_ minutes: Double, _ phone: String) -> LogEntry { event(.medicine, minutes, phone: phone) { $0.label = "Acetaminophen · 2.5 ml" } }
-        XCTAssertEqual(offered(dose(0, "A"), dose(1, "B")), 0)
+        XCTAssertEqual(offered(dose(0, "A"), dose(1, "B")), 1)
+        XCTAssertEqual(offered(dose(0, "A"), dose(1, "A")), 0)
         for kind in EntryKind.allCases where !LikelyDuplicate.kinds.contains(kind) {
             XCTAssertEqual(offered(event(kind, 0, phone: "A", lasting: 5), event(kind, 1, phone: "B", lasting: 5)), 0, kind.rawValue)
         }

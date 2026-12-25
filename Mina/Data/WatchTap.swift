@@ -51,6 +51,8 @@ extension Logbook {
             "lastBottleML": Prefs.lastBottleML,
             "bottleTitle": Prefs.unit.format(ml: Prefs.lastBottleML),
             "unit": Prefs.unit.rawValue,
+            // To the minute, or every setting that is written would send another.
+            "asOf": (now.timeIntervalSince1970 / 60).rounded(.down) * 60,
         ]
         if let date = last?.startedAt { status["lastFeed"] = date.timeIntervalSince1970 }
         if let date = currentSleep(for: baby, at: now, in: context)?.startedAt { status["sleepingSince"] = date.timeIntervalSince1970 }

@@ -195,7 +195,7 @@ private struct MonthSection<Header: View>: View {
     let now: Date
     /// iPad: the month grid on the left and the selected day beside it.
     let sideBySide: Bool
-    let onDelete: (LogEntry) -> Void
+    let onDelete: ((LogEntry) -> Void)?
     let header: Header
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -205,7 +205,7 @@ private struct MonthSection<Header: View>: View {
 
     private var calendar: Calendar { .current }
 
-    init(baby: Baby, month: Date, selected: Binding<Date>, now: Date, sideBySide: Bool, onDelete: @escaping (LogEntry) -> Void, @ViewBuilder header: () -> Header) {
+    init(baby: Baby, month: Date, selected: Binding<Date>, now: Date, sideBySide: Bool, onDelete: ((LogEntry) -> Void)?, @ViewBuilder header: () -> Header) {
         _baby = ObservedObject(wrappedValue: baby)
         self.month = month
         _selected = selected

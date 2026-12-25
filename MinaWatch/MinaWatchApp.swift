@@ -75,6 +75,16 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         })
     }
 
+    /// Has the phone say how things are now. It does by itself when the log
+    /// changes, but not while it was out of reach or locked after a restart.
+    func ask() {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable, !phone.is111 else { return }
+        session.sendMessage(["action": "status"], replyHandler: { _ in }, errorHandler: { _ in })
+    }
+
+    func asOf(at date: Date) -> String? { phone.asOf(at: date) }
+
     /// watchOS keeps the tap, even past a restart, until the phone is back.
     private func queue(_ tap: [String: Any]) {
         guard phone.takesQueuedTaps else { return show("Not saved. Open Mina on your iPhone.", .failure) }
@@ -100,7 +110,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let context = session.receivedApplicationContext
-        Task { @MainActor in self.apply(context) }
+        Task { @MainActor in self.apply(context); self.ask() }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in self.ask() }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -156,37 +170,46 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
 private struct WatchHome: View {
     @EnvironmentObject private var model: WatchModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // Redrawn each minute, so a nap nobody ended stops counting after a day,
         // as on the phone, without the phone having to say so.
         TimelineView(.everyMinute) { timeline in
-            home(sleepingSince: model.sleepingSince.flatMap { WatchModel.isForgotten($0, at: timeline.date) ? nil : $0 })
+            home(sleepingSince: model.sleepingSince.flatMap { WatchModel.isForgotten($0, at: timeline.date) ? nil : $0 }, asOf: model.asOf(at: timeline.date))
+        }
+        .task(id: scenePhase) {
+            while scenePhase == .active, !Task.isCancelled {
+                model.ask()
+                try? await Task.sleep(for: .seconds(300))
+            }
         }
     }
 
-    private func home(sleepingSince: Date?) -> some View {
+    private func home(sleepingSince: Date?, asOf: String?) -> some View {
         ScrollView {
             VStack(spacing: 10) {
-                Text(model.babyName).font(.headline)
+                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
                 if let sleepingSince {
                     Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
                 }
                 // The answer to a tap goes here: under the buttons it was off the
-                // bottom of a small watch. Two lines tall either way, so the
+                // bottom of a small watch. Three lines tall either way, so the
                 // buttons don't move under a thumb.
                 Group {
                     if model.message.isEmpty {
                         VStack(spacing: 2) {
                             Text(model.lastFeedTitle).font(.caption).multilineTextAlignment(.center)
                             if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
+                            // Away from the phone, all of this is how things were.
+                            if let asOf { Text(asOf).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
                         }
                         .accessibilityElement(children: .combine)
                     } else {
                         Text(model.message).font(.caption).multilineTextAlignment(.center)
                     }
                 }
-                .frame(minHeight: 38)
+                .frame(minHeight: 50)
                 if model.viewOnly {
                     Text(model.notSaved ? "Your last tap isn't saved. You can only view this log." : "You can only view this log.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
