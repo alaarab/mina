@@ -66,7 +66,7 @@ struct LikelyDuplicate {
 
     private static func isSameEvent(_ one: LogEntry, _ other: LogEntry) -> Bool {
         guard let phone = one.deviceID, let otherPhone = other.deviceID, phone != otherPhone,
-              !isFromCamera(one), !isFromCamera(other) else { return false }
+              !one.isFromCamera, !other.isFromCamera else { return false }
         let apart = start(other).timeIntervalSince(start(one))
         if areDoses(one, other) { return apart < quiet && Medicines.key(of: one.label ?? "") != nil }
         guard apart <= closeness else { return false }
@@ -92,8 +92,6 @@ struct LikelyDuplicate {
         one.kind == .medicine && ![one, other].allSatisfy { Medicines.isPlainlyAVitamin($0.label ?? "") }
     }
 
-    private static func isFromCamera(_ entry: LogEntry) -> Bool { entry.label?.hasPrefix("nanit:") == true }
-
     /// "2.5 ml" and "2.5mL", or one doesn't say. In two units nobody here can tell, so that's a no.
     private static func sayTheSameDose(_ one: LogEntry, _ other: LogEntry) -> Bool {
         let doses = [one, other].map { MedicineName.dose(in: $0.label ?? "").lowercased().filter { !$0.isWhitespace } }
@@ -108,4 +106,9 @@ struct LikelyDuplicate {
         func order(_ entry: LogEntry) -> (Date, String) { (entry.createdAt ?? .distantPast, entry.id?.uuidString ?? "") }
         return order(one) <= order(other) ? LikelyDuplicate(first: one, second: other) : LikelyDuplicate(first: other, second: one)
     }
+}
+
+extension LogEntry {
+    /// Written down by itself, on whichever phone looked first.
+    var isFromCamera: Bool { label?.hasPrefix("nanit:") == true }
 }

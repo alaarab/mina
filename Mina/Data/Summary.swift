@@ -39,7 +39,13 @@ struct DaySummary {
         // Not start plus a day: where the clocks change at midnight a day can
         // begin at 1 AM, and adding one lands an hour into the next.
         let end = calendar.dateInterval(of: .day, for: day)?.end ?? start.addingTimeInterval(86_400)
-        let dayBefore = calendar.date(byAdding: .day, value: -1, to: start).map(calendar.startOfDay(for:)) ?? start
+        self.init(entries: entries, from: start, to: end, now: now, calendar: calendar)
+    }
+
+    /// The same for any other stretch of time, such as a night the other parent was on.
+    init(entries: [LogEntry], from start: Date, to end: Date, now: Date = .now, calendar: Calendar = .current) {
+        let day = calendar.startOfDay(for: start)
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: day).map(calendar.startOfDay(for:)) ?? day
         var asleep: [(from: Date, to: Date)] = []
         var began = now
         for entry in entries {
