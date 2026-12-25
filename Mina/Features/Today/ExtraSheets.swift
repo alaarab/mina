@@ -105,8 +105,9 @@ struct ExtraSheet: View {
                     EmptyView()
                 }
                 Section {
-                    DatePicker(kind == .tummyTime ? "Started" : "When", selection: Binding(get: { start }, set: { chosen = $0 }),
-                               in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
+                    let started = Binding(get: { start }, set: { chosen = $0 }), latest = Date.now.addingTimeInterval(-length)
+                    DatePicker(kind == .tummyTime ? "Started" : "When", selection: started, in: ...latest, displayedComponents: [.date, .hourAndMinute])
+                    TimeChips(date: started, range: .distantPast ... latest)
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }

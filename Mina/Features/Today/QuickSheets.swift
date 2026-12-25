@@ -86,6 +86,7 @@ struct BottleSheet: View {
                 VStack(spacing: 12) {
                     DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
                         .font(.mina(.body))
+                    TimeChips(date: $when, range: .distantPast ... Date.now)
                     Divider()
                     TextField("Note (optional)", text: $note)
                         .font(.mina(.body))
@@ -186,9 +187,10 @@ struct NursingSheet: View {
                     MinuteChips(minutes: $minutes)
 
                     VStack(spacing: 12) {
-                        DatePicker("Started", selection: Binding(get: { start }, set: { chosenStart = $0 }),
-                                   in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
+                        let started = Binding(get: { start }, set: { chosenStart = $0 }), latest = Date.now.addingTimeInterval(-length)
+                        DatePicker("Started", selection: started, in: ...latest, displayedComponents: [.date, .hourAndMinute])
                             .font(.mina(.body))
+                        TimeChips(date: started, range: .distantPast ... latest)
                         Divider()
                         TextField("Note (optional)", text: $note).font(.mina(.body))
                     }
@@ -297,9 +299,12 @@ struct NoteSheet: View {
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
                 PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.noteText)
                     .minaCard()
-                DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
-                    .font(.mina(.body))
-                    .minaCard()
+                VStack(spacing: 12) {
+                    DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
+                        .font(.mina(.body))
+                    TimeChips(date: $when, range: .distantPast ... Date.now)
+                }
+                .minaCard()
             }
             .padding(20)
             }
@@ -457,6 +462,28 @@ struct ChipRow<Content: View>: View {
     }
 }
 
+/// What was logged late, put right by taps: 40 minutes ago is three of them, and
+/// the wheels of the date picker are hard to turn with a baby on the other arm.
+struct TimeChips: View {
+    @Binding var date: Date
+    let range: ClosedRange<Date>
+
+    var body: some View {
+        ChipRow {
+            ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
+                Button { date = EntryInput.moved(date, by: minutes, in: range) } label: {
+                    Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
+                }
+                .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
+                .disabled(!EntryInput.canMove(date, by: minutes, in: range))
+                .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
+                .accessibilityValue(Format.time(date))
+            }
+        }
+    }
+}
+
 /// The usual lengths of a nursing session, one tap each.
 struct MinuteChips: View {
     @Binding var minutes: Int
@@ -597,17 +624,7 @@ struct EntryEditor: View {
                 if isViewOnly { Text("You can only view this log, so changes here can't be saved.").foregroundStyle(MinaTheme.textSecondary) }
                 Section {
                     DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
-                    ChipRow {
-                        ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
-                            Button { draft.startedAt = start.addingTimeInterval(Double(minutes) * 60) } label: {
-                                Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
-                            }
-                            .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
-                            .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
-                            .accessibilityValue(Format.time(start))
-                        }
-                    }
+                    TimeChips(date: startBinding, range: .distantPast ... latest.addingTimeInterval(-finishedLength))
                 }
                 switch draft.kind {
                 case .bottle:
@@ -659,6 +676,7 @@ struct EntryEditor: View {
                         if !ongoing {
                             let start = self.start
                             DatePicker("Woke up", selection: $endedAt, in: start...max(start, latest), displayedComponents: [.date, .hourAndMinute])
+                            TimeChips(date: $endedAt, range: start...max(start, latest))
                         }
                     }
                 case .pumping:
@@ -759,10 +777,8 @@ struct EntryEditor: View {
 
     /// What the picker shows and Save writes: a start that has happened, early
     /// enough that a finished session is over by now.
-    private var start: Date {
-        let finished = draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing)
-        return EntryInput.finishedStart(draft.startedAt, length: finished ? length : 0, now: latest)
-    }
+    private var start: Date { EntryInput.finishedStart(draft.startedAt, length: finishedLength, now: latest) }
+    private var finishedLength: TimeInterval { draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing) ? length : 0 }
 
     private var startBinding: Binding<Date> { Binding(get: { start }, set: { draft.startedAt = $0 }) }
 
