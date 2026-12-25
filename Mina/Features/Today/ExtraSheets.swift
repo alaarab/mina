@@ -109,8 +109,7 @@ struct ExtraSheet: View {
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }
-            .navigationTitle(kind.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle(kind.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

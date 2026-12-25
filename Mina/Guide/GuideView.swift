@@ -18,6 +18,7 @@ struct GuideView: View {
     @State private var editing: LogEntry?
     @State private var error: String?
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
 
     init(baby: Baby) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -44,7 +45,7 @@ struct GuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
-                    NavigationLink { EmergenciesView(stage: currentStage, ageDays: baby.ageDays()) } label: {
+                    NavigationLink { EmergenciesView(stage: currentStage, ageDays: baby.ageDays(), name: babies.count > 1 ? baby.displayName : nil) } label: {
                         GuideLinkCard(title: "Emergencies", detail: HelpRegion.current.text(Emergencies.detail), symbol: "cross.case.fill", color: MinaTheme.danger)
                     }
                     .buttonStyle(.plain)
@@ -83,7 +84,7 @@ struct GuideView: View {
                 .readableWidth()
             }
             .minaCanvas()
-            .navigationTitle("Guide")
+            .navigationTitle(baby.title("Guide", of: babies.count))
             .entryEditor($editing)
             .errorAlert($error)
         }
