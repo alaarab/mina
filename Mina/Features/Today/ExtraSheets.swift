@@ -54,10 +54,11 @@ struct ExtraSheet: View {
 
     var body: some View {
         NavigationStack {
+            // No heading over a section that would only say the title of the sheet again.
             Form {
                 switch kind {
                 case .pumping:
-                    Section("Pumping") {
+                    Section {
                         MeasureRow(title: "Amount", quantity: .milk(unit), value: $amount)
                         Picker("Side", selection: $side) { ForEach(NursingSide.allCases) { Text($0.title).tag($0) } }
                             .pickerStyle(.segmented)
@@ -70,8 +71,6 @@ struct ExtraSheet: View {
                         }
                         .pickerStyle(.segmented)
                         MeasureRow(title: "Amount", quantity: .stash(unit), value: $amount)
-                    } header: {
-                        Text("Adjustment")
                     } footer: {
                         if let shownBaby {
                             let line = EntryInput.stash(ml: Logbook.shared.stashBalance(for: shownBaby, in: context), unit: unit)
@@ -79,7 +78,7 @@ struct ExtraSheet: View {
                         }
                     }
                 case .solid:
-                    Section("Food") {
+                    Section {
                         TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
                         LimitNotice(text: allergens.isEmpty || canSave ? nil : "Type the food as well, to save it.")
                         FoodLines(notices: FoodAdvice.notices(for: food, names: names, birthDate: birthDate, on: start))
@@ -94,7 +93,7 @@ struct ExtraSheet: View {
                 case .growth:
                     GrowthFields(growth: $growth, birthDate: birthDate, baby: shownBaby, date: start)
                 case .medicine:
-                    Section(given.isEmpty ? "Medicine" : "Which medicine?") {
+                    Section {
                         if !given.isEmpty { GivenChips(given: given, now: lookedUp, name: $medicine) }
                         // A name put right by the keyboard on the way to Save is another medicine.
                         TextField("Name", text: $medicine).autocorrectionDisabled()
@@ -111,11 +110,13 @@ struct ExtraSheet: View {
                         if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: medicine, names: names, birthDate: birthDate, on: start)].compactMap { $0 })
                         TextField("Dose", text: $dose).autocorrectionDisabled()
-                        LimitNotice(text: dose.isEmpty || canSave ? nil : "Which medicine? Its name is needed to save it.")
+                        LimitNotice(text: dose.isEmpty || canSave ? nil : "Type the name as well, to save it.")
+                    } header: {
+                        if !given.isEmpty { Text("Which medicine?") }
                     }
                     if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
-                    Section("Tummy time") {
+                    Section {
                         MinuteStepper(minutes: $minutes, most: 60)
                     }
                 case .temperature:
@@ -541,7 +542,7 @@ struct TemperatureFields: View {
     let date: Date
 
     var body: some View {
-        Section("Temperature") {
+        Section {
             MeasureRow(title: "Reading", quantity: .temperature(unit), value: $temperature, opened: opened)
             if let advice = TemperatureAdvice.text(typed: temperature, birthDate: birthDate, on: date) { CallLine(text: advice) }
         }

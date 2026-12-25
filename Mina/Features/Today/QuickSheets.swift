@@ -63,7 +63,7 @@ struct BottleSheet: View {
                     StepButton(symbol: "minus", value: spokenAmount) { amount = milk.stepped(amount, by: -1) }
                     VStack(spacing: 0) {
                         AmountField(value: $amount, quantity: milk)
-                        Text("\(unit.symbol) · tap to type")
+                        Text(unit.symbol)
                             .font(.mina(.footnote, weight: .medium))
                             .foregroundStyle(MinaTheme.textMuted)
                             .multilineTextAlignment(.center)
@@ -211,10 +211,10 @@ struct NursingSheet: View {
                     .minaCard()
                 } else {
                     VStack(spacing: 6) {
-                        Text("Which side is she starting on?")
+                        Text("Which side first?")
                             .font(.mina(.title3, weight: .semibold))
                         if let last = Prefs.lastNursingSide {
-                            Text("The last feed ended on the \(last.title.lowercased()).")
+                            Text("Last time ended on the \(last.title.lowercased())")
                                 .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
                         }
                     }
@@ -251,8 +251,11 @@ struct NursingSheet: View {
                         HStack(spacing: 14) { sides }
                     }
 
-                    Text("The timer keeps running if you leave the app. Switch sides or stop from the Today screen.")
-                        .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted).multilineTextAlignment(.center)
+                    // The first time. After that they have seen it run.
+                    if Prefs.lastNursingSide == nil {
+                        Text("The timer keeps running if you leave the app. Switch sides or stop from the Today screen.")
+                            .font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted).multilineTextAlignment(.center)
+                    }
                 }
             }
             .padding(20)
@@ -639,6 +642,7 @@ struct EntryEditor: View {
 
     var body: some View {
         NavigationStack {
+            // No heading over a section that would only say the title of the sheet again.
             Form {
                 if isViewOnly { Text("You can only view this log, so changes here can't be saved.").foregroundStyle(MinaTheme.textSecondary) }
                 Section {
@@ -667,7 +671,7 @@ struct EntryEditor: View {
                         }
                     }
                 case .nursing:
-                    Section("Nursing") {
+                    Section {
                         if original.running { Toggle("Still nursing", isOn: ongoingBinding) }
                         // A running timer that has switched already knows both sides.
                         if !original.running || opened.side != .both {
@@ -683,14 +687,14 @@ struct EntryEditor: View {
                         }
                     }
                 case .diaper:
-                    Section("Diaper") {
+                    Section {
                         Picker("Type", selection: Binding(get: { draft.diaper ?? .wet }, set: { draft.diaper = $0 })) {
                             ForEach(DiaperKind.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
                     }
                 case .sleep:
-                    Section("Sleep") {
+                    Section {
                         if canStillBeAsleep { Toggle("Still asleep", isOn: ongoingBinding) }
                         if !ongoing {
                             let start = self.start
@@ -699,7 +703,7 @@ struct EntryEditor: View {
                         }
                     }
                 case .pumping:
-                    Section("Pumping") {
+                    Section {
                         MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                         Picker("Side", selection: Binding(get: { draft.side ?? .both }, set: { draft.side = $0 })) {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
@@ -707,7 +711,7 @@ struct EntryEditor: View {
                         .pickerStyle(.segmented)
                     }
                 case .stash:
-                    Section("Milk stash") {
+                    Section {
                         Picker("Action", selection: $stashAdding) {
                             Text("Add").tag(true)
                             Text("Use").tag(false)
@@ -716,7 +720,7 @@ struct EntryEditor: View {
                         MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                     }
                 case .solid:
-                    Section("Food") {
+                    Section {
                         TextField("Food", text: $solidFood)
                         FoodLines(notices: FoodAdvice.notices(for: solidFood, names: names, birthDate: entry.baby?.birthDate, on: start))
                     }
@@ -728,9 +732,9 @@ struct EntryEditor: View {
                         }
                     }
                 case .tummyTime:
-                    Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
+                    Section { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
-                    Section("Medicine") {
+                    Section {
                         TextField("Name and dose", text: $draft.label).autocorrectionDisabled()
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
                     }
@@ -739,18 +743,18 @@ struct EntryEditor: View {
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:
-                    Section("Milestone") {
+                    Section {
                         if opened.isTick { Text(opened.label) } else { TextField("What she did", text: $draft.label) }
                     }
                 case .vaccine, .checkup:
-                    Section(draft.kind.title) {
+                    Section {
                         if opened.isTick { Text(opened.label) } else { TextField("Name", text: $draft.label) }
                     }
                 case .note, .bath:
                     EmptyView()
                 }
-                Section(draft.kind == .note ? "Note" : "Note (optional)") {
-                    TextField("Note", text: $draft.note, axis: .vertical).lineLimit(1...6)
+                Section {
+                    TextField(draft.kind == .note ? "Note" : "Note (optional)", text: $draft.note, axis: .vertical).lineLimit(1...6)
                     StoolLines(note: draft.note, diaper: draft.kind == .diaper ? draft.diaper : nil, baby: entry.baby, date: start)
                 }
                 if draft.kind == .note || draft.kind == .milestone {
