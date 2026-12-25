@@ -50,6 +50,40 @@ extension BabyChoice {
     }
 }
 
+// MARK: What was logged
+
+extension FeedAmount {
+    /// In the unit it was said in: "ten milliliters" was answered with "0.25 oz".
+    var spoken: String { (rawValue.hasPrefix("oz") ? VolumeUnit.ounces : .milliliters).format(ml: milliliters) }
+}
+
+extension BabyWeight {
+    var unit: BodyUnit { rawValue.hasPrefix("kg") ? .metric : .imperial }
+}
+
+extension EntrySnapshot {
+    /// Two parents tell their phones of one bottle, and the day has two. Mina asks about it
+    /// on Today, for whoever looks there. Whoever only talks to Siri never heard of it.
+    func alsoLoggedByAnother(for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) -> String {
+        let lately = logbook.entries(for: baby, from: startedAt.addingTimeInterval(-2 * LikelyDuplicate.quiet), in: context)
+        guard let id, let pair = LikelyDuplicate.find(in: lately).first(where: { $0.first.id == id || $0.second.id == id }),
+              let at = (pair.first.id == id ? pair.second : pair.first).startedAt else { return "" }
+        return " Another phone logged the same at \(Format.time(at)). If that was this one, say “undo the last entry in Mina”."
+    }
+}
+
+extension Logbook {
+    /// When she woke and after how long, if it was just now. One without a length was closed, not slept.
+    func sleepThatEnded(within lately: TimeInterval, of now: Date, for baby: Baby, in context: NSManagedObjectContext) -> (woke: Date, slept: TimeInterval)? {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt > %@ AND endedAt <= %@", baby, EntryKind.sleep.rawValue, now.addingTimeInterval(-lately) as NSDate, now as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "endedAt", ascending: false)]
+        request.fetchLimit = 1
+        guard let sleep = (try? context.fetch(request))?.first, let start = sleep.startedAt, let end = sleep.endedAt, end > start else { return nil }
+        return (end, end.timeIntervalSince(start))
+    }
+}
+
 // MARK: How she is doing
 
 /// The answer to "When did Mina last eat" and to every other question about today.

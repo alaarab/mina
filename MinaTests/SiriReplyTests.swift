@@ -64,7 +64,7 @@ final class SiriReplyTests: XCTestCase {
     func testUndoAfterAStoppedTimerLeavesTheEntryBeforeItAlone() throws {
         let start = Date.now
         XCTAssertFalse(SpokenStop.wasLast(in: context))
-        XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook), "Olivia wasn't marked as asleep.")
+        XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook), "Olivia wasn't marked as asleep, so nothing was saved. You can add the sleep in Mina.")
         XCTAssertFalse(SpokenStop.wasLast(in: context), "nothing was ended")
 
         try logbook.startSleep(for: baby, at: start.addingTimeInterval(-3_600), in: context)
@@ -100,7 +100,7 @@ final class SiriReplyTests: XCTestCase {
         XCTAssertEqual(UndoLastEntryIntent.removed(EntrySnapshot(entry: try logbook.add(medicine, to: baby, in: context))), "Removed the medicine for Olivia.")
         var diaper = EntryDraft(kind: .diaper, startedAt: now)
         diaper.diaper = .wet
-        XCTAssertEqual(UndoLastEntryIntent.removed(EntrySnapshot(entry: try logbook.add(diaper, to: baby, in: context))), "Removed Wet diaper for Olivia.")
+        XCTAssertEqual(UndoLastEntryIntent.removed(EntrySnapshot(entry: try logbook.add(diaper, to: baby, in: context))), "Removed the wet diaper for Olivia.")
     }
 
     func testCountsTodaysDiapersBeforeTheFirstFeed() throws {

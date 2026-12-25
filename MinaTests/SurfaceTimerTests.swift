@@ -72,7 +72,7 @@ final class SurfaceTimerTests: XCTestCase {
         try sleep(from: ago(60))
         let forgotten = try EndSleepIntent.wake(baby, in: context, logbook: logbook, now: now)
         XCTAssertTrue(forgotten.contains("I can't say how long"), forgotten)
-        XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook, now: now), "Mina wasn't marked as asleep.")
+        XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook, now: now), "Mina wasn't marked as asleep, so nothing was saved. You can add the sleep in Mina.")
         try sleep(from: ago(1.5))
         XCTAssertEqual(try EndSleepIntent.wake(baby, in: context, logbook: logbook, now: now), "Mina is up. She slept 1 hour 30 minutes.")
     }

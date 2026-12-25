@@ -115,4 +115,84 @@ final class SiriAnswersTests: XCTestCase {
         try logbook.startSleep(for: olivia, at: ago(60 * 11.5), in: context)
         XCTAssertTrue(status(olivia).wholeDay.contains("One sleep of 11 hours 30 minutes is very long."))
     }
+
+    // MARK: Logging
+
+    func testAnAmountIsSaidInTheUnitItWasSaidIn() throws {
+        let olivia = try baby(days: 9)
+        XCTAssertTrue(try LogBottleIntent.reply(to: .ml10, for: olivia, in: context, logbook: logbook).hasPrefix("Logged a bottle of 10 ml for Olivia at "))
+        XCTAssertEqual([FeedAmount.oz4_5, .ml120].map(\.spoken), ["4.5 oz", "120 ml"])
+        let kilos = try XCTUnwrap(BabyWeight.allCases.first { $0.rawValue == "kg3_4" }), pounds = try XCTUnwrap(BabyWeight.allCases.first { $0.rawValue == "lb8oz4" })
+        let day90 = calendar.date(byAdding: .day, value: 90, to: noon)!
+        XCTAssertEqual([kilos, pounds].map { Measure.weight(grams: $0.grams, unit: $0.unit) }, ["3.4 kg", "8 lb 4 oz"])
+        XCTAssertTrue(try LogWeightIntent.record(grams: kilos.grams, unit: kilos.unit, for: olivia, in: context, logbook: logbook, now: day90).hasPrefix("Logged 3.4 kg for Olivia."))
+    }
+
+    /// Two parents, one bottle: whoever only talks to Siri never saw Today's question.
+    func testSaysThatTheOtherParentLoggedItToo() throws {
+        let olivia = try baby(days: 40, on: .now), before = ago(2, from: .now)
+        try log(.bottle, before, ml: 4 * oz, phone: "theirs", to: olivia)
+        let also = " Another phone logged the same at \(Format.time(before)). If that was this one, say “undo the last entry in Mina”."
+        XCTAssertTrue(try LogBottleIntent.reply(to: .oz4, for: olivia, in: context, logbook: logbook).hasSuffix(also))
+        try log(.diaper, before, diaper: .dirty, phone: "theirs", to: olivia)
+        XCTAssertTrue(try LogDiaperIntent.reply(to: .dirty, for: olivia, in: context, logbook: logbook).hasSuffix(also))
+        try log(.nursing, before, until: .now, side: .left, phone: "theirs", to: olivia)
+        XCTAssertTrue(try LogNursingIntent.reply(side: .left, minutes: 2, for: olivia, in: context, logbook: logbook).hasSuffix(also))
+    }
+
+    func testTheUndoneOneIsThisPhones() throws {
+        let olivia = try baby(days: 40, on: .now)
+        let theirs = try log(.bottle, ago(2, from: .now), ml: 4 * oz, phone: "theirs", to: olivia)
+        _ = try LogBottleIntent.reply(to: .oz4, for: olivia, in: context, logbook: logbook)
+        XCTAssertNotNil(try logbook.undoLastEntry(for: olivia, in: context))
+        XCTAssertEqual(logbook.lastFeed(for: olivia, in: context), theirs)
+    }
+
+    func testTwoOfHerOwnOrTwoAmountsAreTwo() throws {
+        let olivia = try baby(days: 40, on: .now)
+        try log(.bottle, ago(2, from: .now), ml: 4 * oz, to: olivia)
+        XCTAssertFalse(try LogBottleIntent.reply(to: .oz4, for: olivia, in: context, logbook: logbook).contains("Another phone"))
+        // A wet one after a dirty one, or 4 oz after 2.
+        try log(.diaper, ago(2, from: .now), diaper: .dirty, phone: "theirs", to: olivia)
+        XCTAssertFalse(try LogDiaperIntent.reply(to: .wet, for: olivia, in: context, logbook: logbook).contains("Another phone"))
+        let ben = try logbook.createBaby(name: "Ben", birthDate: .now, in: context)
+        try log(.bottle, ago(2, from: .now), ml: 2 * oz, phone: "theirs", to: ben)
+        XCTAssertFalse(try LogBottleIntent.reply(to: .oz4, for: ben, in: context, logbook: logbook).contains("Another phone"))
+    }
+
+    // MARK: Sleep
+
+    func testTheOtherParentWasQuickerToWakeHer() throws {
+        let olivia = try baby(days: 40)
+        try log(.sleep, ago(90), until: ago(2), phone: "theirs", to: olivia)
+        XCTAssertEqual(try EndSleepIntent.wake(olivia, in: context, logbook: logbook, now: noon), "Olivia's sleep already ended at \(Format.time(ago(2))), after 1 hour 28 minutes.")
+        XCTAssertEqual(try EndSleepIntent.wake(olivia, in: context, logbook: logbook, now: noon.addingTimeInterval(3600)), "Olivia wasn't marked as asleep, so nothing was saved. You can add the sleep in Mina.")
+    }
+
+    /// The nap went nowhere, and "already asleep for 15 hours" didn't say so.
+    func testANapWhileLastNightsSleepStillRuns() throws {
+        let olivia = try baby(days: 40)
+        try logbook.startSleep(for: olivia, at: ago(15.5 * 60), in: context)
+        XCTAssertEqual(try StartSleepIntent.fallAsleep(olivia, in: context, logbook: logbook, now: noon),
+                       "No new sleep started. Olivia is still marked as asleep since yesterday at \(Format.time(ago(15.5 * 60))). Open Mina to set when she woke.")
+        _ = try EndSleepIntent.wake(olivia, in: context, logbook: logbook, now: noon)
+        XCTAssertEqual(try StartSleepIntent.fallAsleep(olivia, in: context, logbook: logbook, now: noon.addingTimeInterval(60)), "Olivia's sleep started at \(Format.time(noon.addingTimeInterval(60))).")
+        XCTAssertEqual(try StartSleepIntent.fallAsleep(olivia, in: context, logbook: logbook, now: noon.addingTimeInterval(180)), "Olivia has already been asleep for 2 minutes.")
+    }
+
+    // MARK: Undo
+
+    /// "Removed Bottle · 4 oz for Olivia."
+    func testUndoSaysWhatItWasInWords() throws {
+        let olivia = try baby(days: 40)
+        func removed(_ kind: EntryKind, ml: Double = 0, diaper: DiaperKind? = nil, side: NursingSide? = nil) throws -> String {
+            UndoLastEntryIntent.removed(EntrySnapshot(entry: try log(kind, noon, until: kind == .nursing ? noon : nil, ml: ml, diaper: diaper, side: side, to: olivia)))
+        }
+        XCTAssertEqual(try removed(.bottle, ml: 4 * oz), "Removed the 4 oz bottle for Olivia.")
+        XCTAssertEqual(try removed(.bottle), "Removed the bottle for Olivia.")
+        XCTAssertEqual(try removed(.nursing, side: .both), "Removed the nursing on both sides for Olivia.")
+        XCTAssertEqual(try removed(.diaper, diaper: .both), "Removed the wet and dirty diaper for Olivia.")
+        XCTAssertEqual(try removed(.pumping, ml: 5 * oz, side: .both), "Removed the 5 oz pumped for Olivia.")
+        XCTAssertEqual(try removed(.growth), "Removed the measurement for Olivia.")
+    }
 }
