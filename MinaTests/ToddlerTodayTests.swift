@@ -17,6 +17,7 @@ final class ToddlerTodayTests: XCTestCase {
     }
 
     override func tearDown() {
+        for key in [TodayLog.lastShiftKey, ShiftAlarmGap.hadShiftsKey] { Prefs.defaults.removeObject(forKey: key) }
         logbook = nil
         super.tearDown()
     }
@@ -171,5 +172,34 @@ final class ToddlerTodayTests: XCTestCase {
         XCTAssertTrue(try sleep(months: 30, daysAgo: 20))
         XCTAssertTrue(try sleep(months: 8, daysAgo: nil))
         XCTAssertTrue(try sleep(months: 14, daysAgo: nil, custom: [.sleep: 12]), "a number of their own")
+    }
+
+    // MARK: Nights that are over
+
+    /// "Alerts go to both phones" and "I'm on" stood there until she was three.
+    func testWhoIsOnGoesWithTheLastShift() throws {
+        let mina = try baby(months: 14), day = 86_400.0
+        func isOver(_ isToddler: Bool = true, rings: Bool = false, days: Double = 0) -> Bool { TodayLog.areShiftsOver(isToddler: isToddler, rings: rings, now: now.addingTimeInterval(days * day)) }
+        XCTAssertTrue(isOver(), "they never took turns")
+        XCTAssertFalse(isOver(false), "a baby's parents still may")
+        XCTAssertFalse(isOver(rings: true), "the alarm is on for her")
+
+        Prefs.defaults.set(true, forKey: ShiftAlarmGap.hadShiftsKey)
+        XCTAssertFalse(isOver(), "from before Mina knew when")
+        TodayLog.noteShift(isSomebodyOn: false, now: now)
+        XCTAssertFalse(isOver(days: 27))
+        XCTAssertTrue(isOver(days: 29))
+        TodayLog.noteShift(isSomebodyOn: true, now: now.addingTimeInterval(20 * day))
+        TodayLog.noteShift(isSomebodyOn: false, now: now.addingTimeInterval(40 * day))
+        XCTAssertFalse(isOver(days: 47))
+        XCTAssertTrue(isOver(days: 49))
+
+        XCTAssertTrue(TodayLog.showsWhoIsOn(for: mina, entries: [], isShared: true))
+        XCTAssertFalse(TodayLog.showsWhoIsOn(for: mina, entries: [], isShared: true, isOver: true))
+        mina.onDutyDeviceID = "other phone"
+        XCTAssertTrue(TodayLog.showsWhoIsOn(for: mina, entries: [], isShared: true, isOver: true), "or nobody could take over")
+        mina.onDutyDeviceID = nil
+        mina.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Sam", startMinute: 0, endMinute: 300)]), encoding: .utf8)
+        XCTAssertTrue(TodayLog.showsWhoIsOn(for: mina, entries: [], isShared: false, isOver: true))
     }
 }

@@ -129,8 +129,29 @@ enum TodayLog {
     /// Whether to say who's on. With one phone there is nobody to hand off to.
     /// A second one doesn't need a share: both can use the same iCloud account.
     /// Somebody on, or on the plan, always shows, or nobody could change it.
-    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool) -> Bool {
-        isShared || baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || entries.contains(where: \.isFromPartner)
+    ///
+    /// `isOver` is a toddler's log whose parents have stopped taking turns: "Alerts go to
+    /// both phones" and "I'm on" stood over her lunch until she was three.
+    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool, isOver: Bool = false) -> Bool {
+        baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || !isOver && (isShared || entries.contains(where: \.isFromPartner))
+    }
+
+    /// When this phone last showed somebody who was on.
+    static let lastShiftKey = "shifts.lastSeen"
+
+    /// `rings` is whether this phone's alarm or reminder is on for her: then who is on matters
+    /// at any age.
+    static func areShiftsOver(isToddler: Bool, rings: Bool, now: Date, in defaults: UserDefaults = Prefs.defaults) -> Bool {
+        let last = defaults.double(forKey: lastShiftKey)
+        if last == 0, defaults.bool(forKey: ShiftAlarmGap.hadShiftsKey) { return false }
+        return isToddler && !rings && now.timeIntervalSince1970 - last > Double(TodayLayout.days) * 86_400
+    }
+
+    /// With each minute of Today. A phone that has had shifts and doesn't know when counts from now.
+    static func noteShift(isSomebodyOn: Bool, now: Date, in defaults: UserDefaults = Prefs.defaults) {
+        let last = defaults.double(forKey: lastShiftKey)
+        guard isSomebodyOn ? now.timeIntervalSince1970 - last > 3600 : last == 0 && defaults.bool(forKey: ShiftAlarmGap.hadShiftsKey) else { return }
+        defaults.set(now.timeIntervalSince1970, forKey: lastShiftKey)
     }
 }
 

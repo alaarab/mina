@@ -85,6 +85,8 @@ private struct TodayContent: View {
     @AppStorage(DuplicateQuestion.answeredKey, store: Prefs.defaults) private var bothHappened = ""
     @State private var asked: DuplicateQuestion?
     @AppStorage(LongSleep.answeredKey, store: Prefs.defaults) private var longSleepsAnswered = ""
+    @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarmOn = false
+    @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     /// Looked up once a minute: asking for the share reads the store.
     @State private var isShared = false
     /// A grandparent may only be allowed to look. No button for what can't be saved.
@@ -269,6 +271,7 @@ private struct TodayContent: View {
             .onChange(of: now, initial: true) { _, _ in
                 isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
                 isViewOnly = PersistenceController.shared.isViewOnly(baby)
+                TodayLog.noteShift(isSomebodyOn: Shifts.onDutyName(for: baby, at: now) != nil, now: now)
             }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
@@ -280,10 +283,20 @@ private struct TodayContent: View {
         }
     }
 
+    /// Whether this phone's alarm or reminder is on, and for her.
+    private func rings(_ day: Day) -> Bool { (alarmOn || remindersOn) && FeedAlerts.wants(baby, among: day.facts.children, now: now) }
+
+    private func showsWhoIsOn(_ day: Day) -> Bool {
+        TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared,
+                              isOver: TodayLog.areShiftsOver(isToddler: day.facts.layout.isToddler, rings: rings(day), now: now))
+    }
+
+    /// Past her first birthday nobody is asked whether Mina shall wake them for the next feed.
+    private func offersAlarm(_ day: Day) -> Bool { !day.facts.layout.isToddler && !showsWhoIsOn(day) }
+
     /// What Today would like to ask. A visit lets one of them through, and at night none.
     private func question(_ day: Day) -> TodayVisit.Question? {
-        let offersAlarm = !TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
-            && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
+        let offersAlarm = self.offersAlarm(day) && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
         let timer = isViewOnly ? nil : day.nursing ?? day.sleeping
         var due: [TodayVisit.Question] = []
         if let sleep = day.longSleep { due.append(.longSleep(sleep.id)) }
@@ -310,14 +323,17 @@ private struct TodayContent: View {
 
     private func statusCard(_ day: Day) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            let showsWhoIsOn = self.showsWhoIsOn(day)
             // She is at it now: "Fed 12m ago" says no more than the timer does.
             let isNursing = day.nursing != nil && day.nursing == day.lastFeed
             let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
             // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
             VStack(alignment: .leading, spacing: 8) {
                 if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
-                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn, asksIfSheAte: stopped != nil)
+                // Off, it is in Settings from her first birthday on, and nothing Today has to say.
+                if !day.facts.layout.isToddler || rings(day) {
+                    NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn, asksIfSheAte: stopped != nil)
+                }
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
                 Divider()
@@ -393,11 +409,8 @@ private struct TodayContent: View {
             }
             // Not only about shifts: it also says when a twin's alarm went off.
             ShiftAlarmNotice(baby: baby, now: now, children: day.facts.children)
-            if showsWhoIsOn {
-                if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
-            } else {
-                FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
-            }
+            if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
+            if offersAlarm(day) { FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now)) }
             // A bottle since it was started is the last feed, and the timer goes on.
             if !isNursing, let nursing = day.nursing {
                 Divider()
