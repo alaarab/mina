@@ -13,7 +13,7 @@ enum StoolAdvice {
         // "For the first few days after birth, your baby's first bowel movements will be a substance known as meconium. This thick black or dark green substance …"
         let isMeconium = ageDays.map { $0 < 4 } ?? false
         let isAboutStool = diaper == .dirty || diaper == .both
-        let hasColor = has(pale, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
+        let hasColor = has(pale, in: note, isAboutStool) || has(paleYellow, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
         // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth"; "After that time, however,
         // the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your pediatrician should be notified."
         let isAboutDiaper = isAboutStool || !(ageDays.map { $0 < 7 } ?? false) && (diaper != nil || matches(#"\bdiapers?\b"#, note))
@@ -37,8 +37,10 @@ enum StoolAdvice {
 
     /// Not one to climb on.
     private static let stool = #"\b(poops?|poos?|(?<!\b(step|bar|foot|bath|kitchen|piano|off the|off a|off her|off his) )stools?|bms?|bowel movements?|poopy diapers?|dirty (diapers?|napp(y|ies))|meconium)\b"#
-    /// "White or Light Gray"; pale and clay-colored are other words for it. Not pale yellow, which can be what the Guide expects.
-    private static let pale = #"\b(white(-?ish)?|whitish|gr[ae]y(-?ish)?|pale(?! yellow)|clay[- ]colou?red)"#
+    /// "White or Light Gray"; pale and clay-colored are other words for it.
+    private static let pale = #"\b(white(-?ish)?|whitish|gr[ae]y(-?ish)?|pale(?!,? yellow)|clay[- ]colou?red)"#
+    /// "Babies with blocked bile ducts have stools that are light gray or pale yellow." Yellow by itself is what the Guide expects.
+    private static let paleYellow = #"\bpale,? yellow(-?ish)?"#
     private static let red = #"\bred(dish|-?ish)?"#
     /// "Tarry or black-colored stool (not dark green)"
     private static let black = #"\b(black(-?ish)?|tarry|tar[- ]like)"#

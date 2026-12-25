@@ -27,6 +27,16 @@ final class StoolAdviceTests: XCTestCase {
         }
     }
 
+    /// "Babies with blocked bile ducts have stools that are light gray or pale yellow."
+    func testPaleYellow() {
+        for note in ["pale yellow poop", "poop was pale yellow", "Poop is a pale, yellowish color", "pale yellow stool again"] { XCTAssertEqual(lines(note), colors, note) }
+        for note in ["pale yellow", "Pale yellow and runny"] {
+            XCTAssertEqual(lines(note, .dirty), colors, note)
+            XCTAssertEqual(lines(note, .wet), [], "\(note): \"nearly colorless or pale yellow urine\"")
+        }
+        XCTAssertTrue(colors.allSatisfy { $0.contains("pale yellow instead of mustard or tan") })
+    }
+
     func testAColorByItselfInADirtyDiapersNote() {
         for note in ["White", "very white, runny", "light gray", "almost black", "it was white", "Big one. Black and sticky", "red streaks", "looked pale"] {
             XCTAssertEqual(lines(note, .dirty), colors, note)
@@ -39,7 +49,7 @@ final class StoolAdviceTests: XCTestCase {
     /// Two weeks of ordinary notes, and colors of everything else.
     func testAColorOfSomethingElseIsNothing() {
         for note in ["white noise", "White noise helped, then a big poop", "red blanket", "red bottom", "a bit of a red bum, used the white cream", "diaper rash, still red", "poop all over her white onesie", "poop on the black car seat",
-                     "blowout, changed into the red sleeper", "poop, then white noise and a nap", "yellow and seedy", "white curds in her poop", "poop with white seeds", "green poop", "dark green, sticky", "mustard yellow", "pale yellow poop",
+                     "blowout, changed into the red sleeper", "poop, then white noise and a nap", "yellow and seedy", "white curds in her poop", "poop with white seeds", "green poop", "dark green, sticky", "mustard yellow", "yellow poop", "light yellow blanket", "pale yellow pee",
                      "no more white poop", "poop wasn't white", "not black any more", "brick red dust", "red cheeks", "black cat in the crib", "tan", "pooped twice", "orange stain", ""] {
             XCTAssertEqual(lines(note), [], note)
             XCTAssertEqual(lines(note, .dirty), [], note)

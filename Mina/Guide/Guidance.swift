@@ -187,7 +187,8 @@ enum Guidance {
         "Yellow skin that deepens or reaches her belly, arms or legs, yellow in the whites of her eyes, or any yellow in her first 24 hours: call her pediatrician now. If she also feeds poorly or is hard to wake: emergency department now.",
         // "Tarry or black-colored stool (not dark green)"; "Stool is light gray or white and occurs 2 or more times"
         // White and gray are "during office hours" on the page. "Now" is ours: the same page names liver disease, and it's one line for all of them.
-        "White, light gray, red, or black (not dark green) stool after the first meconium days: call her pediatrician now.",
+        // "Liver disease. Babies with blocked bile ducts have stools that are light gray or pale yellow." What is usual: "runny, mustard-colored"; on formula "tan or yellow"
+        "White, light gray, red, or black (not dark green) stool after the first meconium days, or a pale yellow instead of mustard or tan: call her pediatrician now.",
         // "Nonstop crying lasts more than 2 hours. Your baby can't be consoled"; "Change in cry, such as weak cry or strange cry"
         // The second is under "Go to ER Now" on the page for the first month.
         // "Cries when you touch, move or hold your baby" is under "Call Doctor or Seek Care Now" before 3 months,
