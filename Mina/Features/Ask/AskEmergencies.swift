@@ -10,7 +10,7 @@ enum AskEmergencies {
     /// a lot today" is one then, and later just a nice day.
     static func topics(for question: String, ageDays: Int?, in region: HelpRegion) -> [Emergencies.Topic] {
         let asked = AskWords.aboutHer(question), isNewborn = Emergencies.isFirstMonth(ageDays: ageDays)
-        return Emergencies.topics.compactMap { topic -> Emergencies.Topic? in
+        let found = Emergencies.topics.compactMap { topic -> Emergencies.Topic? in
             guard let signs = byLine[topic.id] else {
                 let patterns = (byTopic[topic.id] ?? []) + (isNewborn ? [] : afterTheFirstMonth[topic.id] ?? [])
                 return patterns.contains { AskPatterns.matches($0, in: asked) } ? topic : nil
@@ -21,7 +21,17 @@ enum AskEmergencies {
             // What is a reason to call 911 stays, unless the reasons have nothing to do with each other.
             return topic.showing(keeping911: topic.id != "other") { line in found.contains { AskPatterns.matches($0.line, in: line.text) } }
         }
-        .map { $0.written(for: region) }
+        return withoutRepeats(found).map { $0.written(for: region) }
+    }
+
+    /// A bite that bleeds is in two topics with the same line. Once is enough, and it stays with the rest about the bite.
+    private static func withoutRepeats(_ topics: [Emergencies.Topic]) -> [Emergencies.Topic] {
+        let said = topics.filter { $0.id != "other" }.flatMap(\.lines).map(\.text)
+        return topics.compactMap { topic -> Emergencies.Topic? in
+            guard topic.id == "other" else { return topic }
+            let rest = topic.showing(keeping911: false) { !said.contains($0.text) }
+            return rest.groups.isEmpty ? nil : rest
+        }
     }
 
     /// Every pattern below, to have them ready before the first question.
@@ -64,6 +74,26 @@ enum AskEmergencies {
     private static let justAte = #"(\b(after|from|since) (\w+ ){0,3}(eat\w*|try\w*|having|food|formula|bottle|milk|dairy|yogurt|cheese|wheat|soy|cereal|strawberr(y|ies)|antibiotics?|amoxicillin|medicine|penicillin)\b|\b(tried|trying|ate|had|gave|introduced|given|after|from|new)\b.{0,30}"# + allergen + #"|\bfirst time\b.{0,30}\b(eating|trying|food|cereal|milk|formula|yogurt)|\b(tried|gave|had|ate)\b.{0,40}\bfirst time\b)"#
     private static let limbColor = limbs + #"( \w+){0,3} "# + color + #"\b(?! (socks?|shoes?|booties|mittens?|gloves|pants|blanket|toy))|\b"# + color + #" "# + limbs
     private static let vomits = #"\b(vomit\w*|threw up|throw(s|ing|n)? up|puk(e|ed|es|ing))\b"#
+
+    private static let animal = #"(?<!\b(hot|corn|stuffed|toy|plush) )\b(dogs?|doggy|doggie|pupp(y|ies)|cats?|kitt(y|en|ens|ies)|animals?(?! crackers?)|pets?|raccoons?|squirrels?|chipmunks?|bats?|rats?|mouse|mice|hamsters?|gerbils?|guinea pigs?|rabbits?|bunny|ferrets?|fox|coyotes?|skunks?|monkeys?|horses?|pony|goats?|pigs?|parrots?)\b"#
+    /// What a dog chews all day, and nobody was bitten.
+    private static let aThing = #"((her|his|the|a|our|my) )?(\w+ )?(toys?|teddy|bear|doll|blanket|bottles?|shoes?|socks?|slippers?|diapers?|pacifier|paci|binky|books?|balls?|stroller|crib|couch|sofa|chair|carpet|rug|furniture|door|food|snacks?|sandwich|bone|treats?|leash|mailman|vet|neighbou?r|cat|dog|puppy|kitten)\b"#
+    /// One of hers, not a chair's: "she doesn't put weight on her legs yet" is about learning to stand.
+    private static let limb = #"(?<!\b(my|chair|table|crib|doll|doll's|toy|bed|teddy|teddy's|bear's) )\b(leg|foot|ankle|knee|hip|arm|elbow|wrist|shoulder)\b(?! of (the|a|her|his)\b)"#
+    private static let wont = #"\b(won't|will not|can't|cannot|couldn't|wouldn't|refus(es|ed|ing)( to)?|unable to|not able to|not|isn't|doesn't( want to)?|didn't|stopped|barely|hardly|no longer|afraid to|scared to)"#
+    private static let fromAShotOrASting = #"^(?!.*\b(shots?|vaccin\w*|sting|stung|bites?|bitten|bee)\b).*"#
+    private static let fingers = #"\b(her |his |the )?(\w+ )?(fingers?|fingertips?|thumb|pinky|pinkie|hand|toes?)\b"#
+    private static let slammed = #"\b(slam\w*|smash\w*|crush\w*|squash\w*|squish\w*|pinch\w*|jammed|trapped)\b"#
+    private static let shut = #"\b(slam\w*|smash\w*|crush\w*|squash\w*|squish\w*|pinch\w*|jammed|trapped|shut|caught|stuck|closed)\b"#
+    private static let door = #"\b(doors?|drawers?|gate|hinges?|windows?|cabinet|cupboard|closet|trunk|lid|elevator|stroller)\b"#
+    /// "How do I keep her fingers from getting caught in the door."
+    private static let notToPreventIt = #"^(?!.*\b(prevent\w*|avoid|keep (her|his)|protect|guards?|stop (her|his|him|them))\b).*"#
+    private static let intoHerNose = #"\b(up|in|into|inside|down) (her|his|the baby's) (\w+ )?(nose|nostrils?|ears?|ear ?canal|ear ?hole)\b"#
+    /// Small enough for there. What is meant to go in, and what is in there anyway, isn't among them.
+    private static let smallEnough = #"\b(beads?|peas?|chickpeas?|lentils?|beans?|corn|popcorn|kernel|rice|seeds?|nuts?|peanuts?|raisins?|berry|blueberry|grape|cheerios?|macaroni|crumbs?|candy|m&ms?|skittles?|legos?|toys?|buttons?|coins?|penny|dime|marbles?|magnets?|earrings?|stickers?|crayons?|erasers?|foam|sponge|styrofoam|paper|tissue|cotton(?! ball)|pom ?poms?|play ?-?doh|putty|slime|clay|pebbles?|stones?|a rock|gravel|a stick|twig|grass|a leaf|bugs?|insect|a fly|ant|screws?|pins?|glitter|(?<!\b(whisper|whispered|sing|sang|say|said) )something|(foreign )?objects?|foreign body|a (\w+ )?thing)\b"#
+    private static let meantForThere = #"(?<!\b(batter(y|ies)|thermometer|drops|saline|aspirator|nose ?frida|frida|sucker|suction|syringe|bulb|q-?tips?|swabs?|spray|tube|wax|earwax|boogers?|snot|mucus|congestion|water|milk|wind|fingers?|thumb|pinky|hands?|tongue)\b.{0,45})"#
+    /// Small enough for her eye, and no cleaner: that is under poison.
+    private static let speck = #"\b(something|sand|dirt|dust|glitter|grit|mulch|saw ?dust|gravel|glass|metal|splinter|speck|fleck|crumbs?|food|lemon( juice)?|pepper|eyelash|lash|bug|fly|gnat|insect|(piece|bit|chip|grain)s? of \w+)\b(?! (spray|cleaner|polish|repellent|wrong|different|special)\b)"#
 
     /// Long lists: what was asked, and words of the lines that are about it.
     private static let byLine: [String: [(asked: String, line: String)]] = [
@@ -132,7 +162,7 @@ enum AskEmergencies {
         "unresponsive": [
             #"\blifeless\b|\b(like|is|gone|feels) (a )?rag ?doll\b|\bnot there\b.{0,20}\beyes\b|\beyes\b.{0,20}\bnot there\b|\b(won't|not|can't|doesn't|isn't|wouldn't|didn't) (\w+ )?open(ing)? (her|his) eyes\b(?! (wide|fully|much|all the way|for (the|a) (photo|picture|camera)|in (the )?(sun\w*|light)))"#,
             #"\b(is|was|seems|looks|acts|acting|she's|he's|gone|been|so|really|very|totally|completely|kind of|still) out of it\b|\b(super|very|so|really|extremely|too|unusually|extra|oddly) drowsy\b(?! but (awake|calm))|\b(shook|shaking|shaken|poked|tickled|pinched) (her|him|the baby)\b.{0,20}\b(nothing|no (response|reaction)|won't|didn't|not|still asleep)\b|\b(won't|wouldn't|not|doesn't) (look|looking) at me\b.{0,20}\b(limp|sleepy|weak|out of it)\b"#,
-            #"\bunresponsive\b|\bunconscious|\bnot conscious\b|\blost consciousness\b|\b(passed|blacked|knocked) out\b|\bfaint(ed|ing|s)?\b|\b(limp|lethargic|listless)\b|(?<!\b(head|neck) (is |is still )?)\bfloppy\b(?! (head|neck|ears?|hat|bunny))"#,
+            #"\bunresponsive\b|\bunconscious|\bnot conscious\b|\blost consciousness\b|\b(passed|blacked|knocked) out\b|\bfaint(ed|ing|s)?\b|(?<!\b(a|slight|small|bad) )\blimp\b|\b(lethargic|listless)\b|(?<!\b(head|neck) (is |is still )?)\bfloppy\b(?! (head|neck|ears?|hat|bunny))"#,
             #"\b(won't|wont|will not|can't|cant|cannot|couldn't|unable to|not able to|impossible to|hard to|difficult to) (get (her|him|the baby) to |be |\w+ )?(wake|rouse|woken|roused)\b(?! (\w+ )?(up )?(at|in|during|for|to|every|until|before|by) | (me|us|her (brother|sister)|his (brother|sister))\b)|\b(doesn't|doesnt|does not|didn't|didnt) wake( up)? (when i|no matter|even)\b"#,
             #"\b(isn't|isnt|not) (\w+ )?waking( up)?(?= at all| and\b| even| no matter| properly| fully|[.,!?;]|$)"#,
             #"\b(no|can't get (a|any)|not getting (a|any)) (response|reaction) (from|out of) (her|him)\b|\b(lying|laying|sitting) there staring\b|(\b(not|stopped|stops|no longer|barely|hardly)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up|in(?! (the|her|his) (crib|cot|bed|bassinet|car ?seat|swing|bouncer|sling)\b)|house|much|around)\b)|respond(s|ing)?\b(?! to (her|his) name| to (\w+ )?(sounds?|noises?|voices?|music)))"#,
@@ -161,8 +191,49 @@ enum AskEmergencies {
             #"\bswallow(s|ed)? (something|an object|(a )?(part|piece) of (her|his|the|a) \w+)\b|\bstuck (in|down) (her|his) throat\b"#,
             // Whatever it was, if it isn't food: "swallowed a hair band", "swallowed a bit of her sponge".
             #"\bswallowed\b(?!.{0,30}("# + food + #"|\b(batter(y|ies)|pills?|tablets?)\b|"# + household + #"))(?= (an?|some|the|my|her|his|one|part|piece|tiny|small|little|\w+ \w+))(?! ((it|that|this|them|him|her|just|fine|well|ok|okay|normally|again|and|but|when|while|properly|more|less|very|really|all|most|half)\b))"#,
-            smallThing + #".{0,20}\b(in|into|up) (her|his) (mouth|nose|ear|throat)\b"#, #"\bate\b.{0,20}\b(paper|cardboard|foil|sponge|plastic|sticker|cotton|tissue|wipe|diaper|stuffing|string|foam|metal|hair (tie|band|clip)|rubber band|eraser|wrapper|chalk|candle|wax|styrofoam|gravel|sand)\b"#,
+            smallThing + #".{0,20}\b(in|into) (her|his) (mouth|throat)\b"#, #"\bate\b.{0,20}\b(paper|cardboard|foil|sponge|plastic|sticker|cotton|tissue|wipe|diaper|stuffing|string|foam|metal|hair (tie|band|clip)|rubber band|eraser|wrapper|chalk|candle|wax|styrofoam|gravel|sand)\b"#,
             #"\b(magnets?|beads?|coins?|screws?|buttons?|marbles?)\b.{0,30}\b(missing|gone|can't find|disappeared|now (there's|there (is|are)|i (only )?(have|see|count)) )|\b(broken?|chewed|chewing|bit|bitten|found (her|him))\b.{0,50}\b(piece|part|bit|chunk|cap|lid|top|wheel|eye)\b.{0,15}\b(missing|gone)\b"#,
+        ],
+        "nose": [
+            smallEnough + ".{0,25}" + intoHerNose,
+            #"\b(stuck|sticks?|sticking|shov\w*|pushed|stuffed|jammed|lodged|wedged) (?!in\b)([\w'&-]+ ){1,5}"# + intoHerNose + meantForThere,
+            #"\b(stuck|lodged|wedged|jammed) ((way|deep|far|right|all the way) )*"# + intoHerNose + meantForThere,
+            #"\b(side of (her|his) nose|nostril)\b.{0,40}\b(smells?|smelly|stinks?|stinky|foul)\b|\b(smelly|stinky|foul|bad smell\w*)\b.{0,40}\b((one|left|right) side of (her|his) nose|nostril)\b"#,
+        ],
+        "eye": [
+            speck + #".{0,25}\b(in|into|inside) (her|his) (\w+ )?(eyes?|eyeballs?)\b(?! (that|looks?|smiles?)\b)"#,
+            #"\b(scratched|scraped|poked|jabbed|stabbed|clawed) (?!(me|my|us)\b)(\w+ )?((in|on|near) )?(the |her |his )?(\w+ )?eye(s|ball)?\b(?! ?(brows?|lids?|lash\w*)\b)"#,
+            #"\b(hit|punched|kicked|elbowed|smacked|cut|hurt|injured|struck) (?!(me|my|us)\b)(\w+ )?((in|on) )?(the |her |his )(\w+ )?eye(ball)?\b(?! ?(brows?|lids?|lash\w*)\b)"#,
+            #"\b(scratch|cut|blood|bleeding|splinter|stick|pencil|branch) (on|in|to|from) (her|his) (\w+ )?eye(ball)?\b|\beye(ball)?('s| is| was| got)? (\w+ )?(bleeding|scratched|poked|punctured|injured|cut)\b|\bscratched cornea\b|\bcorneal? (scratch|abrasion)\b|\beye injur\w*"#,
+            #"^(?!.*\b(goop\w*|gunk\w*|goo|gooey|crust\w*|discharge|pus|sticky|stuck|glued|sleepy|asleep|pink ?eye)\b).*\b(won't|can't|cannot|not|isn't|doesn't|couldn't) (\w+ )?open(ing)? (her|his) (left |right |one |hurt |bad )?eye\b"#,
+        ],
+        "bite": [
+            animal + #"('s)? .{0,20}\b(bit|bites|bitten|biting|nipped|attacked|mauled)\b(?!( at| into| on| through)? (me|us|my|(her|his) tongue)\b)(?!( at| into| on| through)? "# + aThing + ")",
+            animal + #" .{0,20}\b(scratched|scratches|scratching|clawed) (?!"# + aThing + #")(her|him|the baby|baby|my (\w+ )?(baby|son|daughter|toddler|kid|child|girl|boy))\b(?!.{0,15}\beye(ball)?s?\b)"#,
+            #"\b(bit|bitten|bites?|nipped|attacked|mauled|clawed|scratched|scratch(es)?|scratch marks?) (\w+ ){0,5}(by|from) (\w+ ){0,3}"# + animal,
+            #"(?<!\b(hot|corn|stuffed|toy) )\b(dog|cat|puppy|kitten|animal|rat|bat|raccoon|squirrel|hamster|horse|monkey)('s)? (bites?|scratch(es)?)\b(?! (the|a|at|up|on the) )|\brabies\b(?! (shots?|vaccin\w*))|\ba bat (\w+ ){0,2}(in|inside|near|on) (her|his|the|our) (\w+ )?(room|crib|nursery|bedroom|house|bed)\b"#,
+        ],
+        "finger": [
+            notToPreventIt + fingers + ".{0,25}" + shut + #".{0,25}"# + door,
+            notToPreventIt + shut + " (on )?" + fingers + ".{0,20}" + door,
+            notToPreventIt + shut + ".{0,20}" + door + #" on (?=her|his|the)"# + fingers,
+            notToPreventIt + door + #".{0,25}\b(slam\w*|shut|clos\w*|crush\w*|pinch\w*|smash\w*|squash\w*|squish\w*|caught|got|fell|came down)\b( down)?( on)? (?=her|his)"# + fingers,
+            slammed + #" (?=her|his)"# + fingers + #"|\b(her|his) (\w+ )?(fingers?|thumb|hand|toes?) (got |was |were |is |are |been )(\w+ )?"# + slammed,
+            #"\bblood under (her|his|the|a) (\w+ )?(finger|toe)? ?nail\b|\b(finger|toe) ?nail (\w+ ){0,2}(ripped|torn|tore|came|hanging) off\b|\b(ripped|tore|torn) (off )?(her|his) (\w+ )?(finger|toe) ?nail\b|\b(tip of (her|his) (\w+ )?(finger|thumb|toe)|finger ?tip)\b.{0,15}\b(off|cut|gone|missing|sliced|severed)\b|\b(cut|sliced|chopped|took|severed) (off )?(the |her |his )(end|tip) (off )?of (her|his) (\w+ )?(finger|thumb|toe)\b"#,
+            #"\b(broke|broken|fractured|dislocated|jammed|crushed) (her |his |a |the )?(\w+ )?(finger|thumb|toe)s?\b|\b(her|his) (\w+ )?(finger|thumb|toe)s? (is |looks |might be |may be |could be |was )(\w+ )?(broken|fractured|dislocated)\b"#,
+        ],
+        "limb": [
+            wont + #" (\w+ ){0,3}(stand(ing)?(?! (up )?on one)|walk(ing)?|step(ping)?|us(e|ing)|mov(e|ing)|lift(ing)?|bend(ing)?|straighten(ing)?|rais(e|ing))\b.{0,25}"# + limb + #"(?! (yet|when she's older)\b)"#,
+            // Weight, or no leg at all: "she won't walk since she fell."
+            wont + #" (\w+ ){0,2}(put|putting|bear|bearing) (\w+ )?(weight|pressure)\b(?!.{0,20}\b(legs|feet|yet)\b)|"# + wont + #" (\w+ ){0,2}(put|putting) (her|his) foot down\b"#,
+            wont + #" (\w+ ){0,2}(walk|walking|stand|standing)( (up|anymore|any more|on it|at all|now|today))* (since (she|he|her|his|the|a|yesterday|last|this)|after (she|he|a|the|her|his) (\w+ )?(fell|fall|slide|slid|jump\w*|trampoline|tumble|trip\w*|bounce\w*))\b"#,
+            #"\blimping\b|\bwalk(s|ing)? (\w+ )?with a limp\b|\b(has|have|got|developed) a (\w+ )?limp\b(?! \w+ (body|arm|leg))|\bfavou?ring (one|her|his) (\w+ )?(leg|foot|side|arm|ankle)\b"#,
+            #"\b(pulled|yanked|tugged|jerked|lifted|swung|picked|grabbed|dragged)\b.{0,25}\b(by|on) (her|his|the|one|both) (\w+ )?(arms?|hands?|wrists?)\b.{0,50}\b(won't|not|can't|doesn't|isn't|cry\w*|cri(es|ed)|scream\w*|hurts?|pop(ped)?|click(ed)?|crack|hang\w*|dangl\w*|limp|pain)\b"#,
+            limb + #" (is |looks |just |was |seems |might be |may be |could be |hangs )?(\w+ )?(broken|bent|crooked|deformed|dislocated|fractured|hanging|dangling|out of (its |the )?(socket|joint))\b"#,
+            fromAShotOrASting + #"\b(broke|broken|fractured|dislocated|twisted|sprained|injured|hurt) (her |his |a |the )?(\w+ )?"# + limb,
+            #"\b(nursemaid'?s?|pulled|popped|dislocated) elbow\b|\bbroken bone\b|\bbroke a bone\b|\b(broke|broken|fractured) (her |his |a )?collar ?bone\b|\b(arm|elbow|shoulder|wrist) popped\b"#,
+            fromAShotOrASting + limb + #"( joint)? (is |looks |got |all |has |seems )?(\w+ )?(swollen|swelling|swelled( up)?|puffed up)\b"#,
+            fromAShotOrASting + #"\bswollen (\w+ )?"# + limb,
         ],
         "poison": [
             #"(?<!food )\bpoison\w*\b(?! (ivy|oak|sumac))|\boverdos|\bswallow(s|ed)? something\b|\b(ate|drank|eaten) something (bad|toxic|off the floor|(she|he) shouldn't|from the (floor|trash|garbage|garden|yard|cabinet))"#,

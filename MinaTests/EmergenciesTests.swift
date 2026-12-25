@@ -24,7 +24,7 @@ final class EmergenciesTests: XCTestCase {
         try XCTUnwrap(Emergencies.topics.first { $0.id == id }).aloud.joined(separator: " ")
     }
 
-    func testEveryLineNamesTheAAPPageItCameFrom() {
+    func testEveryLineNamesThePageItCameFrom() {
         XCTAssertEqual(Set(Emergencies.topics.map(\.id)).count, Emergencies.topics.count)
         for line in lines {
             XCTAssertFalse(line.sources.isEmpty, line.text)
@@ -33,7 +33,7 @@ final class EmergenciesTests: XCTestCase {
         for source in Emergencies.Source.allCases {
             let url = URL(string: source.url)
             XCTAssertEqual(url?.scheme, "https", source.url)
-            XCTAssertEqual(url?.host, "www.healthychildren.org", source.url)
+            XCTAssertEqual(url?.host, [.aap: "www.healthychildren.org", .cdc: "www.cdc.gov", .journals: "pmc.ncbi.nlm.nih.gov"][source.publisher], source.url)
             XCTAssertTrue(lines.contains { $0.sources.contains(source) }, "\(source.title) backs no line")
         }
     }
@@ -55,7 +55,7 @@ final class EmergenciesTests: XCTestCase {
         XCTAssertTrue(try text("contact").contains("take off her clothes and rinse the skin with lukewarm water for at least 15 minutes"))
         XCTAssertTrue(try text("contact").contains("outside or into fresh air immediately"))
         XCTAssertTrue(try text("newborn").contains("Don't give her any fever medicine before she's been seen."))
-        for topic in Emergencies.topics where topic.id != "contact" { XCTAssertFalse(topic.aloud.joined().contains("minutes"), topic.id) }
+        for topic in Emergencies.topics where !["contact", "bite"].contains(topic.id) { XCTAssertFalse(topic.aloud.joined().contains("minutes"), topic.id) }
     }
 
     /// The most urgent first, the same way round everywhere, and nothing under two headings of one kind.
@@ -65,7 +65,7 @@ final class EmergenciesTests: XCTestCase {
             XCTAssertEqual(steps, steps.sorted(), topic.id)
             XCTAssertEqual(Set(steps).count, steps.count, topic.id)
             XCTAssertFalse(topic.groups.contains { $0.lines.isEmpty }, topic.id)
-            XCTAssertEqual(topic.groups.first?.step, topic.id == "battery" ? .emergencyDepartment : .call911, topic.id)
+            XCTAssertEqual(topic.groups.first?.step, ["battery", "eye"].contains(topic.id) ? .emergencyDepartment : .call911, topic.id)
         }
     }
 

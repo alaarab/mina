@@ -21,6 +21,8 @@ private struct AskMessage: Identifiable {
     var milk: [String] = []
     /// What parents ask most, answered in the Guide. Without the model also what the Guide says at her age.
     var answers: [AskQuestions.Answer] = []
+    /// Under those on her crying, her last feed and sleep and a temperature from today.
+    var latest: AskLatest.Found?
     /// What the lists say she might be doing, and what to do if she isn't.
     var notYet: [String] = []
     /// The guide's whole list, when there was no model and no line matched.
@@ -42,6 +44,7 @@ private struct AskMessage: Identifiable {
     var aloud: String {
         var parts = emergencies.flatMap(\.aloud) + help
         for answer in answers { parts += [answer.title] + answer.lines }
+        if let latest { parts.append(latest.spoken) }
         parts += foods + sleep + milk + notYet
         parts.append(text)
         parts += list + ideas
@@ -369,6 +372,12 @@ struct AskView: View {
             .map { (question: $0.text, answer: $1.text) }
     }
 
+    /// Her last feed and sleep, for under the Guide's lines on crying. Always of the child on screen.
+    private func inTheLogNow() -> AskLatest.Found? {
+        guard let entries = try? context.fetch(LogEntry.request(for: baby, from: AskLatest.start())) else { return nil }
+        return AskLatest.find(in: entries, name: babies.count > 1 ? baby.displayName : nil, birthDate: baby.birthDate)
+    }
+
     private func ask(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !streaming else { return }
@@ -391,7 +400,11 @@ struct AskView: View {
             // The model gets them with its notes.
             if unavailable != nil, !atHerAge.isEmpty { answers = [AskQuestions.Answer(title: AskAtHerAge.title, lines: atHerAge)] }
             let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, answers: answers, in: region)
-            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, milk: milk, answers: answers, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
+            let latest = other == nil && found.emergencies.isEmpty && AskLatest.isFor(trimmed, answers: answers) ? inTheLogNow() : nil
+            var help = found.help
+            // A fever she had today comes first, whatever she cries about.
+            if let advice = latest?.advice, !help.contains(advice) { help = [advice] + help.filter { $0 != AskSafety.ifWorried } }
+            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: help, foods: foods, sleep: sleep, milk: milk, answers: answers, latest: latest, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             readLast()
             if speaks { speaker.speak(reply.aloud) }
@@ -510,6 +523,13 @@ private struct AskMessageRow: View {
                     if !message.emergencies.isEmpty { AskEmergencyCard(topics: message.emergencies) }
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     ForEach(message.answers, id: \.title) { AskGuideCard(title: $0.title, symbol: "questionmark.circle.fill", lines: $0.lines, credit: "From the Guide") }
+                    if let latest = message.latest {
+                        Text(latest.line)
+                            .font(.mina(.body))
+                            .foregroundStyle(MinaTheme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(latest.spoken)
+                    }
                     if !message.foods.isEmpty { AskGuideCard(title: "Not for her yet", symbol: "hand.raised.fill", lines: message.foods, credit: "From the Guide") }
                     if !message.sleep.isEmpty { AskGuideCard(title: "Safe sleep", symbol: "bed.double.fill", lines: message.sleep, credit: "From the Guide") }
                     if !message.milk.isEmpty { AskGuideCard(title: MilkStorage.title, symbol: "clock.fill", lines: message.milk, credit: "From the Guide") }
@@ -551,7 +571,7 @@ private struct AskEmergencyCard: View {
             // Before the lines: they can be longer than the screen in large text.
             EmergencyCalls(numbers: HelpRegion.current.numbers(poison: topics.contains(where: \.callsPoisonControl)))
             ForEach(topics) { EmergencyLines(topic: $0) }
-            Text("From the Guide, under Emergencies. Source: American Academy of Pediatrics.")
+            Text("From the Guide, under Emergencies. \(Emergencies.credit(for: topics))")
                 .font(.mina(.caption))
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

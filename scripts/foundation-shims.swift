@@ -201,6 +201,8 @@ protocol SetValueIntent: AppIntent {}
     init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, inclusiveRange: (Value, Value), requestValueDialog: IntentDialog? = nil) {}
     init(title: LocalizedStringResource, description: LocalizedStringResource? = nil, kind: DateKind, requestValueDialog: IntentDialog? = nil) where Value == Date {}
     init<Wrapped>(title: LocalizedStringResource, description: LocalizedStringResource? = nil, requestValueDialog: IntentDialog? = nil) where Value == Wrapped? { stored = .some(nil) }
+    /// Nobody is there to answer.
+    func requestDisambiguation<Wrapped>(among options: [Wrapped], dialog: IntentDialog? = nil) async throws -> Wrapped where Value == Wrapped? { throw CancellationError() }
 }
 
 // MARK: Notifications, which are never shown

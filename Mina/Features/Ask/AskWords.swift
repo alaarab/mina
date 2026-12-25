@@ -49,6 +49,15 @@ enum AskWords {
         "diper": "diaper", "dipaer": "diaper", "daiper": "diaper", "craddle": "cradle", "cradel": "cradle", "suncreen": "sunscreen", "sunscren": "sunscreen",
         "stufy": "stuffy", "coff": "cough", "coffing": "coughing", "coughin": "coughing", "vegtables": "vegetables", "vegatables": "vegetables", "vegies": "veggies",
         "poty": "potty", "traning": "training",
+        "diahrea": "diarrhea", "diahrrea": "diarrhea", "diarrhoea": "diarrhea", "diarreha": "diarrhea", "diarrhia": "diarrhea", "pedialite": "pedialyte", "pedialight": "pedialyte",
+        "thermomiter": "thermometer", "thermometor": "thermometer", "termometer": "thermometer", "thermomoter": "thermometer",
+        "pacifer": "pacifier", "pacifire": "pacifier", "pacifyer": "pacifier", "passifier": "pacifier", "pasifier": "pacifier", "binkey": "binky",
+        "swolen": "swollen", "swollan": "swollen", "conjunctivitus": "conjunctivitis", "thursh": "thrush", "thrsh": "thrush", "pathces": "patches", "pacthes": "patches", "toungue": "tongue", "tounge": "tongue",
+        "teath": "teeth", "terrers": "terrors", "terors": "terrors", "nightmair": "nightmare", "nightmairs": "nightmares", "daycre": "daycare", "dacare": "daycare", "jucie": "juice", "juce": "juice", "watr": "water",
+        "scrached": "scratched", "scatched": "scratched", "biten": "bitten", "fingr": "finger", "figner": "finger", "fingur": "finger", "fingrs": "fingers", "figners": "fingers",
+        "slamed": "slammed", "wieght": "weight", "weigth": "weight", "wight": "weight", "nsoe": "nose", "limpping": "limping", "eey": "eye", "elbo": "elbow",
+        "heda": "head", "haed": "head", "fontanell": "fontanel", "helmit": "helmet",
+        "seperation": "separation", "separtion": "separation", "anxeity": "anxiety", "anxitey": "anxiety", "clingey": "clingy", "visiters": "visitors", "visters": "visitors", "visitros": "visitors",
     ]
 
     /// Words that are right by themselves and only wrong where they stand.

@@ -35,9 +35,11 @@ enum WidgetSettings {
             lookForViewOnly()
         })
         // After a flight "today" starts at another hour, and so do the totals.
-        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: nil) { _ in
-            Logbook.widgetsChanged()
-        })
+        for name in [UIApplication.significantTimeChangeNotification, Notification.Name.NSSystemTimeZoneDidChange] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                Logbook.widgetsChanged()
+            })
+        }
         // Posted for every default the app writes, so compare before reloading.
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
             changes.call {

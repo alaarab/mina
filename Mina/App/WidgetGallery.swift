@@ -92,12 +92,15 @@ private struct WidgetGallery: View {
         .padding(.horizontal, 12)
     }
 
-    /// One iOS draws itself, for the pictures from outside the app. Mina takes it down
-    /// when it is next opened: no such timer is running.
+    /// One iOS draws itself, for the pictures from outside the app: a timer in the log and
+    /// the switch in Settings, as when a parent nurses. An activity made here, with no such
+    /// timer, was there until Mina next looked at the log, which could be a second later.
     private func startOneForReal() {
-        let state = CareTimerAttributes.ContentState(startedAt: now.addingTimeInterval(-14 * 60), detail: NursingSide.left.title)
-        _ = try? Activity.request(attributes: CareTimerAttributes(entryID: UUID(), babyName: "Mina", kind: EntryKind.nursing.rawValue),
-                                  content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+        let logbook = Logbook.shared, context = logbook.persistence.container.viewContext, start = Date.now.addingTimeInterval(-14 * 60)
+        // Only in a log and settings that go when Mina quits.
+        guard Prefs.freshInstall != nil, let baby = logbook.currentBaby(in: context) else { return NSLog("timer card: only with -fresh-install -seed-demo") }
+        CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(true, for: .nursing, now: start)
+        do { try logbook.startNursing(side: .left, for: baby, at: start, in: context) } catch { NSLog("timer card: \(error)") }
     }
 
     // MARK: Pages
@@ -135,9 +138,9 @@ private struct WidgetGallery: View {
                 Card(name: "ended from here") { timer("Mina", .sleep, logged: "Woke up · slept 1h 14m", detail: "10:15 PM to 11:29 PM").lockScreen }
                 Card(name: "alarm, snoozed") { FeedAlarmFace(title: "Time to feed \(longName)", until: now.addingTimeInterval(590)).lockScreen }
                 Card(name: "alarm, rings") { FeedAlarmFace(title: "Time to feed Mina", until: nil).lockScreen }
-                compact("nursing", timer("Mina", .nursing).symbolAlone, timer("Mina", .nursing).compactTrailing)
-                compact("asleep, for hours", timer("Mina", .sleep, minutes: 434).symbolAlone, timer("Mina", .sleep, minutes: 434).compactTrailing)
-                compact("nobody ended it", timer("Mina", .sleep, isStale: true).symbolAlone, timer("Mina", .sleep, isStale: true).compactTrailing)
+                compact("nursing", timer("Mina", .nursing).compactLeading, timer("Mina", .nursing).compactTrailing)
+                compact("asleep, for hours", timer("Mina", .sleep, minutes: 434).compactLeading, timer("Mina", .sleep, minutes: 434).compactTrailing)
+                compact("nobody ended it", timer("Mina", .sleep, isStale: true).compactLeading, timer("Mina", .sleep, isStale: true).compactTrailing)
                 compact("alarm, snoozed", FeedAlarmFace(title: "", until: now.addingTimeInterval(590)).symbolAlone, FeedAlarmFace(title: "", until: now.addingTimeInterval(590)).compactTrailing)
             }
         case .island:

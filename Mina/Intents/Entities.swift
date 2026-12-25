@@ -280,7 +280,8 @@ struct DaySummaryIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Summary for \(\.$day)") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ReturnsValue<DaySummaryEntity> & ProvidesDialog {
-        let entity = try await DaySummaryEntity.load(day: day, babyID: BabyChoice.resolve(self.baby))
+        let day = day
+        let entity = try await BabyChoice.named($baby) { try await DaySummaryEntity.load(day: day, babyID: $0) }
         return .result(value: entity, dialog: "\(entity.spoken)")
     }
 }
@@ -299,7 +300,7 @@ struct RecentEntriesIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<[LogEntryEntity]> {
         let unit = Prefs.unit
         let count = max(1, min(count, 200))
-        let entries = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+        let entries = try await BabyChoice.perform(for: $baby) { context, baby in
             let request = LogEntry.request()
             request.predicate = NSPredicate(format: "baby == %@", baby)
             request.fetchLimit = count

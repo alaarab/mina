@@ -64,6 +64,13 @@ enum CareTimerActivities {
         await settle()
     }
 
+    /// Nobody sees on the phone why there is no card. In the Debug console only.
+    private static func note(_ words: String) {
+        #if DEBUG
+        NSLog("timer card: \(words)")
+        #endif
+    }
+
     private static func reconcile() async {
         let persistence = PersistenceController.shared, now = Date.now
         // Off the screen's thread: it looks through all of her entries, after every save.
@@ -98,7 +105,9 @@ enum CareTimerActivities {
                 let deadline = timer.map { $0.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge) }
                 // Each update draws the Lock Screen again.
                 if activity.content.state != state || activity.content.staleDate != deadline { await activity.update(ActivityContent(state: state, staleDate: deadline)) }
-            case .show, .end(nil): await activity.end(nil, dismissalPolicy: .immediate)
+            case .show, .end(nil):
+                note(timer == nil ? "taken down, that timer doesn't run" : "taken down, an old one of the same timer")
+                await activity.end(nil, dismissalPolicy: .immediate)
             case .end(let state?): await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(now + TimerTap.Answer.shownFor))
             case .leave: break
             }
@@ -107,10 +116,14 @@ enum CareTimerActivities {
         for snapshot in running where !isUp.contains(snapshot.id) {
             let deadline = snapshot.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge)
             let content = ActivityContent(state: CareTimerAttributes.ContentState(startedAt: snapshot.startedAt, detail: snapshot.detail), staleDate: deadline)
-            if !shown.contains(snapshot.id), areAllowed {
-                let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)
-                if (try? Activity.request(attributes: attributes, content: content, pushType: nil)) != nil { shown.insert(snapshot.id) }
-            }
+            guard !shown.contains(snapshot.id) else { continue }   // swiped away
+            guard areAllowed else { note("not asked for, Live Activities are off in iOS Settings"); continue }
+            let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)
+            do {
+                _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                shown.insert(snapshot.id)
+                note("up")
+            } catch { note("iOS says no: \(error)") }   // asked again with the next change, or once Mina is open
         }
         expiry?.cancel()
         // The words about a tap go again, too.

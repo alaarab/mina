@@ -10,10 +10,10 @@ what an attacker gets in the three cases worth worrying about.
 | --- | --- |
 | Entries, baby name and birthday | `Mina.sqlite` / `Mina-shared.sqlite` in the App Group container `group.com.alaarab.mina`, and in the user's own iCloud (CloudKit container `iCloud.com.alaarab.mina`). Mina doesn't leave these files or its settings out of the iPhone's own backups, so iCloud Backup or a backup on a computer has them, too |
 | Photos on notes and milestones | The same stores (the full picture as an external file next to the SQLite, the thumbnail in the row) and the same private or shared CloudKit database, where the full picture is a `CKAsset` |
-| Settings: units, your name, partner alerts on/off, device id, last bottle, each child's daily goals and whether the feed alarm is for her, the ids of the children removed on this phone, shifts from a backup until they are used again, iCloud's names for the people on a share, the names of the logs shared with this phone, when a shared log first came to this phone, when anybody last had a shift, and ids and times that keep the alarm, the alerts and the timers in order | `UserDefaults` in the same App Group, and the device id once more in a file there |
+| Settings: units, your name, partner alerts on/off, device id, last bottle, each child's daily goals and whether the feed alarm is for her, the ids of the children removed on this phone, shifts from a backup until they are used again, iCloud's names for the people on a share, the names of the logs shared with this phone, when a shared log first came to this phone, when anybody last had a shift, when this phone was last quiet or off duty and when that was told, this phone's time zone and the one before it, and ids and times that keep the alarm, the alerts and the timers in order | `UserDefaults` in the same App Group, and the device id once more in a file there |
 | What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit, whether this phone may only view the log, and whether a tap on the watch wasn't saved because of that | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails, and her name if there is more than one baby | The phone's own Spotlight index, which takes in or out what a change is about, and once a day all of it |
-| Automatic backups: a daily copy of the entries and the shifts (names, times and the phones' ids) for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's or removed in Settings, stay until deleted. Settings can delete them all at once |
+| Automatic backups: a daily copy of the entries and the shifts (names, times, the phones' ids and a time zone) for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's or removed in Settings, stay until deleted. Settings can delete them all at once |
 | A file made for sharing: the export (JSON), the spreadsheet (CSV) and the pediatrician's report (PDF, made whenever Trends is opened) | The app's temporary folder, until the next one of the same name or until iOS empties it. It goes where the parent sends it, and nowhere by itself |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
 | Nanit sign-in token, if a camera is connected | Keychain, service `com.alaarab.mina.nanit` |
@@ -71,8 +71,9 @@ nothing until the phone is unlocked, which is iOS's rule. Notifications obey the
 "show previews when unlocked" setting; what they say is under "Decisions worth knowing".
 
 Siri answers there too, on purpose. "When did Mina last eat?" is answered aloud
-on a locked phone, to whoever asks: the last feed and the last poop, today's
-feeds, milk, diapers and goals, or yesterday's totals with sleep. Logging by
+on a locked phone, to whoever asks: the last feed or meal, whether she is nursing now
+and which side is next, the last poop, today's feeds, milk, diapers, sleep and goals,
+or yesterday's totals. Logging by
 voice, and undoing this phone's last entry within 15 minutes, work there too.
 Asking hands-free in the dark is what Siri is for here, so Mina doesn't ask for
 Face ID first. What a parent typed is not read out: undo says "the note", not
@@ -170,7 +171,8 @@ report through the repository rather than privately.
 ## Who's on, alarms and pushes
 
 "Who's on" is stored on the shared baby record (a device id, a display name and a
-timestamp), and so are the shifts (names, times and device ids), so every participant sees
+timestamp), and so are the shifts (names, times, device ids, and the time zone of the phone
+that last logged a feed, a diaper, a sleep or other care), so every participant sees
 them; the device id is a random UUID with no
 link to the person or the hardware. The feed alarm is scheduled locally through
 AlarmKit and never writes to the log: its Stop button only records a dismissal

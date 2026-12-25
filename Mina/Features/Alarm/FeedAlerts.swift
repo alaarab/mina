@@ -18,7 +18,8 @@ enum FeedAlerts {
         guard observers.isEmpty else { return }
         for name in [Notification.Name.NSManagedObjectContextDidSave,           // edits, "I'm on", shifts
                      UIApplication.didBecomeActiveNotification,
-                     UIApplication.significantTimeChangeNotification] {         // time zone, daylight saving
+                     Notification.Name.NSSystemTimeZoneDidChange,               // after a flight
+                     UIApplication.significantTimeChangeNotification] {         // midnight, daylight saving
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
                 bursts.call { refresh() }
             })
@@ -28,6 +29,7 @@ enum FeedAlerts {
             await context.perform {
                 for baby in (try? context.fetch(Baby.request())) ?? [] {
                     do { try Shifts.repairOwners(for: baby, in: context) } catch { NSLog("shifts: \(error)") }
+                    do { try baby.settleBirthday(in: context, isShared: PersistenceController.shared.isShared(baby)) } catch { NSLog("birthday: \(error)") }
                 }
             }
         }
@@ -216,6 +218,7 @@ enum FeedAlerts {
         guard var babies = await context.perform({ () -> [Outlook]? in
             SharingEnded.check(in: context, isHere: isHere)
             let all = (try? context.fetch(Baby.request())) ?? []
+            TimesHere.look(now: now)
             WhileOff.look(at: all, isViewOnly: PersistenceController.shared.isViewOnly, now: now)
             Prefs.manyPhones = all.filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
             return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
