@@ -475,7 +475,7 @@ struct UndoLastEntryIntent: AppIntent {
     /// Olivia", undo means Olivia's bottle, not the selected baby's last one.
     static func lastLoggedBabyID(in context: NSManagedObjectContext) -> UUID? {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "deviceID == %@ AND baby != nil", Prefs.deviceID)
+        request.predicate = NSPredicate(format: "deviceID == %@ AND baby != nil AND createdAt <= %@", Prefs.deviceID, Date.now as NSDate)
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
         request.fetchLimit = 1
         return (try? context.fetch(request))?.first?.baby?.id
@@ -493,7 +493,7 @@ enum SpokenStop {
     static func wasLast(in context: NSManagedObjectContext, now: Date = .now) -> Bool {
         guard let stopped = Prefs.defaults.object(forKey: key) as? Date, stopped <= now, now.timeIntervalSince(stopped) < 15 * 60 else { return false }
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "deviceID == %@ AND createdAt > %@", Prefs.deviceID, stopped as NSDate)
+        request.predicate = NSPredicate(format: "deviceID == %@ AND createdAt > %@ AND createdAt <= %@", Prefs.deviceID, stopped as NSDate, now as NSDate)
         request.fetchLimit = 1
         return (try? context.fetch(request))?.isEmpty ?? false
     }

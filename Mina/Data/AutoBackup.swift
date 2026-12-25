@@ -117,6 +117,9 @@ struct AutoBackup {
     private static let jobs = SerialTasks()
     private static let awake = BackgroundTime("Making or reading an automatic backup")
     static var isBusy: Bool { awake.isHeld }
+    /// While a parent looks at the list, no copy goes: the one they are about to
+    /// put back can be the one too many.
+    static var isOnScreen = false
     @MainActor private static var openings = 0
 
     static func start() {
@@ -219,12 +222,14 @@ struct AutoBackup {
         if try isLast || !isUnchanged(file, since: earlier) {
             let seconds = Int(now.timeIntervalSince1970)
             file.exportedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
+            // The newest is the one put back, also after a day with the clock ahead.
+            let date = isLast ? max(file.exportedAt, earlier.first.map { $0.date + 1 } ?? .distantPast) : file.exportedAt
             let data = try Backup.encode(file, as: .sortedKeys)
             guard freeSpace(root) - data.count >= Self.roomForTheLog else { throw CocoaError(.fileWriteOutOfSpace) }
-            let new = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
+            let new = Copy(url: folder.appendingPathComponent("\(Int(date.timeIntervalSince1970))-\(file.entries.count).json"), date: date, entries: file.entries.count, bytes: data.count)
             try write(data, to: new.url)
             // Never the new one, also when the clock was ahead and the others look newer.
-            for old in Self.surplus([new] + earlier) where old.url != new.url { try? FileManager.default.removeItem(at: old.url) }
+            for old in Self.surplus([new] + earlier) where old.url != new.url && !Self.isOnScreen { try? FileManager.default.removeItem(at: old.url) }
             dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
             copy = new
         }
@@ -238,9 +243,15 @@ struct AutoBackup {
 
     /// The copy to go by once the log is removed. Returns the entries that are in
     /// it, by what the file says; none for an empty log, which leaves no copy.
-    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<UUID> {
+    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<Backup.Entry> {
         guard let copy = try save(baby, in: context, now: now, isLast: true) else { return [] }
-        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries.map(\.id))
+        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries)
+    }
+
+    /// The log's entries as a copy made now would have them: a file has times to
+    /// the second.
+    static func asSaved(_ baby: Baby, in context: NSManagedObjectContext) throws -> Set<Backup.Entry> {
+        Set(try Backup.decode(try Backup.encode(try Backup.makeFile(baby: baby, in: context, pictures: false), as: [])).entries)
     }
 
     /// Whether the last copy already says all this. While the phone is locked

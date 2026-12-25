@@ -5,7 +5,7 @@ import Foundation
 /// importing the same file twice changes nothing, and a file from another
 /// phone merges instead of duplicating.
 enum Backup {
-    struct Entry: Codable {
+    struct Entry: Codable, Hashable {
         var id: UUID
         var kind: String
         var startedAt: Date

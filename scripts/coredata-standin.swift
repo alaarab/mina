@@ -374,6 +374,7 @@ class NSPredicate {
                 case "<": return stored != nil && compare(stored, value) == .orderedAscending
                 case ">": return stored != nil && compare(stored, value) == .orderedDescending
                 case ">=": return stored != nil && compare(stored, value) != .orderedAscending
+                case "<=": return stored != nil && compare(stored, value) != .orderedDescending
                 default: fatalError("can't model \(comparison)")
                 }
             }
