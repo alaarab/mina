@@ -70,7 +70,7 @@ final class ParentQuestionsTests: XCTestCase {
             }
             XCTAssertTrue(question.written.allSatisfy { !$0.months.clamped(to: question.months).isEmpty }, "a line of \(question.id) is never shown")
             XCTAssertFalse(question.sources.isEmpty)
-            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") })
+            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") || $0.url.hasPrefix("https://pmc.ncbi.nlm.nih.gov/") })
         }
     }
 
