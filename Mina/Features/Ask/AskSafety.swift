@@ -57,7 +57,7 @@ enum AskSafety {
         return lines
     }
 
-    private static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
+    static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
     private static let fewWet = #"\b(wet|pee|peed|peeing|urine)\b|\bdry diaper"#
     private static let noStool = #"\b(no|without|hasn't|hasnt|haven't|not|didn't|didnt|doesn't|doesnt|stopped|isn't|isnt)\b.{0,20}\b(poop\w*|poo|stools?|dirty|bowel movements?)\b|\bconstipat\w*"#
     private static let spotOfBlood = #"\bblood\w*\b.{0,30}\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b|\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b.{0,30}\bblood|\bspots? of blood\b"#

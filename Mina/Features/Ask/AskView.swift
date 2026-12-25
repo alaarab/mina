@@ -19,7 +19,7 @@ private struct AskMessage: Identifiable {
     var sleep: [String] = []
     /// How long milk keeps.
     var milk: [String] = []
-    /// What parents ask most, answered in the Guide.
+    /// What parents ask most, answered in the Guide. Without the model also what the Guide says at her age.
     var answers: [AskQuestions.Answer] = []
     /// What the lists say she might be doing, and what to do if she isn't.
     var notYet: [String] = []
@@ -384,9 +384,12 @@ struct AskView: View {
         let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region)
         let sleep = AskSleep.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
         let milk = AskMilk.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, hasSigns: AskSafety.hasSigns(trimmed, stage: stage, in: region))
-        let answers = AskQuestions.answers(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, in: region)
+        var answers = AskQuestions.answers(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, in: region)
         // Under the lines on how long milk keeps the model could still write "up to 12 months", so they are the whole answer. So are those to what parents ask most.
         guard unavailable == nil, development?.asWritten != true, milk.isEmpty, answers.isEmpty, other == nil || development == nil else {
+            // The model has these lines in its notes.
+            let atHerAge = unavailable != nil && answers.isEmpty && development == nil ? AskAtHerAge.lines(for: trimmed, stage: stage, isEmergency: !emergencies.isEmpty, in: region) : []
+            if !atHerAge.isEmpty { answers = [AskQuestions.Answer(title: AskAtHerAge.title, lines: atHerAge)] }
             let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, answers: answers, in: region)
             let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, milk: milk, answers: answers, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
