@@ -71,8 +71,8 @@ enum Spoken {
         sentence([title, value == "–" ? nil : value, detail])
     }
 
-    /// "Thursday, December 25, today so far": a bar in Trends. Today's is paler, for
-    /// those who see it.
+    /// "Thursday, December 25, today so far": a bar in Trends. Today's is fainter,
+    /// for those who see it.
     static func bar(_ day: Date, isToday: Bool) -> String {
         day.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (isToday ? ", today so far" : "")
     }
