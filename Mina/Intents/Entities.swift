@@ -329,10 +329,10 @@ struct OpenEntryIntent: OpenIntent {
 
 /// Spotlight and Siri semantic search over recent entries (iOS 18+).
 ///
-/// A refresh reads 300 entries and rewrites the whole index, so it is both
-/// coalesced and serialised: a burst of saves rebuilds once a few seconds
-/// later, and two rebuilds never interleave (one's delete landing after the
-/// other's write would leave Spotlight empty).
+/// A refresh reads 300 entries and, if anything about them is new, rewrites the
+/// whole index, so it is both coalesced and serialised: a burst of saves rebuilds
+/// once a few seconds later, and two rebuilds never interleave (one's delete landing
+/// after the other's write would leave Spotlight empty).
 enum EntryIndex {
     private static let rebuilds = SerialTasks()
     private static let coalesce = Throttle(interval: 5)
@@ -354,9 +354,43 @@ enum EntryIndex {
 
     @available(iOS 18.0, *)
     private static func rebuild() async {
-        guard let entities = await LogEntryEntity.forSearch() else { return }
-        try? await CSSearchableIndex.default().deleteAllSearchableItems()
-        if !entities.isEmpty { try? await CSSearchableIndex.default().indexAppEntities(entities) }
+        let note = SearchNote(), index = CSSearchableIndex.default()
+        guard let entities = await LogEntryEntity.forSearch(), !note.says(entities) else { return }
+        note.forget()   // ended halfway, it is to be done again
+        let wasEmptied = (try? await index.deleteAllSearchableItems()) != nil
+        let wasFilled = entities.isEmpty ? true : (try? await index.indexAppEntities(entities)) != nil
+        if wasEmptied && wasFilled { note.keep(entities) }
+    }
+}
+
+/// What the index was last given, for the next launch: nearly every one finds the
+/// log as it was left.
+struct SearchNote {
+    /// Not among what a new phone gets from a backup. Its index starts out empty.
+    var file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("search-index")
+    var version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+
+    /// Whether these are in the index. iOS can lose it without a word, so after a
+    /// day all of it goes in again.
+    func says(_ entities: [LogEntryEntity], now: Date = .now) -> Bool {
+        guard let kept = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+              (-1..<86_400).contains(now.timeIntervalSince(kept)) else { return false }
+        return (try? String(contentsOf: file, encoding: .utf8)) == mark(entities)
+    }
+
+    func keep(_ entities: [LogEntryEntity]) { try? mark(entities).write(to: file, atomically: true, encoding: .utf8) }
+    func forget() { try? FileManager.default.removeItem(at: file) }
+
+    /// Swift's own hashes are others in every launch.
+    private func mark(_ entities: [LogEntryEntity]) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325   // FNV-1a
+        func add(_ bytes: some Sequence<UInt8>) { for byte in bytes { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 } }
+        for entity in entities {
+            add("\(entity.id)|\(entity.summary)|\(entity.searchDescription)|\(entity.searchKeywords)|\(entity.time.timeIntervalSince1970)|".utf8)
+            add("\(entity.ended?.timeIntervalSince1970 ?? 0)|\(entity.milliliters)|\(entity.loggedBy ?? "")|".utf8)
+            add(entity.thumbnail ?? Data())
+        }
+        return "\(version) \(entities.count) \(hash)"
     }
 }
 
