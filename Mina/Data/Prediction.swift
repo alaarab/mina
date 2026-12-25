@@ -32,9 +32,11 @@ enum Predictor {
     ///
     /// Never later than the Guide wakes her in her first two weeks: "Keep waking her if she goes past 4 hours, until
     /// she's regained her birth weight." The alarm can follow this, and a sleepy baby's own rhythm was every 5 or 6.
-    static func nextFeed(feedTimes: [Date], stage: GuideStage?, now: Date = .now) -> FeedPrediction? {
+    /// After those weeks it goes on while `isUnderBirthWeight`, from `Goals`, says that she hasn't: Today says to wake
+    /// her then. That is only asked when it matters, as it looks up her weights.
+    static func nextFeed(feedTimes: [Date], stage: GuideStage?, isUnderBirthWeight: @autoclosure () -> Bool = false, now: Date = .now) -> FeedPrediction? {
         guard let last = feedTimes.first, var (interval, basis) = rhythm(feedTimes: feedTimes, last: last, stage: stage) else { return nil }
-        if let stage, stage.ageDays.upperBound < 14, interval > Goals.wakeAfterHours * 3600 {
+        if let stage, stage.expectation.feedsPerDay != nil, interval > Goals.wakeAfterHours * 3600, stage.ageDays.upperBound < 14 || isUnderBirthWeight() {
             (interval, basis) = (Goals.wakeAfterHours * 3600, "the Guide for newborns")
         }
         guard now < last.addingTimeInterval(2 * interval) else { return nil }

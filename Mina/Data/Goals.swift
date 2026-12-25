@@ -182,6 +182,11 @@ enum Goals {
         return since <= daysAWeightHolds && ageDays - since >= 5
     }
 
+    /// The same for the guess at her next feed, which must not be later than the gap above.
+    static func isUnderBirthWeight(_ weight: LoggedWeight?, ageDays: Int?, now: Date) -> Bool {
+        isNotBack(ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, now: now)
+    }
+
     /// Fraction of the day that's passed, used to judge "behind" fairly.
     static func dayFraction(now: Date, calendar: Calendar = .current) -> Double {
         let start = calendar.startOfDay(for: now)

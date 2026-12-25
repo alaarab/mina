@@ -264,7 +264,7 @@ final class Logbook: @unchecked Sendable {
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try Self.commit(context)
-        didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
+        didChangeEntries(for: baby, in: context, feedChanged: draft.kind.setsTheAlarm)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
         return entry
     }
@@ -323,7 +323,7 @@ final class Logbook: @unchecked Sendable {
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
         try Self.commit(context)
-        if let baby { didChangeEntries(for: baby, in: context, feedChanged: kind.isFeed) }
+        if let baby { didChangeEntries(for: baby, in: context, feedChanged: kind.setsTheAlarm) }
         else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
     }
@@ -614,6 +614,10 @@ final class Logbook: @unchecked Sendable {
         request.fetchLimit = 1
         guard let entry = try? context.fetch(request).first else { return nil }
         return LoggedWeight(grams: entry.weightGrams, at: entry.startedAt ?? .distantPast, birth: birthWeight(for: baby, in: context))
+    }
+
+    func isUnderBirthWeight(_ baby: Baby, now: Date, in context: NSManagedObjectContext) -> Bool {
+        Goals.isUnderBirthWeight(latestWeight(for: baby, in: context), ageDays: baby.ageDays(on: now), now: now)
     }
 
     /// `edited` is the entry open in the editor, which can't be held against itself.
