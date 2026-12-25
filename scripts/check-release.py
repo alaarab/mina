@@ -197,6 +197,24 @@ def check_changelog(version, errors):
     check_length(whats_new, 4000, "CHANGELOG.md: What's New from release bullets", errors)
 
 
+def check_schema_list(errors):
+    """The owner compares iCloud's Production with this list, by hand and once a year."""
+    model = read_text("Mina/Data/MinaModel.swift", errors)
+    page = read_text("docs/TESTFLIGHT.md", errors)
+    if model is None or page is None:
+        return
+    for record, properties in (("Baby", "baby"), ("LogEntry", "entry")):
+        block = re.search(rf"^ *{properties}\.properties = \[(.*?)^ *\]", model, re.M | re.S)
+        listed = re.search(rf"- `CD_{record}`:(.*?)^ *- ", page, re.M | re.S)
+        if not block or not listed:
+            errors.append(f"docs/TESTFLIGHT.md: no list of the fields of CD_{record}")
+            continue
+        fields = set(re.findall(r'attribute\("(\w+)"', block[1])) | ({"baby"} if record == "LogEntry" else set())
+        named = set(re.findall(r"`CD_(\w+)`", listed[1]))
+        if fields != named:
+            errors.append(f"docs/TESTFLIGHT.md: CD_{record} differs from Mina/Data/MinaModel.swift in {', '.join(sorted(fields ^ named))}")
+
+
 def check_privacy_manifest(path, errors):
     try:
         with (ROOT / path).open("rb") as manifest:
@@ -238,6 +256,7 @@ def main():
     check_listing(errors)
     version = check_project(errors)
     check_changelog(version, errors)
+    check_schema_list(errors)
     for path in ("Mina/Resources/PrivacyInfo.xcprivacy", "MinaWidgets/PrivacyInfo.xcprivacy"):
         check_privacy_manifest(path, errors)
     if not (ROOT / "docs/privacy.html").is_file():
