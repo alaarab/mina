@@ -18,6 +18,22 @@ final class Phone111Tests: XCTestCase {
         try rows.split(separator: "\n").map { try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) }
     }
 
+    /// Part by part. `UpdateOnDiskTests` compares what Core Data goes by, on a simulator.
+    func testItsModelIsStillTheOneOfThisVersion() async throws {
+        func parts(_ model: NSManagedObjectModel) -> [String] {
+            model.entities.flatMap { entity in
+                entity.properties.map { property in
+                    var part = "\(entity.name ?? "").\(property.name), optional: \(property.isOptional)"
+                    if let column = property as? NSAttributeDescription { part += ", type \(column.attributeType.rawValue), external: \(column.allowsExternalBinaryDataStorage)" }
+                    if let link = property as? NSRelationshipDescription { part += ", to \(link.destinationEntity?.name ?? "").\(link.inverseRelationship?.name ?? ""), \(link.minCount) to \(link.maxCount), \(link.deleteRule.rawValue)" }
+                    return part
+                }
+            }.sorted()
+        }
+        XCTAssertEqual(parts(MinaModel.model), parts(Phone111.model))
+        XCTAssertEqual(parts(Phone111.model).count, 27)
+    }
+
     func testItsEntriesHaveTheColumns111Filled() async throws {
         let theirs = try written(UpdateFrom111Tests.rows111)
         for row in Phone111(now: now).entries(photo: (Data([1]), Data([2]))) {
