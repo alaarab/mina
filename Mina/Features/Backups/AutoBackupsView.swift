@@ -74,6 +74,14 @@ struct AutoBackupsView: View {
             if !(copies ?? []).isEmpty || !others.isEmpty {
                 Section {
                     Button("Delete all automatic backups", role: .destructive) { confirmDelete = true }
+                        .confirmationDialog("Delete the automatic backups of every baby on this phone?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                            Button("Delete", role: .destructive) {
+                                do { try AutoBackup().deleteAll(); status = nil } catch { self.error = error.localizedDescription }
+                                Task { await load() }
+                            }
+                        } message: {
+                            Text("The log and any files you exported stay. Entries that are missing from the log can't be put back after this.")
+                        }
                 } footer: {
                     Text("Entries and photos you delete from the log stay in these backups for some weeks. This removes them now.")
                 }
@@ -98,14 +106,6 @@ struct AutoBackupsView: View {
             Button("Cancel", role: .cancel) {}
         } message: { found in
             Text(found.question)
-        }
-        .confirmationDialog("Delete the automatic backups of every baby on this phone?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                do { try AutoBackup().deleteAll(); status = nil } catch { self.error = error.localizedDescription }
-                Task { await load() }
-            }
-        } message: {
-            Text("The log and any files you exported stay. Entries that are missing from the log can't be put back after this.")
         }
         .errorAlert($error, title: "Couldn't delete the backups")
     }
