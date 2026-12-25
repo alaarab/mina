@@ -111,6 +111,16 @@ struct AskView: View {
     /// scrolls, and nothing that was typed decides whether it is there. One line in every
     /// text size, so it leaves room for the chat with the keyboard up.
     private var toEmergencies: some View {
+        VStack(spacing: 0) {
+            emergenciesButton
+            MinaTheme.border.frame(height: 1)
+        }
+        // On the stack: a color goes up behind the title, and on the button it took the
+        // button's frame along. Its middle, where Switch Control taps, was the title.
+        .background(MinaTheme.card)
+    }
+
+    private var emergenciesButton: some View {
         Button {
             dictation.stop()
             speaker.stop()
@@ -135,8 +145,6 @@ struct AskView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(MinaTheme.card)
-        .overlay(alignment: .bottom) { MinaTheme.border.frame(height: 1) }
         .accessibilityLabel("Emergencies: whom to call")
     }
 

@@ -9,8 +9,11 @@ final class FirstWeekTests: XCTestCase {
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
     private let keys = [Prefs.lastBottleKey, Prefs.guessedBottleKey, Prefs.unitKey]
     private let now = Date.now
+    /// The app's own, which would match the amount in the middle of a test: these say when.
+    private let hook = Logbook.anyEntryLogged
 
     override func setUpWithError() throws {
+        Logbook.anyEntryLogged = nil
         keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: now, in: context)
@@ -19,6 +22,7 @@ final class FirstWeekTests: XCTestCase {
     override func tearDown() {
         keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
         (baby, logbook) = (nil, nil)
+        Logbook.anyEntryLogged = hook
     }
 
     @discardableResult
