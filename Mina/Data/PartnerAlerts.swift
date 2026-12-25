@@ -155,7 +155,8 @@ final class PartnerAlerts {
     /// that just landed here: an iCloud catch-up re-inserts old entries.
     static func news(in entries: [LogEntry], shown: Baby?, now: Date) -> [LogEntry] {
         entries.filter { entry in
-            guard entry.isFromPartner, isRecent(entry, now: now) else { return false }
+            // What this parent logs on the iPad needn't ping their phone by the crib.
+            guard !Shifts.isMine(entry), entry.isFromPartner, isRecent(entry, now: now) else { return false }
             // Each twin has her own shifts, whoever Today is showing.
             return (entry.baby ?? shown).map { Shifts.thisPhoneIsOn(for: $0, at: now) } ?? true
         }
@@ -190,7 +191,7 @@ final class PartnerAlerts {
     /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> Message {
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
-        let who = list(sorted.compactMap(\.loggedBy)) ?? "Your partner"
+        let who = list(sorted.compactMap(\.loggedBy)) ?? unnamed(sorted.first?.baby)
         let babies = Set(entries.compactMap(\.baby))
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         let items = sorted.prefix(3).map { entry in
@@ -203,6 +204,8 @@ final class PartnerAlerts {
         if sorted.count > 3 { body += " and \(sorted.count - 3) more" }
         return Message(title: "\(who) logged \(Format.count(sorted.count, "thing")) for \(baby)", body: clip(body), relevance: 0.8)
     }
+
+    private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
 
     /// "Kiley", "Kiley and Grandma": each name once, or nil when there are none.
     private static func list(_ names: [String]) -> String? {
@@ -234,7 +237,7 @@ final class PartnerAlerts {
     }
 
     static func message(for entry: LogEntry, unit: VolumeUnit, now: Date = .now) -> Message {
-        let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? "Your partner"
+        let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed(entry.baby)
         let baby = entry.baby?.displayName ?? "the baby"
         let at = Format.time(entry.startedAt ?? now)
         // The kinds below that name nobody: 38.6 °C is another matter at four days than at two years.
@@ -258,7 +261,7 @@ final class PartnerAlerts {
                 let title = entry.isRunning(at: now) ? "\(baby) is asleep" : "\(baby)'s sleep was logged"
                 return Message(title: title, body: who == NanitSync.source ? "The camera saw her fall asleep at \(at)" : "\(who) put her down at \(at)")
             }
-            return Message(title: "\(baby) slept \(Format.duration(entry.duration(now: now) ?? 0))", body: "Logged by \(who.lowercased() == "your partner" ? "your partner" : who)")
+            return Message(title: "\(baby) slept \(Format.duration(entry.duration(now: now) ?? 0))", body: "Logged by \(who == unnamed(entry.baby) || who.lowercased() == "your partner" ? who.lowercased() : who)")
         case .note:
             // The picture itself never rides a notification; the text says one is there.
             if entry.hasPhoto {

@@ -74,6 +74,13 @@ enum Prefs {
     static let lastNursingSideKey = "lastNursingSide"
     static let selectedBabyKey = "selectedBaby"
     static let shownBabyKey = "shownBaby"
+    /// The babies whose log more than two phones have, with a grandparent, a
+    /// sitter or an iPad. Kept up by `FeedAlerts`.
+    static let manyPhonesKey = "log.manyPhones"
+    static var manyPhones: [String] {
+        get { defaults.stringArray(forKey: manyPhonesKey) ?? [] }
+        set { if newValue != manyPhones { defaults.set(newValue, forKey: manyPhonesKey) } }
+    }
     /// Set when Mina is installed, until iCloud has brought all of the parent's own log.
     static let ownLogArrivingKey = "ownLog.isArriving"
 

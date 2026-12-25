@@ -102,6 +102,23 @@ final class OlderChildAlarmTests: XCTestCase {
         XCTAssertEqual(notice(newborn)?.title(now: now), "You're on, and your feed alarm is off")
     }
 
+    /// Under her last feed it read "No alarm yet: too few feeds to go by", for a year of them.
+    func testTodaySaysWhyNothingRingsForHer() throws {
+        func says(_ baby: Baby, isSupported: Bool = true) throws -> NextAlarm? {
+            let hers = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now)?.first { $0.babyID == baby.id?.uuidString })
+            return NextAlarm.find(for: hers, held: [], pending: [], isSupported: isSupported, now: now)
+        }
+        XCTAssertEqual(try says(toddler)?.text, "Feed alarm is off for Zayn on this phone")
+        XCTAssertEqual(try says(toddler)?.isOff, true, "so it isn't said twice under \"Nobody's on\"")
+        XCTAssertNotEqual(try says(newborn)?.isOff, true)
+        Prefs.defaults.set(true, forKey: Reminders.feedKey)
+        defer { Prefs.defaults.removeObject(forKey: Reminders.feedKey) }
+        XCTAssertEqual(try says(toddler, isSupported: false)?.text, "Feed reminder is off for Zayn on this phone")
+        Prefs.defaults.removeObject(forKey: Reminders.feedKey)
+        FeedAlarm.isOn = false
+        XCTAssertEqual(try says(toddler)?.text, "Feed alarm is off on this phone", "for everybody")
+    }
+
     func testTheChoiceMovesWithHerLog() throws {
         let old = toddler.id!, back = UUID()
         Prefs.feedAlertChoices = [old.uuidString: true]

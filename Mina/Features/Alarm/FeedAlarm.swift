@@ -50,6 +50,14 @@ enum FeedAlarm {
         return lastFeed.addingTimeInterval(Double(gapMinutes) * 60)
     }
 
+    /// The alarms iOS has of Mina's, or nil when it can't say.
+    static func held() -> [UUID]? {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) { return AlarmSystem.alarmKit.held() }
+        #endif
+        return []
+    }
+
     /// Makes the system's alarms match what the log asks for. Called only by
     /// `FeedAlerts`, one run at a time: two overlapping runs would each schedule
     /// an alarm, and the loser's would ring with no stored id to cancel it by.

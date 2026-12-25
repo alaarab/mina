@@ -81,6 +81,8 @@ private struct TodayContent: View {
     @State private var asked: DuplicateQuestion?
     /// Looked up once a minute: asking for the share reads the store.
     @State private var isShared = false
+    /// A grandparent may only be allowed to look. No button for what can't be saved.
+    @State private var isViewOnly = false
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -165,7 +167,7 @@ private struct TodayContent: View {
                                 statusCard(day)
                                 statsRow(day)
                                 goalsCard(day)
-                                quickLog(day)
+                                if isViewOnly { viewOnlyLine } else { quickLog(day) }
                                 idea(day)
                             }
                             .frame(maxWidth: .infinity)
@@ -180,7 +182,7 @@ private struct TodayContent: View {
                             statusCard(day)
                             statsRow(day)
                             goalsCard(day)
-                            quickLog(day)
+                            if isViewOnly { viewOnlyLine } else { quickLog(day) }
                             idea(day)
                             timeline(day)
                         }
@@ -228,6 +230,7 @@ private struct TodayContent: View {
             .onAppear { FeedAlerts.refresh() }
             .onChange(of: now, initial: true) { _, _ in
                 isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
+                isViewOnly = PersistenceController.shared.isViewOnly(baby)
             }
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
@@ -276,8 +279,10 @@ private struct TodayContent: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Nothing logged since. Did she eat?")
                 } trailing: {
-                    Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
-                        .accessibilityLabel("Log a bottle")
+                    if !isViewOnly {
+                        Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
+                            .accessibilityLabel("Log a bottle")
+                    }
                     Button {
                         once {
                             FeedAlarm.pendingDismissal = nil
@@ -300,17 +305,19 @@ private struct TodayContent: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let who = Shifts.onDutyLabel(for: baby, at: now) {
                             Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
-                            Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                            Text(baby.onDutyDeviceID != nil ? Shifts.since(baby.onDutySince ?? now, now: now) : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, in: context, now: now))
+                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, in: context, now: now), hasManyPhones: baby.hasManyPhones)
                         }
                     }
                     .accessibilityElement(children: .combine)
                 } trailing: {
-                    if Shifts.tookOver(baby) {
+                    if isViewOnly {
+                        EmptyView()
+                    } else if Shifts.tookOver(baby) {
                         Button("Hand off") { once { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityHint("Alarms and alerts go back to both phones")
+                            .accessibilityHint("Alarms and alerts go back to \(baby.hasManyPhones ? "every phone" : "both phones")")
                     } else {
                         Button { once { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text("I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
@@ -323,6 +330,8 @@ private struct TodayContent: View {
             if showsWhoIsOn {
                 if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
                 Divider()
+            } else {
+                FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, in: context, now: now))
             }
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -333,6 +342,7 @@ private struct TodayContent: View {
                             .font(.mina(.subheadline))
                             .foregroundStyle(MinaTheme.textSecondary)
                             .accessibilityLabel(Spoken.sentence([lastFeed.title(unit: unit, now: now), "at \(Format.time(at))"]))
+                        NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
                     } else {
                         Text(TodayLog.noFeedTitle(for: baby, now: now, in: context))
                             .font(.mina(.headline))
@@ -362,14 +372,16 @@ private struct TodayContent: View {
                     .accessibilityLabel("Nursing timer")
                     .accessibilityValue(Spoken.sentence(["running", Format.duration(now.timeIntervalSince(since)), nursingSideText(nursing)]))
                 } trailing: {
-                    Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
-                        .buttonStyle(.bordered).tint(MinaTheme.nursing)
-                        .accessibilityLabel("Switch side")
-                    Button { once { endNursing(nursing) } } label: { Text("Done").fillLabel() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(MinaTheme.nursing)
-                        .font(.mina(.subheadline, weight: .semibold))
-                        .accessibilityLabel("Done nursing")
+                    if !isViewOnly {
+                        Button { once { switchSide(nursing) } } label: { Image(systemName: "arrow.left.arrow.right").frame(minWidth: 30, minHeight: 30) }
+                            .buttonStyle(.bordered).tint(MinaTheme.nursing)
+                            .accessibilityLabel("Switch side")
+                        Button { once { endNursing(nursing) } } label: { Text("Done").fillLabel() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(MinaTheme.nursing)
+                            .font(.mina(.subheadline, weight: .semibold))
+                            .accessibilityLabel("Done nursing")
+                    }
                 }
             }
             if let prediction = day.feedPrediction, day.sleeping == nil || prediction.expectedAt > now {
@@ -414,10 +426,12 @@ private struct TodayContent: View {
                     .accessibilityLabel("Sleep timer")
                     .accessibilityValue(Spoken.sentence(["asleep for \(Format.duration(now.timeIntervalSince(since)))", "since \(Format.time(since))"]))
                 } trailing: {
-                    Button { once { endSleep(sleeping) } } label: { Text("Woke up").fillLabel() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(MinaTheme.sleep)
-                        .font(.mina(.subheadline, weight: .semibold))
+                    if !isViewOnly {
+                        Button { once { endSleep(sleeping) } } label: { Text("Woke up").fillLabel() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(MinaTheme.sleep)
+                            .font(.mina(.subheadline, weight: .semibold))
+                    }
                 }
             }
         }
@@ -486,6 +500,11 @@ private struct TodayContent: View {
                          expect: stage.flatMap { $0.expectation.sleepHours == nil ? nil : "expect \($0.expectation.sleepText())" })
             }
         }
+    }
+
+    private var viewOnlyLine: some View {
+        Text("You can only view this log. Settings says how to change that.")
+            .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).padding(.horizontal, 4)
     }
 
     private func quickLog(_ day: Day) -> some View {
