@@ -7,6 +7,7 @@ import XCTest
 @MainActor
 final class DifferentGapsTests: XCTestCase {
     private var before: [String: Any] = [:]
+    private enum Parent { case sam, kim }
     private var sams: SimulatedPhone!, kims: SimulatedPhone!
 
     override func setUp() async throws {
@@ -23,10 +24,10 @@ final class DifferentGapsTests: XCTestCase {
         Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000)).addingTimeInterval(Double(minute) * 60)
     }
 
-    private func night(sam: Int, kim: Int, fed: Int = -30, by logger: KeyPath<DifferentGapsTests, SimulatedPhone?> = \.sams) async throws {
+    private func night(sam: Int, kim: Int, fed: Int = -30, by parent: Parent = .sam) async throws {
         (sams.gapMinutes, kims.gapMinutes) = (sam, kim)
         try SimulatedPhone.startTheNight(sams, kims, kinds: [.alarm, .alarm], scheduled: true, evening: at(fed - 240))
-        let phone = try XCTUnwrap(self[keyPath: logger]), other = try XCTUnwrap(phone === sams ? kims : sams)
+        let phone = try XCTUnwrap(parent == .sam ? sams : kims), other = try XCTUnwrap(phone === sams ? kims : sams)
         try await phone.bottle(at(fed), at: at(fed + 5))
         try await other.hears(from: phone, at: at(fed + 6))
     }
@@ -68,7 +69,7 @@ final class DifferentGapsTests: XCTestCase {
 
     /// Set already, an earlier one stays: Kim logged the feed, and Sam logs it too.
     func testABackupThatIsSetIsNotPutOff() async throws {
-        try await night(sam: 180, kim: 180, fed: -70, by: \.kims)
+        try await night(sam: 180, kim: 180, fed: -70, by: .kim)
         XCTAssertEqual(Array(kims.alarms.values), [at(110 + 30)])
         try await sams.bottle(at(-67), at: at(60))
         try await kims.hears(from: sams, at: at(61))
@@ -93,7 +94,7 @@ final class DifferentGapsTests: XCTestCase {
 
     /// Kim's phone backs up its own feeds as before.
     func testAFeedKimLoggedIsAsBefore() async throws {
-        try await night(sam: 240, kim: 120, fed: -40, by: \.kims)
+        try await night(sam: 240, kim: 120, fed: -40, by: .kim)
         XCTAssertEqual(Array(kims.alarms.values), [at(80 + 30)])
     }
 }

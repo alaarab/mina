@@ -55,8 +55,9 @@ enum AskContext {
 
     /// `entries` is what `entries(for:in:now:)` gives, in any order. A question
     /// about her development gets its notes from the guide; medicine and the days
-    /// behind the averages make room. `custom` is what her parents set as goals.
-    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
+    /// behind the averages make room. `custom` is what her parents set as goals, and `atHerAge` what
+    /// `AskAtHerAge` found: her teeth, her car seat and her shots aren't in the stage notes.
+    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil, atHerAge: [String] = [], in region: HelpRegion) -> String {
         // Also what is a few minutes ahead: the other phone's clock can be, and everywhere else that feed is in the log.
         let log = entries.filter { $0.startedAt != nil }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
@@ -67,6 +68,8 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region, foods: development == nil) }
+        let notes = lines.joined(separator: "\n"), more = atHerAge.filter { !notes.contains($0) }
+        if !more.isEmpty { lines += ["What the Guide says on what was asked:"] + more }
         lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), nurses: Logbook.mostlyNurses(log, now: now), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         let weight = weight(log, birthDate: birthDate, now: now)

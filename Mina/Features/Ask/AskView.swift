@@ -355,9 +355,9 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool, food: Bool, sleep: Bool) throws -> String {
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, atHerAge: [String], emergency: Bool, food: Bool, sleep: Bool) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
-        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, in: .current)
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, atHerAge: atHerAge, in: .current)
         return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency, food: food, sleep: sleep)
     }
 
@@ -385,11 +385,11 @@ struct AskView: View {
         let sleep = AskSleep.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
         let milk = AskMilk.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, hasSigns: AskSafety.hasSigns(trimmed, stage: stage, in: region))
         var answers = AskQuestions.answers(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, in: region)
+        let atHerAge = answers.isEmpty && development == nil ? AskAtHerAge.lines(for: trimmed, stage: stage, isEmergency: !emergencies.isEmpty, in: region) : []
         // Under the lines on how long milk keeps the model could still write "up to 12 months", so they are the whole answer. So are those to what parents ask most.
         guard unavailable == nil, development?.asWritten != true, milk.isEmpty, answers.isEmpty, other == nil || development == nil else {
-            // The model has these lines in its notes.
-            let atHerAge = unavailable != nil && answers.isEmpty && development == nil ? AskAtHerAge.lines(for: trimmed, stage: stage, isEmergency: !emergencies.isEmpty, in: region) : []
-            if !atHerAge.isEmpty { answers = [AskQuestions.Answer(title: AskAtHerAge.title, lines: atHerAge)] }
+            // The model gets them with its notes.
+            if unavailable != nil, !atHerAge.isEmpty { answers = [AskQuestions.Answer(title: AskAtHerAge.title, lines: atHerAge)] }
             let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, answers: answers, in: region)
             let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, milk: milk, answers: answers, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
@@ -413,7 +413,7 @@ struct AskView: View {
             if #available(iOS 26.0, *) {
                 do {
                     // The model has the rectal limit only, and could call 99.5 under her arm no fever.
-                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty, sleep: !sleep.isEmpty)
+                    let given = try instructions(after: earlier, development: development, atHerAge: atHerAge, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty, sleep: !sleep.isEmpty)
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
