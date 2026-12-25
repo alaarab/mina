@@ -45,6 +45,7 @@ SIMULATOR_ONLY = {
         'final class PhotoTests: XCTestCase': 'draws and strips pictures',
     },
     'MinaTests/OneLogClosedTests.swift': {'func testWithTheSharedFileClosed(': 'opens a store file'},
+    'MinaTests/OwnLogClosedTests.swift': 'opens a store file',
     'MinaTests/PhotoUndoOnDiskTests.swift': 'opens a store file',
     'MinaTests/StoreRetryTests.swift': 'opens a store file',
     'MinaTests/SyncTroubleTests.swift': {'func testTheNumbersAreCloudKitsOwn(': "compares with CloudKit's own"},
