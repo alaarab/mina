@@ -243,9 +243,15 @@ struct AutoBackup {
 
     /// The copy to go by once the log is removed. Returns the entries that are in
     /// it, by what the file says; none for an empty log, which leaves no copy.
-    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<UUID> {
+    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<Backup.Entry> {
         guard let copy = try save(baby, in: context, now: now, isLast: true) else { return [] }
-        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries.map(\.id))
+        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries)
+    }
+
+    /// The log's entries as a copy made now would have them: a file has times to
+    /// the second.
+    static func asSaved(_ baby: Baby, in context: NSManagedObjectContext) throws -> Set<Backup.Entry> {
+        Set(try Backup.decode(try Backup.encode(try Backup.makeFile(baby: baby, in: context, pictures: false), as: [])).entries)
     }
 
     /// Whether the last copy already says all this. While the phone is locked
