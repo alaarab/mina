@@ -4,6 +4,50 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testOverlappingBackupsDeduplicateWithinAndAcrossFilesAndAreNotUndoable() throws {
+        let source = try book.createBaby(name: "Source", birthDate: .now, in: context)
+        var note = EntryDraft(kind: .note)
+        note.loggedBy = "Caregiver"
+        try book.add(note, to: source, in: context)
+        var file = try Backup.makeFile(baby: source, in: context)
+        file.entries.append(file.entries[0])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        XCTAssertEqual(try Backup.importData(encoder.encode(file), into: baby, in: context), 1)
+        try book.add(EntryDraft(kind: .diaper), to: source, in: context)
+        let overlap = try Backup.exportData(baby: source, in: context)
+        XCTAssertEqual(try Backup.importData(overlap, into: baby, in: context), 1)
+        XCTAssertNil(try book.undoLastEntry(for: baby, in: context))
+        let entries = book.entries(for: baby, from: .distantPast, in: context)
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(entries.first { $0.kind == .note }?.loggedBy, "Caregiver")
+        XCTAssertTrue(entries.allSatisfy { $0.deviceID == nil && $0.createdAt == nil })
+    }
+
+    func testRetryAfterPartialMergePreservesProvenanceAndRefusesDivergentCopies() throws {
+        let target = try book.createBaby(name: "Test", birthDate: .now, in: context)
+        let draft = EntryDraft(kind: .note)
+        let original = try book.add(draft, to: baby, in: context)
+        let duplicate = try book.add(draft, to: target, in: context)
+        duplicate.id = original.id
+        duplicate.note = "Different"
+        let remaining = try book.add(EntryDraft(kind: .diaper), to: baby, in: context)
+        remaining.deviceID = "other"
+        let created = remaining.createdAt
+        try context.save()
+        XCTAssertThrowsError(try book.merge(baby, into: target, in: context))
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try context.fetch(LogEntry.request()).count, 3)
+        duplicate.note = nil
+        try context.save()
+        XCTAssertEqual(try book.merge(baby, into: target, in: context), 1)
+        let entries = book.entries(for: target, from: .distantPast, in: context)
+        XCTAssertEqual(entries.count, 2)
+        let moved = try XCTUnwrap(entries.first { $0.kind == .diaper })
+        XCTAssertEqual(moved.deviceID, "other")
+        XCTAssertEqual(moved.createdAt, created)
+    }
+
     func testLongestSleepStaysInTheWeekWhenItStarted() throws {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: .now)

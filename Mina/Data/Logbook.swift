@@ -477,6 +477,17 @@ final class Logbook: @unchecked Sendable {
         return (try? context.fetch(request).first)?.endedAt
     }
 
+    enum BulkWriteError: LocalizedError {
+        case pendingChanges, conflictingEntries
+
+        var errorDescription: String? {
+            switch self {
+            case .pendingChanges: return "Save your changes before importing or merging logs."
+            case .conflictingEntries: return "The logs have different versions of the same entry. Both logs were kept."
+            }
+        }
+    }
+
     /// Moves every entry of `local` into `target` (a shared baby) and deletes
     /// `local`. Used when someone accepts a share after starting their own log.
     @discardableResult
@@ -493,16 +504,35 @@ final class Logbook: @unchecked Sendable {
             // A missing timestamp must never exclude an entry from a cascade delete.
             request.predicate = NSPredicate(format: "baby == %@", source)
             let entries = try writer.fetch(request)
+            request.predicate = NSPredicate(format: "baby == %@ AND id IN %@", destination, entries.compactMap(\.id))
+            let existing = try writer.fetch(request)
+            var known = [UUID: LogEntry]()
+            for entry in existing {
+                if let id = entry.id { known[id] = entry }
+            }
+            var moved = 0
             for entry in entries {
+                if let id = entry.id, let previous = known[id] {
+                    // Never discard a divergent edit just because the IDs match.
+                    let fields = entry.entity.attributesByName.keys.filter { !["deviceID", "createdAt", "photoThumb"].contains($0) }
+                    let values = entry.dictionaryWithValues(forKeys: fields) as NSDictionary
+                    guard values.isEqual(to: previous.dictionaryWithValues(forKeys: fields)) else {
+                        throw BulkWriteError.conflictingEntries
+                    }
+                    continue
+                }
                 let copy = LogEntry(context: writer)
                 if let store = targetID.persistentStore { writer.assign(copy, to: store) }
                 copy.setValuesForKeys(entry.dictionaryWithValues(forKeys: Array(entry.entity.attributesByName.keys)))
                 copy.baby = destination
+                if let id = copy.id { known[id] = copy }
+                moved += 1
             }
             if destination.birthDate == nil { destination.birthDate = source.birthDate }
             writer.delete(source)
-            return entries.count
+            return moved
         }
+        if target.birthDate == nil { context.refresh(target, mergeChanges: true) }
         if let selectedID, Prefs.selectedBabyID == selectedID { Prefs.selectedBabyID = target.id }
         didChangeEntries(for: target, in: context)
         return count
@@ -513,7 +543,7 @@ final class Logbook: @unchecked Sendable {
     static func isolatedWrite<T>(in context: NSManagedObjectContext,
                                  _ work: (NSManagedObjectContext) throws -> T) throws -> T {
         guard !context.hasChanges, let coordinator = context.persistentStoreCoordinator else {
-            throw CocoaError(.managedObjectContextLocking)
+            throw BulkWriteError.pendingChanges
         }
         let writer = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
         writer.persistentStoreCoordinator = coordinator

@@ -121,17 +121,28 @@ enum Backup {
                 throw CocoaError(.fileReadCorruptFile)
             }
         }
+        let babyID = baby.objectID
+        let added = try Logbook.isolatedWrite(in: context) { writer in
+            guard let target = try writer.existingObject(with: babyID) as? Baby else { throw LogbookError.notSetUp }
+            return try restore(file, into: target, in: writer)
+        }
+        if baby.birthDate == nil, file.birthDate != nil { context.refresh(baby, mergeChanges: true) }
+        if added > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) }
+        return added
+    }
+
+    private static func restore(_ file: File, into baby: Baby, in context: NSManagedObjectContext) throws -> Int {
         let ids = file.entries.map(\.id)
         let existing = LogEntry.request()
         existing.predicate = NSPredicate(format: "baby == %@ AND id IN %@", baby, ids)
-        let known = Set(try context.fetch(existing).compactMap(\.id))
+        var known = Set(try context.fetch(existing).compactMap(\.id))
         var added = 0
-        for item in file.entries where !known.contains(item.id) {
+        for item in file.entries where known.insert(item.id).inserted {
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
             entry.id = item.id
-            entry.createdAt = .now
-            entry.deviceID = Prefs.deviceID
+            // V1 and V2 carry the caregiver's name, but no creation time or
+            // device ID. Leave those unknown so Siri cannot undo a restore.
             entry.kindRaw = item.kind
             entry.startedAt = item.startedAt
             entry.endedAt = item.endedAt
@@ -153,11 +164,7 @@ enum Backup {
             if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
             added += 1
         }
-        var learnedBirthDate = false
-        if baby.birthDate == nil, let birthDate = file.birthDate { baby.birthDate = birthDate; learnedBirthDate = true }
-        if added > 0 || learnedBirthDate { try context.save() }
-        // One pass of the after-save hooks for the whole file, not one per entry.
-        if added > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) }
+        if baby.birthDate == nil { baby.birthDate = file.birthDate }
         return added
     }
 
