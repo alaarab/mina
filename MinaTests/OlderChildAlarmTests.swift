@@ -79,6 +79,29 @@ final class OlderChildAlarmTests: XCTestCase {
         XCTAssertTrue(try rings(for: newborn))
     }
 
+    /// With nobody on, Today promised that both phones ring, also for the one they don't.
+    func testTodayPromisesNoAlarmForTheOther() {
+        func nobodyOn(_ baby: Baby, on: Bool = true, reminders: Bool = false) -> String {
+            ShiftAlarmGap.nobodyOn(isSupported: on, isOn: on, isBlocked: false, remindersOn: reminders, isRefused: false, isForHer: FeedAlerts.wants(baby, in: context, logbook: logbook, now: now))
+        }
+        XCTAssertEqual(nobodyOn(newborn), "Alarms and alerts go to both phones")
+        XCTAssertEqual(nobodyOn(newborn, on: false, reminders: true), "Reminders and alerts go to both phones")
+        for text in [nobodyOn(toddler), nobodyOn(toddler, on: false, reminders: true)] { XCTAssertTrue(text.contains("nothing on this one says when a feed is due"), text) }
+    }
+
+    /// Nor does a parent with a shift for her find out in the morning.
+    func testAShiftForHerIsAskedAbout() {
+        func notice(_ baby: Baby, blocked: Bool = false) -> ShiftAlarmGap.Notice? {
+            ShiftAlarmGap.onToday(turn: now, now: now, isSupported: true, isOn: true, isBlocked: blocked, remindersOn: true, isForHer: FeedAlerts.wants(baby, in: context, logbook: logbook, now: now),
+                                  isQuiet: { _ in false }, dismissed: false, blockedDismissed: false)
+        }
+        XCTAssertNil(notice(newborn))
+        XCTAssertEqual(notice(toddler)?.gap, .off)
+        Prefs.feedAlertChoices = [toddler.id!.uuidString: true, newborn.id!.uuidString: false]
+        XCTAssertNil(notice(toddler))
+        XCTAssertEqual(notice(newborn)?.title(now: now), "You're on, and your feed alarm is off")
+    }
+
     func testTheChoiceMovesWithHerLog() throws {
         let old = toddler.id!, back = UUID()
         Prefs.feedAlertChoices = [old.uuidString: true]

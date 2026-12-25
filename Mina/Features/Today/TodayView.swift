@@ -302,7 +302,7 @@ private struct TodayContent: View {
                             Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
                             Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            NobodyIsOn()
+                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, in: context, now: now))
                         }
                     }
                     .accessibilityElement(children: .combine)

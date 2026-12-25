@@ -85,6 +85,11 @@ enum FeedAlerts {
         return isPastOne(baby) != true || !babies.contains { isPastOne($0) == false }
     }
 
+    /// The same for the baby on screen, with the others looked up.
+    static func wants(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
+        wants(baby, among: oneLogEach((try? context.fetch(Baby.request())) ?? [], shown: baby, isShared: logbook.persistence.isShared), now: now)
+    }
+
     /// Whoever kept their own log after accepting the partner's has her twice,
     /// under one name. That is one hungry baby, not twins: the log Today shows
     /// counts, else the shared one.
