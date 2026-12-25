@@ -155,7 +155,8 @@ final class PartnerAlerts {
     /// that just landed here: an iCloud catch-up re-inserts old entries.
     static func news(in entries: [LogEntry], shown: Baby?, now: Date) -> [LogEntry] {
         entries.filter { entry in
-            guard entry.isFromPartner, isRecent(entry, now: now) else { return false }
+            // What this parent logs on the iPad needn't ping their phone by the crib.
+            guard !Shifts.isMine(entry), entry.isFromPartner, isRecent(entry, now: now) else { return false }
             // Each twin has her own shifts, whoever Today is showing.
             return (entry.baby ?? shown).map { Shifts.thisPhoneIsOn(for: $0, at: now) } ?? true
         }

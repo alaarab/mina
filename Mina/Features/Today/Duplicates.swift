@@ -34,6 +34,11 @@ struct DuplicateQuestion: Identifiable {
         return questions.isEmpty || isViewOnly() ? [] : questions
     }
 
+    /// Both can be one parent's, who has an iPad too.
+    var isOneParents: Bool { Shifts.isMine(pair.first) }
+    var title: String { isOneParents ? "Did you log this twice?" : "Did you both log this?" }
+    var whoWasFirst: String { isOneParents ? "You, on your other phone" : pair.first.loggedBy ?? "Your partner" }
+
     // MARK: "Both happened"
 
     /// The pairs this phone won't ask about again, one to a line.
@@ -111,6 +116,7 @@ extension Logbook {
 // MARK: Views
 
 struct DuplicateRow: View {
+    let title: String
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -118,7 +124,7 @@ struct DuplicateRow: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "questionmark.circle").accessibilityHidden(true)
-                Text("Did you both log this?").multilineTextAlignment(.leading)
+                Text(title).multilineTextAlignment(.leading)
             }
             .font(.mina(.footnote))
             .foregroundStyle(MinaTheme.textSecondary)
@@ -152,7 +158,7 @@ struct DuplicateSheet: View {
         self.onSame = onSame
         self.onBoth = onBoth
         // As they were when this opened. One of them is deleted while it closes.
-        _first = State(initialValue: DuplicateSide(question.pair.first, by: question.pair.first.loggedBy ?? "Your partner", unit: unit, now: now))
+        _first = State(initialValue: DuplicateSide(question.pair.first, by: question.whoWasFirst, unit: unit, now: now))
         _second = State(initialValue: DuplicateSide(question.pair.second, by: "You", unit: unit, now: now))
     }
 
@@ -198,7 +204,7 @@ struct DuplicateSheet: View {
                 .readableWidth()
             }
             .minaCanvas()
-            .navigationTitle("Did you both log this?")
+            .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

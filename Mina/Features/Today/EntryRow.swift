@@ -122,7 +122,7 @@ struct EntryList: View {
                         Button("Delete", systemImage: "trash", role: .destructive) { onDelete(entry) }
                     }
                 if let question = questions[entry.objectID] {
-                    DuplicateRow { onAsk(question) }
+                    DuplicateRow(title: question.title) { onAsk(question) }
                 }
                 if index < entries.count - 1 {
                     Divider().padding(.leading, 66)

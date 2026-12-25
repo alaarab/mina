@@ -39,6 +39,17 @@ enum Shifts {
 
     static func isMine(_ block: ShiftBlock) -> Bool { isMe(block.deviceID, block.name) }
 
+    /// Logged here, or on this parent's iPad.
+    static func isMine(_ entry: LogEntry) -> Bool { isMe(entry.deviceID, entry.loggedBy ?? "") }
+
+    /// Whether this parent's turn at `date` belongs to another phone of theirs,
+    /// or to the one they had before.
+    static func isOnOtherPhone(for baby: Baby, at date: Date, calendar: Calendar = .current) -> Bool {
+        let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+        guard let phone = baby.onDutyDeviceID ?? blocks(for: baby).first(where: { isMine($0) && $0.contains(minute) })?.deviceID else { return false }
+        return phone != Prefs.deviceID
+    }
+
     /// This parent tapped "I'm on", here or on another phone of theirs. By name
     /// too, like the blocks: tapped on a phone since replaced, it rang nowhere.
     static func tookOver(_ baby: Baby) -> Bool {
@@ -104,6 +115,6 @@ enum Shifts {
                                         baby, Prefs.deviceID, now.addingTimeInterval(-partnerSpan) as NSDate)
         request.fetchLimit = 50
         let gone = SharingEnded.phones(without: baby)
-        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") && !gone.contains($0.deviceID ?? "") }
+        return ((try? context.fetch(request)) ?? []).contains { !isMine($0) && !gone.contains($0.deviceID ?? "") }
     }
 }
