@@ -39,7 +39,8 @@ struct FeedAlarmSlot {
         get { value(.dismissedAt) as? Date }
         nonmutating set { set(newValue, for: .dismissedAt) }
     }
-    private var alarmID: UUID? { (value(.alarmID) as? String).flatMap(UUID.init(uuidString:)) }
+    /// Nil when iOS turned the last one down.
+    var alarmID: UUID? { (value(.alarmID) as? String).flatMap(UUID.init(uuidString:)) }
     private var armedFor: Date? { value(.armedFor) as? Date }
     private var ringsAt: Date? { value(.ringsAt) as? Date }
 
@@ -146,7 +147,7 @@ struct FeedAlarmSlot {
             let id = UUID()
             do {
                 // What iOS turns down is looked at again next time, as if it were new.
-                guard try await system.schedule(id, date, baby) else { return }
+                guard try await Self.schedule(id, date, baby, with: system) else { return }
             } catch {
                 NSLog("feed alarm: \(error)")
                 return
@@ -160,6 +161,15 @@ struct FeedAlarmSlot {
         set(turn?.rawValue, for: .turn)
         set(need.hands, for: .hands)
         set(false, for: .isStopped)
+    }
+
+    /// Twice, if need be: "next time" may not come before she is due. A parent who
+    /// logs the feed and goes to bed saves nothing else.
+    private static func schedule(_ id: UUID, _ date: Date, _ baby: FeedAlerts.Outlook, with system: AlarmSystem) async throws -> Bool {
+        do { return try await system.schedule(id, date, baby) } catch {
+            NSLog("feed alarm, trying again: \(error)")
+            return try await system.schedule(id, date, baby)
+        }
     }
 
     /// Stopped by hand: this baby's alarm only, and only the one that rang. iOS can
