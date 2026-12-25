@@ -26,6 +26,9 @@ struct TrendsView: View {
     /// Charts grow with the text so the axis labels keep their room.
     @ScaledMetric(relativeTo: .body) private var chartHeight = 160.0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    /// Green and brown are equally light, so without their colors a day is one bar.
+    private var dirtyColor: Color { withoutColor ? MinaTheme.text : MinaTheme.diaperDirty }
 
     private static let days = 14
     private static let measurementsShown = 5
@@ -243,7 +246,7 @@ struct TrendsView: View {
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(stat.summary.diapers == 0 ? "no diapers logged" : "\(stat.summary.wet) wet, \(stat.summary.dirty) dirty")
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Dirty", stat.summary.dirty))
-                    .foregroundStyle(shade(MinaTheme.diaperDirty, stat))
+                    .foregroundStyle(shade(dirtyColor, stat))
                     .accessibilityHidden(true)
             }
             .chartXAxis { AxisMarks(values: .stride(by: .day, count: 2)) { _ in AxisValueLabel(format: .dateTime.day()) } }
@@ -253,7 +256,7 @@ struct TrendsView: View {
             HStack(spacing: 12) {
                 // The dots match the bars; the words are the readable shade.
                 Label { Text("Wet").foregroundStyle(MinaTheme.diaperText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaper) }
-                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaperDirty) }
+                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(dirtyColor) }
             }
             .font(.mina(.caption2))
             if stats.contains(where: { $0.summary.wet + $0.summary.dirty > $0.summary.diapers }) {

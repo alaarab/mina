@@ -49,6 +49,7 @@ struct AskView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var question = ""
@@ -162,7 +163,7 @@ struct AskView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.count) { _, _ in
                 let top = readsFromTheTop ? messages.dropLast().last?.id : nil
-                withAnimation(.easeOut(duration: 0.22)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
                     if let top { proxy.scrollTo(top, anchor: .top) } else { proxy.scrollTo(Self.bottom, anchor: .bottom) }
                 }
             }
@@ -631,6 +632,7 @@ private struct AskGuideCredit: View {
 
 /// The "still writing" cursor at the end of a streaming answer.
 private struct AskCaret: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
     var body: some View {
         Capsule()
@@ -638,6 +640,7 @@ private struct AskCaret: View {
             .frame(width: 4, height: 14)
             .opacity(dim ? 0.15 : 1)
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { dim = true }
             }
             .accessibilityHidden(true)

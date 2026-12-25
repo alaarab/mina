@@ -342,17 +342,18 @@ private struct DayCell: View {
     let isSelected: Bool
     let isToday: Bool
     let isFuture: Bool
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// Grows with the text but stays inside a seventh of the grid.
     @ScaledMetric(relativeTo: .callout) private var scaledCircle = 34.0
     private var circle: CGFloat { min(scaledCircle, 44) }
 
-    private var kinds: [Color] {
-        var colors: [Color] = []
-        if entries.contains(where: { $0.kind.isFeed }) { colors.append(MinaTheme.bottle) }
-        if entries.contains(where: { $0.kind == .diaper }) { colors.append(MinaTheme.diaper) }
-        if entries.contains(where: { $0.kind == .sleep }) { colors.append(MinaTheme.sleep) }
-        if entries.contains(where: \.kind.isOnlyDotted) { colors.append(MinaTheme.note) }
-        return colors
+    private var kinds: [(symbol: String, color: Color)] {
+        var kinds: [(symbol: String, color: Color)] = []
+        if entries.contains(where: { $0.kind.isFeed }) { kinds.append((EntryKind.bottle.symbol, MinaTheme.bottle)) }
+        if entries.contains(where: { $0.kind == .diaper }) { kinds.append((EntryKind.diaper.symbol, MinaTheme.diaper)) }
+        if entries.contains(where: { $0.kind == .sleep }) { kinds.append((EntryKind.sleep.symbol, MinaTheme.sleep)) }
+        if entries.contains(where: \.kind.isOnlyDotted) { kinds.append((EntryKind.note.symbol, MinaTheme.note)) }
+        return kinds
     }
 
     var body: some View {
@@ -365,12 +366,17 @@ private struct DayCell: View {
                 .frame(width: circle, height: circle)
                 .background(isSelected ? MinaTheme.accent : .clear, in: Circle())
                 .overlay(Circle().strokeBorder(isToday && !isSelected ? MinaTheme.accent : .clear, lineWidth: 1.5))
-            HStack(spacing: 3) {
-                ForEach(Array(kinds.enumerated()), id: \.offset) { _, color in
-                    Circle().fill(color).frame(width: 5, height: 5)
+            HStack(spacing: withoutColor ? 1 : 3) {
+                ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
+                    if withoutColor {
+                        // The symbols of the totals below, small enough for four side by side.
+                        Image(systemName: kind.symbol).resizable().scaledToFit().foregroundStyle(MinaTheme.textSecondary).frame(width: 8, height: 8)
+                    } else {
+                        Circle().fill(kind.color).frame(width: 5, height: 5)
+                    }
                 }
             }
-            .frame(height: 6)
+            .frame(height: withoutColor ? 8 : 6)
         }
         .frame(maxWidth: .infinity)
         .frame(minHeight: 54)
