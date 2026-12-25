@@ -67,4 +67,12 @@ final class LateNewsTests: XCTestCase {
         XCTAssertEqual(PartnerAlerts.summary(for: [dose, wet, vitamin], unit: .milliliters, now: threePM).body,
                        "tylenol · 2.5 ml at \(Format.time(threePM.addingTimeInterval(-0.7 * 3600))), wet diaper, vitamin d")
     }
+
+    /// The pickers end at now, so only a clock that is wrong writes it. The dose is no less real.
+    func testADoseFromAPhoneWhoseClockIsAhead() throws {
+        let dose = try entry(.medicine, hoursAgo: -0.5) { $0.label = "Tylenol · 2.5 ml" }
+        let fever = try entry(.temperature, hoursAgo: -3) { $0.temperatureC = 39.1 }
+        let bottle = try entry(.bottle, hoursAgo: -0.5), nextWeek = try entry(.medicine, hoursAgo: -30) { $0.label = "Tylenol" }
+        XCTAssertEqual(news([dose, fever, bottle, nextWeek]), [dose, fever])
+    }
 }

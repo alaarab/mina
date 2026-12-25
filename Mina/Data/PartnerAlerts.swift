@@ -191,7 +191,9 @@ final class PartnerAlerts {
     /// from 1 to 3 PM, logged at 3:05, still alerts.
     static func isRecent(_ entry: LogEntry, now: Date) -> Bool {
         guard let at = entry.endedAt ?? entry.startedAt else { return false }
-        return now.timeIntervalSince(at) < (mustBeTold(entry) ? mustBeToldWindow : alertWindow) && at <= now.addingTimeInterval(5 * 60)
+        // Ahead of now, it's from a phone whose clock is. She has had the dose all the same.
+        let isDose = mustBeTold(entry), ahead = at.timeIntervalSince(now)
+        return -ahead < (isDose ? mustBeToldWindow : alertWindow) && ahead <= (isDose ? mustBeToldWindow : 5 * 60)
     }
 
     private static let postedKey = "partnerAlerts.posted"
