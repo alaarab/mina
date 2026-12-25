@@ -29,6 +29,10 @@ import XCTest
 /// - Food is never one of the feeds. Every place names it apart.
 /// - A day she nursed is never short of milk. Today and the widget have what was in bottles
 ///   without a verdict, and Siri leaves the goal out.
+/// - What was logged while this phone was off counts from then and only what others logged, so it
+///   can be more than Today's tile above it, which begins at midnight, and less.
+/// - From two weeks on, a family that logged no diaper in a week has "none logged yet" on Today, and
+///   no goal for them with Siri or in a widget.
 /// - The spreadsheet has the entries as written: no end for a timer nobody stopped.
 @MainActor
 final class SameDayEverywhereTests: XCTestCase {
@@ -231,6 +235,31 @@ final class SameDayEverywhereTests: XCTestCase {
         check("Ask", "last feed", last == nil ? nil : fed.flatMap { last!.contains(", \(stamp($0)!) (") ? stamp($0) : last }, fed.flatMap { $0 >= day(15) ? stamp($0) : nil }, name)
 
         try goals(log, baby, shown, tiles, custom, ask, unit: unit, name)
+        // Since midnight, and since a time that is no edge of anything.
+        for since in [today, max(day(1), now.addingTimeInterval(-Double(3 + abs(name.count * 7) % 20) * 3600 - 137))] {
+            whileOff(log, baby, shown, truth, since: since, unit: unit, name)
+        }
+    }
+
+    /// All of it logged on the other phone.
+    private func whileOff(_ log: FamilyLog, _ baby: Baby, _ shown: [LogEntry], _ truth: Truth, since: Date, unit: VolumeUnit, _ name: String) {
+        let phone = Prefs.defaults.object(forKey: Prefs.deviceIDKey), end = Calendar.current.dateInterval(of: .day, for: log.now)!.end
+        Prefs.defaults.set("a-phone-that-logged-nothing", forKey: Prefs.deviceIDKey)
+        defer { Prefs.defaults.set(phone, forKey: Prefs.deviceIDKey) }
+        let due = WhileOff.Due(ended: [baby.id!: end], since: since, shown: nil), is_ = truth.during(DateInterval(start: since, end: end))
+        let said = TodayFacts(baby: baby, now: log.now, logbook: log.logbook, in: log.context).missed(due, among: shown, unit: unit)?.children.first
+        let text = "since \(since.formatted(.iso8601)), \(name)", line = said?.line ?? ""
+        // Her last meal is on the card above it, and one alone isn't told twice.
+        for (what, word, count) in [("feeds", "feed", is_.feeds), ("food", "meal", is_.foods)] {
+            let told = number("[0-9]+(?= \(word))", in: line)
+            check("While off", what, count == 1 ? told ?? "1" : told, count > 0 ? "\(count)" : nil, text)
+        }
+        check("While off", "diapers", number("[0-9]+(?= (wet |dirty )?diaper)", in: line), is_.diapers > 0 ? "\(is_.diapers)" : nil, text)
+        check("While off", "dirty", number("[0-9]+(?= dirty)", in: line), is_.dirty > 0 ? "\(is_.dirty)" : nil, text)
+        check("While off", "the last sleep", number("(?<= to ).*", in: line), truth.lastWoke.flatMap { $0 >= since ? Format.time($0) : nil }, text)
+        guard let numbers = said?.numbers else { return }
+        check("While off", "wet", "\(numbers.wet)", "\(is_.wet)", text)
+        check("While off", "milk", unit.format(ml: numbers.milk), unit.format(ml: is_.milk), text)
     }
 
     private func number(_ pattern: String, in text: String) -> String? {
@@ -256,7 +285,7 @@ final class SameDayEverywhereTests: XCTestCase {
         /// As the widgets and Siri ask.
         func elsewhere(_ summary: DaySummary, at date: Date, nurses: Bool) -> [Goal] {
             Goals.evaluate(summary: summary, lastFeed: logbook.lastFeed(for: baby, in: context)?.startedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at,
-                           birth: weight?.birth, nurses: nurses, custom: custom, now: date)
+                           birth: weight?.birth, nurses: nurses, logsDiapers: logbook.logsDiapers(for: baby, now: date, in: context), custom: custom, now: date)
         }
         let siri = Goals.spoken(elsewhere(tiles, at: now, nurses: logbook.mostlyNurses(baby, now: now, in: context))).components(separatedBy: ", ")
         let targets = ask.first { $0.hasPrefix("Targets for a whole day: ") } ?? ""
@@ -264,7 +293,7 @@ final class SameDayEverywhereTests: XCTestCase {
             let word = [Goal.Kind.feeds: "feeds", .volume: unit == .ounces ? "ounces" : "milliliters", .wet: "wet", .dirty: "dirty", .sleep: "sleep"][goal.kind]!
             let said = siri.first { $0.hasSuffix(word) || $0 == "no sleep logged" && goal.kind == .sleep }
             // What is in bottles can't be held against a goal for all of her milk. Today has "+ 3 nursings" then.
-            check("Siri", "\(goal.kind) goal", said == nil ? "no goal" : "a goal", goal.kind == .volume && tiles.nursingCount > 0 ? "no goal" : "a goal", name)
+            check("Siri", "\(goal.kind) goal", said == nil ? "no goal" : "a goal", goal.kind == .volume && tiles.nursingCount > 0 || goal.detail.hasPrefix("none logged yet") && goal.unit != "h" ? "no goal" : "a goal", name)
             guard let said, goal.kind != .sleep, let part = number("[0-9.]+(?= of)", in: said), let whole = number("(?<=of )[0-9.]+", in: said) else { continue }
             // "24 of 24" is a goal she has reached.
             check("Today and Siri", "\(goal.kind) goal reached", Double(part)! >= Double(whole)! ? "reached: \(said)" : "not reached: \(said)", goal.status == .done ? "reached: \(said)" : "not reached: \(said)", "\(goal.detail), \(name)")
@@ -345,9 +374,16 @@ private struct Truth {
 
     var lastFeed: Date? { written.filter { $0.kind == .bottle || $0.kind == .nursing }.map(\.startedAt).max() }
 
-    func day(_ date: Date) -> Day {
+    /// Nil while she sleeps, and with no sleep that has a length.
+    var lastWoke: Date? {
+        if let newest = sleeps.map(\.from).max(), sleeps.contains(where: { $0.from == newest && !$0.isEnded && $0.to == now }), !sleeps.contains(where: { $0.from == newest && $0.isEnded }) { return nil }
+        return sleeps.max { $0.to < $1.to }.flatMap { $0.to > $0.from ? $0.to : nil }
+    }
+
+    func day(_ date: Date) -> Day { during(Calendar.current.dateInterval(of: .day, for: date)!) }
+
+    func during(_ span: DateInterval) -> Day {
         var day = Day()
-        let span = Calendar.current.dateInterval(of: .day, for: date)!
         for draft in written where draft.startedAt >= span.start && draft.startedAt < span.end {
             switch draft.kind {
             case .bottle: day.feeds += 1; day.milk += draft.amountML

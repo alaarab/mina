@@ -196,6 +196,7 @@ private struct TodayContent: View {
                                 statsRow(day)
                                 concern(day)
                                 if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                                whileOff(day)
                                 logging(day)
                                 YourNameCard(baby: baby, name: $typedName)
                                 longSleep(day)
@@ -215,6 +216,7 @@ private struct TodayContent: View {
                             statsRow(day)
                             concern(day)
                             if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                            whileOff(day)
                             logging(day)
                             YourNameCard(baby: baby, name: $typedName)
                             longSleep(day)
@@ -651,6 +653,10 @@ private struct TodayContent: View {
         if isNewHere { EmergenciesLine(baby: baby, now: now, name: day.facts.children.count > 1 ? baby.displayName : nil) }
     }
 
+    private func whileOff(_ day: Day) -> some View {
+        WhileYouWereOff(facts: day.facts, entries: Array(entries), questions: Array(day.questions.values), unit: unit) { asked = $0 }
+    }
+
     private var viewOnlyLine: some View {
         Text("You can only view this log.")
             .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).padding(.horizontal, 4)
@@ -798,12 +804,7 @@ private struct TodayContent: View {
 
     // MARK: Text
 
-    private func feedDetail(_ summary: DaySummary) -> String {
-        var parts: [String] = []
-        if summary.bottleML > 0 { parts.append(unit.format(ml: summary.bottleML)) }
-        if summary.nursingCount > 0 { parts.append("\(summary.nursingCount) nursed") }
-        return parts.isEmpty ? "nothing yet" : parts.joined(separator: " · ")
-    }
+    private func feedDetail(_ summary: DaySummary) -> String { summary.feedDetail(unit: unit) }
 
     /// "On the left" while one side is running; the split once she's switched.
     private func nursingSideText(_ entry: LogEntry) -> String {

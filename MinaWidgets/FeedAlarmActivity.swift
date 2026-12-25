@@ -9,7 +9,7 @@ import ActivityKit
 struct FeedAlarmActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<FeedAlarmMetadata>.self) { context in
-            face(context).lockScreen.activityBackgroundTint(MinaTheme.card)
+            face(context).lockScreen
         } dynamicIsland: { context in
             let face = self.face(context)
             return DynamicIsland {
@@ -53,13 +53,14 @@ struct FeedAlarmActivity: Widget {
         .padding()
         // iOS cuts off what is taller than 160 points.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .onActivityCard()
     }
 
-    var leading: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true) }
+    var leading: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
     var center: some View { Text(title).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-    var trailing: some View { countdown?.monospacedDigit().fitted().dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-    var symbolAlone: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityLabel(title) }
-    var compactTrailing: some View { countdown?.monospacedDigit().fitted().frame(width: 44) }
+    var trailing: some View { countdown?.monospacedDigit().fitted().multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+    var symbolAlone: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+    var compactTrailing: some View { countdown?.monospacedDigit().fitted().multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
     /// Redrawn just after the snooze ran out, the fire date is in the past, and
     /// a range that runs backwards stops the widget process.

@@ -7,7 +7,7 @@ import WidgetKit
 struct CareTimerActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CareTimerAttributes.self) { context in
-            CareTimerFace(context).lockScreen.activityBackgroundTint(MinaTheme.card)
+            CareTimerFace(context).lockScreen
         } dynamicIsland: { context in
             let face = CareTimerFace(context)
             return DynamicIsland {
@@ -24,6 +24,23 @@ struct CareTimerActivity: Widget {
             }
             .keylineTint(face.color)
         }
+    }
+}
+
+/// The card on the Lock Screen, dark whatever the phone is set to. iOS writes on it as in the
+/// dark, but took the background as the phone is set: white words on a white card, by day.
+/// So neither is left to it. And at 3 AM a light card would glare.
+enum ActivityCard {
+    static let tint = Color(hex: TextShade.card.dark)
+    static let words = Color(hex: 0xF4ECE6)
+}
+
+extension View {
+    func onActivityCard() -> some View {
+        foregroundStyle(ActivityCard.words)
+            .environment(\.colorScheme, .dark)
+            .activityBackgroundTint(ActivityCard.tint)
+            .activitySystemActionForegroundColor(ActivityCard.words)
     }
 }
 
@@ -56,41 +73,62 @@ struct CareTimerActivity: Widget {
         .padding(.vertical, 14)
         // iOS cuts off what is taller than 160 points, and the buttons are at the bottom.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .onActivityCard()
     }
 
     // MARK: Dynamic Island
 
-    var leading: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true) }
-
-    var center: some View { Text(title).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-
-    @ViewBuilder var trailing: some View {
-        if state.logged == nil { clock.monospacedDigit().fitted().dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-    }
-
-    var bottom: some View {
-        VStack(spacing: 8) {
-            Text(state.problem ?? state.detail).font(.caption).foregroundStyle(.secondary).fitted()
-            TimerButtons(face: self)
+    // Its places stay as they are however large the text is: without a limit the symbols lost their edges.
+    /// The side she is on is why a parent looks. Between the title and the buttons iOS had no
+    /// height left for it, and shrank it to 8 points. Here it is beside the camera, as the time is.
+    var leading: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
+            if isNursing, hasButtons { Text(state.detail).fontWeight(.semibold).fitted() }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    /// Beside the camera, and all there is while another app has the island.
-    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title) }
+    var center: some View { Text(title).fitted(lines: hasButtons ? 1 : 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
-    @ViewBuilder var compactTrailing: some View {
-        if state.logged != nil {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-        } else if isStale {
-            // The other half of the island says what it is about.
-            Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
-        } else {
-            Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
-                .font(.system(size: 12, weight: .medium)).monospacedDigit()
-                // Apple gives this side 52 points on most iPhones.
-                .fitted(to: 0.7).frame(width: 50)
+    /// A timer's text is as wide as "8:00:00" from the start, and begins at its left.
+    @ViewBuilder var trailing: some View {
+        if state.logged == nil {
+            clock.monospacedDigit().fitted().multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
+    }
+
+    var bottom: some View {
+        let note = state.problem ?? (hasButtons ? nil : state.detail)
+        return VStack(spacing: 4) {
+            if let note { Text(note).font(.caption).foregroundStyle(.secondary).fitted(to: 0.8) }
+            TimerButtons(face: self)
+        }
+        .padding(.top, note == nil ? 6 : 0)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// Beside the camera, and all there is while another app has the island.
+    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+
+    var compactTrailing: some View {
+        Group {
+            if state.logged != nil {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            } else if isStale {
+                // The other half of the island says what it is about.
+                Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
+            } else {
+                Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
+                    .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    // Apple gives this side 52 points on most iPhones. Fewer would do for the first
+                    // hour, but nothing makes iOS draw this again when it is over.
+                    .fitted(to: 0.7).multilineTextAlignment(.trailing).frame(width: 50, alignment: .trailing)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     // MARK: Words
@@ -108,6 +146,8 @@ struct CareTimerActivity: Widget {
         return isStale ? Text("Since ") + Text(start, style: .time) : Text(timerInterval: start...start.addingTimeInterval(8 * 60 * 60), countsDown: false)
     }
 
+    /// Not once it has ended, nor when nobody can say whether it still runs.
+    fileprivate var hasButtons: Bool { state.logged == nil && !isStale }
     fileprivate var isNursing: Bool { attributes.kind == EntryKind.nursing.rawValue }
     private var symbol: String { isNursing ? "heart.fill" : "moon.zzz.fill" }
     var color: Color { isNursing ? MinaTheme.nursing : MinaTheme.sleep }
@@ -129,7 +169,7 @@ private struct TimerButtons: View {
     let face: CareTimerFace
 
     var body: some View {
-        if face.state.logged == nil, !face.isStale {
+        if face.hasButtons {
             let timer = face.attributes.entryID
             HStack(spacing: 10) {
                 if face.isNursing {
@@ -153,7 +193,7 @@ private struct TimerButton<Intent: AppIntent>: View {
     var body: some View {
         Button(intent: intent) {
             Text(title).font(.subheadline.weight(.semibold)).fitted(to: 0.7)
-                .foregroundStyle(isMain ? MinaTheme.onFill : MinaTheme.text)
+                .foregroundStyle(isMain ? MinaTheme.onFill : ActivityCard.words)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(isMain ? color : color.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())

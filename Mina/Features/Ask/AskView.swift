@@ -19,6 +19,8 @@ private struct AskMessage: Identifiable {
     var sleep: [String] = []
     /// How long milk keeps.
     var milk: [String] = []
+    /// What parents ask most, answered in the Guide. Without the model also what the Guide says at her age.
+    var answers: [AskQuestions.Answer] = []
     /// What the lists say she might be doing, and what to do if she isn't.
     var notYet: [String] = []
     /// The guide's whole list, when there was no model and no line matched.
@@ -38,7 +40,9 @@ private struct AskMessage: Identifiable {
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
     var aloud: String {
-        var parts = emergencies.flatMap(\.aloud) + help + foods + sleep + milk + notYet
+        var parts = emergencies.flatMap(\.aloud) + help
+        for answer in answers { parts += [answer.title] + answer.lines }
+        parts += foods + sleep + milk + notYet
         parts.append(text)
         parts += list + ideas
         for note in notes {
@@ -351,9 +355,9 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool, food: Bool, sleep: Bool) throws -> String {
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, atHerAge: [String], emergency: Bool, food: Bool, sleep: Bool) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
-        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, in: .current)
+        let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, atHerAge: atHerAge, in: .current)
         return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency, food: food, sleep: sleep)
     }
 
@@ -380,10 +384,14 @@ struct AskView: View {
         let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region)
         let sleep = AskSleep.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
         let milk = AskMilk.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, hasSigns: AskSafety.hasSigns(trimmed, stage: stage, in: region))
-        // Under the lines on how long milk keeps the model could still write "up to 12 months", so they are the whole answer.
-        guard unavailable == nil, development?.asWritten != true, milk.isEmpty, other == nil || development == nil else {
-            let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, in: region)
-            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, milk: milk, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
+        var answers = AskQuestions.answers(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, in: region)
+        let atHerAge = answers.isEmpty && development == nil ? AskAtHerAge.lines(for: trimmed, stage: stage, isEmergency: !emergencies.isEmpty, in: region) : []
+        // Under the lines on how long milk keeps the model could still write "up to 12 months", so they are the whole answer. So are those to what parents ask most.
+        guard unavailable == nil, development?.asWritten != true, milk.isEmpty, answers.isEmpty, other == nil || development == nil else {
+            // The model gets them with its notes.
+            if unavailable != nil, !atHerAge.isEmpty { answers = [AskQuestions.Answer(title: AskAtHerAge.title, lines: atHerAge)] }
+            let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, answers: answers, in: region)
+            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, milk: milk, answers: answers, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             readLast()
             if speaks { speaker.speak(reply.aloud) }
@@ -405,7 +413,7 @@ struct AskView: View {
             if #available(iOS 26.0, *) {
                 do {
                     // The model has the rectal limit only, and could call 99.5 under her arm no fever.
-                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty, sleep: !sleep.isEmpty)
+                    let given = try instructions(after: earlier, development: development, atHerAge: atHerAge, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty, sleep: !sleep.isEmpty)
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
@@ -501,6 +509,7 @@ private struct AskMessageRow: View {
                         .accessibilityFocused(reading, equals: message.id)
                     if !message.emergencies.isEmpty { AskEmergencyCard(topics: message.emergencies) }
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
+                    ForEach(message.answers, id: \.title) { AskGuideCard(title: $0.title, symbol: "questionmark.circle.fill", lines: $0.lines, credit: "From the Guide") }
                     if !message.foods.isEmpty { AskGuideCard(title: "Not for her yet", symbol: "hand.raised.fill", lines: message.foods, credit: "From the Guide") }
                     if !message.sleep.isEmpty { AskGuideCard(title: "Safe sleep", symbol: "bed.double.fill", lines: message.sleep, credit: "From the Guide") }
                     if !message.milk.isEmpty { AskGuideCard(title: MilkStorage.title, symbol: "clock.fill", lines: message.milk, credit: "From the Guide") }
@@ -590,7 +599,7 @@ private struct AskHelpCard: View {
     }
 }
 
-/// The Guide's lines on foods, safe sleep and how long milk keeps, and those from Learning & play that aren't a warning.
+/// The Guide's lines on what parents ask, foods, safe sleep and how long milk keeps, and those from Learning & play that aren't a warning.
 private struct AskGuideCard: View {
     let title: String
     let symbol: String

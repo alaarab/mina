@@ -60,6 +60,12 @@ struct GuideView: View {
                         GuideLinkCard(title: "Learning & play", detail: "Ways to help, milestones and the research", symbol: "sparkles", color: MinaTheme.accent)
                     }
                     .buttonStyle(.plain)
+                    if !ParentQuestions.at(months: questionMonths).isEmpty {
+                        NavigationLink { ParentQuestionsView(months: questionMonths) } label: {
+                            GuideLinkCard(title: ParentQuestions.title, detail: ParentQuestions.detail(months: questionMonths), symbol: "questionmark.circle.fill", color: MinaTheme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     NavigationLink { CareScheduleView(baby: baby, initialMonth: stage.startMonth) } label: {
                         GuideLinkCard(title: "Visits & vaccines", detail: visitCard, symbol: "calendar.badge.clock", color: MinaTheme.note)
                     }
@@ -105,6 +111,11 @@ struct GuideView: View {
             .entryEditor($editing)
             .errorAlert($error)
         }
+    }
+
+    /// Her own age, or where the stage being read begins.
+    private var questionMonths: Int {
+        stage.id == currentStage.id ? MilkStorage.months(birthDate: baby.birthDate) : stage.startMonth ?? stage.ageDays.lowerBound / 30
     }
 
     private var safeSleep: some View {

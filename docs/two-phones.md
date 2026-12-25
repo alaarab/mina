@@ -1,8 +1,9 @@
 # Trying Mina on two phones and a watch
 
-About 20 minutes, by day. What would hurt most if it were wrong comes first.
-Words in **bold** are on the screen. **A** is the phone with the watch, **B** the
-other one. Both need iOS 26: older iPhones have a reminder instead of the alarm.
+About 20 minutes, by day, and one more alarm that comes by itself two hours later.
+What would hurt most if it were wrong comes first. Words in **bold** are on the
+screen. **A** is the phone with the watch, **B** the other one. Both need iOS 26:
+older iPhones have a reminder instead of the alarm.
 
 It runs on one real feed, so nearly all you log is true. ✎ marks the steps that
 put something made up in your log; step 8 takes it out again. Don't add a made-up
@@ -58,6 +59,14 @@ Not hungry? Tap **I'm up** on B, and do this at her next feed.
 - *If not:* the wrong time on A: don't release. On B only: iCloud was slow, and somebody
   is woken for nothing.
 
+✎ Now the slip: with B locked, log the same feed on A a second time. Once B shows that one
+too, open it on A and tap **Delete entry**. (**Undo** does the same, but it is there for
+eight seconds, and iCloud mostly takes longer.)
+- *Must:* within a few minutes its notification goes from B's Lock Screen by itself, and the
+  one of the real feed stays. Both still say **Alarm at** the same time as before.
+- *If not:* the other parent reads of a feed that she didn't have. Tell each other when you
+  undo one, and look at Today rather than at the Lock Screen.
+
 **5. Both can write.** On the phone that shared the log, look at **Settings → Sharing**.
 - *Must:* next to the other parent it says **can make changes**.
 - *If not:* tap **Let … make changes** under their name. Until then the other phone says **You can
@@ -70,12 +79,12 @@ Wi-Fi. (Control Center isn't enough.) In Mina on the watch, tap the green drop.
 - *If not:* **Not saved** means the phone or the watch still has the old version. Nothing on
   A, or two: don't log on the watch away from the phone.
 
-**7. The buttons on a locked phone.** ✎ On A, add the **Quick log** widget, and Mina's
-**Sleep** button in Control Center, and turn on **Sleep timer on the Lock Screen** in
-**Settings → Display**. Tap **Poop** on the widget. Lock A, tap **Sleep** in Control
-Center, and then **Woke up** on the timer that comes up on the Lock Screen.
+**7. The buttons on a locked phone.** ✎ On A, add Mina's **Sleep** button to Control Center,
+and turn on **Sleep timer on the Lock Screen** in **Settings → Display**. Lock A, tap
+**Sleep** in Control Center, and then **Woke up** on the timer that comes up on the Lock
+Screen. (The widgets' buttons go the same way.)
 - *Must:* the timer says how long she slept, and Mina didn't open. Both phones have one
-  dirty diaper and one short sleep.
+  short sleep.
 - *If not:* no timer: tap **Woke up** on Today, and look whether iOS allows Mina Live
   Activities. Nothing logged on either phone: don't trust the button at night. Only on A:
   iCloud was slow.
@@ -85,8 +94,19 @@ Center, and then **Woke up** on the timer that comes up on the Lock Screen.
   must not say **Asleep** or **Fed**, nor her name. Then turn both settings back.
 
 **8. Clean up.** Tap what you made up in 6 and 7, then **Delete entry**: a made-up diaper
-can hide that she has had too few. It must go from the other phone as well. Set **Ring
-after** back on both, and turn the sound on.
+can hide that she has had too few. It must go from the other phone as well.
+
+**9. Two phones that ring after different times.** On A, set **Ring after** to **4 h**, and
+leave B at 2 h. In **Settings → Shifts** on A, tap **Add a shift**: from an hour ago until
+2 hours 10 minutes after the feed in step 4. Once B shows it there, add one on B, from then
+on and three hours long. By B's setting she is now due in A's shift, and by A's in B's. Lock
+both. If she is hungry before that, feed her and leave this out: a test plays every pair.
+- *Must:* Today on B says **Backup alarm at**, half an hour into its shift at the latest, and
+  that is when B rings. A stays silent.
+- *If not:* nobody rings: feed her, set both phones to the same time before tonight, and tell
+  us what each said under the last feed.
+
+Then delete the two shifts, set **Ring after** back on both, and turn the sound on.
 
 ## Never with her own log (another day, 15 minutes)
 

@@ -16,10 +16,12 @@ struct MinaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var sync = SyncMonitor()
     @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var persistence = PersistenceController.shared
+    @ObservedObject private var persistence: PersistenceController
 
     init() {
+        DebugLaunch.putPhoneInPlace()
         let persistence = PersistenceController.shared
+        _persistence = ObservedObject(wrappedValue: persistence)
         DebugLaunch.seedIfRequested(logbook: .shared, context: persistence.container.viewContext)
         let isLocked = persistence.loadError != nil
         Self.opening = persistence.whenOpen { Self.startServices(waited: isLocked) }
@@ -188,7 +190,7 @@ struct RootView: View {
         let persistence = PersistenceController.shared
         Group {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
-                MainTabs(baby: baby).id(baby.objectID)
+                MainTabs(baby: baby).id(baby.objectID).onAppear { DebugLaunch.todayIsThere() }
                     .onChange(of: baby.id, initial: true) { _, _ in Logbook.shared.rememberShown(baby, logOpened: persistence.loadError == nil) }
                     .task { LogUnits.match(baby, in: context); FirstBottle.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby) }

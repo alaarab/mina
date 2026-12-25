@@ -24,7 +24,7 @@ enum AskPatterns {
     /// question doesn't wait for it either.
     static func prepare() {
         Task.detached(priority: .utility) {
-            for pattern in AskWords.patterns + AskOrdinary.patterns + AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns + FoodAdvice.patterns + AskSleep.patterns + AskMilk.patterns { _ = expression(pattern) }
+            for pattern in AskWords.patterns + AskOrdinary.patterns + AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns + FoodAdvice.patterns + AskSleep.patterns + AskMilk.patterns + AskQuestions.patterns + AskAtHerAge.patterns + AskToddler.patterns { _ = expression(pattern) }
         }
     }
 

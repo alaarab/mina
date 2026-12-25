@@ -26,7 +26,7 @@ final class ControlNotSavedTests: XCTestCase {
         try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
         let tapped = Date.now
         WidgetTap.save(now: tapped) { throw LogbookError.viewOnly }
-        XCTAssertEqual(values(at: tapped.addingTimeInterval(2)), ["Not saved. You can only view this log."])
+        XCTAssertEqual(values(at: tapped.addingTimeInterval(2)), ["Not saved"])
         WidgetTap.save {}
         XCTAssertEqual(values(at: tapped.addingTimeInterval(4)).count, 4, "the next tap was saved")
     }

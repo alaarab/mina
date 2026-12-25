@@ -34,10 +34,10 @@ enum AskDevelopment {
         let asked = AskWords.read(question)
         let current = Development.checklist(birthDate: birthDate, on: date, calendar: calendar)
         var found = Found()
-        found.notYet = wonders(asked)
+        found.notYet = wonders(asked) && !(matches(howMuchSheMoves, in: asked) && !matches(countable, in: asked))
 
         // About the parent, so her age and her bumps don't matter.
-        if matches(parents, in: asked) {
+        if matches(parents, in: asked) || AskQuestions.cantTakeIt.contains(where: { matches($0, in: asked) }) {
             found.asWritten = true
             found.notes = Development.notes.filter { $0.id == "parents" }.map(region.note)
             return found
@@ -48,6 +48,8 @@ enum AskDevelopment {
             found.asWritten = true
             return found
         }
+        // Awake at night and not knowing her parents is no skill she lacks, and a climb over the crib's side none to practice.
+        guard !matches(halfAwake, in: asked), found.notYet || !matches(noSkill, in: asked) else { return nil }
         found.asWritten = found.notYet
 
         // "When did she last roll over?" is for the log, and "she played a lot, is
@@ -111,7 +113,7 @@ enum AskDevelopment {
         #"\bpush(es|ing)? (herself |himself )?up\b"#, #"\broll(s|ing|ed)?\b"#, #"\bcrawl"#, #"\bsit(s|ting)?\b"#,
         #"\bstand(s|ing)?\b(?! (it|her|him|the|this|that|being|when)\b)|\bpull(s|ing)? (herself |himself )?(up|to stand)\b|\bcruis"#,
         #"\bwalk|(?<!one-)(?<!two-)\bsteps?\b|\btoddl(es|ing)\b"#, #"\brun(s|ning)?\b(?! (a|an|out|low)\b)"#, #"\bjump"#, #"\bclimb"#, #"\bkick"#,
-        #"\bmov(e|es|ing)\b"#, #"\breach(es|ing)?\b(?! (her|the|a) (goal|target))|\bgrab|\bgrasp|\bswing(s|ing)? (her|his)\b"#,
+        #"\bmov(e|es|ing)\b"#, #"\breach(es|ing)?\b(?! (her|the|a) (goal|target))|\bgrab(?!\w* (\w+ )?toys? (from|away)\b)|\bgrasp|\bswing(s|ing)? (her|his)\b"#,
         #"\bhold(s|ing)? (a|an|her|his|on|onto|something|things|toys?|objects?)\b(?! (bottle|milk|pee|poop|head))|\bpick(s|ing)? (\w+ ){0,5}up\b|\bpincer|\brak(es|ing)\b"#,
         #"\bopen(s|ing)? (her|his) (hands?|fists?|mouth)\b|\b(hands?|things|toys?) (to|in|into) (her|his) mouth\b|\bclos(es|ing) (her|his) lips\b"#,
         #"\bpoint(s|ing)?\b"#, #"\bwav(es?|ing)\b"#, #"\bclap"#, #"\bgestur"#, #"\blift(s|ing)? (her|his) arms\b"#, #"\bhug|\baffection|\bcuddl"#,
@@ -137,6 +139,8 @@ enum AskDevelopment {
         "\\b(?:not yet|stopped (?:doing|it)|any ?more|any longer|went backwards?)\\b.*\(skill)",
         "\(skill).*\\b(?:not yet|not any ?more|any ?more|any longer|no longer|stopped(?=\\s*(?:$|[.,!?;]|doing|now|completely|again|last|this|since|about|a|\\d))|now (?:she|he) (?:doesn't|won't|can't|isn't))\\b",
         #"\bonly (?:says?|saying|has|uses|using|knows|a few|one|two|\d+)\b.{0,20}\bwords?\b"#,
+        #"\bhow many words (is|are|do|does|would)\b"#,
+        #"\b(?:nobody|no one|can't|cannot|can hardly|can barely|hard to|only (?:i|we) can) (?:\w+ )?understand (?:\w+ )?(?:(?:her|him)(?=\W*$|[.,!?;]| (?:words?|speech|talking|when|at all|yet|most)\b)|what (?:she|he)(?:'s| is)? (?:says|say|saying)\b)"#,
         // "I don't think she's crawling", "we haven't heard any words", "I can't get her to laugh".
         "\\b(?:i|we)\\b.{0,12}(?:\\bnot|n't|\\bnever)\\W+(?:\\w+\\W+)?(?:think|believe|see|seen|hear|heard|notice|noticed|sure|get|gotten)\\W+(?:\\w+\\W+){0,6}?\(skill)",
         // Named only as "it".
@@ -161,6 +165,11 @@ enum AskDevelopment {
     /// Said of milk and sleep as often as of her.
     private static let judging = #"\bbehind\b|\bon track\b(?!.{0,12}\b(?:today|so far)\b)|\bdelayed\b|\bregress(?:ed|ing)\b"#
     private static let countable = #"\b(?:milk|feed|fed|feeds|feeding|eat|eating|formula|bottles?|nurs\w+|ounces?|oz|ml|a?sleep\w*|naps?|napping|nights?|weigh\w*|weight|grow\w*|height|percentiles?|diapers?|wet|poop\w*|vaccin\w*|shots?|checkups?|goals?|targets?|ears?|schedule|solids?)\b"#
+    private static let halfAwake = #"^(?=.*\b(wak(e|es|ing)|woke|sleep\w*|asleep|nights?|nap)\b)(?=.*\b(scream\w*|terror\w*|cr(y|ies|ying)|shriek\w*)\b).*\b(know|knows|recogni[sz]e\w*|see|sees|look|looks|respond\w*|notice\w*)\b"#
+    private static let noSkill = #"\bclimb(s|ed|ing)? (out|over|off)\b|\bclimb(s|ed|ing)? .{0,20}\b(gate|rail(ing)?|crib|fence)\b|\b(tip ?)?toes?\b.{0,20}\bwalk|\bwalk\w*\b.{0,20}\b(tip ?)?toes?\b|\bstutter\w*|\bstammer\w*|\bstuck on (\w+ )?words?\b|\brepeats? (the )?(first |same )?(sounds?|words?|syllables?)\b"#
+    /// How much of it is good for her, not whether she can.
+    private static let howMuchSheMoves = #"^(?!.*\b(water|drinks?|drinking|wear\w*|was|were|has|today|yesterday)\b).*(\b(how (much|long|often|many (hours|minutes))|enough|needs?|every day|each day|daily|a day)\b.{0,40}\b(active|activity|exercis\w*|run(ning)? (around|outside)|outside|outdoors)\b|\b(active|exercis\w*|run(ning)? around|outside|outdoors)\b.{0,20}\b(enough|every day|each day|daily|a day)\b)"#
+    private static let sharing = #"\bshar(e|es|ing)\b(?! (a |the |our |my |her |his )?(bed|room|bath|bottle|cup|drink|food|log|app)\b)|\b(grab|snatch|tak)\w* (\w+ )?toys? (from|away)\b|\btak(e|es|ing) turns\b|\b(fight|argu|squabbl)\w* (\w+ )?over\b"#
     /// "What milestones has she reached?" is on the log.
     private static let onTheLog = #"\b(?:what|which|how many|last|latest|recent)\b.{0,20}\bmilestones?\b.{0,25}\b(?:she|he|we|i|log|logged)\b(?!.*(?:\bnot\b|n't\b))(?<!should she)(?<!should he)"#
 
@@ -204,6 +213,8 @@ enum AskDevelopment {
 
     /// Most particular first: only two notes fit.
     private static let topics = [
+        Topic(asked: howMuchSheMoves, notes: ["movement"], ideas: #"\bmov(e|es|ing)\b|\brun\b"#, isCasual: true),
+        Topic(asked: sharing, notes: [], ideas: #"\bother children\b|\bplaydate\b"#),
         Topic(asked: #"\bpremature|\bpreemie|\bpreterm|\bborn\b.{0,25}\bearly\b|\bweeks early\b|\b(adjusted|corrected) age\b|\bdue date\b"#, notes: ["early"]),
         Topic(asked: #"\btummy time\b|\bon(to)? (her|his) (tummy|belly|stomach)\b|\bhead (up|control|steady)\b|\b(hold|lift|rais)\w* (up )?(her|his) head\b"#, notes: ["tummy"], ideas: #"\btummy|\bchest\b"#),
         Topic(asked: #"\bbilingual|\bmultilingual|\b(two|2|three|second|both|multiple|other|another|different|foreign|our|my) languages?\b|\bmore than one language|\bspanish\b"#, notes: ["languages"], ideas: #"\bsay\b|\btalk"#),
@@ -216,11 +227,11 @@ enum AskDevelopment {
               notes: ["movement", "tummy"], ideas: #"\btummy|\bcrawl|\broll|\bfloor\b|\breach|\bstretch|\bpull\b|\bmov(e|es|ing)\b|\bjump|\bclimb|\brun\b|\bposition\b"#, isCasual: true),
         Topic(asked: #"\bsmil|\blaugh|\bgiggl|\beye contact\b|\bwav(es?|ing)\b|\bclap|\bpoint(s|ing)\b|\bpoint (at|to)\b|\b(her|his) name\b|\bstrangers?\b|\bbond(ing)?\b"#,
               notes: ["talk"], ideas: #"\bsmile|\bface\b|\blooks?\b|\bpeekaboo|\bpoints\b|\binterests?\b|\bplay"#, isCasual: true),
-        Topic(asked: #"\bplay|\btoys?\b|\bgames?\b|\bsensory\b|\bpuzzles?\b"#, notes: ["play"], ideas: #"\bplay|\btoys?\b|\bblocks\b|\bpretend|\bpuzzles\b|\bpeekaboo|\bsong|\bsing\b"#, isCasual: true),
-        Topic(asked: #"\bdevelop|\bmilestone|\blearn|\bbrain|\bstimulat|\bsmart|\bactivit|\bhelp (her|him) grow\b|\b(do|doing) with (her|him|a|my)\b"#, notes: ["play", "talk"], isBroad: true),
+        Topic(asked: "^(?!.*(" + sharing + ")).*(" + #"(?<!\b(ready|up|awake) to )\bplay|\btoys?\b|\bgames?\b|\bsensory\b|\bpuzzles?\b)"#, notes: ["play"], ideas: #"\bplay|\btoys?\b|\bblocks\b|\bpretend|\bpuzzles\b|\bpeekaboo|\bsong|\bsing\b"#, isCasual: true),
+        Topic(asked: #"\bdevelop|\bmilestone|\blearn|\bbrain|\bstimulat|\bsmart|\bactivit|\bhelp (her|him) grow\b|\b(do|doing) with (her|him|a|my)\b|\b(rainy|snow) days?\b|\bbored\b|\b(do|play|stuck|things|ideas) (inside|indoors)\b|\bfun (stuff|things|ideas)\b|\bkeep (her|him) (busy|entertained|occupied)\b"#, notes: ["play", "talk"], isBroad: true),
     ]
 
-    private static let parents = #"\bpostpartum (depress|anxi|blues|mood|psychosis|rage)|\bppd\b|\bdepress|\bbaby blues\b|\bsuicid|\bkill (myself|her|him)\b|\b(hurt|hurting|harm|harming) myself\b|\b(i|i'll|i'm|i'd|i might|i could|i want to|going to|afraid i'll) (hurt|harm|shake|hurting|shaking) (her|him|the baby|my baby)\b|\bdon't want to (live|be here)\b|\bcan't (cope|do this any ?more|go on)\b|\b(i'm|i am|i feel|feeling)( \w+){0,2} (hopeless|worthless|numb)\b"#
+    private static let parents = #"\bpostpartum (depress|anxi|blues|mood|psychosis|rage)|\bppd\b|\bdepress|\bbaby blues\b|\bsuicid|\bkill (myself|her|him)\b|\b(hurt|hurting|harm|harming) myself\b|\b(i|i'll|i'm|i'd|i might|i could|i want to|going to|afraid i'll) (hurt|harm|shake|hurting|shaking) (her|him|the baby|my baby)\b|\bdon't want to (live|be here)\b|\bcan't (cope|do this any ?more|go on)\b|\b(i'm|i am|i feel|feeling)( \w+){0,2} (hopeless|worthless|numb)\b|\b(i'm|i am|i feel|i've been|i have been)( (so|very|really|always|just|constantly|feeling|still|often|too))* (sad|down|empty|miserable|overwhelmed|anxious|low|lonely)\b|\bi( just)? (cry|sob|worry|panic) (all|every|constantly|a lot|so (much|often)|for no)|\bi (can't|cannot|don't) (stop (crying|worrying)|enjoy (anything|her|him)|feel (anything|close|connected|bonded))\b|\b(not|don't|can't) bond\w* with (her|him|the baby|my baby)\b"#
 
     /// A fall, something swallowed, a reaction, a fever: she may be hurt or ill.
     private static let unwell = #"\bf(ell|all(s|en|ing)?)\b(?! ((back|right|fast|straight|sound) )?(asleep|to sleep|behind)\b)|\bhit(s|ting)? (her|his) head\b|\bbump(ed|s|ing)? (her|his) (?!(bottle|cup|toys?|spoon)\b)|\bbumped\b|\ba (\w+ )?bump\b|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\b(button|coin) (batter|cell)|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|(?<!\bdiaper |\bnappy )\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath(?!able)|\bwheez|\bgasp|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b(?! of\b)|\bill\b|\bjaundice"#
@@ -229,7 +240,7 @@ enum AskDevelopment {
 
     /// Every pattern above, to have them ready before the first question.
     static var patterns: [String] {
-        [onTheLog, parents, unwell, judging, countable, #"\bdid\b"#] + wondering + skills + topics.map(\.asked) + topics.compactMap(\.ideas)
+        [halfAwake, noSkill, howMuchSheMoves, onTheLog, parents, unwell, judging, countable, #"\bdid\b"#] + wondering + skills + topics.map(\.asked) + topics.compactMap(\.ideas)
     }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
