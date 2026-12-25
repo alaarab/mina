@@ -145,6 +145,7 @@ private struct OtherBabyAlarmPrompt: View {
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(baby.displayName)'s feed alarm went off \(Format.ago(from: stopped, to: now))").font(.mina(.headline))
+                            .accessibilityLabel(Spoken.text("\(baby.displayName)'s feed alarm went off \(Format.ago(from: stopped, to: now))"))
                         Text("Nothing logged for \(baby.displayName) since. Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
