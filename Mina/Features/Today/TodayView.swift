@@ -224,7 +224,7 @@ private struct TodayContent: View {
             .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 if let offer = undoOffer {
-                    UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onExpire: { show(nil) })
+                    UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onNotAFeed: { takeOut($0, $1) }, onExpire: { show(nil) })
                 }
             }
             .minaCanvas()
@@ -805,9 +805,16 @@ private struct TodayContent: View {
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             stopped.noteEnds()
-            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))", entry) { [stopped] in
-                try Logbook.shared.resume(stopped, for: baby, in: context)
-            }
+            show(.nursingStopped(entry) { [stopped] in try Logbook.shared.resume(stopped, for: baby, in: context) })
+        }
+    }
+
+    /// The timer was started by mistake.
+    private func takeOut(_ entry: LogEntry, _ logged: LoggedEntry) {
+        let deleted = DeletedEntry(entry)
+        attempt {
+            try Logbook.shared.takeBack(logged, in: context)
+            offerUndo("Nursing deleted") { try Logbook.shared.restore(deleted, to: baby, in: context) }
         }
     }
 
