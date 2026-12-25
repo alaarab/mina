@@ -68,6 +68,11 @@ enum BabyChoice {
 struct LogNotOpenError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
     var errorDescription: String? { "Mina can't open the log yet. Unlock your iPhone, then try again." }
     var localizedStringResource: LocalizedStringResource { "Mina can't open the log yet. Unlock your iPhone, then try again." }
+
+    static func instead(of error: Error, logOpened: Bool) -> Error {
+        if case LogbookError.notSetUp = error, !logOpened { return LogNotOpenError() }
+        return error
+    }
 }
 
 struct LogBottleIntent: AppIntent {
