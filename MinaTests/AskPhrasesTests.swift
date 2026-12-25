@@ -28,12 +28,41 @@ final class AskPhrasesTests: XCTestCase {
         }
     }
 
-    /// Every newborn's does.
-    func testACordThatComesOffIsExpected() {
+    /// Lines only the list for six months and older has.
+    func testTheOlderListIsFoundForHerNeckForTouchAndForYellowEyes() {
+        let neckTouchOrScreaming = Guidance.olderCallTheDoctor[2], yellow = Guidance.olderCallTheDoctor[3]
+        for ageDays in [200, 420, 800] {
+            let stage = Guidance.stage(forAgeDays: ageDays)
+            func above(_ question: String) -> [String] {
+                AskSafety.aboveTheAnswer(to: question, stage: stage, emergencies: AskEmergencies.topics(for: question, ageDays: ageDays))
+            }
+            for question in ["she has a stiff neck", "her neck is stiff and she has a fever", "she cant move her neck", "she won't bend her neck",
+                             "she cries when I touch her", "she cries when I move her", "she screams when I pick her up", "she hurts when I hold her", "it hurts her when I lift her",
+                             "she cries every time someone touches her leg", "crying when she's touched", "she cries if she is moved",
+                             "she's screaming and won't stop", "she has been screaming for an hour", "crying for 3 hours", "she won't stop crying"] {
+                XCTAssertTrue(above(question).contains(neckTouchOrScreaming), "\(question), \(ageDays) days: \(above(question))")
+            }
+            for question in ["her eyes are yellow", "the whites of her eyes look yellow", "yellow skin", "she looks yellow", "is this jaundice"] {
+                XCTAssertEqual(above(question), [yellow], "\(question), \(ageDays) days")
+            }
+            for question in ["she cries when I put her down", "she cries when we change her diaper", "she cries when I move her to the crib", "she cries when I pick her up from daycare",
+                             "she cries when I hold her bottle", "her poop is yellow", "she loves the yellow duck", "how do I hold her when she cries"] {
+                XCTAssertEqual(AskSafety.help(for: question, stage: stage), [], "\(question), \(ageDays) days")
+            }
+        }
+        // The list for a newborn has neither line, and nothing is made up in its place.
+        XCTAssertEqual(AskSafety.help(for: "she has a stiff neck", stage: Guidance.stage(forAgeDays: 20)), [])
+    }
+
+    /// Two things every newborn does, and neither is a sign.
+    func testACordThatComesOffAndAYellowDiaperAreExpected() {
         for question in ["when does the cord fall off", "when will her umbilical cord stump fall off", "is it ok if the cord falls off early", "do her socks always fall off"] {
             XCTAssertEqual(AskEmergencies.topics(for: question, ageDays: 12).map(\.id), [], question)
         }
         XCTAssertEqual(AskEmergencies.topics(for: "she fell off the bed and her cord is bleeding", ageDays: 12).map(\.id).first, "head")
+        for question in ["she has yellow poop", "she pooped yellow today", "is yellow seedy poop normal"] {
+            XCTAssertEqual(AskSafety.help(for: question, stage: Guidance.stage(forAgeDays: 20)), [], question)
+        }
     }
 
     private let emergencies: [(topics: [String], ageDays: Int, questions: [String])] = [
