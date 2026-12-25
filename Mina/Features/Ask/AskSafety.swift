@@ -99,7 +99,7 @@ enum AskSafety {
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
-    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], in region: HelpRegion) -> GuideReply {
+    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], sleep: [String] = [], in region: HelpRegion) -> GuideReply {
         let emergencies = AskEmergencies.topics(for: question, ageDays: ageDays ?? stage?.ageDays.lowerBound, in: region)
         let help = help(for: question, stage: stage, in: region), whoToCall = whoToCall(emergencies, in: region)
         let lines = region.whenToGetHelp(stage), notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
@@ -125,7 +125,7 @@ enum AskSafety {
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])
         }
-        guard foods.isEmpty else {
+        guard foods.isEmpty, sleep.isEmpty else {
             return GuideReply(emergencies: [], help: [], text: "This is what the Guide says about that, going by the words you used. \(ifWorried)", list: [])
         }
         return GuideReply(emergencies: [], help: [], text: """
