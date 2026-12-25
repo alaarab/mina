@@ -67,7 +67,7 @@ final class AfterTheUpdateTests: XCTestCase {
     }
 
     func testACalmVisitAsksNothing() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         open(visit)
         XCTAssertEqual(visit.question(among: [.name]), .name)
         open(visit, calm: true)
@@ -129,7 +129,7 @@ final class AfterTheUpdateTests: XCTestCase {
 
     /// After the name was given, or waved away, the Lock Screen timer came up in its place.
     func testAnAnswerDoesNotBringTheNextQuestion() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         open(visit)
         XCTAssertEqual(visit.question(among: [.name, .lockScreenTimer(.nursing)]), .name)
         XCTAssertNil(visit.question(among: [.lockScreenTimer(.nursing)]), "answered")
@@ -141,7 +141,7 @@ final class AfterTheUpdateTests: XCTestCase {
 
     /// A name can be half typed when her partner's log brings a sleep of 15 hours.
     func testWhatIsBeingAnsweredIsNotTakenAway() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         open(visit)
         XCTAssertEqual(visit.question(among: [.name]), .name)
         XCTAssertEqual(visit.question(among: [.longSleep("15 hours"), .name]), .name)
@@ -155,7 +155,7 @@ final class AfterTheUpdateTests: XCTestCase {
     /// "Ki", then a look at a message, and back: her partner has logged a sleep of 15
     /// hours meanwhile. The card went for that, and the letters with it.
     func testANameHalfTypedComesFirstInTheNextVisitToo() async throws {
-        let visit = TodayVisit(), sleep = TodayVisit.Question.longSleep("15 hours")
+        let visit = TodayVisit(defaults: settings), sleep = TodayVisit.Question.longSleep("15 hours")
         open(visit)
         XCTAssertEqual(visit.question(among: [.name], begun: .name), .name)
         open(visit)
@@ -170,8 +170,28 @@ final class AfterTheUpdateTests: XCTestCase {
         XCTAssertEqual(visit.question(among: [sleep, .name], begun: .name), .name)
     }
 
+    /// It stands below the log buttons, and unseen there it took every visit's question.
+    func testAfterThreeVisitsWithTheNameTheOthersGoFirst() async throws {
+        let visit = TodayVisit(defaults: settings), timer = TodayVisit.Question.lockScreenTimer(.nursing)
+        for number in 1...3 {
+            open(visit)
+            XCTAssertEqual(visit.question(among: [.name, timer]), .name, "visit \(number)")
+            XCTAssertEqual(visit.question(among: [.name, timer]), .name, "drawn again, which is no visit")
+        }
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name, timer]), timer)
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name, "nothing else to ask")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [timer, .name], begun: .name), .name, "half typed it is not unseen")
+        XCTAssertEqual(TodayVisit(defaults: settings).question(among: [.name]), nil, "no visit yet")
+        let next = TodayVisit(defaults: settings)
+        open(next)
+        XCTAssertEqual(next.question(among: [.name, timer]), timer, "Mina was closed in between")
+    }
+
     func testAQuestionThatComesDueLaterInTheVisitMayStillBeItsOne() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         open(visit)
         XCTAssertNil(visit.question(among: []))
         XCTAssertEqual(visit.question(among: [.lockScreenTimer(.nursing)]), .lockScreenTimer(.nursing), "she started to nurse")
@@ -181,7 +201,7 @@ final class AfterTheUpdateTests: XCTestCase {
 
     /// It comes as an alert, over the card.
     func testTodayWaitsForTheQuestionAboutTwoLogs() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         visit.hasLogsToMerge = true
         XCTAssertFalse(visit.asksToMerge(), "not before Mina is open")
         open(visit)
@@ -195,7 +215,7 @@ final class AfterTheUpdateTests: XCTestCase {
     }
 
     func testTheQuestionAboutTwoLogsWaitsForTheNextVisitOnceTodayHasAsked() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         open(visit)
         XCTAssertEqual(visit.question(among: [.name]), .name)
         visit.hasLogsToMerge = true
@@ -207,7 +227,7 @@ final class AfterTheUpdateTests: XCTestCase {
     }
 
     func testTheQuestionAboutNotificationsIsTheOnlyOne() async throws {
-        let visit = TodayVisit()
+        let visit = TodayVisit(defaults: settings)
         visit.began(hasFeeds: false)
         visit.asksAboutNotifications()
         visit.asksNothing()

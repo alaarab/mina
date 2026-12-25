@@ -310,10 +310,11 @@ private struct TodayContent: View {
             let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
             // She is at it now: "Fed 12m ago" says no more than the timer does.
             let isNursing = day.nursing != nil && day.nursing == day.lastFeed
+            let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
             // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
             VStack(alignment: .leading, spacing: 8) {
                 if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
-                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
+                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn, asksIfSheAte: stopped != nil)
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
                 Divider()
@@ -330,7 +331,6 @@ private struct TodayContent: View {
                     }
                 }
             }
-            let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
             if let dismissed = stopped {
                 Divider()
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
@@ -366,6 +366,7 @@ private struct TodayContent: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let who {
                             Text(isOn ? "You're on" : "\(who) is on").font(.mina(.headline))
+                                .onAppear { Prefs.defaults.set(true, forKey: ShiftAlarmGap.hadShiftsKey) }
                             Text(Shifts.howLong(for: baby, now: now)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
                             NobodyIsOn(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
@@ -568,20 +569,20 @@ private struct TodayContent: View {
         return StatTiles(columns: summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 ? 4 : 3) {
             if summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 {
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks", expect: nil)
+                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks")
                 }
             }
             NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
                 StatTile(title: "Feeds", value: "\(summary.feeds)", color: MinaTheme.bottleText,
-                         detail: feedDetail(summary), expect: nil)
+                         detail: feedDetail(summary))
             }
             NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
                 StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaperText,
-                         detail: "\(summary.wet) wet · \(summary.dirty) dirty", expect: nil)
+                         detail: "\(summary.wet) wet · \(summary.dirty) dirty")
             }
             NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
                 StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleepText,
-                         detail: Format.count(summary.sleeps, "stretch", "stretches"), expect: nil)
+                         detail: Format.count(summary.sleeps, "stretch", "stretches"))
             }
         }
     }
@@ -900,7 +901,6 @@ struct StatTile: View {
     let value: String
     let color: Color
     let detail: String
-    let expect: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -917,18 +917,11 @@ struct StatTile: View {
                 .foregroundStyle(MinaTheme.textSecondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            if let expect {
-                Text(expect)
-                    .font(.mina(.caption2))
-                    .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .minaCard(padding: 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Spoken.tile(title: title, value: value, detail: detail, expect: expect))
+        .accessibilityLabel(Spoken.tile(title: title, value: value, detail: detail))
     }
 }
 

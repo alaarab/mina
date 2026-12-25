@@ -34,6 +34,9 @@ final class TodayVisit: ObservableObject {
     private var hasAsked = false
     private var hasBegun = false
     private(set) var isCalm = false
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = Prefs.defaults) { self.defaults = defaults }
 
     /// `calm` for a visit that asks nothing, see `isCalm(at:)`.
     func began(hasFeeds: @autoclosure () -> Bool, calm: @autoclosure () -> Bool = false) {
@@ -59,11 +62,12 @@ final class TodayVisit: ObservableObject {
 
     /// The one of these that Today asks now, the most pressing first. Once a visit
     /// has had its question there is no other, whatever the answer was. `begun` is one
-    /// that has something typed in it already, and comes before the rest.
+    /// that has something typed in it already, and comes before the rest. The name, whose
+    /// card can go unseen below the log buttons, comes after them once it had its visits.
     func question(among due: [Question], begun: Question? = nil) -> Question? {
         guard hasRoom else { return nil }
         // Not published: it is settled while Today is drawn, from what it draws.
-        if asked == nil, !hasLogsToMerge { asked = due.first { $0 == begun } ?? due.first }
+        if asked == nil, !hasLogsToMerge { asked = due.first { $0 == begun } ?? due.first { $0 != .name || defaults.integer(forKey: Self.nameKey) < Self.nameVisits } ?? due.first }
         return asked.flatMap { due.contains($0) ? $0 : nil }
     }
 
@@ -75,7 +79,13 @@ final class TodayVisit: ObservableObject {
     }
 
     /// A card that shows goes on showing: a name half typed is in it.
-    func ended() { (hasAsked, hasBegun) = (false, false) }
+    func ended() {
+        if hasBegun, asked == .name { defaults.set(defaults.integer(forKey: Self.nameKey) + 1, forKey: Self.nameKey) }
+        (hasAsked, hasBegun) = (false, false)
+    }
+
+    private static let nameKey = "todayVisit.name"
+    private static let nameVisits = 3
 }
 
 // MARK: Visits that ask nothing
