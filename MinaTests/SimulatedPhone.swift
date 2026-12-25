@@ -81,7 +81,7 @@ final class SimulatedPhone {
         for entry in (try? context.fetch(LogEntry.request())) ?? [] { context.delete(entry) }
         (baby.onDutyDeviceID, baby.onDutyName, baby.onDutySince) = (nil, nil, nil)
         (alarms, snoozed, reminder, rang, rangAfterSnooze) = ([:], [:], nil, [], [])
-        (changed, shiftsChanged, quietUntil) = ([:], .distantPast, nil)
+        (changed, shiftsChanged, quietUntil, refusals) = ([:], .distantPast, nil, 0)
         for key in Self.records where key.hasSuffix(baby.id!.uuidString) { Prefs.defaults.removeObject(forKey: key) }
     }
 
@@ -123,8 +123,16 @@ final class SimulatedPhone {
 
     // MARK: iOS
 
+    struct Refused: Error {}
+    /// How many of the next alarms iOS turns down.
+    var refusals = 0
+
     private var system: AlarmSystem {
         AlarmSystem(held: { Array(self.alarms.keys) }, cancel: { (self.alarms[$0], self.snoozed[$0]) = (nil, nil) }, schedule: { id, date, _ in
+            if self.refusals > 0 {
+                self.refusals -= 1
+                throw Refused()
+            }
             self.alarms[id] = date
             return true
         })
