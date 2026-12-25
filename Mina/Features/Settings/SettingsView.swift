@@ -156,26 +156,16 @@ struct SettingsView: View {
                     Toggle("Visit & vaccine reminders", isOn: $careReminders)
                         .onChange(of: careReminders) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
                     Toggle("Remind me when a feed is due", isOn: $feedReminders)
-                        .onChange(of: feedReminders) { _, on in
-                            if !on { Reminders.scheduleFeed(nil, babyName: baby.displayName) }
-                        }
+                        .onChange(of: feedReminders) { _, _ in FeedAlerts.refreshAll(in: context) }
                     if FeedAlarm.isSupported {
                         Toggle("Feed alarm (rings through silent)", isOn: $feedAlarm)
-                            .onChange(of: feedAlarm) { _, on in
-                                if on {
-                                    let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-                                    let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-                                    FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, force: true)
-                                } else { FeedAlarm.cancel() }
-                            }
+                            .onChange(of: feedAlarm) { _, _ in FeedAlerts.refreshAll(in: context, force: true) }
                         if feedAlarm {
                             Picker("Ring after", selection: $feedAlarmGap) {
                                 ForEach(FeedAlarm.gaps, id: \.minutes) { Text($0.title).tag($0.minutes) }
                             }
                             .onChange(of: feedAlarmGap) { _, _ in
-                                let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-                                let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-                                FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, force: true)
+                                FeedAlerts.refreshAll(in: context, force: true)
                             }
                         }
                     }
@@ -495,10 +485,7 @@ extension SettingsView {
     }
 
     func rearmAfterQuietChange() {
-        let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-        let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-        Reminders.scheduleFeed(Shifts.thisPhoneIsOn(for: baby) ? prediction : nil, babyName: baby.displayName)
-        FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, force: true)
+        FeedAlerts.refreshAll(in: context)
     }
 }
 

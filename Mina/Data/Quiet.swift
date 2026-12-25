@@ -75,10 +75,9 @@ enum Quiet {
         return nil
     }
 
-    static func pause(_ pause: Pause, now: Date = .now) {
+    static func pause(_ pause: Pause, now: Date = .now, refresh: () -> Void) {
         until = pause.until(from: now)
-        FeedAlarm.cancel()
-        Reminders.scheduleFeed(nil, babyName: "")
+        refresh()
     }
 
     static func resume() {

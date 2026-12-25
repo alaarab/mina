@@ -164,7 +164,10 @@ private struct TodayContent: View {
                         } else {
                             Section("Quiet this phone for") {
                                 ForEach(Quiet.Pause.allCases) { pause in
-                                    Button(pause.title) { Quiet.pause(pause, now: now); quietTick &+= 1 }
+                                    Button(pause.title) {
+                                        Quiet.pause(pause, now: now) { FeedAlerts.refreshAll(in: context, now: now) }
+                                        quietTick &+= 1
+                                    }
                                 }
                             }
                         }
@@ -234,7 +237,7 @@ private struct TodayContent: View {
                 }
                 Divider()
             }
-            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.pendingDismissal, day.lastFeed.map({ ($0.startedAt ?? .distantPast) < dismissed }) ?? true {
+            if dismissedPromptTick >= 0, let dismissed = FeedAlarm.State(babyID: baby.id).pendingDismissal, day.lastFeed.map({ ($0.startedAt ?? .distantPast) < dismissed }) ?? true {
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
@@ -246,7 +249,7 @@ private struct TodayContent: View {
                     Button("Log it") { sheet = .bottle }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
                         .accessibilityLabel("Log a bottle")
                     Button {
-                        FeedAlarm.pendingDismissal = nil
+                        FeedAlarm.State(babyID: baby.id).pendingDismissal = nil
                         dismissedPromptTick &+= 1
                     } label: {
                         Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -572,24 +575,16 @@ private struct TodayContent: View {
     private func resumeAlerts() {
         Quiet.resume()
         quietTick &+= 1
-        let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-        let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-        if Shifts.thisPhoneIsOn(for: baby, at: now) {
-            Reminders.scheduleFeed(prediction, babyName: baby.displayName, now: now)
-            FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName, now: now, force: true)
-        }
+        FeedAlerts.refreshAll(in: context, now: now)
     }
 
     private func scheduleFeedAlerts(_ day: Day) {
-        let on = Shifts.thisPhoneIsOn(for: baby, at: now)
-        Reminders.scheduleFeed(on ? day.feedPrediction : nil, babyName: baby.displayName, now: now)
-        if on {
-            FeedAlarm.reschedule(lastFeed: day.lastFeed?.startedAt, prediction: day.feedPrediction, babyName: baby.displayName, now: now)
-        } else {
-            FeedAlarm.cancel()
-        }
+        FeedAlerts.schedule(for: baby, lastFeed: day.lastFeed?.startedAt, prediction: day.feedPrediction, now: now)
         // A logged feed clears the "alarm dismissed, nothing logged" prompt.
-        if let dismissed = FeedAlarm.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed { FeedAlarm.pendingDismissal = nil }
+        let state = FeedAlarm.State(babyID: baby.id)
+        if let dismissed = state.pendingDismissal, let last = day.lastFeed?.startedAt, last > dismissed {
+            state.pendingDismissal = nil
+        }
     }
 
     private func log(_ draft: EntryDraft, feel: Haptic.Kind = .tap) {

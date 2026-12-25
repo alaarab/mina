@@ -107,7 +107,8 @@ final class PartnerAlerts {
             followUp.call {
                 viewContext.perform {
                     if let baby = Logbook.shared.currentBaby(in: viewContext) {
-                        Logbook.shared.didChangeEntries(for: baby, in: viewContext)
+                        FeedAlerts.refreshAll(in: viewContext)
+                        Logbook.shared.didChangeEntries(for: baby, in: viewContext, feedChanged: false)
                     }
                 }
             }

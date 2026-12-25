@@ -4,6 +4,64 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testFeedAlarmsAndDismissalsAreIndependentAndIgnoreStaleStops() {
+        let first = FeedAlarm.State(babyID: UUID()), second = FeedAlarm.State(babyID: UUID())
+        defer {
+            for state in [first, second] { state.pendingDismissal = nil; state.id = nil; state.armedFor = nil }
+        }
+        let a = UUID(), b = UUID(), now = Date.now
+        first.id = a
+        first.armedFor = now
+        second.id = b
+        second.armedFor = now.addingTimeInterval(900)
+        XCTAssertFalse(second.dismiss(a, at: now))
+        XCTAssertTrue(second.dismiss(b, at: now))
+        XCTAssertEqual(first.id, a)
+        XCTAssertEqual(first.armedFor, now)
+        XCTAssertNil(first.pendingDismissal)
+        XCTAssertNil(second.id)
+        XCTAssertEqual(second.pendingDismissal, now)
+        XCTAssertNotEqual(Reminders.identifier(for: first.babyID!), Reminders.identifier(for: second.babyID!))
+    }
+
+    func testPauseImmediatelyKeepsOnlyAlertsOutsideTheWindow() {
+        let gap = FeedAlarm.gapMinutes, hours = Quiet.hoursOn, previous = Quiet.until
+        defer { FeedAlarm.gapMinutes = gap; Quiet.hoursOn = hours; Quiet.until = previous }
+        Quiet.hoursOn = false
+        FeedAlarm.gapMinutes = 120
+        let now = Date.now
+        let prediction = FeedPrediction(expectedAt: now.addingTimeInterval(1800), interval: 1800, basis: "test")
+        var alerts: FeedAlerts?
+        Quiet.pause(.hour, now: now) {
+            alerts = FeedAlerts(for: baby, lastFeed: now, prediction: prediction)
+        }
+        XCTAssertNil(alerts?.reminder)
+        XCTAssertEqual(alerts?.alarmDate, now.addingTimeInterval(7200))
+        Quiet.pause(.indefinite, now: now) {
+            alerts = FeedAlerts(for: baby, lastFeed: now, prediction: prediction)
+        }
+        XCTAssertNil(alerts?.alarmDate)
+    }
+
+    func testDutyIsEvaluatedAtEachFeedAlertTime() throws {
+        let gap = FeedAlarm.gapMinutes, hours = Quiet.hoursOn, pause = Quiet.until
+        defer { FeedAlarm.gapMinutes = gap; Quiet.hoursOn = hours; Quiet.until = pause }
+        Quiet.hoursOn = false
+        Quiet.until = nil
+        FeedAlarm.gapMinutes = 180
+        let start = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 12, hour: 1))!
+        let prediction = FeedPrediction(expectedAt: start.addingTimeInterval(1800), interval: 1800, basis: "test")
+        let partner = ShiftBlock(name: "Partner", deviceID: "other", startMinute: 120, endMinute: 420)
+        try Shifts.save([partner], to: baby, in: context)
+        let alerts = FeedAlerts(for: baby, lastFeed: start, prediction: prediction)
+        XCTAssertEqual(alerts.reminder, prediction)
+        XCTAssertNil(alerts.alarmDate)
+        try Shifts.save([ShiftBlock(name: "Partner", deviceID: "other", startMinute: 0, endMinute: 120)], to: baby, in: context)
+        let next = FeedAlerts(for: baby, lastFeed: start, prediction: prediction)
+        XCTAssertNil(next.reminder)
+        XCTAssertEqual(next.alarmDate, start.addingTimeInterval(10800))
+    }
+
     func testDuplicateShareDeliveryOnlyStartsOnceAndAllowsRetry() {
         var invitations = ShareManager.Invitations()
         let share = CKRecord.ID(recordName: "shared")

@@ -28,14 +28,9 @@ struct MinaApp: App {
             Task { @MainActor in WatchBridge.shared.refresh(in: context) }
         }
         Logbook.feedLogged = { baby, context in
-            let last = Logbook.shared.lastFeed(for: baby, in: context)?.startedAt
-            let prediction = Predictor.nextFeed(feedTimes: Logbook.shared.recentFeedTimes(for: baby, in: context), stage: baby.guideStage())
-            if Shifts.thisPhoneIsOn(for: baby) {
-                FeedAlarm.reschedule(lastFeed: last, prediction: prediction, babyName: baby.displayName)
-            } else {
-                FeedAlarm.cancel()
-            }
+            FeedAlerts.refresh(for: baby, in: context)
         }
+        FeedAlerts.restore(in: persistence.container.viewContext)
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }
         }
@@ -198,7 +193,9 @@ struct RootView: View {
             return
         }
         do {
+            let localID = pair.local.id
             let moved = try Logbook.shared.merge(pair.local, into: pair.shared, in: context)
+            if let localID { FeedAlerts.remove(for: localID) }
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
         } catch { mergeResult = "Couldn't merge: \(error.localizedDescription)" }
     }

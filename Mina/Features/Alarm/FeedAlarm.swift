@@ -6,7 +6,7 @@ import AlarmKit
 #endif
 
 /// A real alarm for the next feed: rings through silent and Focus, shows the
-/// lock-screen alarm UI, and its Stop button logs the feed. iOS 26 only; older
+/// lock-screen alarm UI, and asks about the feed after dismissal. iOS 26 only; older
 /// phones keep the notification reminder.
 enum FeedAlarm {
     static let onKey = "feedAlarmOn"
@@ -15,11 +15,33 @@ enum FeedAlarm {
     static let dismissedAtKey = "feedAlarmDismissedAt"
     static let armedForKey = "feedAlarmArmedForFeed"      // the last-feed time the current alarm was built from
 
-    /// Set when the alarm was dismissed and no feed has been logged since.
-    static var pendingDismissal: Date? {
-        get { Prefs.defaults.object(forKey: dismissedAtKey) as? Date }
-        set { Prefs.defaults.set(newValue, forKey: dismissedAtKey) }
+    struct State {
+        let babyID: UUID?
+        private func key(_ base: String) -> String {
+            babyID.map { base + "." + $0.uuidString } ?? base
+        }
+
+        var id: UUID? {
+            get { Prefs.defaults.string(forKey: key(idKey)).flatMap(UUID.init(uuidString:)) }
+            nonmutating set { Prefs.defaults.set(newValue?.uuidString, forKey: key(idKey)) }
+        }
+        var armedFor: Date? {
+            get { Prefs.defaults.object(forKey: key(armedForKey)) as? Date }
+            nonmutating set { Prefs.defaults.set(newValue, forKey: key(armedForKey)) }
+        }
+        var pendingDismissal: Date? {
+            get { Prefs.defaults.object(forKey: key(dismissedAtKey)) as? Date }
+            nonmutating set { Prefs.defaults.set(newValue, forKey: key(dismissedAtKey)) }
+        }
+
+        func dismiss(_ alarmID: UUID, at date: Date) -> Bool {
+            guard id == alarmID else { return false }
+            pendingDismissal = date
+            id = nil
+            return true
+        }
     }
+
     static let gaps: [(minutes: Int, title: String)] = [(0, "Predicted"), (120, "2 h"), (150, "2½ h"), (180, "3 h"), (210, "3½ h"), (240, "4 h")]
 
     static var isSupported: Bool {
@@ -51,24 +73,23 @@ enum FeedAlarm {
 
     /// Schedules the next alarm once per feed. A screen refresh never re-arms
     /// an alarm that already fired; only a newer feed (or a settings change) does.
-    static func reschedule(lastFeed: Date?, prediction: FeedPrediction?, babyName: String, now: Date = .now, force: Bool = false) {
+    static func reschedule(babyID: UUID, lastFeed: Date?, date: Date?, babyName: String, now: Date = .now, force: Bool = false) {
         #if canImport(AlarmKit)
         guard #available(iOS 26.0, *) else { return }
         scheduling.enqueue {
             let manager = AlarmManager.shared
-            let armedFor = Prefs.defaults.object(forKey: armedForKey) as? Date
-            let hasAlarm = Prefs.defaults.string(forKey: idKey) != nil
-            // Same feed as last time and an alarm already exists (or was dismissed): leave it alone.
-            if !force, hasAlarm || pendingDismissal != nil, armedFor == lastFeed { return }
-            // A newer feed than the one the alarm was built for: that alarm is stale, drop it.
-            if let old = Prefs.defaults.string(forKey: idKey).flatMap(UUID.init(uuidString:)) { try? manager.cancel(id: old) }
-            Prefs.defaults.removeObject(forKey: idKey)
-            if let lastFeed, let dismissed = pendingDismissal, lastFeed > dismissed { pendingDismissal = nil }
-            guard isOn, let date = fireDate(lastFeed: lastFeed, prediction: prediction, now: now), date > now.addingTimeInterval(60) else {
-                Prefs.defaults.set(lastFeed, forKey: armedForKey); return
+            let state = State(babyID: babyID)
+            if !force, isOn, date != nil, state.id != nil || state.pendingDismissal != nil,
+               state.armedFor == lastFeed { return }
+            if let old = state.id { try? manager.cancel(id: old) }
+            state.id = nil
+            if let lastFeed, let dismissed = state.pendingDismissal, lastFeed > dismissed {
+                state.pendingDismissal = nil
             }
-            // Quiet at ring time: skip, and leave nothing armed so the first refresh after quiet ends arms it.
-            guard !Quiet.isQuiet(at: date) else { Prefs.defaults.removeObject(forKey: armedForKey); return }
+            guard isOn, let date, date > now.addingTimeInterval(60) else {
+                state.armedFor = lastFeed
+                return
+            }
             do {
                 let status = try await manager.requestAuthorization()
                 guard status == .authorized else { return }
@@ -82,14 +103,14 @@ enum FeedAlarm {
                     presentation: AlarmPresentation(alert: alert, countdown: countdown),
                     metadata: FeedAlarmMetadata(babyName: babyName, lastFeedAt: lastFeed),
                     tintColor: Color(hex: 0xE4826F))
+                let id = UUID()
                 let configuration = AlarmManager.AlarmConfiguration<FeedAlarmMetadata>(
                     countdownDuration: .init(preAlert: nil, postAlert: 600),
                     schedule: .fixed(date), attributes: attributes,
-                    stopIntent: DismissFeedAlarmIntent(), secondaryIntent: nil, sound: .default)
-                let id = UUID()
+                    stopIntent: DismissFeedAlarmIntent(babyID: babyID, alarmID: id), secondaryIntent: nil, sound: .default)
                 _ = try await manager.schedule(id: id, configuration: configuration)
-                Prefs.defaults.set(id.uuidString, forKey: idKey)
-                Prefs.defaults.set(lastFeed, forKey: armedForKey)
+                state.id = id
+                state.armedFor = lastFeed
             } catch {
                 NSLog("feed alarm: \(error)")
             }
@@ -99,17 +120,16 @@ enum FeedAlarm {
 
     /// Queued behind any scheduling already under way, so a cancel can't clear
     /// the stored id a half-finished `reschedule` is about to write.
-    static func cancel() {
-        #if canImport(AlarmKit)
-        guard #available(iOS 26.0, *) else { return }
+    static func cancel(babyID: UUID?) {
         scheduling.enqueue {
-            if let old = Prefs.defaults.string(forKey: idKey).flatMap(UUID.init(uuidString:)) { try? AlarmManager.shared.cancel(id: old) }
-            // Belt and braces: cancel anything of ours the system still holds.
-            if let all = try? AlarmManager.shared.alarms { for alarm in all { try? AlarmManager.shared.cancel(id: alarm.id) } }
-            Prefs.defaults.removeObject(forKey: idKey)
-            Prefs.defaults.removeObject(forKey: armedForKey)
+            let state = State(babyID: babyID)
+            #if canImport(AlarmKit)
+            if #available(iOS 26.0, *), let old = state.id { try? AlarmManager.shared.cancel(id: old) }
+            #endif
+            state.id = nil
+            state.armedFor = nil
+            state.pendingDismissal = nil
         }
-        #endif
     }
 }
 
@@ -119,14 +139,24 @@ struct DismissFeedAlarmIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Dismiss feed alarm"
     static var isDiscoverable = false
 
+    @Parameter(title: "Baby") var baby: String?
+    @Parameter(title: "Alarm") var alarm: String?
+
+    init() {}
+    init(babyID: UUID, alarmID: UUID) {
+        baby = babyID.uuidString
+        alarm = alarmID.uuidString
+    }
+
     func perform() async throws -> some IntentResult {
-        Prefs.defaults.set(Date.now, forKey: FeedAlarm.dismissedAtKey)
-        #if canImport(AlarmKit)
-        if #available(iOS 26.0, *), let id = Prefs.defaults.string(forKey: FeedAlarm.idKey).flatMap(UUID.init(uuidString:)) {
-            try? AlarmManager.shared.cancel(id: id)
+        // Old alarms have neither parameter. Only they may touch the legacy keys.
+        let state = FeedAlarm.State(babyID: baby.flatMap(UUID.init(uuidString:)))
+        let id = alarm.flatMap(UUID.init(uuidString:)) ?? (baby == nil ? state.id : nil)
+        if let id, state.dismiss(id, at: .now) {
+            #if canImport(AlarmKit)
+            if #available(iOS 26.0, *) { try? AlarmManager.shared.cancel(id: id) }
+            #endif
         }
-        #endif
-        Prefs.defaults.removeObject(forKey: FeedAlarm.idKey)
         return .result()
     }
 }
