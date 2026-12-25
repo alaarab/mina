@@ -152,6 +152,24 @@ final class AfterTheUpdateTests: XCTestCase {
         XCTAssertEqual(visit.question(among: [.longSleep("15 hours"), .name]), .longSleep("15 hours"))
     }
 
+    /// "Ki", then a look at a message, and back: her partner has logged a sleep of 15
+    /// hours meanwhile. The card went for that, and the letters with it.
+    func testANameHalfTypedComesFirstInTheNextVisitToo() async throws {
+        let visit = TodayVisit(), sleep = TodayVisit.Question.longSleep("15 hours")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name], begun: .name), .name)
+        open(visit)
+        XCTAssertEqual(visit.question(among: [sleep, .name], begun: .name), .name)
+        XCTAssertEqual(visit.question(among: [sleep, .name], begun: nil), .name, "all deleted again, in the same visit")
+        XCTAssertNil(visit.question(among: [sleep], begun: nil), "saved")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [sleep], begun: .name), sleep, "a name given in Settings is no question any more")
+        open(visit, calm: true)
+        XCTAssertNil(visit.question(among: [.name], begun: .name), "at night it waits, with what was typed")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [sleep, .name], begun: .name), .name)
+    }
+
     func testAQuestionThatComesDueLaterInTheVisitMayStillBeItsOne() async throws {
         let visit = TodayVisit()
         open(visit)

@@ -27,6 +27,11 @@ extension View {
     /// scrolled to in a `showsNewLines` form.
     func saidAloud(_ words: String) -> some View { modifier(NewLine(words: words)) }
 
+    /// For a field and its button on a long screen, a `showsNewLines` one. The keyboard
+    /// comes up under the field, so over the button, and a row that turns up further above
+    /// pushes both down behind it: the next letter brings them back.
+    func staysInView(while isTyping: Bool, typed: String) -> some View { modifier(StaysInView(isTyping: isTyping, typed: typed)) }
+
     /// For a form whose keyboard, with Save on top of it, leaves a small phone too
     /// little room: whom to call about a fever could come up behind them.
     func showsNewLines() -> some View {
@@ -46,6 +51,24 @@ private struct NewLine: ViewModifier {
                 guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                 withAnimation(reduceMotion ? nil : .default) { showLine(words) }
                 Announce.say(words, firmly: false)
+            }
+    }
+}
+
+private struct StaysInView: ViewModifier {
+    let isTyping: Bool
+    let typed: String
+    @Environment(\.showLine) private var showLine
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let id = "staysInView"
+
+    func body(content: Content) -> some View {
+        content
+            .id(Self.id)
+            .task(id: isTyping ? typed : nil) {
+                // The keyboard takes about that long to come up.
+                guard isTyping, (try? await Task.sleep(for: .seconds(0.4))) != nil else { return }
+                withAnimation(reduceMotion ? nil : .default) { showLine(Self.id) }
             }
     }
 }

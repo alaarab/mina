@@ -211,7 +211,7 @@ struct SettingsView: View {
                     Label("Let everyone make changes", systemImage: "pencil")
                 }
             }
-            YourNameField(baby: baby, name: $yourName) { YourName.changed(from: $0, in: context) }
+            YourNameField(baby: baby, name: $yourName, onChanged: { YourName.changed(from: $0, in: context) })
             LabeledContent("iCloud", value: sync.statusText)
                 .font(.mina(.subheadline))
             if !sync.stepsText.isEmpty {

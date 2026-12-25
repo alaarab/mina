@@ -91,6 +91,9 @@ private struct TodayContent: View {
     @State private var isViewOnly = false
     @StateObject private var lookups = TodayLookups()
     @ObservedObject private var visit = TodayVisit.shared
+    /// In the card that asks for it until it is saved. Kept here: the card goes at night,
+    /// and starts over when an iPad is turned.
+    @State private var typedName = ""
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -182,13 +185,13 @@ private struct TodayContent: View {
                             VStack(alignment: .leading, spacing: 16) {
                                 header
                                 StandInNotice(baby: baby)
-                                YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
-                                longSleep(day)
                                 concern(day)
                                 if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                YourNameCard(baby: baby, name: $typedName)
+                                longSleep(day)
                                 goalsCard(day)
                                 idea(day)
                             }
@@ -201,13 +204,13 @@ private struct TodayContent: View {
                         VStack(alignment: .leading, spacing: 16) {
                             header
                             StandInNotice(baby: baby)
-                            YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
-                            longSleep(day)
                             concern(day)
                             if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            YourNameCard(baby: baby, name: $typedName)
+                            longSleep(day)
                             goalsCard(day)
                             idea(day)
                             timeline(day)
@@ -218,6 +221,7 @@ private struct TodayContent: View {
                 .padding(.bottom, 24)
                 .readableWidth(1100)
             }
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 if let offer = undoOffer {
                     UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onExpire: { show(nil) })
@@ -284,7 +288,7 @@ private struct TodayContent: View {
         if YourNameCard.isDue(for: baby) { due.append(.name) }
         if offersAlarm { due.append(.alarm) }
         if let timer, TimerOffer.isDue(for: timer) { due.append(.lockScreenTimer(timer.kind)) }
-        return visit.question(among: due)
+        return visit.question(among: due, begun: typedName.isEmpty ? nil : .name)
     }
 
     // MARK: Subviews
@@ -306,11 +310,9 @@ private struct TodayContent: View {
             let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
             // She is at it now: "Fed 12m ago" says no more than the timer does.
             let isNursing = day.nursing != nil && day.nursing == day.lastFeed
-            // One question at a time, and the alarm's comes first.
-            let offersAlarm = !showsWhoIsOn && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
             VStack(alignment: .leading, spacing: 8) {
-                if isNursing, let nursing = day.nursing { nursingRow(nursing, offersLockScreen: !offersAlarm) } else { lastFeedRow(day) }
+                if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
                 NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
@@ -395,7 +397,7 @@ private struct TodayContent: View {
             // A bottle since it was started is the last feed, and the timer goes on.
             if !isNursing, let nursing = day.nursing {
                 Divider()
-                nursingRow(nursing, offersLockScreen: !offersAlarm)
+                nursingRow(nursing)
             }
             // Not once it is due while she sleeps, or while "Did she eat?" is up there.
             if let prediction = day.feedPrediction, day.sleeping == nil && stopped == nil || prediction.expectedAt > now {
@@ -441,7 +443,7 @@ private struct TodayContent: View {
                             .font(.mina(.subheadline, weight: .semibold))
                     }
                 }
-                if !isViewOnly, !offersAlarm, day.nursing == nil { TimerOffer(timer: sleeping) }
+                TimerOffer(timer: sleeping)
             }
         }
         .minaCard()
@@ -482,7 +484,7 @@ private struct TodayContent: View {
     }
 
     @ViewBuilder
-    private func nursingRow(_ nursing: LogEntry, offersLockScreen: Bool) -> some View {
+    private func nursingRow(_ nursing: LogEntry) -> some View {
         let length = Format.duration(now.timeIntervalSince(nursing.startedAt ?? now))
         StatusRow(symbol: "heart.fill", color: MinaTheme.nursing) {
             VStack(alignment: .leading, spacing: 2) {
@@ -511,7 +513,7 @@ private struct TodayContent: View {
                     .accessibilityLabel("Done nursing")
             }
         }
-        if offersLockScreen, !isViewOnly { TimerOffer(timer: nursing) }
+        TimerOffer(timer: nursing)
     }
 
     /// Not there without a goal to show: past the Guide's ages it only said to go on logging.
@@ -601,7 +603,7 @@ private struct TodayContent: View {
         .font(.mina(.subheadline, weight: .semibold))
     }
 
-    /// Between the tile and the ring, which both count it. The timeline's
+    /// Below the log buttons: between the tile and the ring, which both count it. The timeline's
     /// "Yesterday" does too.
     @ViewBuilder
     private func longSleep(_ day: Day) -> some View {
