@@ -74,7 +74,7 @@ enum AskContext {
         lines += latest(log, unit: unit, now: now)
         let weight = weight(log, birthDate: birthDate, now: now)
         lines += weight
-        lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
+        lines += estimates(log, stage: stage, ageDays: ageDays, isUnderBirthWeight: Goals.isUnderBirthWeight(LoggedWeight.newest(of: log, birthDate: birthDate), ageDays: ageDays, now: now), now: now)
         lines += totals(log, birthDate: birthDate, unit: unit, now: now, everyDay: development == nil)
         lines += tummyTime(log, now: now)
 
@@ -255,12 +255,12 @@ enum AskContext {
     }
 
     /// What Today predicts, from the same feeds and sleeps, so the two agree.
-    private static func estimates(_ log: [LogEntry], stage: GuideStage?, ageDays: Int?, now: Date) -> [String] {
+    private static func estimates(_ log: [LogEntry], stage: GuideStage?, ageDays: Int?, isUnderBirthWeight: Bool, now: Date) -> [String] {
         let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) ?? now
         let recent = log.filter { ($0.startedAt ?? .distantPast) >= yesterday }
         var lines: [String] = []
-        if let feed = Predictor.nextFeed(feedTimes: log.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, now: now) {
+        if let feed = Predictor.nextFeed(feedTimes: log.filter { $0.kind.isFeed }.compactMap(\.startedAt), stage: stage, isUnderBirthWeight: isUnderBirthWeight, now: now) {
             lines.append("Mina's estimate of the next feed: \(stamp(feed.expectedAt)), going by \(feed.basis).")
         }
         if OpenTimers.running(.sleep, in: recent) == nil,

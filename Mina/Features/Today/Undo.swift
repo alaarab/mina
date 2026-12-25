@@ -184,7 +184,7 @@ extension Logbook {
         entry.deviceID = deleted.deviceID
         (entry.kindRaw, entry.sideRaw, entry.diaperRaw) = deleted.raw
         try Self.commit(context)
-        didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
+        didChangeEntries(for: baby, in: context, feedChanged: entry.kind.setsTheAlarm)
         return entry
     }
 
@@ -250,6 +250,6 @@ extension Logbook {
             try Self.commit(context)
         }
         // A corrected time moves the feed alarm, not only the widgets.
-        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed) }
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: entry.kind.setsTheAlarm) }
     }
 }

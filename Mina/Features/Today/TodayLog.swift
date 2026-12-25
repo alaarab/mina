@@ -33,7 +33,7 @@ enum TodayLog {
     /// When she'll want feeding next, from the feeds the alarm and the reminder
     /// go by. The two days on Today can hold too few to tell her rhythm.
     static func nextFeed(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> FeedPrediction? {
-        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), now: now)
+        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), isUnderBirthWeight: logbook.isUnderBirthWeight(baby, now: now, in: context), now: now)
     }
 
     /// What Today says without a feed in its two days. "No feeds logged yet",

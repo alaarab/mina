@@ -51,7 +51,9 @@ enum AskLatest {
             add(("slept \(Format.duration(slept)) until", "slept \(Format.spokenDuration(slept)) until"), at: woke)
         }
 
-        let readings = log.filter { $0.kind == .temperature && $0.temperatureC > 0 && Calendar.current.isDate($0.startedAt ?? .distantPast, inSameDayAs: now) }
+        // Today's, and last night's: at ten past midnight the fever of ten to twelve is not yesterday's.
+        func isRecent(_ date: Date) -> Bool { Calendar.current.isDate(date, inSameDayAs: now) || now.timeIntervalSince(date) < day / 2 }
+        let readings = log.filter { $0.kind == .temperature && $0.temperatureC > 0 && isRecent($0.startedAt ?? .distantPast) }
         // The highest the Guide has a line for, or the one too low for a newborn.
         let told = readings.filter { advice($0, birthDate: birthDate, now: now) != nil }.max { $0.temperatureC < $1.temperatureC }
         if let last = readings.first {

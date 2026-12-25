@@ -138,7 +138,8 @@ enum FeedAlerts {
         request.fetchLimit = 12
         guard let recent = try? context.fetch(request) else { return nil }
         let feeds = recent.compactMap(\.startedAt)
-        let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: now)
+        let isUnder = logbook.isUnderBirthWeight(baby, now: now, in: context)
+        let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), isUnderBirthWeight: isUnder, now: now)
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.hasManyPhones = baby.hasManyPhones
@@ -179,7 +180,7 @@ enum FeedAlerts {
         // Once a guess is spent Today stops making it, but an alarm already set
         // by it still has to ring: late beats never. So this asks for the guess
         // as it stood at the feed.
-        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: $0) }
+        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), isUnderBirthWeight: isUnder, now: $0) }
         if isWanted, FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
             ask(&outlook.alarm, due: due)
         }

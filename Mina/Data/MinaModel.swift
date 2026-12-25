@@ -118,6 +118,8 @@ enum EntryKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
     var isFeed: Bool { self == .bottle || self == .nursing }
+    /// What the alarm is set by: her feeds, and whether she is back to her birth weight.
+    var setsTheAlarm: Bool { isFeed || self == .growth }
     /// Kinds with a start and an end.
     var isTimed: Bool { self == .sleep || self == .nursing || self == .tummyTime }
     /// The "More" menu on Today, in order.
