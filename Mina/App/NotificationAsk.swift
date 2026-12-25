@@ -17,9 +17,11 @@ enum NotificationAsk {
         case digest
     }
 
-    /// Nil while there is nothing to ask for.
-    static func reason(hasPartner: Bool, hasWeek: @autoclosure () -> Bool, now: Date = .now, calendar: Calendar = .current) -> Reason? {
+    /// Nil while there is nothing to ask for. In a calm visit only a reminder
+    /// can't wait, see `TodayVisit.isCalm(at:)`.
+    static func reason(hasPartner: Bool, hasWeek: @autoclosure () -> Bool, isCalm: Bool = false, now: Date = .now, calendar: Calendar = .current) -> Reason? {
         if Reminders.feedRemindersOn || CareSchedule.remindersOn { return .reminder }
+        if isCalm { return nil }
         if hasPartner, Prefs.partnerAlerts { return .partner }
         // Not at the 3 AM feed. The digest can wait for the morning.
         let isNight = NightMode.isActive(at: now, calendar: calendar, enabled: true)
@@ -95,9 +97,9 @@ struct NotificationAsking: ViewModifier {
 
     private func askIfDue() async {
         guard !isExplaining else { return }
-        TodayVisit.shared.began(hasFeeds: FeedAlarmOffer.hasFeeds(in: context))
+        TodayVisit.shared.began(hasFeeds: FeedAlarmOffer.hasFeeds(in: context), calm: TodayVisit.isCalm())
         guard await isUnanswered(),
-              let due = NotificationAsk.reason(hasPartner: hasPartner, hasWeek: NotificationAsk.hasWeek(in: context)) else { return TodayVisit.shared.asksNothing() }
+              let due = NotificationAsk.reason(hasPartner: hasPartner, hasWeek: NotificationAsk.hasWeek(in: context), isCalm: TodayVisit.shared.isCalm) else { return TodayVisit.shared.asksNothing() }
         TodayVisit.shared.asksAboutNotifications()
         if due == .reminder { return await ask() }
         // Once the screen has settled, or the sharing sheet has gone.

@@ -90,6 +90,7 @@ private struct TodayContent: View {
     /// A grandparent may only be allowed to look. No button for what can't be saved.
     @State private var isViewOnly = false
     @StateObject private var lookups = TodayLookups()
+    @ObservedObject private var visit = TodayVisit.shared
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -256,6 +257,7 @@ private struct TodayContent: View {
             .sheet(item: $asked) { duplicateSheet($0) }
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error, title: errorTitle)
+            .environment(\.todaysQuestion, question(day))
             .onAppear { FeedAlerts.refresh() }
             .onChange(of: now, initial: true) { _, _ in
                 isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
@@ -269,6 +271,20 @@ private struct TodayContent: View {
                 context.refresh(baby, mergeChanges: true)
             }
         }
+    }
+
+    /// What Today would like to ask. A visit lets one of them through, and at night none.
+    private func question(_ day: Day) -> TodayVisit.Question? {
+        let offersAlarm = !TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
+        let timer = isViewOnly ? nil : day.nursing ?? day.sleeping
+        var due: [TodayVisit.Question] = []
+        if let sleep = day.longSleep { due.append(.longSleep(sleep.id)) }
+        due += DuplicateQuestion.due(among: day.questions.values)
+        if YourNameCard.isDue(for: baby) { due.append(.name) }
+        if offersAlarm { due.append(.alarm) }
+        if let timer, TimerOffer.isDue(for: timer) { due.append(.lockScreenTimer(timer.kind)) }
+        return visit.question(among: due)
     }
 
     // MARK: Subviews
@@ -589,7 +605,7 @@ private struct TodayContent: View {
     /// "Yesterday" does too.
     @ViewBuilder
     private func longSleep(_ day: Day) -> some View {
-        if let sleep = day.longSleep {
+        if let sleep = day.longSleep, question(day) == .longSleep(sleep.id) {
             LongSleepNotice(sleep: sleep, now: now, canEdit: !isViewOnly) { editing = sleep.entry }
         }
     }
@@ -655,7 +671,8 @@ private struct TodayContent: View {
     }
 
     private func timeline(_ day: Day) -> some View {
-        let groups = day.sections
+        let groups = day.sections, current = question(day)
+        let questions = day.questions.filter { $0.value.isUrgent || current == .loggedTwice($0.value.id) }
         return VStack(alignment: .leading, spacing: 18) {
             if groups.isEmpty {
                 let isNew = day.facts.isNew
@@ -682,7 +699,7 @@ private struct TodayContent: View {
                     }
                     EntryList(entries: dayEntries, unit: unit, facts: day.facts, onEdit: { editing = $0 },
                               onDelete: day.facts.isViewOnly ? nil : delete,
-                              questions: day.questions, onAsk: { asked = $0 })
+                              questions: questions, onAsk: { asked = $0 })
                 }
             }
         }

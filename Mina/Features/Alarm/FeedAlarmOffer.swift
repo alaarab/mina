@@ -50,10 +50,10 @@ struct FeedAlarmOfferRow: View {
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarm: Bool?
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     @AppStorage(FeedAlarmOffer.answeredKey, store: Prefs.defaults) private var answered = false
-    @ObservedObject private var visit = TodayVisit.shared
+    @Environment(\.todaysQuestion) private var question
 
     var body: some View {
-        if isForHer, visit.hasRoom, visit.offersAlarm, FeedAlarmOffer.isOpen(alarm: alarm, remindersOn: remindersOn, answered: answered) {
+        if question == .alarm, isForHer, FeedAlarmOffer.isOpen(alarm: alarm, remindersOn: remindersOn, answered: answered) {
             Divider()
             StatusRow(symbol: "alarm", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 8) {

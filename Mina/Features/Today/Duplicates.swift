@@ -58,6 +58,15 @@ struct DuplicateQuestion: Identifiable {
         return questions.isEmpty || isViewOnly() ? [] : questions
     }
 
+    /// Whether a dose may be two, which can't wait for the next visit or the morning.
+    var isUrgent: Bool { pair.first.kind == .medicine }
+
+    /// The others, for `TodayVisit` to let one through, the latest first. On the
+    /// first day with this, every pair since the day before asked at once.
+    static func due(among questions: some Collection<DuplicateQuestion>) -> [TodayVisit.Question] {
+        questions.filter { !$0.isUrgent }.sorted { $0.pair.first.startedAt ?? .distantPast > $1.pair.first.startedAt ?? .distantPast }.map { .loggedTwice($0.id) }
+    }
+
     /// Both can be one parent's, who has an iPad too.
     var isOneParents: Bool { Shifts.isMine(pair.first) }
     var title: String { mayBeTwoDoses ? "One dose or two?" : isOneParents ? "Did you log this twice?" : "Did you both log this?" }
