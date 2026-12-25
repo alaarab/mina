@@ -271,8 +271,13 @@ extension Baby {
     /// "Both phones" and "your partner" would be wrong then.
     var hasManyPhones: Bool { id.map { Prefs.manyPhones.contains($0.uuidString) } ?? false }
 
-    /// Whoever's phone it is that has no name: "your partner", if there is only one other.
-    var unnamedOther: String { hasManyPhones ? "someone else" : "your partner" }
+    /// Whoever's phone it is that has no name. On the phone a log is shared from, the only
+    /// other one is a partner's. On a phone it was shared with, a sitter may be reading.
+    var unnamedOther: String { Self.unnamedOther(isGuest: PersistenceController.shared.isShared(self), hasManyPhones: hasManyPhones) }
+    static func unnamedOther(isGuest: Bool, hasManyPhones: Bool) -> String { isGuest || hasManyPhones ? "someone else" : "your partner" }
+
+    /// The same where a sentence begins.
+    var unnamedOtherFirst: String { unnamedOther.prefix(1).uppercased() + unnamedOther.dropFirst() }
 
     /// "History", or "Mia's history" when there is another baby whose it could be.
     func title(_ screen: String, of babies: Int) -> String {

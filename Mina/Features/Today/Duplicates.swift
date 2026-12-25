@@ -70,7 +70,7 @@ struct DuplicateQuestion: Identifiable {
     /// Both can be one parent's, who has an iPad too.
     var isOneParents: Bool { Shifts.isMine(pair.first) }
     var title: String { mayBeTwoDoses ? "One dose or two?" : isOneParents ? "Did you log this twice?" : "Did you both log this?" }
-    var whoWasFirst: String { isOneParents ? "You, on your other phone" : pair.first.loggedBy ?? (pair.first.baby?.hasManyPhones == true ? "Someone else" : "Your partner") }
+    var whoWasFirst: String { isOneParents ? "You, on your other phone" : pair.first.loggedBy ?? pair.first.baby?.unnamedOtherFirst ?? "Your partner" }
 
     // MARK: "Both happened"
 

@@ -158,7 +158,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
-        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask the parent who shared the log to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask the parent who shared the log to open Settings → Sharing on their phone and let you make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         case .entryGone: return "This entry was deleted on another phone."
         }
@@ -167,7 +167,7 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
         switch self {
         case .notSetUp: return "Open Mina and set up your baby first."
         case .ambiguous: return "Which baby? Pick one in Mina, under Settings, or name one: “log a bottle for Olivia in Mina”."
-        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask the parent who shared the log to open Settings → Sharing on their phone and let everyone make changes."
+        case .viewOnly: return "You can only view the shared log, so this wasn't saved. Ask the parent who shared the log to open Settings → Sharing on their phone and let you make changes."
         case .logGone: return "That log is no longer on this phone, so nothing was changed."
         case .entryGone: return "This entry was deleted on another phone."
         }

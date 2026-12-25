@@ -66,7 +66,7 @@ enum FeedAlerts {
         var reminderNeed = FeedAlarmPlan.Need()
 
         /// Empty reads as "your partner".
-        var unnamedOther: String { hasManyPhones ? "someone else" : "" }
+        var unnamedOther = ""
     }
 
     /// One for each baby on this phone, the one Today shows first. Nil when the
@@ -142,6 +142,7 @@ enum FeedAlerts {
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.hasManyPhones = baby.hasManyPhones
+        outlook.unnamedOther = baby.unnamedOther == "your partner" ? "" : baby.unnamedOther
         outlook.isWanted = isWanted
         outlook.alarm.feed = feeds.first
         outlook.alarm.entry = recent.first?.id?.uuidString

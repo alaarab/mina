@@ -17,6 +17,26 @@ enum TrendWords {
         return charts
     }
 
+    enum Tile: CaseIterable { case food, feeds, diapers, sleep }
+
+    /// Over the last week and today. From her first birthday only what is logged, as on
+    /// Today: "Feeds –, none logged" was there for as long as she no longer had any.
+    static func tiles(_ recent: some Collection<DayStat>, isToddler: Bool) -> [Tile] {
+        func isLogged(_ tile: Tile) -> Bool {
+            recent.map(\.summary).contains { day in
+                switch tile {
+                case .food: return day.foods > 0
+                case .feeds: return day.feeds > 0
+                case .diapers: return day.diapers > 0
+                case .sleep: return day.sleepSeconds > 0
+                }
+            }
+        }
+        guard isToddler else { return Tile.allCases.filter { $0 != .food || isLogged($0) } }
+        let logged = Tile.allCases.filter(isLogged)
+        return logged.isEmpty ? [.food, .diapers, .sleep] : logged
+    }
+
     static func nothingYet(_ stats: [DayStat]) -> String? {
         charts(stats).isEmpty ? "Trends fill in as you log. Come back after a few days." : nil
     }

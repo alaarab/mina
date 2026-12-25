@@ -46,6 +46,15 @@ extension XCTestCase {
         XCTAssertEqual(field.value as? String, number, file: file, line: line)
     }
 
+    /// iOS asks, not Mina, and on a phone that had 1.1.1's alarm it did so long ago.
+    func allowAlarms(_ picture: String) {
+        let alarms = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard alarms.waitForExistence(timeout: 15) else { return }
+        keep(XCUIScreen.main.screenshot(), picture)
+        let allow = alarms.buttons["Allow"]
+        (allow.exists ? allow : alarms.buttons.element(boundBy: alarms.buttons.count - 1)).tap()
+    }
+
     func keep(_ screenshot: XCUIScreenshot, _ name: String) {
         let image = XCTAttachment(screenshot: screenshot)
         image.name = name
