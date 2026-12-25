@@ -149,7 +149,9 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         for name in ["Mina.sqlite", "Mina-shared.sqlite"] {
             let target = directory.appendingPathComponent(name)
             guard !files.fileExists(atPath: target.path) else { continue }
-            for suffix in ["", "-wal", "-shm"] {
+            // The main file goes last: it marks the move as finished, so one
+            // cut short is picked up again with its journal still beside it.
+            for suffix in ["-wal", "-shm", ""] {
                 let source = legacy.appendingPathComponent(name + suffix)
                 guard files.fileExists(atPath: source.path) else { continue }
                 try? files.moveItem(at: source, to: directory.appendingPathComponent(name + suffix))
