@@ -327,7 +327,7 @@ struct AskView: View {
                 do {
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
-                    for try await snapshot in session().streamResponse(to: trimmed) {
+                    for try await snapshot in try session().streamResponse(to: trimmed) {
                         if Task.isCancelled { break }
                         update(reply.id) { $0.text = snapshot.content }
                         revision &+= 1

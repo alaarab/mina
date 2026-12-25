@@ -156,9 +156,12 @@ final class PartnerAlerts {
     }
 
     private func alerts(for foreign: [NSPersistentHistoryTransaction], in context: NSManagedObjectContext) -> [Message] {
-        let inserted = foreign.flatMap { $0.changes ?? [] }
-            .filter { $0.changeType == .insert && $0.changedObjectID.entity.name == "LogEntry" }
-            .map(\.changedObjectID)
+        var inserted: [NSManagedObjectID] = []
+        for transaction in foreign {
+            for change in transaction.changes ?? [] where change.changeType == .insert {
+                if change.changedObjectID.entity.name == "LogEntry" { inserted.append(change.changedObjectID) }
+            }
+        }
         guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return [] }
 
         // Only entries that happened recently, judged by when they were logged,
@@ -177,11 +180,14 @@ final class PartnerAlerts {
     /// Keep the newest child's alert first when the hourly budget is low.
     static func messages(for entries: [LogEntry], unit: VolumeUnit, now: Date) -> [Message] {
         let groups = Dictionary(grouping: entries, by: { $0.baby?.objectID })
-        return groups.values.compactMap { group -> (Date, Message)? in
-            guard let first = group.first, let baby = first.baby, Shifts.thisPhoneIsOn(for: baby, at: now) else { return nil }
+        var dated: [(newest: Date, message: Message)] = []
+        for group in groups.values {
+            guard let first = group.first, let baby = first.baby, Shifts.thisPhoneIsOn(for: baby, at: now) else { continue }
             let text = group.count == 1 ? message(for: first, unit: unit, now: now) : summary(for: group, unit: unit)
-            return (group.compactMap(\.startedAt).max() ?? .distantPast, text)
-        }.sorted { $0.0 > $1.0 }.map { $0.1 }
+            dated.append((group.compactMap(\.startedAt).max() ?? .distantPast, text))
+        }
+        dated.sort { $0.newest > $1.newest }
+        return dated.map(\.message)
     }
 
     // MARK: Rate limiting
