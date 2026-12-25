@@ -7,7 +7,8 @@ import UIKit
 /// states), `-tab calendar|guide|settings` opens on that tab, `-open
 /// bottle|ask|history|whats-new` opens a sheet or screen, `-appearance
 /// dark|light` shows it as at night or by day whatever the hour, `-sharing-error
-/// x` fails an invite. `-fresh-install` starts with the setup, on an empty log
+/// x` fails an invite. `-open-entry bottle|gone` is a tap on a result in the phone's
+/// search, for the newest bottle or for an entry deleted since. `-fresh-install` starts with the setup, on an empty log
 /// that lasts until Mina quits, and in the units of the phone's region; with
 /// `-seed-demo` it is that one that gets filled. Used for screenshots, UI tests
 /// and quick manual checks in the simulator.
@@ -41,6 +42,13 @@ enum DebugLaunch {
         if let message = argument("-sharing-error") { Task { @MainActor in ShareManager.shared.error = message } }
         // The log is made in a folder of its own, where nothing else does this.
         if Prefs.freshInstall != nil { Prefs.startUnits(newInstall: true) }
+        defer {
+            if let wanted = argument("-open-entry") {
+                let newest = logbook.currentBaby(in: context).flatMap { baby in logbook.entries(for: baby, from: .distantPast, in: context).filter { $0.kind == .bottle }.max { ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast) } }
+                let id = wanted == "gone" ? UUID() : newest?.id ?? UUID()
+                Task { @MainActor in EntryToOpen.shared.open(id) }
+            }
+        }
         guard ProcessInfo.processInfo.arguments.contains("-seed-demo"),
               logbook.currentBaby(in: context) == nil else { return }
         let clock = Date.now

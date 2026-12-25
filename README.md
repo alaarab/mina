@@ -333,6 +333,9 @@ minutes it was.
 Phrases live in `Mina/Intents/Intents.swift`. Spoken amounts are an enum so
 Siri can match them without launching the app.
 
+An entry found in the phone's own search (iOS 18 and later) opens in Mina when it
+is tapped. With twins that doesn't change which of them is picked.
+
 ## Security
 
 See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions behind it: no server, iCloud private database with explicit sharing, data protection on the store, Nanit token in a non-syncing Keychain item, privacy manifests, redacted lock-screen widgets.
