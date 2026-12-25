@@ -18,8 +18,9 @@ final class PersistenceController {
     static let shared = PersistenceController(inMemory: true)
     static let isExtension = false
     let container = NSPersistentCloudKitContainer()
-    var loadError: Error?
-    var sharedStore: NSPersistentStore?
+    // As in the app, or a test that sets one passes here and doesn't compile in Xcode.
+    private(set) var loadError: Error?
+    private(set) var sharedStore: NSPersistentStore?
     var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
     let inMemory = true
     init(inMemory: Bool, cloud: Bool = true) {}
