@@ -60,7 +60,8 @@ enum Guidance {
         stages.first { $0.ageDays.contains(max(0, days)) } ?? stages[stages.count - 1]
     }
 
-    /// Use calendar anniversaries for all six-month-and-older transitions.
+    /// Use calendar anniversaries for the transition at three months, where whom to
+    /// call about a fever changes, and for all six-month-and-older ones.
     /// Day-only callers retain approximate ranges; app surfaces use the birthday.
     static func stage(birthDate: Date, on date: Date = .now, calendar: Calendar = .current) -> GuideStage {
         let birth = calendar.startOfDay(for: birthDate)
@@ -72,7 +73,9 @@ enum Guidance {
             }
         }
         let days = calendar.dateComponents([.day], from: birth, to: today).day ?? 0
-        return stage(forAgeDays: min(182, days))
+        // Three months are 89 to 92 days.
+        let isThreeMonths = calendar.date(byAdding: .month, value: 3, to: birth).map { today >= $0 } ?? (days > 90)
+        return stage(forAgeDays: isThreeMonths ? min(182, max(91, days)) : min(90, days))
     }
 
     static let sources: [(title: String, url: String)] = [
