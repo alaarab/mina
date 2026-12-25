@@ -4,6 +4,20 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testLongestSleepStaysInTheWeekWhenItStarted() throws {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: .now)
+        let boundary = calendar.date(byAdding: .day, value: 7, to: start)!
+        for (date, hours) in [(start, 4.0), (boundary, 6.0)] {
+            var sleep = EntryDraft(kind: .sleep, startedAt: date)
+            sleep.endedAt = date.addingTimeInterval(hours * 3600)
+            try book.add(sleep, to: baby, in: context)
+        }
+        let entries = try context.fetch(LogEntry.request())
+        XCTAssertEqual(WeeklyDigest.summary(entries: entries, from: start, days: 7).longestSleep, 14400)
+        XCTAssertEqual(WeeklyDigest.summary(entries: entries, from: boundary, days: 7).longestSleep, 21600)
+    }
+
     func testNursingSwitchesAlternateAfterBothSidesWereUsed() throws {
         let previous = Prefs.lastNursingSide
         defer { Prefs.lastNursingSide = previous }

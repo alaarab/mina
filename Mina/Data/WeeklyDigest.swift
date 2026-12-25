@@ -33,7 +33,13 @@ enum WeeklyDigest {
             s.foods += d.foods; s.feeds += d.feeds; s.bottleML += d.bottleML; s.wet += d.wet; s.dirty += d.dirty; s.sleepSeconds += d.sleepSeconds
             s.nights += 1
         }
-        s.longestSleep = entries.filter { $0.kind == .sleep && $0.endedAt != nil && ($0.startedAt ?? .distantPast) >= start }.map { $0.duration(now: now) ?? 0 }.max() ?? 0
+        if let end = calendar.date(byAdding: .day, value: days, to: start) {
+            s.longestSleep = entries.compactMap { entry -> TimeInterval? in
+                guard entry.kind == .sleep, entry.endedAt != nil,
+                      let date = entry.startedAt, date >= start, date < end else { return nil }
+                return entry.duration(now: now)
+            }.max() ?? 0
+        }
         return s
     }
 
