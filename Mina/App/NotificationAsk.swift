@@ -95,6 +95,7 @@ struct NotificationAsking: ViewModifier {
 
     private func askIfDue() async {
         guard !isExplaining else { return }
+        TodayVisit.shared.began(hasFeeds: FeedAlarmOffer.hasFeeds(in: context))
         guard await isUnanswered(),
               let due = NotificationAsk.reason(hasPartner: hasPartner, hasWeek: NotificationAsk.hasWeek(in: context)) else { return TodayVisit.shared.asksNothing() }
         TodayVisit.shared.asksAboutNotifications()

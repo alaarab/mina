@@ -322,6 +322,8 @@ private struct TodayContent: View {
             if showsWhoIsOn {
                 if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
                 Divider()
+            } else {
+                FeedAlarmOfferRow()
             }
             StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 2) {
