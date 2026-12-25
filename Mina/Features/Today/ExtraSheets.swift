@@ -138,6 +138,7 @@ struct ExtraSheet: View {
             .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
+            .milkStorageButton(for: kind, birthDate: birthDate)
         }
         .onAppear(perform: suggestMedicine)
         .onChange(of: medicine) { lookUpMedicine() }
