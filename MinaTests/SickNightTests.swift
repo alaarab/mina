@@ -61,4 +61,42 @@ final class SickNightTests: XCTestCase {
         }
         for name in ["", "Vitamin D", "Tyl"] { XCTAssertNil(MedicineName.beforeSheIsSeen(name, birthDate: born(days: 40), on: now), name) }
     }
+
+    // MARK: The other parent's phone
+
+    /// "Dad logged 5 things: diaper, sleep, bottle and 2 more". The 2 were Tylenol and 102 °F.
+    func testAPartnersAlertNeverLeavesOutADoseOrAFever() throws {
+        let baby = try logbook.createBaby(name: "Mia", birthDate: born(days: 200), in: context)
+        func log(_ kind: EntryKind, _ minutes: Double, _ change: (inout EntryDraft) -> Void = { _ in }) throws -> LogEntry {
+            var draft = EntryDraft(kind: kind, startedAt: now.addingTimeInterval(minutes * 60))
+            draft.loggedBy = "Dad"
+            change(&draft)
+            return try logbook.add(draft, to: baby, in: context)
+        }
+        var entries = [try log(.medicine, -30) { $0.label = "Tylenol · 2.5 ml" }, try log(.temperature, -32) { $0.temperatureC = 39 }]
+        entries += try [-20, -15, -10].map { minutes in try log(.bottle, minutes) { $0.amountML = 90 } }
+        let message = PartnerAlerts.summary(for: entries, unit: .milliliters, now: now)
+        XCTAssertEqual(message.title, "Dad logged 5 things for Mia")
+        XCTAssertTrue(message.body.hasPrefix("tylenol · 2.5 ml, temperature · "), message.body)
+        XCTAssertTrue(message.body.hasSuffix("bottle · 90 ml and 2 more"), message.body)
+
+        // A vitamin and 37 °C can wait their turn.
+        entries = [try log(.medicine, -30) { $0.label = "Vitamin D" }, try log(.temperature, -32) { $0.temperatureC = 37 }] + entries.suffix(3)
+        XCTAssertEqual(PartnerAlerts.summary(for: entries, unit: .milliliters, now: now).body, "bottle · 90 ml, bottle · 90 ml, bottle · 90 ml and 2 more")
+    }
+
+    /// Six alerts in an hour, and the seventh was the Tylenol.
+    func testTheHourlyLimitIsNotForADoseOrAFever() throws {
+        let baby = try logbook.createBaby(name: "Mia", birthDate: born(days: 200), in: context)
+        func log(_ kind: EntryKind, _ change: (inout EntryDraft) -> Void) throws -> LogEntry {
+            var draft = EntryDraft(kind: kind, startedAt: now)
+            change(&draft)
+            return try logbook.add(draft, to: baby, in: context)
+        }
+        XCTAssertTrue(PartnerAlerts.mustBeTold(try log(.medicine) { $0.label = "Amoxicillin" }))
+        XCTAssertTrue(PartnerAlerts.mustBeTold(try log(.temperature) { $0.temperatureC = 38 }))
+        XCTAssertFalse(PartnerAlerts.mustBeTold(try log(.medicine) { $0.label = "Vitamin D · 400 IU" }))
+        XCTAssertFalse(PartnerAlerts.mustBeTold(try log(.temperature) { $0.temperatureC = 37.9 }))
+        XCTAssertFalse(PartnerAlerts.mustBeTold(try log(.bottle) { $0.amountML = 90 }))
+    }
 }
