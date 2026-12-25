@@ -389,6 +389,13 @@ enum WidgetTimeline {
         return Set(dates + extra).sorted()
     }
 
+    /// And one more for when a sleep nobody ended counts as forgotten, if that is after
+    /// the last. "Asleep 31 hr" stayed on the Lock Screen while Mina said she was awake.
+    static func dates(_ drawn: [Date], asleepSince since: Date?) -> [Date] {
+        guard let last = drawn.last, let since, !Logbook.isForgotten(since, at: last) else { return drawn }
+        return drawn + [since.addingTimeInterval(Logbook.forgottenAfter + 1)]
+    }
+
     /// When to look again at a log that couldn't be opened. A widget drawn after
     /// a restart, before the first unlock, can't read it, and would go on saying
     /// so for as long as its entries last.
