@@ -52,9 +52,10 @@ final class UpdateFrom111UITests: XCTestCase {
         // One line about the new version, and nothing that wants an answer.
         check(app.buttons["whats-new"], "What's New")
         XCTAssertFalse(app.buttons["duplicate-question"].exists, "it waits for another visit")
-        for question in ["Mina can wake you for the next feed", "End her sleep from the Lock Screen", "What should your partner call you?", "Dismiss, she did sleep that long", "Not now"] {
+        for question in ["Mina can wake you for the next feed", "End her sleep from the Lock Screen", "Dismiss, she did sleep that long", "Not now"] {
             XCTAssertFalse(first("label == %@", question).exists, question)
         }
+        XCTAssertEqual(app.textFields.count, 0, "nobody is asked for a name")
         XCTAssertEqual(app.alerts.count + app.sheets.count, 0, app.debugDescription)
         let feeds = first("label BEGINSWITH %@", "Feeds, 5 of 9")
         scroll(to: feeds, in: app)
@@ -69,11 +70,11 @@ final class UpdateFrom111UITests: XCTestCase {
         }
         keep(app.screenshot(), "Update, Settings")
         scroll(to: first("label == %@", "Shifts, 2"), in: app)
-        let goals = first("label == %@", "Daily goals, Custom"), nursing = app.switches["Nursing timer on the Lock Screen"]
+        scroll(to: first("label == %@", "Daily goals, Custom"), in: app)
+        let nursing = app.switches["Nursing timer on the Lock Screen"]
         scroll(to: nursing, in: app)
         XCTAssertEqual(nursing.value as? String, "0", "turned off on 1.1.1")
         keep(app.screenshot(), "Update, more of Settings")
-        XCTAssertTrue(goals.exists, "her own goals")
 
         // The next visit by day has room for one question.
         app.tabBars.buttons["Today"].tap()
