@@ -94,9 +94,7 @@ enum Spoken {
     }
 
     /// A dose found in the log while its name is typed, and that there is more below.
-    static func notice(_ found: MedicineName.Notice, twice title: String) -> String {
-        text(found.text) + (found.mayBeTwice ? " \(title): whom to call is below." : "")
-    }
+    static func notice(_ found: MedicineName.Notice, twice title: String) -> String { text(found.words(twice: title)) }
 
     /// "Save" is enough for Voice Control, whatever the button says it saves.
     static func names(ofSave title: String) -> [String] { [title, "Save"] }

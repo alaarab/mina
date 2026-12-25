@@ -718,7 +718,7 @@ struct EntryEditor: View {
                     Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
                     Section("Medicine") {
-                        TextField("Name and dose", text: $draft.label)
+                        TextField("Name and dose", text: $draft.label).autocorrectionDisabled()
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
                     }
                 case .growth:
