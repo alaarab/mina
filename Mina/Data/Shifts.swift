@@ -83,13 +83,27 @@ enum Shifts {
     static func nextTurn(for baby: Baby, from now: Date = .now, calendar: Calendar = .current) -> Date? {
         if baby.onDutyDeviceID != nil { return tookOver(baby) ? now : nil }
         if let block = scheduled(for: baby, at: now, calendar: calendar), isMine(block) { return now }
-        return blocks(for: baby).filter(isMine).compactMap { block in
-            calendar.nextDate(after: now, matching: DateComponents(hour: block.startMinute / 60, minute: block.startMinute % 60), matchingPolicy: .nextTime)
-        }.min()
+        return blocks(for: baby).filter(isMine).compactMap { next($0.startMinute, after: now, calendar: calendar) }.min()
+    }
+
+    /// With nobody on, when that ends.
+    static func nextStart(for baby: Baby, after now: Date, calendar: Calendar = .current) -> Date? {
+        blocks(for: baby).compactMap { next($0.startMinute, after: now, calendar: calendar) }.min()
+    }
+
+    private static func next(_ minute: Int, after date: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: date, matching: DateComponents(hour: minute / 60, minute: minute % 60), matchingPolicy: .nextTime)
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
         onDutyName(for: baby, at: date).map { $0.isEmpty ? (baby.hasManyPhones ? "Someone else" : "Your partner") : $0 }
+    }
+
+    /// Under who is on: since when, or until when the schedule has them.
+    static func howLong(for baby: Baby, now: Date, calendar: Calendar = .current) -> String {
+        if baby.onDutyDeviceID != nil { return since(baby.onDutySince ?? now, now: now, calendar: calendar) }
+        guard let end = scheduled(for: baby, at: now, calendar: calendar).flatMap({ next($0.endMinute, after: now, calendar: calendar) }) else { return "by schedule" }
+        return "until \(Format.time(end))"
     }
 
     /// A sitter who left without "Hand off" is still on the next day, and "since

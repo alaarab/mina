@@ -100,6 +100,17 @@ enum NextAlarm: Equatable {
         }
     }
 
+    /// Whether something else on Today says the same: the notice about this
+    /// phone's shift, or that it is quiet until `quietUntil`.
+    func isSaid(byNotice: Bool, quietUntil: Date?) -> Bool {
+        guard case .none(let why, _) = self else { return false }
+        switch why {
+        case .off, .blocked: return byNotice
+        case .quiet(let due): return byNotice || quietUntil.map { due < $0 } ?? false
+        case .past, .noGuess, .partners, .missing: return false
+        }
+    }
+
     var isOff: Bool {
         if case .none(.off, _) = self { return true }
         return false

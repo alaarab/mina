@@ -109,8 +109,9 @@ final class FirstWeekTests: XCTestCase {
         XCTAssertEqual(says(true, on: true), "Alarms and alerts go to both phones")
         XCTAssertEqual(says(true, reminders: true), "Reminders and alerts go to both phones")
         XCTAssertEqual(says(false, reminders: true), "Reminders and alerts go to both phones")
+        // That nothing rings here is said once, by the row about this phone's alarm.
         for silent in [says(true), says(false), says(true, on: true, blocked: true), says(false, reminders: true, refused: true), says(false, on: true)] {
-            XCTAssertTrue(silent.contains("nothing on this one says when a feed is due"), silent)
+            XCTAssertEqual(silent, "Alerts go to both phones")
         }
     }
 }

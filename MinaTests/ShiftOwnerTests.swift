@@ -137,7 +137,7 @@ final class ShiftOwnerTests: XCTestCase {
         XCTAssertEqual(gap(supported: false, on: false), .unsupported)
         XCTAssertNil(gap(supported: false, on: false, reminders: true), "a notification is all it can do")
         XCTAssertEqual(ShiftAlarmGap.off.title(turn: at(21, 0), now: at(20)), "You're on from \(Format.time(at(21, 0))), and your feed alarm is off")
-        XCTAssertEqual(ShiftAlarmGap.quiet.title(turn: at(20), now: at(20)), "You're on, and this phone is quiet")
+        XCTAssertEqual(ShiftAlarmGap.quiet.title(turn: at(20), now: at(20)), "This phone is quiet", "You're on is the row above")
     }
 
     func testAFailedSaveDoesNotLeaveTheShiftHalfChanged() throws {

@@ -43,6 +43,7 @@ struct FeedAlarmOfferRow: View {
 
     var body: some View {
         if visit.hasRoom, visit.offersAlarm, FeedAlarmOffer.isOpen(alarm: alarm, remindersOn: remindersOn, answered: answered) {
+            Divider()
             StatusRow(symbol: "alarm", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -58,7 +59,6 @@ struct FeedAlarmOfferRow: View {
                     .buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
                 }
             }
-            Divider()
         }
     }
 }
