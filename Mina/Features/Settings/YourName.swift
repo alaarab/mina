@@ -50,7 +50,7 @@ enum YourName {
 
     /// It can be the same parent's iPad, which is meant to ring too.
     static func takenNotice(_ typed: String) -> String {
-        "Another phone also logs as “\(typed.trimmingCharacters(in: .whitespaces))”. If it's your partner's, one of you needs a different name, or both phones ring in either one's shift. If it's your own, that's fine."
+        "Another phone also logs as “\(typed.trimmingCharacters(in: .whitespaces))”. If it's \(Prefs.manyPhones.isEmpty ? "your partner's" : "someone else's"), one of you needs a different name, or both phones ring in either one's shift and neither hears what the other logs. If it's your own, that's fine: it rings in your shifts too, unless its feed alarm is off."
     }
 }
 

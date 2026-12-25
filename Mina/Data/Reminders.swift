@@ -30,6 +30,18 @@ enum Reminders {
         for baby in babies { if let request = feedRequest(for: baby, now: now) { center.add(request) } }
     }
 
+    /// The notifications iOS is going to show.
+    static func pending() async -> Set<String> {
+        Set(await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier))
+    }
+
+    /// The one last set for this baby, if it is still among them.
+    static func scheduled(for babyID: String, among pending: Set<String>, now: Date = .now) -> (date: Date, turn: FeedAlarmPlan.Turn?)? {
+        let last = last(for: babyID, now: now)
+        guard last.isScheduled, let date = last.ringsAt, pending.contains("\(feedIdentifier).\(babyID)") else { return nil }
+        return (date, last.turn)
+    }
+
     // MARK: What was last set
 
     private static let lastKey = "feedReminder"
@@ -81,7 +93,7 @@ enum Reminders {
             let partner = baby.reminderNeed.partner ?? ""
             content.title = "No feed logged for \(baby.babyName) yet"
             let whose = next.turn == .handedOff ? "You handed off" : "It's \(partner.isEmpty ? "your partner" : partner)'s shift"
-            content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn == .handedOff ? "your partner's" : "their") phone hasn't heard."
+            content.body = "\(whose), and she was probably due at \(Format.time(prediction.expectedAt)). This is a backup in case \(next.turn != .handedOff ? "their phone hasn't" : baby.hasManyPhones ? "the other phones haven't" : "your partner's phone hasn't") heard."
         }
         content.sound = .default
         content.threadIdentifier = "reminders"

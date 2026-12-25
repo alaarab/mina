@@ -125,7 +125,7 @@ struct EntryList: View {
                         }
                     }
                 if let question = questions[entry.objectID] {
-                    DuplicateRow { onAsk(question) }
+                    DuplicateRow(title: question.title) { onAsk(question) }
                 }
                 if index < entries.count - 1 {
                     Divider().padding(.leading, 66)

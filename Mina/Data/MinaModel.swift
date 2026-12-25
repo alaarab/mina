@@ -268,6 +268,12 @@ extension Baby {
         return trimmed.isEmpty ? "Baby" : trimmed
     }
 
+    /// "Both phones" and "your partner" would be wrong then.
+    var hasManyPhones: Bool { id.map { Prefs.manyPhones.contains($0.uuidString) } ?? false }
+
+    /// Whoever's phone it is that has no name: "your partner", if there is only one other.
+    var unnamedOther: String { hasManyPhones ? "someone else" : "your partner" }
+
     /// "History", or "Mia's history" when there is another baby whose it could be.
     func title(_ screen: String, of babies: Int) -> String {
         babies > 1 ? "\(displayName)'s \(screen.lowercased())" : screen
@@ -423,7 +429,7 @@ extension LogEntry {
         }
         if kind != .note, let note, !note.trimmingCharacters(in: .whitespaces).isEmpty { return note }
         if let loggedBy, !loggedBy.isEmpty { return "by \(loggedBy)" }
-        if isFromPartner { return "by your partner" }
+        if isFromPartner { return "by \(baby?.unnamedOther ?? "your partner")" }
         return nil
     }
 
