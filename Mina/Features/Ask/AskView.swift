@@ -86,7 +86,7 @@ struct AskView: View {
             .navigationTitle(babies.count > 1 ? "Ask about \(baby.displayName)" : "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .navigationDestination(isPresented: $showingEmergencies) { EmergenciesView(stage: baby.guideStage(), ageDays: baby.ageDays()) }
+            .navigationDestination(isPresented: $showingEmergencies) { EmergenciesView(stage: baby.guideStage(), ageDays: baby.ageDays(), name: babies.count > 1 ? baby.displayName : nil) }
             .onAppear { checkAvailability(); AskPatterns.prepare() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
