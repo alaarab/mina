@@ -165,4 +165,38 @@ final class AskToddlerTests: XCTestCase {
     func testMoreOfAPickyEvening() {
         for question in ["she skipped dinner completely but fine otherwise", "she lives on goldfish and air", "she threw her whole dinner on the floor"] { XCTAssertEqual(ask(question, 24).answers, [picky], question) }
     }
+
+    // MARK: What the Guide says at her age
+
+    func testItFindsTheLine() {
+        for (question, months, start) in [
+            ("what shots does she get next", 18, "18-month vaccines: "), ("is she due for any shots", 24, "18-month vaccines: "), ("which vaccines are next", 13, "15-month vaccines: "),
+            ("does she still need vitamin d", 20, "Vitamin D: 600 IU"), ("should she take a multivitamin", 30, "Vitamin D: 600 IU"),
+            ("can we switch to low fat milk now", 24, "From 2 on, low-fat"), ("whole milk or 2% at this age", 32, "From 2 on, low-fat"), ("can we switch to low fat milk now", 20, "Whole milk until she's 2"),
+            ("how do i switch from formula to cow's milk", 13, "Whole cow's milk"), ("when do i take the bottle away", 15, "Be done with bottles"), ("how many cups of milk a day", 22, "Whole milk until she's 2"), ("how much milk should she drink a day", 33, "From 2 on, low-fat"), ("she still wants a bottle at bedtime", 17, "Be done with bottles"),
+            ("can she have honey now", 14, "No honey or honey products before 12 months"), ("can she have peanut butter now", 13, "Until she is 4 or older"), ("how many hours should she be sleeping", 19, "11–14 hours"),
+        ] {
+            let shown = ask(question, months)
+            XCTAssertTrue(shown.atHerAge.contains { $0.hasPrefix(start) }, "\(question), \(months) months: \(shown.atHerAge)")
+            XCTAssertNil(shown.development, question)
+        }
+        XCTAssertFalse(ask("what shots does she get next", 18).atHerAge.contains { $0.contains("screening") }, "a screening is no shot")
+        XCTAssertFalse(ask("can we switch to low fat milk now", 32).atHerAge.contains { $0.contains("Whole") }, "that was before she was two")
+    }
+
+    /// The model had her sleep, her meals and what to watch for, and nothing of her teeth, her car seat or her shots.
+    func testTheModelGetsThemToo() {
+        let now = Date.now, birth = Calendar.current.date(byAdding: .month, value: -20, to: now)!, stage = Guidance.stage(birthDate: birth, on: now)
+        func data(_ question: String) -> String {
+            AskContext.build(babyName: "Ada", birthDate: birth, entries: [], unit: .ounces, now: now, atHerAge: AskAtHerAge.lines(for: question, stage: stage, in: .unitedStates), in: .unitedStates)
+        }
+        let plain = data("how did she sleep last night")
+        for (question, start) in [("how much toothpaste should i use", "Brush her teeth twice a day"), ("can i turn her car seat around", "In the car, she rides facing the rear"),
+                                  ("what shots does she get next", "18-month vaccines: "), ("does she still need vitamin d", "Vitamin D: 600 IU")] {
+            XCTAssertFalse(plain.contains(start), start)
+            XCTAssertTrue(data(question).contains("\n" + start), question)
+        }
+        let sleep = data("how many hours should she be sleeping")
+        XCTAssertEqual(sleep, plain, "it has that line already")
+    }
 }
