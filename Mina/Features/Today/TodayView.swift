@@ -42,13 +42,15 @@ struct TodayView: View {
 
     /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
-        try Logbook.shared.add(draft, to: baby, in: context)
+        let entry = try Logbook.shared.add(draft, to: baby, in: context)
         saved &+= 1
+        Announce.say(Spoken.logged(entry, unit: unit), after: Announce.afterASheet)
     }
 
     private func startNursing(_ side: NursingSide) throws {
         try Logbook.shared.startNursing(side: side, for: baby, in: context)
         saved &+= 1
+        Announce.say("Nursing started, \(side.title.lowercased())", after: Announce.afterASheet)
     }
 }
 
@@ -211,7 +213,11 @@ private struct TodayContent: View {
                         } else {
                             Section("Quiet this phone for") {
                                 ForEach(Quiet.Pause.allCases) { pause in
-                                    Button(pause.title) { Quiet.pause(pause, now: now); quietTick &+= 1 }
+                                    Button(pause.title) {
+                                        Quiet.pause(pause, now: now)
+                                        quietTick &+= 1
+                                        Announce.say(Quiet.label(now: .now) ?? "", after: Announce.afterASheet)
+                                    }
                                 }
                             }
                         }
@@ -339,6 +345,7 @@ private struct TodayContent: View {
                     if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
                         Text("Fed \(Format.ago(from: at, to: now))")
                             .font(.mina(.headline))
+                            .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
                         Text("\(lastFeed.title(unit: unit, now: now)) at \(Format.time(at)) · tap to edit")
                             .font(.mina(.subheadline))
                             .foregroundStyle(MinaTheme.textSecondary)
@@ -442,7 +449,7 @@ private struct TodayContent: View {
     private func goalsCard(_ day: Day) -> some View {
         let goals = day.goals
         return VStack(alignment: .leading, spacing: 12) {
-            let heading = Text("Today's goals").font(.mina(.headline))
+            let heading = Text("Today's goals").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             let stage = Text("for \(day.stage?.title.lowercased() ?? "her age")").font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) { heading; stage }
@@ -579,8 +586,8 @@ private struct TodayContent: View {
             ForEach(groups, id: \.day) { date, dayEntries, summary in
                 VStack(alignment: .leading, spacing: 8) {
                     // The recap sits beside the day; once text is large it goes underneath.
-                    let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline))
-                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+                    let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted).accessibilityLabel(Spoken.text(dayLine(summary)))
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 2) { title; recap }.padding(.horizontal, 4)
                     } else {
@@ -659,6 +666,7 @@ private struct TodayContent: View {
     private func resumeAlerts() {
         Quiet.resume()
         quietTick &+= 1
+        Announce.say("Alerts are back on", after: Announce.afterASheet)
     }
 
     // Actions stamp the moment of the tap, not `now`: that is the last time the
@@ -688,7 +696,11 @@ private struct TodayContent: View {
     }
 
     private func switchSide(_ entry: LogEntry) {
-        attempt { try Logbook.shared.switchNursingSide(entry, in: context) }
+        attempt {
+            try Logbook.shared.switchNursingSide(entry, in: context)
+            // The button is the same on either side, and the side is in the row above it.
+            Announce.say(nursingSideText(entry).components(separatedBy: " · ")[0], after: Announce.afterATap)
+        }
     }
 
     private func endNursing(_ entry: LogEntry) {
@@ -752,7 +764,9 @@ private struct TodayContent: View {
         guard undoOffer?.id == tapped.id else { return }
         let failure = tapped.run()
         show(failure?.again)
-        if let failure { fail("Couldn't undo", failure.reason) } else { self.tapped &+= 1 }
+        if let failure { return fail("Couldn't undo", failure.reason) }
+        self.tapped &+= 1
+        Announce.say("Undone", after: Announce.afterATap)
     }
 
     private func show(_ offer: UndoOffer?) {

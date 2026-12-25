@@ -125,6 +125,7 @@ struct PhotoAttachment: View {
             withAnimation(.snappy) { photo = prepared ?? photo }
             failed = prepared == nil
             preparing = false
+            Announce.say(prepared == nil ? "That photo couldn't be added." : "Photo attached", after: Announce.afterASheet)
         }
     }
 }
@@ -248,7 +249,13 @@ struct PhotoViewer: View {
                             }
                         }
                         .accessibilityLabel("Photo")
-                        .accessibilityHint("Pinch to zoom, double tap to reset")
+                        // Pinches and double taps are VoiceOver's own; it has a gesture for this.
+                        .accessibilityZoomAction { action in
+                            withAnimation(reduceMotion ? nil : .snappy) {
+                                zoom = action.direction == .zoomIn ? min(6, zoom * 1.5) : max(1, zoom / 1.5)
+                                if zoom == 1 { offset = .zero }
+                            }
+                        }
                 } else {
                     Text("This photo couldn't be opened.").foregroundStyle(.white)
                 }

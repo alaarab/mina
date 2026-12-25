@@ -52,8 +52,9 @@ struct DevelopmentView: View {
         .entryEditor($editing)
         .sheet(isPresented: $loggingTummyTime) {
             ExtraSheet(kind: .tummyTime, unit: unit) { draft in
-                try Logbook.shared.add(draft, to: baby, in: context)
+                let entry = try Logbook.shared.add(draft, to: baby, in: context)
                 saved &+= 1
+                Announce.say(Spoken.logged(entry, unit: unit), after: Announce.afterASheet)
             }
             .minaSheet()
         }

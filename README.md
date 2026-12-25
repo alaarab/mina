@@ -189,11 +189,13 @@ so does a sign of illness in a newborn, such as sleeping more than normal. The m
 in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
 the Guide has nothing, as for a rash, Ask says who to call.
 
-Those matches will always miss some ways of saying it, so two things don't depend on
-them. A line above the chat leads to the Guide's Emergencies, whatever was typed. And
-every question gets the sentence on who to call unless it is plainly about the log, the
-app or an ordinary day (`AskOrdinary.swift`). Spelling, missing apostrophes and what is
-about somebody else ("I burned dinner") are handled first, in `AskWords.swift`.
+The matches are a help, not the promise: they miss many of the ways a frightened parent
+says it, and always will. The promise is two things that don't depend on them. A line
+above the chat leads to the Guide's Emergencies, whatever was typed. And every question
+gets the sentence on who to call unless it is plainly about the log, the app or an
+ordinary day (`AskOrdinary.swift`); when in doubt, it isn't ordinary. Spelling, missing
+apostrophes and what is about somebody else ("I burned dinner") are handled first, in
+`AskWords.swift`.
 
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and

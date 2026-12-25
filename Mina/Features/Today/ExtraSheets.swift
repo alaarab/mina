@@ -68,7 +68,7 @@ struct ExtraSheet: View {
                     }
                 case .solid:
                     Section("Food") {
-                        TextField("Avocado, oatmeal, banana…", text: $food)
+                        TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
                     }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
@@ -96,7 +96,7 @@ struct ExtraSheet: View {
                     if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
                     Section("Tummy time") {
-                        Stepper("\(minutes) min", value: $minutes, in: 1...60)
+                        MinuteStepper(minutes: $minutes, most: 60)
                     }
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: bodyUnit, birthDate: birthDate, date: start)
@@ -317,11 +317,12 @@ struct MeasureRow: View {
 
     @ViewBuilder
     private var input: some View {
-        NumberField(title: "\(title) in \(quantity.unit.name)", value: $value)
+        NumberField(title: Spoken.field(title, quantity), value: $value)
             .font(.mina(.title3, weight: .semibold))
             .multilineTextAlignment(.trailing)
         Text(quantity.unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
         Stepper(title, value: $value, in: quantity.steps(from: value), step: quantity.step).labelsHidden()
+            .accessibilityValue(Spoken.amount(value, quantity))
     }
 }
 

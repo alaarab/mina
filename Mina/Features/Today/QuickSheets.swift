@@ -300,6 +300,7 @@ struct NoteSheet: View {
             ScrollView {
             VStack(spacing: 20) {
                 TextField("Spit up after the bottle, vitamin D drops, first smile…", text: $text, axis: .vertical)
+                    .accessibilityLabel("Note")
                     .lineLimit(3...8)
                     .font(.mina(.body))
                     .minaCard()
@@ -388,7 +389,8 @@ struct LimitNotice: View {
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 // "48 in is 122 cm" would be read as the word "in".
-                .accessibilityLabel(Spoken.text(text.replacingOccurrences(of: #"(\d) in\b"#, with: "$1 inches", options: .regularExpression)))
+                .accessibilityLabel(Spoken.measures(text))
+                .saidAloud(Spoken.measures(text))
         }
     }
 }
@@ -454,6 +456,18 @@ struct MinuteChips: View {
                     .font(.mina(.body, weight: .semibold))
             }
         }
+    }
+}
+
+/// "15 min" beside its own buttons, by name for VoiceOver: "Length, 15 minutes".
+struct MinuteStepper: View {
+    @Binding var minutes: Int
+    let most: Int
+
+    var body: some View {
+        Stepper("\(minutes) min", value: $minutes, in: 1...most)
+            .accessibilityLabel("Length")
+            .accessibilityValue(Format.count(minutes, "minute"))
     }
 }
 
@@ -573,6 +587,7 @@ struct EntryEditor: View {
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                            .accessibilityValue(Format.time(start))
                         }
                     }
                 }
@@ -584,6 +599,7 @@ struct EntryEditor: View {
                                 .font(.mina(.title2, weight: .semibold))
                             Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                             Stepper("Amount", value: $amountDisplay, in: amount.steps(from: amountDisplay), step: amount.step).labelsHidden()
+                                .accessibilityValue(Spoken.amount(amountDisplay, amount))
                         }
                         LimitNotice(text: amount.problem(amountDisplay, opened: original.amount)
                             ?? amount.inOtherUnit(amountDisplay, opened: original.amount, birthDate: entry.baby?.birthDate, on: start))
@@ -607,7 +623,7 @@ struct EntryEditor: View {
                             .pickerStyle(.segmented)
                         }
                         if !ongoing {
-                            Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                            MinuteStepper(minutes: $minutes, most: 120)
                             // A timer left running overnight is a long way to step back.
                             MinuteChips(minutes: $minutes)
                         }
@@ -654,7 +670,7 @@ struct EntryEditor: View {
                         }
                     }
                 case .tummyTime:
-                    Section("Tummy time") { Stepper("\(minutes) min", value: $minutes, in: 1...60) }
+                    Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
                     Section("Medicine") { TextField("Name and dose", text: $draft.label) }
                 case .growth:
@@ -700,6 +716,7 @@ struct EntryEditor: View {
                 Button("Delete", role: .destructive) {
                     do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = error.localizedDescription; return }
                     dismiss()
+                    Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
                 }
             }
             .sensoryFeedback(.success, trigger: saved)
@@ -787,6 +804,7 @@ struct EntryEditor: View {
             try Logbook.shared.update(entry, from: opened, to: edited, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1
             dismiss()
+            Announce.say("Saved", after: Announce.afterASheet)
         } catch { self.error = error.localizedDescription }
     }
 

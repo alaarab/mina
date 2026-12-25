@@ -403,6 +403,7 @@ struct SettingsView: View {
                 .disabled(working != nil)
             Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
                 .disabled(working != nil)
+                .onChange(of: backupMessage) { _, message in Announce.say(message ?? "", after: Announce.afterATap) }
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
             if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
         } header: {

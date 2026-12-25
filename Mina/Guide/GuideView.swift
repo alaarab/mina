@@ -100,7 +100,7 @@ struct GuideView: View {
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text("What she's learning").font(.mina(.headline))
+                Text("What she's learning").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("tap when she does it").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
@@ -142,7 +142,7 @@ struct GuideView: View {
 
     private var headlineCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            let title = Text(stage.title).font(.mina(.title2, weight: .bold))
+            let title = Text(stage.title).font(.mina(.title2, weight: .bold)).accessibilityAddTraits(.isHeader)
             let tag: Text? = stage.id == currentStage.id
                 ? Text(baby.ageDescription()).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.accentText)
                 : (baby.ageDays().map { $0 < stage.ageDays.lowerBound } ?? false)
