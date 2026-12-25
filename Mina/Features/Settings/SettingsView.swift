@@ -239,6 +239,11 @@ struct SettingsView: View {
         }
     }
 
+    /// Somebody else has this log as well.
+    private var isOnOtherPhones: Bool {
+        persistence.isShared(baby) || sharing.participants(of: sharing.existingShare(for: baby)).contains { !$0.isOwner && $0.accepted }
+    }
+
     private var notificationsSection: some View {
         Section {
             if notificationStatus == .denied {
@@ -255,6 +260,10 @@ struct SettingsView: View {
                         ForEach(FeedAlarm.gaps, id: \.minutes) { Text($0.title).tag($0.minutes) }
                     }
                     .onChange(of: feedAlarmGap) { _, _ in FeedAlerts.refresh(settingsChanged: true) }
+                    if isOnOtherPhones {
+                        Text("If \(baby.hasManyPhones ? "every phone rings" : "both phones ring") after the same time, no feed falls between the shifts.")
+                            .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                    }
                     FeedAlarmBlockedNotice()
                 }
             }
