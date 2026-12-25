@@ -141,9 +141,9 @@ final class SameMedicineTests: XCTestCase {
         try log("Tylenol", minutes: 20_000, by: "Dad")
         try log("acetaminophen", minutes: 20_060, by: "Mom")
         XCTAssertEqual(pairs().count, 0, "an hour on")
-        try log("Tylenol", minutes: 30_000, by: "Dad")
-        try log("Tylenol", minutes: 30_002, by: "Mom")
-        try log("acetaminophen", minutes: 30_030, by: "Dad")
+        try log("Vitamin D", minutes: 30_000, by: "Dad")
+        try log("Vitamin D", minutes: 30_002, by: "Mom")
+        try log("Vitamin D", minutes: 30_030, by: "Dad")
         XCTAssertEqual(pairs().count, 0, "a third one near, and there is no saying which two")
     }
 

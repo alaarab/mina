@@ -60,6 +60,17 @@ final class LateDoseTests: XCTestCase {
         XCTAssertEqual(logbook.entries(for: baby, from: .distantPast, in: context).compactMap(\.note).sorted(), ["38.9", "she was so hot"])
     }
 
+    /// Dad, Grandma and Mom each gave her one. A third near it used to end the question.
+    func testThreeDosesWithinTheHourAreAskedAboutToo() throws {
+        try log("Tylenol", by: "Dad")
+        try log("Tylenol", 20, by: "Grandma")
+        let mine = try log("acetaminophen", 45)
+        XCTAssertEqual(questions().map { $0.pair.second }, [mine], "and Grandma's phone asks about hers")
+        XCTAssertEqual(LikelyDuplicate.find(in: logbook.entries(for: baby, from: .distantPast, in: context)).map(\.apart), [1200.0, 1500.0], "seconds")
+        XCTAssertNoThrow(try logbook.keepFirst(of: XCTUnwrap(questions().first).pair, in: context))
+        XCTAssertEqual(logbook.entries(for: baby, from: .distantPast, in: context).count, 2)
+    }
+
     func testWhatIsNotAskedAbout() throws {
         for (minutes, one, other) in [(60, "Tylenol", "Tylenol"), (90, "Tylenol · 2.5 ml", "Tylenol · 5 ml"), (10, "Tylenol", "Motrin"),
                                       // Given every day, and logged twice all the time.

@@ -41,8 +41,11 @@ struct LikelyDuplicate {
             let sorted = group.sorted { start($0) < start($1) }
             return sorted.indices.dropLast().compactMap { index in
                 let one = sorted[index], other = sorted[index + 1]
-                if index > 0, start(one).timeIntervalSince(start(sorted[index - 1])) < quiet { return nil }
-                if index + 2 < sorted.count, start(sorted[index + 2]).timeIntervalSince(start(other)) < quiet { return nil }
+                // Three doses in an hour are no cluster feed: each may be one too many.
+                if !areDoses(one, other) {
+                    if index > 0, start(one).timeIntervalSince(start(sorted[index - 1])) < quiet { return nil }
+                    if index + 2 < sorted.count, start(sorted[index + 2]).timeIntervalSince(start(other)) < quiet { return nil }
+                }
                 return isSameEvent(one, other) ? pair(one, other) : nil
             }
         }
