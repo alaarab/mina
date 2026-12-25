@@ -110,6 +110,7 @@ struct ExtraSheet: View {
                     DatePicker(kind == .tummyTime ? "Started" : "When", selection: Binding(get: { start }, set: { chosen = $0 }),
                                in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
+                    StoolLines(note: note, date: start)
                 }
             }
             .sheetTitle(kind.title)
@@ -381,7 +382,7 @@ struct GrowthFields: View {
 }
 
 /// Whom to call about what was just typed, in the Guide's words.
-private struct CallLine: View {
+struct CallLine: View {
     let text: String
 
     var body: some View {

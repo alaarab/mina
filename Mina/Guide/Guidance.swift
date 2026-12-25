@@ -96,6 +96,7 @@ enum Guidance {
         ("AAP: vomiting in the first year", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Vomiting+(0-12+Months)"),
         ("AAP: blood in stool", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Blood+In"),
         ("AAP: jaundice", "https://www.healthychildren.org/English/ages-stages/baby/Pages/Jaundice.aspx"),
+        ("AAP: a newborn's diapers", "https://www.healthychildren.org/English/ages-stages/baby/Pages/Babys-First-Days-Bowel-Movements-and-Urination.aspx"),
         ("AAP: jaundiced newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Jaundiced+Newborn"),
         ("AAP: unusual stool colors", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Unusual+Color"),
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),

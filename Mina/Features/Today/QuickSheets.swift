@@ -89,6 +89,7 @@ struct BottleSheet: View {
                     Divider()
                     TextField("Note (optional)", text: $note)
                         .font(.mina(.body))
+                    StoolLines(note: note, date: when)
                 }
                 .minaCard()
             }
@@ -198,6 +199,7 @@ struct NursingSheet: View {
                             .font(.mina(.body))
                         Divider()
                         TextField("Note (optional)", text: $note).font(.mina(.body))
+                        StoolLines(note: note, date: start)
                     }
                     .minaCard()
 
@@ -304,6 +306,7 @@ struct NoteSheet: View {
                     .lineLimit(3...8)
                     .font(.mina(.body))
                     .minaCard()
+                StoolLines(note: text, date: when)
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
                 PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.noteText)
                     .minaCard()
@@ -698,6 +701,7 @@ struct EntryEditor: View {
                 }
                 Section(draft.kind == .note ? "Note" : "Note (optional)") {
                     TextField("Note", text: $draft.note, axis: .vertical).lineLimit(1...6)
+                    StoolLines(note: draft.note, diaper: draft.kind == .diaper ? draft.diaper : nil, baby: entry.baby, date: start)
                 }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
