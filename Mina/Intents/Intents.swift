@@ -278,7 +278,8 @@ struct EndSleepIntent: AppIntent {
         if Logbook.isForgotten(started, at: now) {
             return "\(baby.displayName) is up. Nobody ended the sleep from \(started.formatted(.dateTime.weekday(.wide))) at \(Format.time(started)), so I can't say how long it was. You can set the end in Mina."
         }
-        return "\(baby.displayName) is up. She slept \(Format.spokenDuration(sleep.duration() ?? 0))."
+        let slept = sleep.duration() ?? 0, isLong = slept > LongSleep.limit(birthDate: baby.birthDate, on: started)
+        return "\(baby.displayName) is up. She slept \(Format.spokenDuration(slept))." + (isLong ? " That is very long for one sleep. If she woke sooner, you can set when in Mina." : "")
     }
 }
 

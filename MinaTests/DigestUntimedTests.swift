@@ -97,6 +97,6 @@ final class DigestUntimedTests: XCTestCase {
             try logbook.add(EntryDraft(kind: .sleep, startedAt: try at(day, hour)), to: baby, in: context, save: false)
         }
         for entry in logbook.entries(for: baby, from: try at(1), in: context) { entry.endedAt = nil }
-        XCTAssertEqual(try digest(), "Mina this week: 8h of sleep a day. Daily numbers are from 2 full days of logging.")
+        XCTAssertEqual(try digest(), "Mina this week: 8h of sleep a day, one sleep of 12h, where a timer may have run on. Daily numbers are from 2 full days of logging.")
     }
 }

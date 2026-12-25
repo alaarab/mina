@@ -194,7 +194,9 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             // The day after too: a timer nobody stopped ends where the next one starts.
             let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
             let entries = logbook.entries(for: baby, from: from, to: to, in: context)
-            return DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            var entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            entity.spoken += LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? start, now: now)
+            return entity
         }
     }
 }

@@ -53,6 +53,13 @@ struct LongSleep {
 
     // MARK: Words
 
+    /// What Siri says after a day's total that one is in, or "".
+    static func spoken(in entries: [LogEntry], birthDate: Date?, from day: Date, to end: Date, now: Date, calendar: Calendar = .current) -> String {
+        let answered = Prefs.defaults.string(forKey: answeredKey) ?? ""
+        guard let sleep = find(in: entries, birthDate: birthDate, from: day, answered: answered, now: now, calendar: calendar).first(where: { $0.start < end }) else { return "" }
+        return " One sleep of \(Format.spokenDuration(sleep.length)) is very long. If she woke sooner, that total is too much, and you can set when she woke in Mina."
+    }
+
     var title: String { "\(Format.duration(length)) is very long for one sleep" }
 
     func detail(canEdit: Bool, now: Date) -> String {
