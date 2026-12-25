@@ -174,7 +174,7 @@ final class ShareManager: ObservableObject {
             return owner.map { "Shared with you by \($0)" } ?? "Shared with you"
         }
         // The share is made before the invite is: closing the sheet leaves one with nobody on it.
-        if others.isEmpty { return share.participants.count > 1 ? "Invite sent, waiting for your partner" : "Nobody invited yet" }
+        if others.isEmpty { return share.participants.count > 1 ? "Invite sent, not accepted yet" : "Nobody invited yet" }
         return "Shared with \(others.joined(separator: ", "))"
     }
 }

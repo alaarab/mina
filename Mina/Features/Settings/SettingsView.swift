@@ -652,7 +652,7 @@ struct ShiftsView: View {
         Form {
             Section {
                 ForEach($blocks) { $block in
-                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id), hasManyPhones: baby.hasManyPhones)
+                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id), unnamedOther: baby.unnamedOtherFirst)
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
                 Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
@@ -743,14 +743,14 @@ private struct ShiftBlockRow: View {
     @Binding var block: ShiftBlock
     let isMine: Bool
     let isStandIn: Bool
-    let hasManyPhones: Bool
+    let unnamedOther: String
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Somebody has typed here since it opened. Megan starts out as "Me".
     @State private var typed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) && !hasManyPhones ? "Your partner" : "Who"))
+            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) ? unnamedOther : "Who"))
                 .accessibilityLabel("Who")
             // Two times and a button don't fit side by side once text is large,
             // nor at any size on the narrowest phones.
@@ -839,7 +839,7 @@ extension Shifts {
     }
 
     /// Without the name in it, or it would change at every letter typed above it.
-    static var standInNotice: String { "No other phone has logged under this name yet, so this phone will ring for this shift. If it's \(Prefs.manyPhones.isEmpty ? "your partner's" : "someone else's"), ask them to enter this same name in Settings on their phone, under Sharing, and then log something." }
+    static var standInNotice: String { "No other phone has logged under this name yet, so this phone will ring for this shift. If it's someone else's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something." }
 }
 
 
