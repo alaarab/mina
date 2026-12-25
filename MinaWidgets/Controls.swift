@@ -68,7 +68,7 @@ struct NursingControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby)) { isOn in
+            ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby, side: state.suggestedSide)) { isOn in
                 Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart")
                     .privacySensitive(state.problem == nil)
                     .controlWidgetActionHint(isOn ? "Stop nursing" : "Start nursing")

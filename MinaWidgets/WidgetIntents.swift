@@ -128,22 +128,18 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
     var value: Bool
     @Parameter(title: "Baby")
     var baby: String?
+    /// "Start on the left", as the button said, which can be behind the log.
+    @Parameter(title: "Side")
+    var side: String?
 
     init() {}
-    init(baby: String?) { self.baby = baby }
+    init(baby: String?, side: NursingSide?) {
+        self.baby = baby
+        self.side = side?.rawValue
+    }
 
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            WidgetTap.save {
-                let baby = try Logbook.shared.babyForTap(on: self.baby, in: context)
-                if value {
-                    try Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
-                } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {
-                    try Logbook.shared.endNursing(running, in: context)
-                }
-            }
-        }
+        setNursingFromWidget(value, side: side.flatMap { NursingSide(rawValue: $0) }, baby: baby)
         await FeedAlerts.settle()
         await CareTimerActivities.settle()
         return .result()
