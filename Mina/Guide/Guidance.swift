@@ -1,14 +1,13 @@
 import Foundation
 
-/// The age-by-age content behind the Guide tab, and the typical ranges the
-/// Today screen quotes as "expect 7–10 a day". Plain data, in the spirit of AAP
+/// The age-by-age content behind the Guide tab, and the typical ranges that
+/// Today's goals start from. Plain data, in the spirit of AAP
 /// guidance, with the stages laid end to end so every day through toddlerhood
 /// falls in exactly one.
 
 // MARK: Values
 
-/// Typical ranges for a stage, used both in the guide and as "expect" hints
-/// on the Today screen.
+/// Typical ranges for a stage, in the guide and behind the goals on Today.
 struct Expectation {
     var feedsPerDay: ClosedRange<Int>? = nil
     var mlPerFeed: ClosedRange<Double>? = nil

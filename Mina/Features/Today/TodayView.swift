@@ -569,20 +569,20 @@ private struct TodayContent: View {
         return StatTiles(columns: summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 ? 4 : 3) {
             if summary.foods > 0 || (stage?.startMonth ?? 0) >= 6 {
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks", expect: nil)
+                    StatTile(title: "Food", value: "\(summary.foods)", color: MinaTheme.diaperDirtyText, detail: "meals & snacks")
                 }
             }
             NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
                 StatTile(title: "Feeds", value: "\(summary.feeds)", color: MinaTheme.bottleText,
-                         detail: feedDetail(summary), expect: nil)
+                         detail: feedDetail(summary))
             }
             NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
                 StatTile(title: "Diapers", value: "\(summary.diapers)", color: MinaTheme.diaperText,
-                         detail: "\(summary.wet) wet · \(summary.dirty) dirty", expect: nil)
+                         detail: "\(summary.wet) wet · \(summary.dirty) dirty")
             }
             NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
                 StatTile(title: "Sleep", value: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "0m", color: MinaTheme.sleepText,
-                         detail: Format.count(summary.sleeps, "stretch", "stretches"), expect: nil)
+                         detail: Format.count(summary.sleeps, "stretch", "stretches"))
             }
         }
     }
@@ -901,7 +901,6 @@ struct StatTile: View {
     let value: String
     let color: Color
     let detail: String
-    let expect: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -918,18 +917,11 @@ struct StatTile: View {
                 .foregroundStyle(MinaTheme.textSecondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            if let expect {
-                Text(expect)
-                    .font(.mina(.caption2))
-                    .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .minaCard(padding: 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Spoken.tile(title: title, value: value, detail: detail, expect: expect))
+        .accessibilityLabel(Spoken.tile(title: title, value: value, detail: detail))
     }
 }
 

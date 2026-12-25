@@ -140,17 +140,17 @@ struct TrendsView: View {
             StatTiles(columns: showsFood ? 4 : 3) {
                 if showsFood {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                        StatTile(title: "Food", value: value(average.foods), color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged", expect: nil)
+                        StatTile(title: "Food", value: value(average.foods), color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged")
                     }
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Feeds", value: logged(average.feeds), color: MinaTheme.bottleText, detail: detail(average.feeds == 0 ? "none logged" : average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
+                    StatTile(title: "Feeds", value: logged(average.feeds), color: MinaTheme.bottleText, detail: detail(average.feeds == 0 ? "none logged" : average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"))
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                    StatTile(title: "Diapers", value: logged(average.diapers), color: MinaTheme.diaperText, detail: detail(average.diapers == 0 ? "none logged" : String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
+                    StatTile(title: "Diapers", value: logged(average.diapers), color: MinaTheme.diaperText, detail: detail(average.diapers == 0 ? "none logged" : String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)))
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
-                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
+                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged")
                 }
             }
             Text(average.days == 0 ? "Averages start after the first full day of logging."
