@@ -366,6 +366,7 @@ private struct TodayContent: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let who {
                             Text(isOn ? "You're on" : "\(who) is on").font(.mina(.headline))
+                                .onAppear { Prefs.defaults.set(true, forKey: ShiftAlarmGap.hadShiftsKey) }
                             Text(Shifts.howLong(for: baby, now: now)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
                             NobodyIsOn(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))

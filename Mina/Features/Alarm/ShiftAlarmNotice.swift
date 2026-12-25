@@ -59,9 +59,24 @@ enum ShiftAlarmGap: Equatable {
     /// they can be on for her sister only. `until` is when the next shift starts: a
     /// feed due after that is not for both.
     static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool = true, isQuiet: Bool = false, hasManyPhones: Bool = false, until: Date? = nil) -> String {
-        let what = isForHer && isSupported && isOn && !isBlocked ? "Alarms and alerts" : isForHer && remindersOn && !isRefused ? "Reminders and alerts" : "Alerts"
-        let whose = isQuiet ? "only to the other phone\(hasManyPhones ? "s" : "")" : hasManyPhones ? "to every phone" : "to both phones"
-        return "\(what) go \(whose)" + (until.map { " until \(Format.time($0))" } ?? "")
+        let what = rings(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer)
+        return "\(what.map { "\($0) and alerts" } ?? "Alerts") go \(whose(isQuiet: isQuiet, hasManyPhones: hasManyPhones))" + (until.map { " until \(Format.time($0))" } ?? "")
+    }
+
+    /// The same in one line, instead of "Nobody's on", for parents who have never had a
+    /// shift. Beside "I'm on", which is how they find out that there are any.
+    static func beforeAnyShift(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool = true, isQuiet: Bool = false, hasManyPhones: Bool = false) -> String {
+        let what = rings(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer)
+        return "\(what ?? "Alerts") go \(whose(isQuiet: isQuiet, hasManyPhones: hasManyPhones))"
+    }
+
+    /// Nil when nothing on this phone says that a feed is due.
+    private static func rings(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool) -> String? {
+        isForHer && isSupported && isOn && !isBlocked ? "Alarms" : isForHer && remindersOn && !isRefused ? "Reminders" : nil
+    }
+
+    private static func whose(isQuiet: Bool, hasManyPhones: Bool) -> String {
+        isQuiet ? "only to the other phone\(hasManyPhones ? "s" : "")" : hasManyPhones ? "to every phone" : "to both phones"
     }
 
     // MARK: On Today
@@ -101,6 +116,8 @@ enum ShiftAlarmGap: Equatable {
     }
 
     static let dismissedKey = "shiftAlarmNotice.dismissed"
+    /// Today has shown somebody who was on, here or on the other phone.
+    static let hadShiftsKey = "shifts.had"
 }
 
 struct NobodyIsOn: View {
@@ -112,11 +129,17 @@ struct NobodyIsOn: View {
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     @AppStorage(Reminders.refusedKey, store: Prefs.defaults) private var isRefused = false
+    @AppStorage(ShiftAlarmGap.hadShiftsKey, store: Prefs.defaults) private var hadShifts = false
 
     var body: some View {
-        Text("Nobody's on").font(.mina(.headline))
-        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer, isQuiet: isQuiet, hasManyPhones: hasManyPhones, until: until))
-            .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+        if hadShifts || until != nil {
+            Text("Nobody's on").font(.mina(.headline))
+            Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer, isQuiet: isQuiet, hasManyPhones: hasManyPhones, until: until))
+                .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+        } else {
+            Text(ShiftAlarmGap.beforeAnyShift(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer, isQuiet: isQuiet, hasManyPhones: hasManyPhones))
+                .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
+        }
     }
 }
 
