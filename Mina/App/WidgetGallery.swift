@@ -138,9 +138,9 @@ private struct WidgetGallery: View {
                 Card(name: "ended from here") { timer("Mina", .sleep, logged: "Woke up · slept 1h 14m", detail: "10:15 PM to 11:29 PM").lockScreen }
                 Card(name: "alarm, snoozed") { FeedAlarmFace(title: "Time to feed \(longName)", until: now.addingTimeInterval(590)).lockScreen }
                 Card(name: "alarm, rings") { FeedAlarmFace(title: "Time to feed Mina", until: nil).lockScreen }
-                compact("nursing", timer("Mina", .nursing).symbolAlone, timer("Mina", .nursing).compactTrailing)
-                compact("asleep, for hours", timer("Mina", .sleep, minutes: 434).symbolAlone, timer("Mina", .sleep, minutes: 434).compactTrailing)
-                compact("nobody ended it", timer("Mina", .sleep, isStale: true).symbolAlone, timer("Mina", .sleep, isStale: true).compactTrailing)
+                compact("nursing", timer("Mina", .nursing).compactLeading, timer("Mina", .nursing).compactTrailing)
+                compact("asleep, for hours", timer("Mina", .sleep, minutes: 434).compactLeading, timer("Mina", .sleep, minutes: 434).compactTrailing)
+                compact("nobody ended it", timer("Mina", .sleep, isStale: true).compactLeading, timer("Mina", .sleep, isStale: true).compactTrailing)
                 compact("alarm, snoozed", FeedAlarmFace(title: "", until: now.addingTimeInterval(590)).symbolAlone, FeedAlarmFace(title: "", until: now.addingTimeInterval(590)).compactTrailing)
             }
         case .island:

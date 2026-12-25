@@ -16,7 +16,7 @@ struct CareTimerActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) { face.trailing }
                 DynamicIslandExpandedRegion(.bottom) { face.bottom }
             } compactLeading: {
-                face.symbolAlone
+                face.compactLeading
             } compactTrailing: {
                 face.compactTrailing
             } minimal: {
@@ -110,7 +110,20 @@ extension View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    /// Beside the camera, and all there is while another app has the island.
+    /// Beside the camera, with the side she is on: there is room for the letter without
+    /// making the island wider.
+    var compactLeading: some View {
+        let side = [NursingSide.left, .right].first { isNursing && hasButtons && $0.title == state.detail }
+        return HStack(spacing: 3) {
+            Image(systemName: symbol).foregroundStyle(color)
+            if let side { Text(side.title.prefix(1)).font(.system(size: 12, weight: .semibold)) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title + (side.map { ", \($0.title.lowercased())" } ?? ""))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// All there is while another app has the island.
     var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
     var compactTrailing: some View {
