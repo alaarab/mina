@@ -83,14 +83,19 @@ struct LogNursingIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary { Summary("Log nursing on the \(\.$side) for \(\.$minutes) minutes") }
 
+    static func finishedSession(side: NursingSide, minutes: Int?, now: Date = .now) -> EntryDraft {
+        // Equal timestamps record a completed feed with no measured duration.
+        var draft = EntryDraft(kind: .nursing, startedAt: now.addingTimeInterval(-Double(minutes ?? 0) * 60))
+        draft.side = side
+        draft.endedAt = now
+        return draft
+    }
+
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let side = side
         let minutes = minutes
         let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            let now = Date.now
-            var draft = EntryDraft(kind: .nursing, startedAt: minutes.map { now.addingTimeInterval(-Double($0) * 60) } ?? now)
-            draft.side = side
-            draft.endedAt = minutes == nil ? nil : now
+            let draft = Self.finishedSession(side: side, minutes: minutes)
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
         var text = "Logged nursing on the \(side.title.lowercased())"

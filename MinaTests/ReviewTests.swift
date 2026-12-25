@@ -4,6 +4,19 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testSpokenNursingWithoutMinutesDoesNotStartATimer() throws {
+        let previous = Prefs.lastNursingSide
+        defer { Prefs.lastNursingSide = previous }
+        for _ in 0..<2 {
+            let draft = LogNursingIntent.finishedSession(side: .left, minutes: nil)
+            let entry = try book.add(draft, to: baby, in: context)
+            XCTAssertEqual(entry.endedAt, entry.startedAt)
+        }
+        XCTAssertNil(book.ongoingNursing(for: baby, in: context))
+        let timed = LogNursingIntent.finishedSession(side: .right, minutes: 12)
+        XCTAssertEqual(timed.endedAt?.timeIntervalSince(timed.startedAt), 720)
+    }
+
     func testVersionOneBackupWithoutPhotoCountersRestores() throws {
         let url = try XCTUnwrap(Bundle(for: ReviewTests.self).url(forResource: "backup-v1", withExtension: "json"))
         let data = try Data(contentsOf: url)
