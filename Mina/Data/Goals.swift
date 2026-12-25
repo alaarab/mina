@@ -45,7 +45,7 @@ enum Goals {
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
             if let feeds = stage.expectation.feedsPerDay { t[.feeds] = Double(feeds.lowerBound) }
-            if let wet = stage.expectation.wetDiapersPerDay { t[.wet] = Double(wet) }
+            if let wet = stage.wetTarget(ageDays: ageDays) { t[.wet] = Double(wet) }
             if let sleep = stage.expectation.sleepHours { t[.sleep] = sleep.lowerBound }
             if let feeds = stage.expectation.feedsPerDay, let volume = stage.expectation.mlPerFeed {
                 t[.volume] = Double(feeds.lowerBound) * volume.lowerBound

@@ -31,7 +31,7 @@ struct GuideStage: Identifiable {
     let title: String
     let ageDays: ClosedRange<Int>
     let headline: String
-    let expectation: Expectation
+    var expectation: Expectation
     let feeding: [String]
     let diapers: [String]
     let sleep: [String]
@@ -40,6 +40,16 @@ struct GuideStage: Identifiable {
     let checkups: [String]
     let watchFor: [String]
     var startMonth: Int? = nil
+
+    /// The birth date is day one in the guide and age zero in the log.
+    func wetTarget(ageDays days: Int?) -> Int? {
+        guard let days, ageDays.contains(days) else { return expectation.wetDiapersPerDay }
+        switch days {
+        case 0...3: return days + 1
+        case 4...6: return 6
+        default: return expectation.wetDiapersPerDay
+        }
+    }
 }
 
 // MARK: The content
@@ -48,7 +58,9 @@ struct GuideStage: Identifiable {
 /// the pediatrician who has actually met the baby always wins.
 enum Guidance {
     static func stage(forAgeDays days: Int) -> GuideStage {
-        stages.first { $0.ageDays.contains(max(0, days)) } ?? stages[stages.count - 1]
+        var stage = stages.first { $0.ageDays.contains(max(0, days)) } ?? stages[stages.count - 1]
+        stage.expectation.wetDiapersPerDay = stage.wetTarget(ageDays: days)
+        return stage
     }
 
     /// Use calendar anniversaries for all six-month-and-older transitions.

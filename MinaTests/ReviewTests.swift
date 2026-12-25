@@ -4,6 +4,23 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testFirstWeekGoalsMatchTheIndividualDaysInTheGuide() {
+        let previous = Goals.custom()
+        defer { Goals.setCustom(previous) }
+        Goals.setCustom([:])
+        for (age, target) in [1, 2, 3, 4, 6, 6, 6].enumerated() {
+            let stage = Guidance.stage(forAgeDays: age)
+            XCTAssertEqual(stage.expectation.wetDiapersPerDay, target)
+            XCTAssertEqual(Goals.targets(for: stage, ageDays: age)[.wet], Double(target))
+        }
+        var day = DaySummary()
+        day.wet = 4
+        let night = Calendar.current.date(bySettingHour: 22, minute: 0, second: 0, of: .now)!
+        let goals = Goals.evaluate(summary: day, lastFeed: night, stage: Guidance.stage(forAgeDays: 6), ageDays: 6, now: night)
+        XCTAssertEqual(goals.first { $0.kind == .wet }?.status, .short)
+        XCTAssertNotNil(Goals.concern(goals, ageDays: 6))
+    }
+
     func testFeedAlarmsAndDismissalsAreIndependentAndIgnoreStaleStops() {
         let first = FeedAlarm.State(babyID: UUID()), second = FeedAlarm.State(babyID: UUID())
         defer {

@@ -27,7 +27,8 @@ struct GuideView: View {
         baby.guideStage() ?? Guidance.stages[0]
     }
     private var stage: GuideStage {
-        Guidance.stages.first { $0.id == selectedStageID } ?? currentStage
+        guard let selectedStageID, selectedStageID != currentStage.id else { return currentStage }
+        return Guidance.stages.first { $0.id == selectedStageID } ?? currentStage
     }
 
     var body: some View {
