@@ -21,7 +21,7 @@ final class GermanPhoneUITests: XCTestCase {
             let more = app.buttons["quick-log-more"], item = app.buttons[kind]
             scroll(to: more, in: app)
             tap(more, in: app) { item.exists }
-            type(number, in: field, openedBy: item, saveWith: "Save")
+            type(number, in: field, openedBy: item, saveWith: "Save \(kind.lowercased())")
         }
 
         // Newest first, so from the top of the list down.
@@ -47,13 +47,9 @@ final class GermanPhoneUITests: XCTestCase {
         // Both come up once the field can be typed in. With a keyboard of the
         // Mac's connected there is only the Done button.
         tap(field, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
-        // Behind the last digit, which is where deleting has to start.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
-        let old = (field.value as? String ?? "").count
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old) + number)
-        XCTAssertEqual(field.value as? String, number)
+        replace(field, with: number)
         keep(app.screenshot(), "Germany, \(name.lowercased())")
-        // The bottle's button is at the bottom of its sheet, where the keyboard is.
+        // It is at the bottom of the sheet, where the keyboard is.
         if !save.isHittable { app.buttons["Done"].firstMatch.tap() }
         tap(save, in: app) { !save.exists }
     }
