@@ -42,4 +42,29 @@ final class GuideOlderMonthsTests: XCTestCase {
         XCTAssertFalse((stage.sleep + [stage.headline]).contains { $0.contains("regression") })
         XCTAssertTrue(try text(\.sleep, "month-4").contains("Mina's own estimate"))
     }
+
+    // MARK: Solids
+
+    /// Bringing food to her mouth was the last sign. The CDC's go on to opening it for food and swallowing.
+    func testSheIsReadyWhenSheOpensHerMouthAndSwallows() {
+        let ready = Guidance.solids[0]
+        for sign in ["about 6 months", "sits with support", "head steady", "to her mouth", "opens it for food", "swallows", "Not before 4 months"] { XCTAssertTrue(ready.contains(sign), sign) }
+    }
+
+    /// The Guide left the time for allergens to her clinician. The AAP: "waiting longer can increase the chance of developing an allergy".
+    func testEggAndPeanutAreNotPutOff() throws {
+        let early = try XCTUnwrap(Guidance.solids.first { $0.hasPrefix("Don't put off") })
+        for food in ["egg", "peanut"] { XCTAssertTrue(early.contains(food), food) }
+        XCTAssertTrue(early.contains("few first foods"), "not the very first")
+    }
+
+    /// Asking first is for some babies, and said next to it rather than to everyone.
+    func testWhoAsksHerPediatricianFirst() throws {
+        let i = try XCTUnwrap(Guidance.solids.firstIndex { $0.hasPrefix("Don't put off") })
+        XCTAssertTrue(Guidance.solids[i + 1].contains("Severe eczema") && Guidance.solids[i + 1].contains("egg") && Guidance.solids[i + 1].contains("pediatrician first"))
+    }
+
+    func testFirstFoodsHaveIron() {
+        XCTAssertTrue(Guidance.solids.contains { $0.contains("foods with iron") && $0.contains("meat") && $0.contains("cereal") })
+    }
 }

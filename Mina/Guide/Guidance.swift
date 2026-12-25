@@ -105,6 +105,7 @@ enum Guidance {
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
         ("AAP: starting solid foods", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx"),
+        ("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
         ("CDC: starting solid foods", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/when-what-and-how-to-introduce-solid-foods.html"),
         ("AAP: vitamin D and iron", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx"),
         ("AAP: iron and anemia", "https://www.healthychildren.org/English/health-issues/conditions/chronic/Pages/Anemia-and-Your-Child.aspx"),
@@ -208,9 +209,25 @@ enum Guidance {
     ]
 
     static let solids: [String] = [
-        "Around 6 months, start when she can sit with support, control her head and bring food to her mouth; keep breast milk or formula as the main nutrition.",
-        "Offer one food at a time at first. Mina can tag the nine common allergens so you can tell the clinician exactly what she tried and when.",
-        "Use soft textures and upright, supervised feeding. Ask her clinician about allergen timing, especially with severe eczema or an existing food allergy.",
+        // "Your child can begin eating solid foods at about 6 months. Introducing foods before 4 months is not recommended."; "Sits up alone or with support.";
+        // "Can control their head and neck."; "Opens their mouth when you offer food."; "Swallows food rather than pushes it back out onto their chin."; "Brings objects to their mouth."
+        "Start at about 6 months, when she sits with support, holds her head steady, brings things to her mouth, opens it for food and swallows instead of pushing it out. Not before 4 months.",
+        // "Introduce one "single-ingredient" new food from any food group every 3 to 5 days." On its page about allergens: "wait at least a day before starting another."
+        "One new food at a time, a few days apart, shows what she reacts to. Mina can tag the nine common allergens, so you can tell her clinician what she tried and when.",
+        // "Be sure to include foods that provide iron and zinc, such as baby food made with meat or iron-fortified cereals."
+        "From the start, give her foods with iron: meat, or baby cereal with added iron.",
+        // "you can start to introduce the more highly allergenic foods. These include common foods like egg, nut products, yogurt or other dairy, wheat, sesame, soy, fish and shellfish.";
+        // "Studies suggest that waiting longer can increase the chance of developing an allergy."; "Start with small tastes."; "Then, keep in their diet routinely";
+        // "mixing and thinning out a small amount of peanut butter in cereal, pureed fruit or yogurt" (AAP: when to introduce allergens)
+        "Don't put off egg, peanut, yogurt, wheat, soy, sesame and fish: waiting can raise the chance of an allergy. After a few first foods without trouble, give small tastes, like a little smooth peanut butter thinned into cereal, and then keep them in her meals.",
+        // "If your baby has or had severe, persistent eczema or an immediate allergic reaction to any food—especially a highly allergenic food such as egg—… You should talk with
+        // your child's pediatrician first to best determine how and when"
+        "Severe eczema, now or before, or a reaction to a food such as egg: ask her pediatrician first how and when to give those.",
+        // "Foods should be soft or pureed"; "Always watch your child while they are eating."
+        "Soft or pureed food, sitting upright, with you watching.",
+        // "offer your child a cup when they start eating solid foods, usually around 6 months"
+        // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Discontinuing-the-Bottle.aspx
+        "Offer her a cup at meals from the start.",
     ]
 
     // MARK: Not yet
@@ -435,7 +452,7 @@ enum Guidance {
                 // "4 months old: 6 ounces (180 mL) per feeding" (the AAP's symptom checker, Bottle-Feeding (Formula) Questions); "By 6 months: … 6 to 8 ounces (180–240 mL) at each of 4 or 5 feedings in 24 hours."; "usually
                 // drink no more than an average of about 32 ounces" (AAP: how much formula); "at about 6 months. Introducing foods before 4 months is not recommended." (CDC: starting solid foods)
                 "5–6 feeds a day, 5–7 oz (150–210 ml). Still milk only; solids usually wait until about 6 months.",
-                "Bigger bottles usually mean fewer of them. More than 32 oz of formula a day is worth mentioning to the doctor.",
+                "More than 32 oz of formula a day is worth mentioning to the doctor.",
                 vitaminD,
             ],
             diapers: ["6+ wet a day."],
