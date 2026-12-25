@@ -32,9 +32,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var notSaved = false
     /// "4 oz": what the bottle button logs. Empty until the phone has said.
     @Published var bottleTitle = ""
+    /// Another amount than that is being picked.
+    @Published var isPicking = false
     private var bottleML: Double?
     private var babyID: String?
-    private var phone = WatchPhone(status: [:])
+    private(set) var phone = WatchPhone(status: [:])
     private var clearing: Task<Void, Never>?
     /// The tap the phone hasn't answered yet, by its id.
     private var unanswered: String?
@@ -64,7 +66,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Every tap carries its own id, the time it was made and the amount on the
     /// button, so the phone logs it once, at the right time, however late it
     /// arrives.
-    func send(_ action: String) {
+    func send(_ action: String, milliliters: Double? = nil) {
         guard !working else { return }
         let at = Date.now
         message = ""
@@ -76,15 +78,15 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             working = false
             guard session.activationState == .activated else { return show("Not saved. Open Mina again.", .failure) }
             if babyID == nil { apply(session.receivedApplicationContext) }
-            deliver(action, at: at, through: session)
+            deliver(action, milliliters: milliliters, at: at, through: session)
         }
     }
 
-    private func deliver(_ action: String, at: Date, through session: WCSession) {
+    private func deliver(_ action: String, milliliters: Double?, at: Date, through session: WCSession) {
         guard let babyID, UUID(uuidString: babyID) != nil else { return show("Choose your baby in Mina on iPhone", .failure) }
         let id = UUID().uuidString
         var tap: [String: Any] = ["action": phone.action(action), "babyID": babyID, "id": id, "at": at.timeIntervalSince1970]
-        if action == "bottle", let bottleML { tap["ml"] = bottleML }
+        if action == "bottle", let ml = milliliters ?? bottleML { tap["ml"] = ml }
         // Behind taps that are still queued, this one has to queue as well: sent
         // at once, "awake" would reach the phone before its "asleep".
         guard session.isReachable, session.outstandingUserInfoTransfers.isEmpty else { return queue(tap) }
@@ -215,7 +217,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         switch tap["action"] as? String {
         case "bottle" where at > lastFeed ?? .distantPast:
             lastFeed = at
-            lastFeedTitle = bottleTitle.isEmpty ? "Bottle" : "Bottle · \(bottleTitle)"
+            let amount = (tap["ml"] as? Double).flatMap(phone.title(ml:)) ?? bottleTitle
+            lastFeedTitle = amount.isEmpty ? "Bottle" : "Bottle · \(amount)"
         case "asleep":
             if let since = sleepingSince, !Self.isForgotten(since, at: at) { return }
             sleepingSince = at
@@ -243,6 +246,14 @@ private struct WatchHome: View {
             // can't be marked as private, so on a lowered wrist there is none.
             .navigationTitle(redactionReasons.contains(.privacy) ? "" : model.babyName)
             .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheet(isPresented: $model.isPicking) {
+            if let usual = model.phone.usual {
+                BottleAmount(amounts: model.phone.amounts, picked: usual) { amount in
+                    model.isPicking = false
+                    model.send("bottle", milliliters: amount.milliliters)
+                }
+            }
         }
         .task(id: scenePhase) {
             while scenePhase == .active, !Task.isCancelled {
@@ -326,8 +337,29 @@ private struct WatchHome: View {
                 Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
                 if !isAsleep { Button { model.send("asleep") } label: { Image(systemName: "moon.zzz.fill") }.tint(.indigo).accessibilityLabel("Start sleep") }
             }
+            if !model.phone.amounts.isEmpty { Button { model.isPicking = true } label: { Text("Other amount").oneLine() } }
         }
         .disabled(model.working)
+    }
+}
+
+/// Another amount than the usual, with the crown. Not on the bottle button itself: a sleeve
+/// that brushes the crown would change what one tap logs.
+private struct BottleAmount: View {
+    /// As they were when this opened. The list goes by the last bottle, and that may change.
+    @State var amounts: [WatchPhone.Amount]
+    @State var picked: WatchPhone.Amount
+    let log: (WatchPhone.Amount) -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Picker("Amount", selection: $picked) {
+                ForEach(amounts, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.wheel)
+            .labelsHidden()
+            Button { log(picked) } label: { Label("Log \(picked.title)", systemImage: "waterbottle.fill").oneLine() }
+        }
     }
 }
 
@@ -374,12 +406,12 @@ private extension WatchModel {
     /// Out of the same words from the phone as ever, `Logbook.watchStatus`.
     func pose(_ state: String) {
         let now = Date.now.timeIntervalSince1970
-        var status: [String: Any] = ["babyID": UUID().uuidString, "babyName": "Mina", "lastFeedTitle": "Bottle · 4.25 oz", "lastFeed": now - 80 * 60, "bottleTitle": "4.25 oz", "asOf": now]
+        var status: [String: Any] = ["babyID": UUID().uuidString, "babyName": "Mina", "lastFeedTitle": "Bottle · 4.25 oz", "lastFeed": now - 80 * 60, "bottleTitle": "4.25 oz", "lastBottleML": 4.25 * 29.5735, "unit": "ounces", "asOf": now]
         switch state {
         case "asleep": status["sleepingSince"] = now - 45 * 60
         case "nursing": (status["lastFeedTitle"], status["lastFeed"]) = ("Nursing · right", now - 14 * 60)
         case "nothing": (status["lastFeedTitle"], status["lastFeed"]) = ("No feeds yet", nil)
-        case "two": status.merge(["babyName": "Alexandra-Rose", "lastFeedTitle": "Nursed · right · 1h 14m", "bottleTitle": "180 ml", "sleepingSince": now - 3 * 3600]) { $1 }
+        case "two": status.merge(["babyName": "Alexandra-Rose", "lastFeedTitle": "Nursed · right · 1h 14m", "bottleTitle": "180 ml", "lastBottleML": 180.0, "unit": "milliliters", "sleepingSince": now - 3 * 3600]) { $1 }
         case "old": status.merge(["lastFeed": now - 27 * 3600, "asOf": now - 26 * 3600]) { $1 }
         case "viewonly": status.merge(["viewOnly": true, "notSaved": true]) { $1 }
         case "setup": status = [:]
@@ -387,6 +419,7 @@ private extension WatchModel {
         }
         apply(status)
         switch state {
+        case "amount": isPicking = true
         case "sending": working = true
         case "queued": (waiting, message) = (true, queuedMessage)
         case "failed": message = "A tap wasn't saved. Look on your iPhone."

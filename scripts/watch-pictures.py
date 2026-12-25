@@ -16,7 +16,7 @@ import sys
 import time
 
 BUNDLE = "com.alaarab.mina.watchkitapp"
-PICTURES = ["fed", "asleep", "two -largest", "viewonly", "asleep -dimmed", "fed -largest", "old", "failed", "sending", "two", "queued", "nursing", "nothing", "setup"]
+PICTURES = ["fed", "asleep", "two -largest", "amount", "viewonly", "asleep -dimmed", "fed -largest", "old", "failed", "sending", "two", "queued", "nursing", "nothing", "setup"]
 
 
 def smallest_watch(devices):
