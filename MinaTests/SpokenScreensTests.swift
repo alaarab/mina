@@ -15,10 +15,10 @@ final class SpokenScreensTests: XCTestCase {
     }
 
     func testATileWithoutANumberSaysWhyAndNoDash() {
-        XCTAssertEqual(Spoken.tile(title: "Diapers", value: "–", detail: "none logged", expect: nil), "Diapers, none logged")
-        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "8.4", detail: "22 oz by bottle", expect: nil), "Feeds, 8.4, 22 ounces by bottle")
-        XCTAssertEqual(Spoken.tile(title: "Sleep", value: "14h 5m", detail: "longest 3h 20m", expect: "expect 14–17h a day"),
-                       "Sleep, 14 hours 5 minutes, longest 3 hours 20 minutes, expect 14 to 17 hours a day")
+        XCTAssertEqual(Spoken.tile(title: "Diapers", value: "–", detail: "none logged"), "Diapers, none logged")
+        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "8.4", detail: "22 oz by bottle"), "Feeds, 8.4, 22 ounces by bottle")
+        XCTAssertEqual(Spoken.tile(title: "Sleep", value: "14h 5m", detail: "longest 3h 20m"),
+                       "Sleep, 14 hours 5 minutes, longest 3 hours 20 minutes")
     }
 
     func testAGoalSaysItsNumberInWords() {

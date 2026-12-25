@@ -48,11 +48,19 @@ enum TextShade {
     static let warning = Shade(light: 0x865800, dark: 0xE3A23C)
     static let danger = Shade(light: 0xB5302C, dark: 0xE5716D)
 
-    /// Her sleep in Trends: a full day, today so far, and the line for the longest stretch,
-    /// which runs over the bars. Each is 3:1 or better on what is behind it.
+    /// The bars in Trends: a full day, and today so far. The line for her longest sleep
+    /// runs over them. Each is 3:1 or better on what is behind it.
     static let sleepBar = Shade(light: 0x5B70D4, dark: 0x7C8FE0)
     static let sleepBarToday = Shade(light: 0x7C8FE0, dark: 0x5C6BB0)
     static let sleepLine = Shade(light: 0x1D2866, dark: 0xFFFFFF)
+    static let bottleBar = Shade(light: 0xB4640F, dark: 0xF0A04B)
+    static let bottleBarToday = Shade(light: 0xD97812, dark: 0xA85D0E)
+    static let nursingBar = Shade(light: 0xD83C6A, dark: 0xE57C9B)
+    static let nursingBarToday = Shade(light: 0xE16A8D, dark: 0xD1295B)
+    static let diaperBar = Shade(light: 0x478643, dark: 0x6FB56A)
+    static let diaperBarToday = Shade(light: 0x56A250, dark: 0x437E3E)
+    static let dirtyBar = Shade(light: 0x997046, dark: 0xB78D62)
+    static let dirtyBarToday = Shade(light: 0xB4895C, dark: 0x8F6942)
 
     static let canvas = Shade(light: 0xFFF7F1, dark: 0x171413)
     static let card = Shade(light: 0xFFFFFF, dark: 0x231F1D)

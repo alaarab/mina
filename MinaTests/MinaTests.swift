@@ -990,7 +990,7 @@ final class SpokenTests: XCTestCase {
 
         let goal = Goal(kind: .feeds, title: "Feeds", value: 5, target: 8, unit: "feeds", status: .onTrack, detail: "5 of 8 · on track")
         XCTAssertEqual(Spoken.goal(goal), "Feeds, 5 of 8, on track")
-        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "5", detail: "12 oz · 2 nursed", expect: "expect 8–12 a day"), "Feeds, 5, 12 ounces, 2 nursed, expect 8 to 12 a day")
+        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "5", detail: "12 oz · 2 nursed"), "Feeds, 5, 12 ounces, 2 nursed")
 
         let summary = DaySummary(entries: [bottle, nap], day: start, now: start.addingTimeInterval(6 * 3600))
         let day = Spoken.day(start, summary: summary, isToday: false)
