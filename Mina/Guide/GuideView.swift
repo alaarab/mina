@@ -212,12 +212,13 @@ struct GuideSectionContent: View {
     let symbol: String
     let color: Color
     let items: [String]
+    var focus: AccessibilityFocusState<String?>.Binding? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(color).accessibilityHidden(true)
-                Text(title).font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.mina(.headline)).accessibilityAddTraits(.isHeader).heading(title, focus: focus)
             }
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .top, spacing: 10) {

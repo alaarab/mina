@@ -32,6 +32,9 @@ struct MinaSnapshot {
     var unit = Prefs.unit
     var hasBaby = false
     var goalLine = ""          // "5/8 feeds · 4/6 wet · 9h/15h"
+    var viewOnly = false       // see `ViewOnlyLog`
+    /// In place of the totals, on a widget iOS hasn't redrawn for hours: they can be yesterday's.
+    var notSince: String?
 
     /// The log read once, then summed up for each date, so an entry drawn after
     /// midnight counts the new day and a running nap keeps adding up.
@@ -63,6 +66,8 @@ struct MinaSnapshot {
                 snapshot.name = name
                 snapshot.tapBaby = tapBaby
                 snapshot.lastBottleML = bottle
+                snapshot.viewOnly = ViewOnlyLog.isShown(baby)
+                snapshot.notSince = WidgetTimeline.notSince(first, at: date)
                 snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
                 snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
@@ -113,9 +118,9 @@ struct MinaProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MinaEntry>) -> Void) {
         let now = Date.now
-        let entries = MinaSnapshot.load(at: WidgetTimeline.dates(from: now, also: WidgetTap.problem(at: now)?.until))
+        let entries = MinaSnapshot.load(at: WidgetTimeline.dates(from: now, also: WidgetTap.problem(at: now)?.until) + [WidgetTimeline.late(from: now)])
         let hasLog = entries.contains { $0.snapshot.hasBaby }
-        completion(Timeline(entries: entries, policy: hasLog ? .atEnd : .after(now.addingTimeInterval(WidgetTimeline.retryAfter))))
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(hasLog ? WidgetTimeline.length : WidgetTimeline.retryAfter))))
     }
 }
 
@@ -142,7 +147,8 @@ private extension MinaSnapshot {
     }
 
     var totals: String {
-        goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
+        if let notSince { return notSince }
+        return goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
@@ -175,14 +181,20 @@ struct StatusWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
+                    // The other widgets have her name. With twins this was a time, and nothing to say whose.
+                    if let name = snap.name {
+                        Text(name.prefix(5)).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(name)
+                    }
                     // On the icon, not the whole widget: a label isn't hidden with
                     // the time while the phone is locked.
                     Image(systemName: snap.symbol).font(.system(size: 13, weight: .semibold))
                         .accessibilityLabel(snap.sleepingSince == nil ? "Fed" : "Asleep")
+                        .accessibilityHidden(snap.sleepingSince == nil && snap.lastFeedAt == nil)
                     if let since = snap.sleepingSince ?? snap.lastFeedAt {
                         Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
                     } else {
-                        Text("—").font(.system(size: 11, weight: .semibold, design: .rounded))
+                        // VoiceOver read "Fed" and nothing else, for a log that can't be opened yet.
+                        Text("—").font(.system(size: 11, weight: .semibold, design: .rounded)).accessibilityLabel(snap.notice ?? "No feeds yet")
                     }
                 }
             }
@@ -220,7 +232,9 @@ struct StatusWidgetView: View {
                 }
                 if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 Spacer(minLength: 0)
-                if snap.hasBaby {
+                if let notSince = snap.notSince {
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
+                } else if snap.hasBaby {
                     Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                     Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
@@ -244,7 +258,10 @@ struct QuickLogWidgetView: View {
                     if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
                 Spacer()
-                if snap.hasBaby {
+                if let notSince = snap.notSince {
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
+                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
+                } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
                         Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()
@@ -252,7 +269,9 @@ struct QuickLogWidgetView: View {
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
                 }
             }
-            if snap.hasBaby {
+            if snap.viewOnly {
+                Text("You can only view this log.").font(.mina(.caption)).foregroundStyle(MinaTheme.textSecondary)
+            } else if snap.hasBaby {
                 HStack(spacing: 8) {
                     WidgetButton(intent: WidgetLogBottleIntent(baby: snap.tapBaby, milliliters: snap.lastBottleML), title: snap.unit.format(ml: snap.lastBottleML), spoken: "Log a bottle", symbol: "waterbottle.fill", color: MinaTheme.bottle)
                     WidgetButton(intent: WidgetLogPeeIntent(baby: snap.tapBaby), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)

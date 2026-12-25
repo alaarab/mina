@@ -191,11 +191,17 @@ so does a sign of illness in a newborn, such as sleeping more than normal. The m
 in `Mina/Features/Ask/AskEmergencies.swift`; the wording is in `Emergencies`. Where
 the Guide has nothing, as for a rash, Ask says who to call.
 
+Those matches will always miss some ways of saying it, so two things don't depend on
+them. A line above the chat leads to the Guide's Emergencies, whatever was typed. And
+every question gets the sentence on who to call unless it is plainly about the log, the
+app or an ordinary day (`AskOrdinary.swift`). Spelling, missing apostrophes and what is
+about somebody else ("I burned dinner") are handled first, in `AskWords.swift`.
+
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and
 the notes are shown under the answer as written, with how sure they are. "She isn't
 rolling yet", "she stopped babbling" and "is she behind?" don't go to the model:
-Ask shows the milestones and the Guide's own line about telling her clinician. That
+Ask shows who to call, the milestones and the Guide's own line about telling her clinician. That
 is in `Mina/Features/Ask/AskDevelopment.swift`; the wording is in `Development`.
 
 On iOS 17 and on phones without Apple Intelligence, the Guide's lines, ideas and
@@ -245,8 +251,8 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
 - **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
-  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap. The
-  signs of illness in a newborn come first until she is a month old. Every
+  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap, then
+  a list of what can have happened, each a tap from its lines. The signs of illness in a newborn come first until she is a month old. Every
   line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
   before changing one. The words are for the US. `HelpRegion.swift` is the one place that
   turns them into "emergency services" and "your local poison center" on a phone set to

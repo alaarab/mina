@@ -14,6 +14,15 @@ enum WidgetSettings {
         var goals = Prefs.defaults.data(forKey: Goals.customKey)
     }
 
+    /// Whether the buttons can save anything: see `ViewOnlyLog`. Her partner can
+    /// change that any time, which arrives with the share and saves no entry.
+    private static func lookForViewOnly() {
+        let persistence = PersistenceController.shared
+        guard persistence.loadError == nil else { return }
+        let baby = Logbook.shared.currentBaby(in: persistence.container.viewContext)
+        if ViewOnlyLog.remember(baby.flatMap { persistence.isViewOnly($0) ? $0 : nil }) { Logbook.widgetsChanged() }
+    }
+
     private static let changes = Throttle(interval: 1)
     private static var shown = Shown()
     private static var observers: [NSObjectProtocol] = []
@@ -21,6 +30,10 @@ enum WidgetSettings {
     static func start() {
         guard observers.isEmpty else { return }
         shown = Shown()
+        lookForViewOnly()
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            lookForViewOnly()
+        })
         // After a flight "today" starts at another hour, and so do the totals.
         observers.append(NotificationCenter.default.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: nil) { _ in
             Logbook.widgetsChanged()
@@ -31,6 +44,7 @@ enum WidgetSettings {
                 let current = Shown()
                 guard current != shown else { return }
                 shown = current
+                lookForViewOnly()
                 Logbook.widgetsChanged()
             }
         })

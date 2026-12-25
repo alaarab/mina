@@ -81,16 +81,16 @@ final class HistoryWordsTests: XCTestCase {
         try log(.medicine) { $0.label = "Tylenol" }
         try context.save()
         XCTAssertTrue(try found("tylenol", .feeds).isEmpty)
-        XCTAssertEqual(HistoryFilter.feeds.emptyText(query: " tylenol ", name: nil), "Nothing under Feeds matches “tylenol”. Tap All to search everything.")
-        XCTAssertEqual(HistoryFilter.all.emptyText(query: "tylenol", name: nil), "Nothing matches “tylenol”. Try a word from a note, a medicine name, or who logged it.")
+        XCTAssertEqual(HistoryFilter.feeds.emptyText(query: " tylenol ", name: nil), "Nothing under Feeds matches “tylenol”. That doesn't mean she had none. Tap All to search everything.")
+        XCTAssertEqual(HistoryFilter.all.emptyText(query: "nap", name: nil), "Nothing matches “nap”. It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it.")
         XCTAssertTrue(HistoryFilter.feeds.emptyText(query: " ", name: nil).hasPrefix("No feeds yet."))
     }
 
     /// With two babies the dose may be in the other one's log, and only Today
     /// said which one this is.
     func testWithTwoBabiesItSaysWhoseLog() throws {
-        XCTAssertEqual(HistoryFilter.all.emptyText(query: "tylenol", name: "Mia"), "Nothing in Mia's log matches “tylenol”. Try a word from a note, a medicine name, or who logged it.")
-        XCTAssertEqual(HistoryFilter.health.emptyText(query: "tylenol", name: "Mia"), "Nothing under Health in Mia's log matches “tylenol”. Tap All to search everything.")
+        XCTAssertEqual(HistoryFilter.all.emptyText(query: "nap", name: "Mia"), "Nothing in Mia's log matches “nap”. It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it.")
+        XCTAssertEqual(HistoryFilter.health.emptyText(query: "tylenol", name: "Mia"), "Nothing under Health in Mia's log matches “tylenol”. That doesn't mean she had none. Tap All to search everything.")
         let mia = try logbook.createBaby(name: "Mia", birthDate: start, in: context)
         XCTAssertEqual(mia.title("Calendar", of: 2), "Mia's calendar")
         XCTAssertEqual(mia.title("History", of: 1), "History")

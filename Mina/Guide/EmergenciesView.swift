@@ -1,43 +1,87 @@
 import SwiftUI
 
-/// Whom to call and when, opened from the top of the Guide at every age. The
-/// numbers come first, and the "When to get help" lines for the age she is last.
+/// Whom to call and when, opened from the top of the Guide at every age and from
+/// Ask. The numbers come first, then what can have happened, each a tap from its
+/// lines: they are many screens long, and she has seconds.
 struct EmergenciesView: View {
-    let stage: GuideStage
+    /// None before there is a birthday.
+    let stage: GuideStage?
     let ageDays: Int?
 
+    /// Where VoiceOver goes when a title in the list is tapped: scrolling alone would leave it on the list.
+    @AccessibilityFocusState private var heading: String?
+    private static let atHerAge = "When to get help at her age"
+
     var body: some View {
-        let region = HelpRegion.current, numbers = region.numbers(poison: true)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                EmergencyCalls(numbers: numbers, text: region.text(Emergencies.ifInDanger))
+        let region = HelpRegion.current, numbers = region.numbers(poison: true), topics = Emergencies.topics(ageDays: ageDays, in: region)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    EmergencyCalls(numbers: numbers, text: region.text(Emergencies.ifInDanger))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .minaCard()
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("What's happening?")
+                            .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(topics, id: \.title) { topic in jump(to: topic.id, title: topic.title, hint: topic.hint, proxy) }
+                        jump(to: Self.atHerAge, title: Self.atHerAge, hint: nil, proxy)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minaCard()
-                ForEach(Emergencies.topics(ageDays: ageDays, in: region)) { topic in
-                    VStack(alignment: .leading, spacing: 8) {
-                        EmergencyLines(topic: topic)
-                        // Its number to tap is for these alone. Where there is none, the lines say whom to call.
-                        if topic.callsPoisonControl, numbers.poison == nil { EmergencyCalls(numbers: numbers) }
+                    ForEach(topics) { topic in
+                        VStack(alignment: .leading, spacing: 8) {
+                            EmergencyLines(topic: topic, focus: $heading)
+                            // Its number to tap is for these alone. Where there is none, the lines say whom to call.
+                            if topic.callsPoisonControl, numbers.poison == nil { EmergencyCalls(numbers: numbers) }
+                        }
+                        .minaCard()
+                        .id(topic.id)
+                    }
+                    GuideSectionContent(title: Self.atHerAge, symbol: "phone.fill", color: MinaTheme.danger, items: region.whenToGetHelp(stage), focus: $heading)
+                        .minaCard()
+                        .id(Self.atHerAge)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                        SourceLinks(sources: Emergencies.Source.allCases.map { (title: $0.title, url: $0.url) })
                     }
                     .minaCard()
+                    Text(Guidance.disclaimer)
+                        .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+                        .padding(.horizontal, 4)
                 }
-                GuideSectionContent(title: "When to get help at her age", symbol: "phone.fill", color: MinaTheme.danger, items: region.whenToGetHelp(stage)).minaCard()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
-                    SourceLinks(sources: Emergencies.Source.allCases.map { (title: $0.title, url: $0.url) })
-                }
-                .minaCard()
-                Text(Guidance.disclaimer)
-                    .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
-                    .padding(.horizontal, 4)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+                .readableWidth()
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
-            .readableWidth()
         }
         .minaCanvas()
         .navigationTitle("Emergencies")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func jump(to id: String, title: String, hint: String?, _ proxy: ScrollViewProxy) -> some View {
+        Button {
+            proxy.scrollTo(id, anchor: .top)
+            heading = id
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.mina(.body)).foregroundStyle(MinaTheme.text)
+                    if let hint { Text(hint).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(MinaTheme.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -45,6 +89,7 @@ struct EmergenciesView: View {
 /// itself, so VoiceOver can stop at one, and both titles are headings to skip between.
 struct EmergencyLines: View {
     let topic: Emergencies.Topic
+    var focus: AccessibilityFocusState<String?>.Binding? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -52,6 +97,7 @@ struct EmergencyLines: View {
                 .font(.mina(.headline)).foregroundStyle(MinaTheme.dangerText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .heading(topic.id, focus: focus)
             if let summary = topic.summary { text(summary) }
             ForEach(topic.groups, id: \.step) { group in
                 Text(group.title)
@@ -72,8 +118,16 @@ struct EmergencyLines: View {
     }
 }
 
+extension View {
+    /// Lets VoiceOver be sent to this heading, where something on the screen leads to it.
+    @ViewBuilder func heading(_ id: String, focus: AccessibilityFocusState<String?>.Binding?) -> some View {
+        if let focus { accessibilityFocused(focus, equals: id) } else { self }
+    }
+}
+
 /// Numbers to tap, like the hotline under Learning & play: the phone asks before it
 /// dials. Where there are none to offer, whom to call in words, large and first.
+/// What else to know comes after them: in the largest text it fills the screen.
 struct EmergencyCalls: View {
     let numbers: HelpRegion.Numbers
     var text: String? = nil
@@ -81,7 +135,6 @@ struct EmergencyCalls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let first = numbers.first { line(first, .title2, .bold) }
-            if let text { line(text, .body, .regular) }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(numbers.calls, id: \.url) { call in
                     if let url = URL(string: call.url) {
@@ -99,6 +152,7 @@ struct EmergencyCalls: View {
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let text { line(text, .body, .regular) }
         }
     }
 

@@ -101,12 +101,13 @@ struct EntryRow: View {
 }
 
 /// A card of rows for one day, tappable to edit and long-pressable to delete.
+/// Without `onDelete`, for a parent who may only view the log, a long press offers nothing.
 struct EntryList: View {
     let entries: [LogEntry]
     let unit: VolumeUnit
     let now: Date
     let onEdit: (LogEntry) -> Void
-    let onDelete: (LogEntry) -> Void
+    let onDelete: ((LogEntry) -> Void)?
     /// "Did you both log this?", by the entry it goes under. Only Today asks.
     var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
     var onAsk: (DuplicateQuestion) -> Void = { _ in }
@@ -118,8 +119,10 @@ struct EntryList: View {
                     .onTapGesture { onEdit(entry) }
                     .accessibilityAction { onEdit(entry) }
                     .contextMenu {
-                        Button("Edit", systemImage: "pencil") { onEdit(entry) }
-                        Button("Delete", systemImage: "trash", role: .destructive) { onDelete(entry) }
+                        if let onDelete {
+                            Button("Edit", systemImage: "pencil") { onEdit(entry) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { onDelete(entry) }
+                        }
                     }
                 if let question = questions[entry.objectID] {
                     DuplicateRow { onAsk(question) }

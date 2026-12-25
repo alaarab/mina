@@ -41,6 +41,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
+            text += term.medicine.flatMap { name in ["note", "label"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, name) } }
             if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
             parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
         }
@@ -50,13 +51,18 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     /// One friendly line with the obvious next step. After a search it says where
     /// that looked: History opened from the Feeds tile has no medicine in it, and
     /// with two babies the dose can be in the other one's log. `name` is whose log
-    /// this is, when there is another.
+    /// this is, when there is another. Nothing found is not nothing given: the
+    /// dose can be under a name Mina doesn't know, or not be logged.
     func emptyText(query: String, name: String?) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
             let place = name.map { " in \($0)'s log" } ?? ""
-            return self == .all ? "Nothing\(place) matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it."
-                : "Nothing under \(title)\(place) matches “\(trimmed)”. Tap All to search everything."
+            let nothing = "Nothing\(self == .all ? "" : " under \(title)")\(place) matches “\(trimmed)”."
+            if HistorySearch.terms(query).contains(where: \.isMedicine) {
+                return nothing + " That doesn't mean she had none" + (self == .all ? ": it may be under another name, or not logged. Ask whoever else looks after her."
+                    : ". Tap All to search everything.")
+            }
+            return nothing + (self == .all ? " It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it." : " Tap All to search everything.")
         }
         switch self {
         case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
@@ -134,7 +140,7 @@ private struct HistoryList: View {
     let name: String?
     let filter: HistoryFilter
     let query: String
-    let onDelete: (LogEntry) -> Void
+    let onDelete: ((LogEntry) -> Void)?
 
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
@@ -144,7 +150,7 @@ private struct HistoryList: View {
     @State private var shown = Self.page
     private static let page = 300
 
-    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: @escaping (LogEntry) -> Void) {
+    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: ((LogEntry) -> Void)?) {
         _baby = ObservedObject(wrappedValue: baby)
         self.name = name
         self.filter = filter
@@ -187,8 +193,10 @@ private struct HistoryList: View {
                             .onTapGesture { editing = entry }
                             .accessibilityAction { editing = entry }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
-                                Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                if let onDelete {
+                                    Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
+                                    Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                }
                             }
                     }
                 } header: {

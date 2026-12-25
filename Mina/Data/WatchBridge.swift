@@ -85,6 +85,8 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// here isn't kept: the parent sees that and taps again.
     func receive(_ message: [String: Any], logbook: Logbook = .shared) async -> [String: Any] {
         defer { refresh() }
+        // The watch was opened and wants to know how things are. `refresh` says so.
+        if message["action"] as? String == "status" { return ["ok": true] }
         guard let tap = WatchTap(message) else {
             return ["ok": false, "message": LogbookError.notSetUp.localizedDescription]
         }

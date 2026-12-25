@@ -64,6 +64,7 @@ struct AskView: View {
     @StateObject private var speaker = Speaker()
     @AppStorage(Speaker.key, store: Prefs.defaults) private var speaks = false
     @FocusState private var composing: Bool
+    @State private var showingEmergencies = false
 
     private let starters = ["How is her sleep trending?", "Is she eating enough for her age?", "Anything I should mention to the pediatrician?", "What was her longest stretch this week?"]
     private static let bottom = "ask-bottom"
@@ -75,6 +76,7 @@ struct AskView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                toEmergencies
                 transcript
                 composer
             }
@@ -82,6 +84,7 @@ struct AskView: View {
             .navigationTitle(babies.count > 1 ? "Ask about \(baby.displayName)" : "Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(isPresented: $showingEmergencies) { EmergenciesView(stage: baby.guideStage(), ageDays: baby.ageDays()) }
             .onAppear { checkAvailability(); AskPatterns.prepare() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -96,8 +99,42 @@ struct AskView: View {
                 messages.append(AskMessage(role: .mina, text: "", error: problem))
                 dictation.problem = nil   // so the same problem shows again next time
             }
-            .onDisappear { stop(); dictation.stop(); speaker.stop() }
         }
+        // Of Ask itself: an answer goes on while Emergencies is open over the chat.
+        .onDisappear { stop(); dictation.stop(); speaker.stop() }
+    }
+
+    /// Whom to call, a tap away from every question and before the first one. It never
+    /// scrolls, and nothing that was typed decides whether it is there. One line in every
+    /// text size, so it leaves room for the chat with the keyboard up.
+    private var toEmergencies: some View {
+        Button {
+            dictation.stop()
+            speaker.stop()
+            composing = false
+            showingEmergencies = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "phone.fill").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    Text("Emergencies: whom to call")
+                    Text("Emergencies").minimumScaleFactor(0.5)
+                }
+                .font(.mina(.subheadline, weight: .semibold))
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(MinaTheme.dangerText)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .readableWidth()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(MinaTheme.card)
+        .overlay(alignment: .bottom) { MinaTheme.border.frame(height: 1) }
+        .accessibilityLabel("Emergencies: whom to call")
     }
 
     // MARK: - Transcript
@@ -463,11 +500,24 @@ private struct AskEmergencyCard: View {
     }
 }
 
-/// The guide's "when to get help" lines, above whatever the model has to say.
+/// The guide's "when to get help" lines, above whatever the model has to say. The
+/// general sentence is over many ordinary questions too, so it's one small line.
 private struct AskHelpCard: View {
     let lines: [String]
 
     var body: some View {
+        if lines == [AskSafety.ifWorried] {
+            Label(AskSafety.ifWorried, systemImage: "phone.fill")
+                .font(.mina(.subheadline, weight: .semibold))
+                .foregroundStyle(MinaTheme.dangerText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("When to get help", systemImage: "phone.fill")
                 .font(.mina(.headline))
@@ -478,11 +528,9 @@ private struct AskHelpCard: View {
                     .foregroundStyle(MinaTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if lines != [AskSafety.ifWorried] {
-                Text("From the Guide")
-                    .font(.mina(.caption))
-                    .foregroundStyle(MinaTheme.textSecondary)
-            }
+            Text("From the Guide")
+                .font(.mina(.caption))
+                .foregroundStyle(MinaTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .minaCard(padding: 14)

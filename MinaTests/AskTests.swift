@@ -188,7 +188,7 @@ final class AskTests: XCTestCase {
     private let toddler = Guidance.stage(forAgeDays: 600)
 
     func testFeverInANewbornGetsTheGuidesOwnWords() {
-        let rule = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night."
+        let rule = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
         for question in ["She has a fever, what do I do?", "her temp is 101", "Temperature 38.2 is that ok", "she feels hot", "is 100.6 degrees bad"] {
             XCTAssertEqual(AskSafety.help(for: question, stage: newborn), [rule], question)
         }
@@ -203,10 +203,10 @@ final class AskTests: XCTestCase {
             "she won\u{2019}t wake up to eat": "Won't wake for feeds",
             "She seems floppy": "Won't wake for feeds",
             "she threw up green stuff": "Forceful or green vomiting",
-            "has she had enough wet diapers": "Fewer than 6 wet diapers",
-            "her eyes look yellow": "Yellow skin or eyes",
-            "Her poop is white": "White, red, or black stool",
-            "she won't stop crying": "Crying that can't be settled",
+            "has she had enough wet diapers": "After day 5, fewer than 6 wet diapers",
+            "her eyes look yellow": "Yellow skin",
+            "Her poop is white": "White, light gray, red, or black",
+            "she won't stop crying": "Nonstop crying",
         ]
         for (question, line) in expected {
             XCTAssertTrue(AskSafety.help(for: question, stage: newborn).contains { $0.hasPrefix(line) }, question)

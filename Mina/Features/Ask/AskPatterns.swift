@@ -12,11 +12,19 @@ enum AskPatterns {
         return expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    static func ranges(_ pattern: String, in text: String) -> [Range<String.Index>] {
+        (expression(pattern)?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { Range($0.range, in: text) }
+    }
+
+    static func replacing(_ pattern: String, with template: String, in text: String) -> String {
+        expression(pattern)?.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template) ?? text
+    }
+
     /// Off the main thread while a parent is still typing, so the first
     /// question doesn't wait for it either.
     static func prepare() {
         Task.detached(priority: .utility) {
-            for pattern in AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns { _ = expression(pattern) }
+            for pattern in AskWords.patterns + AskOrdinary.patterns + AskEmergencies.patterns + AskSafety.patterns + AskDevelopment.patterns { _ = expression(pattern) }
         }
     }
 
