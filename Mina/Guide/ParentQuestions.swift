@@ -1,6 +1,6 @@
 import Foundation
 
-/// What parents ask their pediatrician that the rest of the Guide leaves open, twenty answers behind one
+/// What parents ask their pediatrician that the rest of the Guide leaves open, twenty-four answers behind one
 /// card. Which questions those are comes from what the AAP and the CDC put in front of parents: Ask the
 /// Pediatrician, the symptom checker, the pages for each age and the CDC's for parents of children up to 3.
 ///
@@ -46,7 +46,8 @@ enum ParentQuestions {
     }
 
     static let all = [tooMuch, calming, outside, shots, cold, constipation, diaperRash, cradleCap, teething, tantrums, picky, toilet,
-                      diarrhea, temperature, pacifier, eyes, thrush, flatHead, separation, visitors]
+                      diarrhea, temperature, pacifier, eyes, thrush, flatHead, separation, visitors,
+                      nightTerrors, toothbrushing, daycareCold, drinks]
 
     // MARK: Safety first
 
@@ -380,12 +381,15 @@ enum ParentQuestions {
         // "wash any discharge from around your eyes several times a day using a clean, wet washcloth or fresh cotton ball"; "Wash your hands after contact with an infected person or items they use."; "Do not share
         // personal items, like pillows, washcloths, towels" (CDC: preventing pink eye)
         Line(text: "Wipe the goo away with a clean, wet washcloth or cotton ball. It spreads easily: wash your hands each time, and give her a towel and washcloth of her own.", months: 3..<72),
+        // "If you don't have fever or other symptoms, you may be allowed to return with your doctor's approval. You should not attend if you still have symptoms, and if your work or school activities involve close contact with
+        // others." (CDC: pink eye)
+        Line(text: "Keep her home from daycare or school while her eye is red or gooey: children are close together there. Ask her pediatrician when she can go back.", months: 3..<72),
         // "See a healthcare provider if you have pink eye along with": "Eye pain", "Light sensitivity", "Intense eye redness", "Symptoms that get worse or do not improve"; "Antibiotics may be necessary … With
         // discharge (pus)" (CDC: treating pink eye)
         Line(text: "Call her pediatrician if there is pus, her eye hurts or is very red, light bothers her, or it gets worse or doesn't get better.", months: 3..<72),
     ], sources: [
         ("CDC: pink eye in newborns", cdc + "conjunctivitis/newborns/index.html"), ("CDC: treating pink eye", cdc + "conjunctivitis/treatment/index.html"),
-        ("CDC: preventing pink eye", cdc + "conjunctivitis/prevention/index.html"),
+        ("CDC: preventing pink eye", cdc + "conjunctivitis/prevention/index.html"), ("CDC: pink eye", cdc + "conjunctivitis/about/index.html"),
     ])
 
     static let thrush = Question(id: "thrush", title: "What are the white patches in her mouth?", topic: "thrush", months: anyAge, written: [
@@ -443,8 +447,88 @@ enum ParentQuestions {
         ("CDC: washing hands", cdc + "clean-hands/about/index.html"), ("CDC: flu and newborns", cdc + "flu/hcp/infection-control/peri-post-settings.html"), ("CDC: RSV in babies", cdc + "rsv/infants-young-children/index.html"),
     ])
 
+    // MARK: For a toddler
+
+    // From the AAP's handouts for each visit on www.aap.org, the CDC, and what is in the NIH's library. Pages read December 25, 2026.
+
+    static let nightTerrors = Question(id: "night-terrors", title: "Why does she scream in the night without waking up?", topic: "night terrors", months: 18..<72, written: [
+        // "usually starts after 18 months and resolves by 6 years of age"; "typically within the first 2–3 h of sleep onset" (behavioural sleep problems); "screams in terror and intense fear"; "The child is confused";
+        // "The child is difficult to arouse and console" (sleep terrors); "gradually improve spontaneously over months to years and almost always resolve by late childhood" (behavioural sleep problems)
+        Line(text: "A night terror looks like this: 2 or 3 hours after she falls asleep she screams, looks terrified and confused, and nothing comforts her. She is still asleep. They stop by themselves as she grows."),
+        // "Parents should not wake their child up"; "They should also not try to terminate the episodes, rather should allow them to run their course." (behavioural sleep problems); "may confuse and frighten the child even
+        // more"; "A typical episode usually lasts no more than a few minutes, but may be protracted, lasting up to an hour" (sleep terrors)
+        Line(text: "Don't wake her or try to stop it: that can frighten her more. Let it pass, mostly in a few minutes, and step in only to keep her from getting hurt. In the morning she won't remember it."),
+        // "if their child is in imminent danger, … parents should intervene"; "gently direct their child back to bed"; "keeping the windows locked, … as well as removing sharp objects from the bedroom" (behavioural
+        // sleep problems); "sleep deprivation can predispose to sleep terrors" (sleep terrors)
+        Line(text: "If she gets up, lead her gently back to bed. Keep her windows locked and sharp things out of her room. Too little sleep can bring one on."),
+        // "nightmares generally occur during REM sleep, in the latter half of the sleep period"; "the child often promptly awakes with a clear memory of the event" (behavioural sleep problems)
+        Line(text: "A nightmare comes later in the night, and she wakes up and remembers it."),
+        // "should also be considered if night terrors occur more than 2 times a week", of a night in a sleep laboratory; "seizures tend to be stereotypic in nature and may occur randomly through the sleep and during the
+        // day" (sleep terrors). 911 for a seizure is the Guide's own.
+        Line(text: "Call her pediatrician if it happens more than twice a week, or if it looks the same each time and comes at any hour, day or night: that can be a seizure. If her arms and legs jerk in a rhythm, call 911."),
+    ], sources: [("Current Pediatric Reviews: sleep terrors", pmc + "PMC8193803/"), ("Singapore Medical Journal: behavioural sleep problems", pmc + "PMC11630493/")])
+
+    /// How much toothpaste is the Guide's own line. The CDC says to ask first about fluoride before she is 2, and the AAP doesn't.
+    static let toothbrushing = Question(id: "toothbrushing", title: "What if she won't let me brush her teeth?", topic: "brushing her teeth", months: 12..<72, written: [
+        // "they often encountered challenging behavior from children once they reached 18 to 24 mo"; "crying because they did not want their teeth brushed", "keeping their mouths closed", "to want to brush their own teeth" (study:
+        // parents and toothbrushing)
+        Line(text: "Many parents meet this from about 18 months: she cries, keeps her mouth shut, or wants to do it herself."),
+        // "Brush your child’s teeth twice a day with a soft toothbrush." (AAP: 12 months); "Allow your child to choose between 2 good options" (AAP: 15 months)
+        Line(text: "Keep to twice a day, with a soft brush. Let her choose between two brushes."),
+        // "Help your child brush their teeth until they have good brushing skills." (CDC: children's teeth); "you can go ahead and brush them, and then I’ll check them, and I’ll do them after" (study: mothers who help)
+        Line(text: "If she wants to do it herself, let her go first, then brush them yourself. She can't do it well enough alone yet."),
+        // "distraction with songs" (study: parents and toothbrushing); "Distract your child with something he likes when he starts to get upset."; "Praise your child when he does what you ask him to do." (AAP: 12 months)
+        Line(text: "Sing or give her something she likes to hold, and praise her when she opens her mouth."),
+        // "Take your child for a first dental visit as soon as her first tooth erupts or by 12 months of age." (AAP: 12 months); mothers' "need for recommendations from dental care professionals regarding child toothbrushing"
+        // (study: mothers who help)
+        Line(text: "If you can't get them brushed, have her dentist or pediatrician show you how. If she hasn't seen a dentist yet, it's time: the first visit is by 12 months."),
+    ], sources: [
+        ("AAP: the 12-month visit", visit + "12-month-visit/"), ("AAP: the 15-month visit", visit + "15-month-visit/"), ("CDC: children's teeth", cdc + "oral-health/prevention/oral-health-tips-for-children.html"),
+        ("Study: parents and toothbrushing", pmc + "PMC5576048/"), ("Study: mothers who help", pmc + "PMC11650667/"),
+    ])
+
+    /// The AAP's own rule, as a study of daycares gives it, lets a child with a runny nose, a dry cough and no fever in from the start. The CDC's for schools waits until she is getting better: that one is here.
+    static let daycareCold = Question(id: "daycare-cold", title: "Can she go to daycare with a cold?", topic: "daycare with a cold", months: 1..<72, written: [
+        // "Respiratory virus symptoms are getting better overall for at least 24 hours."; "The child has not had a fever (and is not using fever-reducing medicine) for at least 24 hours."; "should be well enough to
+        // participate" (CDC: when a child is sick)
+        Line(text: "Yes, once her cold has been getting better for 24 hours, with no fever in that time without fever medicine, and she is well enough to join in."),
+        // "can last for as long as 2 weeks" (Canadian Paediatric Society: colds); "clear runny nose for 5 d, dry cough for 3 d, … able to participate in usual activities": "Do NOT exclude" (study: daycares)
+        Line(text: "She doesn't have to stay home until her nose stops running. That can take 2 weeks."),
+        // "Fever"; "Vomiting more than twice in the preceding 24 hours"; "Diarrhea that causes 'accidents,' is bloody"; "symptoms that are worsening or not improving" (CDC: when a child is sick); "an illness that requires more
+        // care than the staff can provide" (Canadian Paediatric Society: daycare)
+        Line(text: "Keep her home if she has a fever, vomits, has diarrhea, is getting worse, or needs more care than they can give her there."),
+        // "talk to a caregiver about how the child is feeling. Report symptoms of a possible infection, and ask if your child should be excluded" (Canadian Paediatric Society: daycare); "directors would unnecessarily exclude 57% of
+        // children" (study: daycares)
+        Line(text: "Tell them in the morning how she is, and ask for their own rule. Many are stricter."),
+        // The words of the answer on colds.
+        Line(text: "Fast breathing, wheezing, or any fever under 3 months: call her pediatrician now. Any other cold under 6 months: call within a day. Trouble breathing, ribs pulling in, or blue or gray lips: call 911.", months: 1..<6),
+        Line(text: "Fast breathing or wheezing: call her pediatrician now. An earache, or a fever for over 3 days: call within a day. Trouble breathing, ribs pulling in, or blue or gray lips: call 911.", months: 6..<72),
+    ], sources: [
+        ("CDC: when a child is sick", cdc + "children-and-school-preparedness/php/interventions/when-students-or-staff-are-sick.html"), ("Canadian Paediatric Society: daycare", pmc + "PMC2819968/"),
+        ("Canadian Paediatric Society: colds", pmc + "PMC2722603/"), ("Study: daycares", pmc + "PMC3047469/"),
+    ])
+
+    /// No page that could be read says how much water she needs after her first birthday.
+    static let drinks = Question(id: "drinks", title: "What can she drink besides milk?", topic: "juice and water", months: 12..<72, written: [
+        // "Let your child have cool water when she is thirsty."; "Give your child 16 to 24 oz of milk every day." (AAP: 3 years)
+        Line(text: "Water, whenever she is thirsty. Of milk she needs 16 to 24 oz (480 to 720 ml) a day, and no more."),
+        // "Know that you don’t need to give your child juice. If you do, don’t give more than 4 oz a day of 100% juice and serve it with meals." (AAP: 18 months)
+        Line(text: "She doesn't need juice. If you give it, only 100% juice, with a meal, and no more than 4 oz (120 ml) a day."),
+        // "Don’t give your baby soft drinks, tea, coffee, and flavored drinks." (AAP: 9 months); "Choose milk or fortified dairy alternatives that are unflavored and unsweetened. … Your child does not need added sugars." (CDC: milk)
+        Line(text: "No soda, tea, coffee or flavored drinks, and no flavored or sweetened milk."),
+        // "Use a small plate and cup for eating and drinking."; "If you are still using a bottle, offer only water." (AAP: 12 months); "Wean your child from the bottle."; "Don’t give your child a bottle in bed." (AAP: 15 months)
+        Line(text: "Give drinks in a cup. If she still has a bottle, put only water in it, and never give her one in bed.", months: 12..<36),
+        // From the Guide's list of when to get help.
+        Line(text: "If she pees less than usual, has a dry mouth or cries without tears, call her pediatrician now. With sunken eyes or lethargy, call 911."),
+    ], sources: [
+        ("AAP: the 18-month visit", visit + "18-month-visit/"), ("AAP: the 3-year visit", visit + "3-year-visit/"), ("AAP: the 12-month visit", visit + "12-month-visit/"), ("AAP: the 15-month visit", visit + "15-month-visit/"),
+        ("AAP: the 9-month visit", visit + "9-month-visit/"), ("CDC: milk", cdc + "infant-toddler-nutrition/foods-and-drinks/cows-milk-and-milk-alternatives.html"),
+    ])
+
     // MARK: Pages
 
+    /// The AAP's handout for parents at each visit.
+    private static let visit = "https://www.aap.org/en/practice-management/bright-futures/bright-futures-family-centered-care/well-child-visits-parent-and-patient-education/bright-futures-information-for-parents-"
     private static let aap = "https://www.healthychildren.org/English/"
     private static let pmc = "https://pmc.ncbi.nlm.nih.gov/articles/"
     private static let cdc = "https://www.cdc.gov/"

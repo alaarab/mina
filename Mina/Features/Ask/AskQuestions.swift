@@ -50,6 +50,15 @@ enum AskQuestions {
         #"\b(i'm|i am|i get|i feel|getting|feeling|we're) (so |really |very |too )?(angry|mad|furious|enraged|frustrated) (at|with) "# + her + #"\b|\b(i'm|i am|i get|i feel) (so |really |very )?(angry|mad|furious|enraged|frustrated)\b.{0,30}\bcr(y|ies|ying)\b"#,
     ]
 
+    private static let fightsIt = #"\b(won't|will not|doesn't|does not|refus\w*|hates?|fights?|fighting|scream\w*|cr(y|ies|ying)|bit(es|ing)?|chew(s|ing)?|struggl\w*|battle|let me|lets? (us|me)|tantrums?|clamps?|hard|get (her|him) to|kicks?|impossible|never)\b"#
+    private static let daycare = #"\b(day ?care|pre-?school|nursery|child ?care|creche|kindergarten|school)\b"#
+    /// Sent there or kept home. "She came back from daycare with a cold" is not that.
+    private static let going = #"\b(go|goes|going|send|sending|take|taking|bring|bringing|return|returning|back|attend|allowed|keep|keeping)\b(?!.{0,20}\bfrom\b)"#
+    private static let unwell = #"(?<!\bi'm )(?<!\bi am )(?<!\bi have a )(?<!\bi have )\b(colds?|runny nose|snot\w*|sniffles|cough\w*|sneez\w*|stuffy|congest\w*|sick|ill|fever|virus|contagious|vomit\w*|threw up|diarrhea)\b"#
+
+    /// "Can I drink coffee while breastfeeding" is about a parent's own cup.
+    private static let notMine = #"^(?!.*\b(nursing|breast ?feed\w*|pumping|pregnan\w*|i (\w+ )?(drink|need|have))\b)"#
+
     /// By the question's id. A word with an everyday use needs a second one beside it, as in `AskEmergencies`.
     private static let words: [String: [String]] = [
         "too-much": cantTakeIt + [
@@ -95,7 +104,7 @@ enum AskQuestions {
         ],
         "tantrums": [
             #"\btantrums?\b|\bmelt ?downs?\b|\bthrow(s|ing)? (herself|himself|(a |huge |big )*fits?)\b|\bterrible twos\b|\btime[- ]?outs?\b|\b(spank|smack|disciplin|punish)\w*\b"#,
-            #"^(?!.*\bmilestones?\b).*\b"# + she + #"( \w+){0,2} (bites|biting|bite|hits|hitting|hit|kicks|kicking|slaps|slapping|scratches|scratching)\b(?! ((her|his|the|a|any|all|on) )?(\w+ )?(head|nails?|tongue|lips?|fingers?|hands?|face|spoons?|floor|wall|ball|balls|milestones?|goals?|targets?|percentile|growth|nipples?|of|into|by|down)\b| \d)(?!.{0,30}\b(nurs\w*|breast\w*|latch\w*)\b)"#,
+            #"^(?!.*\bmilestones?\b).*\b"# + she + #"( \w+){0,2} (bites|biting|bite|hits|hitting|hit|kicks|kicking|slaps|slapping|scratches|scratching)\b(?! ((her|his|the|a|any|all|on) )?(\w+ )?(head|nails?|tongue|lips?|fingers?|hands?|face|spoons?|tooth ?brush|floor|wall|ball|balls|milestones?|goals?|targets?|percentile|growth|nipples?|of|into|by|down)\b| \d)(?!.{0,30}\b(nurs\w*|breast\w*|latch\w*)\b)"#,
             #"\b(stop|stopping|about|against|with) ("# + her + #" )?(from )?(the )?(biting|hitting|kicking|slapping|scratching)\b(?! (her|his) (nails?|head|lips?|face|skin))(?!.{0,30}\b(nurs\w*|breast\w*|nipples?|latch\w*)\b)"#,
         ],
         "picky-eating": [
@@ -139,6 +148,28 @@ enum AskQuestions {
         "visitors": [
             #"\bvisitors?\b|\b(people|family|friends?|relatives|guests?|company|grandparents?|grandma|grandpa|in-laws|parents|everyone|someone|somebody|siblings?|cousins?) (\w+ )?(visit\w*|come over|coming over|meet\w*|hold\w*|be around)\b.{0,12}\b(her|him|us|(the |my |our )?(baby|newborn))\b"#,
             #"\bwash\w* (their|his|her) hands\b.{0,25}\b(hold\w*|touch\w*|visit\w*)\b|\b(who|people|everyone|family) (\w+ )?(needs?|gets?|should get|to get) (\w+ ){0,3}(tdap|whooping cough|flu) (shot|vaccine)\b|\bcocoon\w*\b"#,
+        ],
+        "night-terrors": [
+            #"\bnight ?terrors?\b|\bsleep terrors?\b|\bnightmares?\b|\bbad dreams?\b"#,
+            #"^(?!.*\b(naps?|bed ?time|bath\w*|teeth|dinner|(put|putting|lay|laying) (her|him))\b).*\b(scream|shriek|yell|thrash)\w*\b.{0,40}\b(in the (middle of the )?night|at night|every night|in (her|his) sleep|without waking|(still |fast |sound )?asleep|sleeping)\b|\bcr(y|ies|ying)\b.{0,30}\b(in (her|his) sleep|without waking|still (asleep|sleeping))\b"#,
+            #"^(?!.*\bnaps?\b).*\b(wakes?|woke|waking) (up )?(\w+ )?(screaming|shrieking|terrified|panicked|panicking|hysterical|in a panic)\b|^(?=.*\b(night|sleep\w*|asleep|wak(es|ing)|woke)\b).*\b(doesn't|does not|didn't) (\w+ )?(know (who i am|me|us|who we are|where she is)|recogni[sz]e (me|us|anyone))\b"#,
+        ],
+        "toothbrushing": [
+            fightsIt + #".{0,40}\b(brush\w*\b.{0,15}\b(teeth|tooth)|(teeth|tooth)\b.{0,10}\bbrush\w*)\b"#,
+            #"\bbrush\w*\b.{0,15}\b(teeth|tooth)\b.{0,40}"# + fightsIt,
+            fightsIt + #".{0,20}\btooth ?brush\w*\b|\btooth ?brush\w*\b.{0,25}"# + fightsIt,
+        ],
+        "daycare-cold": [
+            going + #".{0,30}"# + daycare + #".{0,40}"# + unwell,
+            unwell + #".{0,40}"# + going + #".{0,30}"# + daycare,
+            #"(?<!\bfrom )"# + daycare + #" (\w+ )?(with|if|when|while)\b.{0,20}"# + unwell,
+            #"\b(keep(ing)?|stay(ing)?|leave) ((her|him) )?home\b.{0,30}"# + unwell,
+        ],
+        "drinks": [
+            #"^(?!.*\b(constipat\w*|poop\w*|diarrh\w*|spill\w*|spilt|stain\w*|rash)\b).*\bjuices?\b"#,
+            notMine + #"^(?!.*\b(bath\w*|pool|swim\w*|formula|mix\w*|boil\w*|warm|temp\w*|hose|splash\w*|sink|ears?|nose|eyes?|tub|lake|beach|swallow\w*|diarrh\w*|constipat\w*|play\w*|table|toilet|scared|afraid)\b).*\b(how much|enough|more|needs?|drinks?|drinking|give|offer|have|only|just|like) (\w+ ){0,4}water\b"#,
+            #"\bwhat\b.{0,15}\b(can|should|could|may|does) (she|he|a toddler|toddlers|my \w+) (\w+ )?drink\b"#,
+            notMine + #".*(\b(chocolate|flavou?red|strawberry) milk\b|\b(soda|lemonade|kool-?aid|gatorade|sports drinks?|capri suns?)\b|\b(can|could|may|should|ok|okay|safe) .{0,20}\b(have|drink|give (her|him)) (\w+ ){0,3}(tea|coffee)\b)"#,
         ],
     ]
 }

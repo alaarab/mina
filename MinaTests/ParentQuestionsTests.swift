@@ -37,6 +37,10 @@ final class ParentQuestionsTests: XCTestCase {
         ("flat-head", 3, ["her head is flat on one side", "is her soft spot normal", "how do i fix a flat heda"]),
         ("separation", 10, ["she cries when I leave", "how do I help with separation anxiety", "how long does seperation anxiety last"]),
         ("visitors", 0, ["can people visit her in the first weeks", "should visitors wear a mask", "do visiters need a flu shot"]),
+        ("night-terrors", 26, ["she screams in the middle of the night but she's still asleep", "she wakes up screaming and doesn't know who I am", "does she have night terrers"]),
+        ("toothbrushing", 20, ["she won't let me brush her teeth", "she screams bloody murder when we brush her teeth", "how do i get her to brush her teath"]),
+        ("daycare-cold", 20, ["can she go to daycare with a runny nose", "should I send her to daycare if she has a cough", "can she go to daycre with a cold"]),
+        ("drinks", 18, ["how much juice can she have", "how much water should she drink", "is apple jucie ok"]),
     ]
 
     func testEachIsFoundByThreePlainWaysOfAsking() {
@@ -78,15 +82,15 @@ final class ParentQuestionsTests: XCTestCase {
             }
             XCTAssertTrue(question.written.allSatisfy { !$0.months.clamped(to: question.months).isEmpty }, "a line of \(question.id) is never shown")
             XCTAssertFalse(question.sources.isEmpty)
-            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") || $0.url.hasPrefix("https://pmc.ncbi.nlm.nih.gov/") || $0.url.hasPrefix("https://safetosleep.nichd.nih.gov/") })
+            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") || $0.url.hasPrefix("https://pmc.ncbi.nlm.nih.gov/") || $0.url.hasPrefix("https://safetosleep.nichd.nih.gov/") || $0.url.hasPrefix("https://www.aap.org/") })
         }
     }
 
     /// What a parent does who can't take any more is on top at every age.
     func testTheScreenIsInOrder() {
         for months in 0..<72 { XCTAssertEqual(ParentQuestions.at(months: months).first?.id, "too-much") }
-        XCTAssertEqual(ParentQuestions.at(months: 1).map(\.id), ["too-much", "calming", "visitors", "cradle-cap", "flat-head", "diaper-rash", "pacifier", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
-        XCTAssertEqual(ParentQuestions.at(months: 20).map(\.id), ["too-much", "teething", "diaper-rash", "tantrums", "potty", "separation", "picky-eating", "pacifier", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
+        XCTAssertEqual(ParentQuestions.at(months: 1).map(\.id), ["too-much", "calming", "visitors", "cradle-cap", "flat-head", "diaper-rash", "pacifier", "daycare-cold", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
+        XCTAssertEqual(ParentQuestions.at(months: 20).map(\.id), ["too-much", "teething", "diaper-rash", "tantrums", "potty", "separation", "picky-eating", "night-terrors", "pacifier", "toothbrushing", "drinks", "daycare-cold", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
         XCTAssertEqual(ParentQuestions.detail(months: 1), "Crying, visitors, cradle cap and more")
         XCTAssertEqual(ParentQuestions.detail(months: 20), "Teething, diaper rash, tantrums and more")
     }
