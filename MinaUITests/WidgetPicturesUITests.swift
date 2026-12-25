@@ -6,7 +6,7 @@ import XCTest
 final class WidgetPicturesUITests: XCTestCase {
     func testEveryWidgetHasItsPictureAndNothingIsCutOff() {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed-demo", "-open", "widgets"]
+        app.launchArguments = ["-fresh-install", "-seed-demo", "-seed-empty", "-open", "widgets"]
         app.launch()
         let picture = app.staticTexts["picture"], cut = app.staticTexts["cut"], next = app.buttons["next"]
         XCTAssertTrue(picture.waitForExistence(timeout: 30))
@@ -32,7 +32,8 @@ final class WidgetPicturesUITests: XCTestCase {
     }
 
     /// The last page has started a nursing timer. How iOS shows it can't be asked, only
-    /// looked at, and a Mac that is slow here must not fail the run.
+    /// looked at, and a Mac that is slow here must not fail the run. Without a card in the
+    /// pictures, the lines "timer card:" in the app's console say why.
     private func keepWhatIOSDraws() {
         XCTExpectFailure("only for the pictures", options: .nonStrict()) {
             let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -46,6 +47,8 @@ final class WidgetPicturesUITests: XCTestCase {
                 XCUIDevice.shared.press(.home)
                 point(0.15, 0.001).press(forDuration: 0.1, thenDragTo: point(0.15, 0.9))
             }
+            // Only while Mina is on screen does iOS let it start one.
+            RunLoop.current.run(until: .now.addingTimeInterval(2))
             openNotificationCenter()
             picture("Lock Screen card")
             // Asked under the first one. Before anyone had answered, the island was an empty black shape.

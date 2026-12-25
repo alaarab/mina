@@ -34,13 +34,13 @@ extension DiaperKind: AppEnum {
 
 
 /// Shared by every logging intent: picks the baby. When a household has more
-/// than one, and none was named or picked, it says so and logs nothing.
+/// than one, and none was named or picked, it asks, and logs nothing until it knows.
 enum BabyChoice {
-    static func resolve(_ chosen: BabyEntity?) async throws -> UUID? {
+    static func resolve(_ chosen: BabyEntity?, ask: ([BabyEntity]) async throws -> UUID?) async throws -> UUID? {
         let persistence = PersistenceController.shared
         if persistence.loadError != nil { await MainActor.run { persistence.openMissingStores() } }
         let babies = (try? await BabyQuery().suggestedEntities()) ?? []
-        return try pick(log(of: chosen, among: babies), from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
+        return try await resolve(chosen, among: babies, selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil, ask: ask)
     }
 
     /// The log of hers that Mina shows. A shortcut from before a parent joined the
@@ -83,19 +83,22 @@ struct LogBottleIntent: AppIntent {
     static var description = IntentDescription("Records how much she drank from a bottle, right now.")
     static var openAppWhenRun = false
 
-    @Parameter(title: "Amount", requestValueDialog: "How much did she drink?")
+    @Parameter(title: "Amount", requestValueDialog: "How much did she drink from the bottle?")
     var amount: FeedAmount
 
     static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$amount) bottle") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let milliliters = amount.milliliters
-        let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            try Self.record(milliliters: milliliters, for: baby, in: context)
-        }
+        let amount = amount
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.reply(to: amount, for: baby, in: context) }
         await FeedAlerts.settle()
-        let amountText = Prefs.unit.format(ml: milliliters)
-        return .result(dialog: "Logged \(amountText) for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
+        return .result(dialog: "\(reply)")
+    }
+
+    /// "Mina took 10 milliliters" may have been about a medicine, so it says what it was taken for.
+    static func reply(to amount: FeedAmount, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) throws -> String {
+        let bottle = try record(milliliters: amount.milliliters, for: baby, in: context, logbook: logbook)
+        return "Logged a bottle of \(amount.spoken) for \(bottle.babyName) at \(Format.time(bottle.startedAt))." + bottle.alsoLoggedByAnother(for: baby, in: context, logbook: logbook)
     }
 
     static func record(milliliters: Double, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) throws -> EntrySnapshot {
@@ -126,15 +129,17 @@ struct LogNursingIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let side = side
         let minutes = minutes.map { max(0, $0) }
-        let (snapshot, stoppedTimer) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            try Self.record(side: side, minutes: minutes, for: baby, in: context)
-        }
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.reply(side: side, minutes: minutes, for: baby, in: context) }
         FeedAlerts.refresh()   // the minutes can move the start of a feed already counted
         await FeedAlerts.settle()
-        if stoppedTimer { return .result(dialog: "\(Self.stopped(snapshot))") }
-        var text = "Logged nursing \(side.spoken)"
-        if let minutes { text += " for \(Format.count(minutes, "minute"))" }
-        return .result(dialog: "\(text) for \(snapshot.babyName).")
+        return .result(dialog: "\(reply)")
+    }
+
+    static func reply(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) throws -> String {
+        let (feed, stoppedTimer) = try record(side: side, minutes: minutes, for: baby, in: context, logbook: logbook)
+        if stoppedTimer { return stopped(feed) }
+        return "Logged nursing \(side.spoken)" + (minutes.map { " for \(Format.count($0, "minute"))" } ?? "") + " for \(feed.babyName)."
+            + feed.alsoLoggedByAnother(for: baby, in: context, logbook: logbook)
     }
 
     /// The timer keeps its own sides, whichever one was said, so say those.
@@ -193,18 +198,22 @@ struct LogDiaperIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$kind) diaper") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "\(try await logDiaper(kind, baby: baby))")
+        .result(dialog: "\(try await logDiaper(kind, $baby))")
     }
 }
 
 /// Shared by the diaper intents so "Mina peed" and "Mina had a wet diaper" do the same thing.
-private func logDiaper(_ kind: DiaperKind, baby chosen: BabyEntity?) async throws -> String {
-    let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(chosen)) { context, baby in
+private func logDiaper(_ kind: DiaperKind, _ chosen: IntentParameter<BabyEntity?>) async throws -> String {
+    try await BabyChoice.perform(for: chosen) { context, baby in try LogDiaperIntent.reply(to: kind, for: baby, in: context) }
+}
+
+extension LogDiaperIntent {
+    static func reply(to kind: DiaperKind, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared) throws -> String {
         var draft = EntryDraft(kind: .diaper)
         draft.diaper = kind
-        return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
+        let diaper = EntrySnapshot(entry: try logbook.add(draft, to: baby, in: context))
+        return "Logged a \(kind.title.lowercased()) diaper for \(diaper.babyName) at \(Format.time(diaper.startedAt))." + diaper.alsoLoggedByAnother(for: baby, in: context, logbook: logbook)
     }
-    return "Logged a \(kind.title.lowercased()) diaper for \(snapshot.babyName) at \(Format.time(snapshot.startedAt))."
 }
 
 struct LogPeeIntent: AppIntent {
@@ -216,7 +225,7 @@ struct LogPeeIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "\(try await logDiaper(.wet, baby: baby))")
+        .result(dialog: "\(try await logDiaper(.wet, $baby))")
     }
 }
 
@@ -229,7 +238,7 @@ struct LogPoopIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: "\(try await logDiaper(.dirty, baby: baby))")
+        .result(dialog: "\(try await logDiaper(.dirty, $baby))")
     }
 }
 
@@ -247,14 +256,14 @@ struct LogPumpingIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Log \(\.$amount) pumped") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let milliliters = amount.milliliters
-        let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+        let amount = amount
+        let snapshot = try await BabyChoice.perform(for: $baby) { context, baby in
             var draft = EntryDraft(kind: .pumping)
-            draft.amountML = milliliters
+            draft.amountML = amount.milliliters
             draft.side = .both
             return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
         }
-        return .result(dialog: "Logged \(Prefs.unit.format(ml: milliliters)) pumped for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
+        return .result(dialog: "Logged \(amount.spoken) pumped for \(snapshot.babyName) at \(Format.time(snapshot.startedAt)).")
     }
 }
 
@@ -267,14 +276,19 @@ struct StartSleepIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (name, ongoingSince) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, Date?) in
-            let (sleep, wasAsleep) = try Logbook.shared.startSleep(for: baby, in: context)
-            return (baby.displayName, wasAsleep ? sleep.startedAt : nil)
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.fallAsleep(baby, in: context) }
+        return .result(dialog: "\(reply)")
+    }
+
+    static func fallAsleep(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+        let name = baby.displayName, (sleep, wasAsleep) = try logbook.startSleep(for: baby, at: now, in: context)
+        guard wasAsleep, let since = sleep.startedAt else { return "\(name)'s sleep started at \(Format.time(now))." }
+        // Last night's, that nobody ended. "Already asleep for 15 hours" didn't tell her parent that this nap isn't in the log.
+        if now.timeIntervalSince(since) > LongSleep.limit(birthDate: baby.birthDate, on: since) {
+            let day = Calendar.current.isDate(since, inSameDayAs: now) ? "" : "yesterday at "
+            return "No new sleep started. \(name) is still marked as asleep since \(day)\(Format.time(since)). Open Mina to set when she woke."
         }
-        if let ongoingSince {
-            return .result(dialog: "\(name) has already been asleep for \(Format.spokenDuration(Date.now.timeIntervalSince(ongoingSince))).")
-        }
-        return .result(dialog: "\(name)'s sleep started at \(Format.time(.now)).")
+        return "\(name) has already been asleep for \(Format.spokenDuration(now.timeIntervalSince(since)))."
     }
 }
 
@@ -287,15 +301,17 @@ struct EndSleepIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            try Self.wake(baby, in: context)
-        }
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.wake(baby, in: context) }
         return .result(dialog: "\(reply)")
     }
 
     static func wake(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
         guard let sleep = try logbook.endSleep(for: baby, at: now, in: context), let started = sleep.startedAt else {
-            return "\(baby.displayName) wasn't marked as asleep."
+            // The other parent was quicker.
+            if let (woke, slept) = logbook.sleepThatEnded(within: 30 * 60, of: now, for: baby, in: context) {
+                return "\(baby.displayName)'s sleep already ended at \(Format.time(woke)), after \(Format.spokenDuration(slept))."
+            }
+            return "\(baby.displayName) wasn't marked as asleep, so nothing was saved. You can add the sleep in Mina."
         }
         SpokenStop.remember(at: now, for: baby)
         // Closed without a length, so "she slept under a minute" would be wrong.
@@ -321,20 +337,18 @@ struct LogWeightIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Log a weight of \(\.$weight)") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let grams = weight.grams
-        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            try Self.record(grams: grams, for: baby, in: context)
-        }
+        let weight = weight
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.record(grams: weight.grams, unit: weight.unit, for: baby, in: context) }
         return .result(dialog: "\(reply)")
     }
 
     /// With what the growth sheet would have said, for nobody sees that here.
-    static func record(grams: Double, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+    static func record(grams: Double, unit: BodyUnit = Prefs.bodyUnit, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
         var draft = EntryDraft(kind: .growth, startedAt: now)
         draft.weightGrams = grams
         try logbook.add(draft, to: baby, in: context)
         let advice = WeightAdvice(grams: grams, on: now, birth: logbook.birthWeight(for: baby, in: context), birthDate: baby.birthDate)
-        return "Logged \(Measure.weight(grams: grams) ?? "") for \(baby.displayName)." + (advice.map { " " + $0.spoken } ?? "")
+        return "Logged \(Measure.weight(grams: grams, unit: unit) ?? "") for \(baby.displayName)." + (advice.map { " " + $0.spoken } ?? "")
     }
 }
 
@@ -356,9 +370,7 @@ struct LogTummyTimeIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let minutes = minutes
-        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            try Self.record(minutes: minutes, for: baby, in: context)
-        }
+        let reply = try await BabyChoice.perform(for: $baby) { context, baby in try Self.record(minutes: minutes, for: baby, in: context) }
         return .result(dialog: "\(reply)")
     }
 
@@ -414,49 +426,37 @@ struct FeedStatusIntent: AppIntent {
     var day: RelativeDay?
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        if let day, day == .yesterday {
-            let entity = try await DaySummaryEntity.load(day: day.date(), babyID: BabyChoice.resolve(self.baby))
+        let day = day
+        if day == .yesterday {
+            let entity = try await BabyChoice.named($baby) { try await DaySummaryEntity.load(day: RelativeDay.yesterday.date(), babyID: $0) }
             return .result(dialog: "Yesterday, \(entity.spoken)")
         }
-        let now = Date.now
-        let (name, last, lastPoop, summary, goals) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, [Goal]) in
-            let last = Logbook.shared.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
-            let lastPoop = Logbook.shared.lastDirtyDiaper(for: baby, in: context)?.startedAt
-            let start = Calendar.current.startOfDay(for: now)
-            let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
-            let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
-            let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
-                                       nurses: Logbook.shared.mostlyNurses(baby, now: now, in: context), logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
-            return (baby.displayName, last, lastPoop, summary, goals)
-        }
-        let unit = Prefs.unit
-        var text: String
-        if let last {
-            text = "\(name) last ate \(Format.spokenAgo(from: last.startedAt, to: now))"
-            if last.kind == .bottle, last.amountML > 0 { text += ", a \(unit.format(ml: last.amountML)) bottle" }
-            else if last.kind == .nursing { text += ", nursing" + (last.side.map { " \($0.spoken)" } ?? "") }
-            text += " at \(Format.time(last.startedAt))."
-        } else {
-            text = "No feeds logged for \(name) yet."
-        }
-        text += Self.today(summary, unit: unit)
-        if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
-        if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
-        let progress = Goals.spoken(goals)
-        if !progress.isEmpty { text += " Goals: \(progress)." }
-        return .result(dialog: "\(text)")
+        let status = try await BabyChoice.perform(for: $baby) { context, baby in SpokenStatus(of: baby, in: context) }
+        return .result(dialog: "\(day == .today ? status.wholeDay : status.lastMealAndToday)")
     }
 }
 
-extension FeedStatusIntent {
-    /// Said with the first diaper of the day too, before any feed: "how many
-    /// diapers today" was left without an answer until she had eaten.
-    static func today(_ summary: DaySummary, unit: VolumeUnit) -> String {
-        guard summary.feeds > 0 || summary.diapers > 0 else { return "" }
-        var text = " Today: \(Format.count(summary.feeds, "feed"))"
-        if summary.bottleML > 0 { text += ", \(unit.format(ml: summary.bottleML)) by bottle" }
-        // Pluralised on the day's total, not the dirty count: "1 wet and 0 dirty diaper".
-        return text + ", \(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")."
+extension SpokenStatus {
+    init(of baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) {
+        let calendar = Calendar.current, start = calendar.startOfDay(for: now), stage = baby.guideStage(on: now)
+        let entries = logbook.entries(for: baby, from: calendar.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
+        (name, self.now, unit) = (baby.displayName, now, Prefs.unit)
+        isToddler = TodayLayout(months: stage?.startMonth) { [] }.isToddler
+        if let timer = logbook.ongoingNursing(for: baby, in: context), let since = timer.startedAt, since <= now, now.timeIntervalSince(since) < CareTimerPolicy.maximumAge {
+            nursingNow = (since, Logbook.sideLog(of: timer).last?.side ?? timer.side)
+        }
+        milk = logbook.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
+        nextSide = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
+        let meals = LogEntry.request()
+        meals.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.solid.rawValue)
+        meals.fetchLimit = 1
+        food = (try? context.fetch(meals))?.first?.startedAt
+        lastPoop = logbook.lastDirtyDiaper(for: baby, in: context)?.startedAt
+        summary = DaySummary(entries: entries, day: now, now: now)
+        let weight = logbook.latestWeight(for: baby, in: context)
+        goals = Goals.evaluate(summary: summary, lastFeed: milk?.startedAt, stage: stage, ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
+                               nurses: logbook.mostlyNurses(baby, now: now, in: context), logsDiapers: logbook.logsDiapers(for: baby, now: now, in: context), custom: logbook.goals(setFor: baby, in: context), now: now)
+        longSleep = LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? now, now: now)
     }
 }
 
@@ -469,30 +469,40 @@ struct UndoLastEntryIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let named = try await baby == nil ? nil : BabyChoice.resolve(baby)
+        let named = try await baby == nil ? nil : BabyChoice.resolve($baby)
         let context = PersistenceController.shared.newBackgroundContext()
         let (last, stopWasLast) = await context.perform { (Self.lastLoggedBabyID(in: context), SpokenStop.wasLast(for: named, in: context)) }
         if stopWasLast {
-            return .result(dialog: "The last thing you told me changed an entry that was already there, and I can't take that back. Nothing was removed. You can correct it in Mina.")
+            return .result(dialog: "Nothing was removed. The last thing you told me changed an entry that was already there. You can correct it in Mina.")
         }
-        var babyID = named ?? last
-        if babyID == nil { babyID = try await BabyChoice.resolve(nil) }
-        let result = try await Logbook.shared.perform(babyID: babyID) { context, baby in
-            try Logbook.shared.undoLastEntry(for: baby, in: context)
-        }
-        await FeedAlerts.settle()
-        guard let result else {
-            return .result(dialog: "There isn't a recent entry from this phone to undo.")
-        }
-        return .result(dialog: "\(Self.removed(result))")
+        let hers = baby.map { " for \($0.name)" } ?? ""
+        let nothing: IntentDialog = "Nothing was removed. This phone logged nothing\(hers) in the last 15 minutes. You can delete older entries in Mina."
+        do {
+            let babyID: UUID?
+            if let known = named ?? last { babyID = known } else { babyID = try await BabyChoice.resolve(nil) { _ in throw LogbookError.ambiguous } }
+            let result = try await Logbook.shared.perform(babyID: babyID) { context, baby in try Logbook.shared.undoLastEntry(for: baby, in: context) }
+            await FeedAlerts.settle()
+            guard let result else { return .result(dialog: nothing) }
+            return .result(dialog: "\(Self.removed(result))")
+        } catch LogbookError.ambiguous {
+            return .result(dialog: nothing)   // whichever of the two: this phone never logged for either
+        } catch { throw SpokenProblem.instead(of: error) }
     }
 
     /// Siri answers on a locked phone too, to whoever is in the room. A note is
     /// private there, so what a parent typed is not read out, only what it was.
     static func removed(_ entry: EntrySnapshot) -> String {
-        let typed: [EntryKind] = [.note, .milestone, .medicine, .solid, .vaccine, .checkup]
-        let what = typed.contains(entry.kind) ? "the \(entry.kind.title.lowercased())" : entry.title
-        return "Removed \(what) for \(entry.babyName)."
+        var what = entry.kind.title.lowercased()
+        switch entry.kind {
+        case .bottle where entry.amountML > 0: what = "\(Prefs.unit.format(ml: entry.amountML)) bottle"
+        case .pumping where entry.amountML > 0: what = "\(Prefs.unit.format(ml: entry.amountML)) pumped"
+        case .nursing: what += entry.side.map { " \($0.spoken)" } ?? ""
+        case .diaper: what = (entry.diaper.map { $0 == .both ? "wet and dirty " : "\($0.title.lowercased()) " } ?? "") + what
+        case .growth: what = "measurement"   // mostly a weight, and "the growth" is none
+        case .stash: what = "entry about the milk stash"
+        default: break
+        }
+        return "Removed the \(what) for \(entry.babyName)."
     }
 
     /// The baby this phone last logged for. Right after "log a bottle for
