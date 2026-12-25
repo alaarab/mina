@@ -42,6 +42,14 @@ enum OwnLog {
         }
         return !Prefs.defaults.bool(forKey: Prefs.ownLogArrivingKey)
     }
+
+    /// Whether this phone also knows who else has the log. A share made on the
+    /// iPad comes with an import like the rest, and without one since Mina was
+    /// opened, or for a day, this phone can be offline and not have heard.
+    static func isInStep(at now: Date = .now) -> Bool {
+        guard isHere(at: now), let latest, let end = latest.end, !latest.failed else { return false }
+        return now.timeIntervalSince(end) < 86_400
+    }
 }
 
 extension MergeOffer {

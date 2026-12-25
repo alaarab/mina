@@ -18,8 +18,11 @@ struct LostLog: Identifiable, Equatable {
         // `-fresh-install` starts beside what the simulator already holds.
         guard Prefs.freshInstall == nil else { return [] }
         // Two busy years are 5 MB to read.
-        return await Task.detached(priority: .userInitiated) { AutoBackup().lostLogs() }.value
+        return await Task.detached(priority: .userInitiated) { offered(AutoBackup().lostLogs()) }.value
     }
+
+    /// One a parent removed isn't lost. It comes back only from the backups screen.
+    static func offered(_ logs: [LostLog]) -> [LostLog] { logs.filter { !RemovedLogs.contains($0.id) } }
 
     static func putBack(_ logs: [LostLog]) async throws -> String? {
         let context = PersistenceController.shared.newBackgroundContext()
@@ -183,9 +186,9 @@ enum LostLogWords {
     static let anotherCameFirst = "A log arrived by itself first, so the backup wasn't put back. It's still in Settings, under Automatic backups."
 
     /// `log.copy` is the backup that was tapped, not always the newest.
-    static func question(_ log: LostLog, besides shown: String) -> String {
+    static func question(_ log: LostLog, besides shown: String, canAdd: Bool) -> String {
         "This backup of \(log.name)'s log has \(Format.count(log.copy.entries, "entry", "entries")). \(log.name) comes back with a log of her own, next to the others here. \(notInIt)"
-            + "\n\nAdd them to \(shown)'s log only if both are the same child: the two can't be separated again."
+            + (canAdd ? "\n\nAdd them to \(shown)'s log only if both are the same child: the two can't be separated again." : "")
     }
 
     private static let notInIt = "Goals you changed, shifts and sharing aren't in a backup."

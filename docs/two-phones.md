@@ -6,8 +6,10 @@ other one. Both need iOS 26: older iPhones have a reminder instead of the alarm.
 
 It runs on one real feed, so nearly all you log is true. ✎ marks the steps that
 put something made up in your log; step 8 takes it out again. Don't add a made-up
-baby for this: Mina can't remove her, and she'd keep an alarm of her own. Don't try
-out stopping the sharing either: that takes the log off B.
+baby for this: her log isn't on B, so she'd test nothing between the phones, and her
+alarm rings beside the real one. If you have one already, **Remove** in **Settings →
+Baby** takes her out. Don't try out stopping the sharing either: that takes the log
+off B.
 
 ## Before you update (once)
 

@@ -24,6 +24,7 @@ struct AutoBackupsView: View {
         let count: Int
         /// Whose log is no longer here, and can be one of its own again.
         var log: LostLog?
+        var canAdd = true
     }
 
     /// What became of the copy that was tapped. Shown in its own row: the list
@@ -65,7 +66,7 @@ struct AutoBackupsView: View {
                     Text("\(log.name)'s log, no longer on this phone")
                 } footer: {
                     if log == others.last {
-                        Text("These stay until you delete them. Before Mina merges a log into another, it makes a last backup of it.")
+                        Text("These stay until you delete them. Right before Mina removes a log, because you asked it to or merged it into another, it makes a last backup.")
                     }
                 }
             }
@@ -87,7 +88,7 @@ struct AutoBackupsView: View {
         .alert("Put these back?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { found in
             if let log = found.log {
                 Button("Put back as a log of its own") { putBack(log) }
-                Button("Add to \(baby.displayName)'s log") { restore(found.copy) }
+                if found.canAdd { Button("Add to \(baby.displayName)'s log") { restore(found.copy) } }
             } else {
                 Button("Put back \(Format.count(found.count, "entry", "entries"))") { restore(found.copy) }
             }
@@ -174,8 +175,8 @@ struct AutoBackupsView: View {
                 guard home.id == baby.id else { throw LogIsHere(name: home.name) }
                 return try await findMissing(in: copy)
             }
-            let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy)
-            found = Found(copy: copy, question: LostLogWords.question(tapped, besides: baby.displayName), count: copy.entries, log: tapped)
+            let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy), canAdd = !RemovedLogs.contains(log.id)
+            found = Found(copy: copy, question: LostLogWords.question(tapped, besides: baby.displayName, canAdd: canAdd), count: copy.entries, log: tapped, canAdd: canAdd)
             return nil
         }
     }

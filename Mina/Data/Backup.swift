@@ -285,6 +285,7 @@ enum Backup {
     }
 
     private static let awake = BackgroundTime("Importing a backup")
+    static var isBusy: Bool { awake.isHeld }
 
     /// Saved each time the pictures come to `step` bytes, so they needn't all be
     /// in memory. Each part is whole: what is in the log already is left out, and

@@ -79,7 +79,8 @@ final class PutBackBesideOthersTests: XCTestCase {
 
     func testTheQuestionWarnsOfMixingTwoChildren() async throws {
         let olivia = try lose("Olivia")
-        XCTAssertTrue(LostLogWords.question(olivia, besides: "Mina").contains("Add them to Mina's log only if both are the same child"))
+        XCTAssertTrue(LostLogWords.question(olivia, besides: "Mina", canAdd: true).contains("Add them to Mina's log only if both are the same child"))
+        XCTAssertFalse(LostLogWords.question(olivia, besides: "Mina", canAdd: false).contains("Add them"))
         XCTAssertTrue(LostLogWords.back(olivia).hasPrefix("Olivia is back with 3 entries"))
     }
 }
