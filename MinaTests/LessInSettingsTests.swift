@@ -9,7 +9,7 @@ final class LessInSettingsTests: XCTestCase {
     func testUnderARowIsOnlyWhatTheRowDoesntSay() {
         for many in [false, true] {
             for others in [false, true] {
-                let notes = [SettingsNotes.notifications(hasAlarm: true), SettingsNotes.notifications(hasAlarm: false), SettingsNotes.whoIsOn(hasManyPhones: many), SettingsNotes.quiet(hasManyPhones: many),
+                let notes = [SettingsNotes.notifications(hasAlarm: true), SettingsNotes.notifications(hasAlarm: false), SettingsNotes.whoIsOn(hasManyPhones: many), SettingsNotes.quiet,
                              SettingsNotes.display(hours: "10 PM to 6 AM", hasOthers: others), SettingsNotes.siri(example: "4 ounces", hasControls: others)]
                 for note in notes { XCTAssertLessThanOrEqual(words(note), 50, note) }
                 XCTAssertLessThanOrEqual(words(SettingsNotes.backups(hasOthers: others)), 70)

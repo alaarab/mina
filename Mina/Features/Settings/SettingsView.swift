@@ -165,7 +165,7 @@ struct SettingsView: View {
                     if let value, value != birthDate { birthDate = value }
                 }
             if isViewOnly {
-                Text("You can only view this log. To add to it, ask \(baby.hasManyPhones ? "the parent who shared it" : "your partner") to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
+                Text("You can only view this log. To add to it, ask the parent who shared it to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
             if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
@@ -233,9 +233,9 @@ struct SettingsView: View {
             Text("Sharing")
         } footer: {
             if persistence.isShared(baby) || people.contains(where: { !$0.isOwner && $0.accepted }) {
-                Text("Your name goes on what you log, in \(baby.hasManyPhones ? "the others'" : "your partner's") alerts and in shifts.")
+                Text("Others see your name on what you log, in alerts and in shifts.")
             } else {
-                Text("Your partner installs Mina first, and both phones need to be signed in to iCloud. Then send the invite by Messages. When your partner opens it, this log appears on their phone, and what either of you logs shows up on both.")
+                Text("Install Mina on the other phone first; both need to be signed in to iCloud. Then send the invite by Messages. Once it is opened there, this log appears, and what either of you logs shows up on both. A grandparent or a sitter joins the same way.")
             }
         }
     }
@@ -262,7 +262,7 @@ struct SettingsView: View {
             Toggle("Remind me when a feed is due", isOn: $feedReminders)
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
             FeedAlertChildren(babies: FeedAlerts.oneLogEach(Array(babies), shown: baby, isShared: persistence.isShared))
-            Toggle(baby.hasManyPhones ? "Alert me when others log" : "Alert me when my partner logs", isOn: $partnerAlerts)
+            Toggle("Alert me when others log", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
                 .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
             Toggle("Sunday evening digest", isOn: $weeklyDigest)
@@ -302,7 +302,7 @@ struct SettingsView: View {
         } header: {
             Text("Quiet")
         } footer: {
-            Text(SettingsNotes.quiet(hasManyPhones: baby.hasManyPhones))
+            Text(SettingsNotes.quiet)
         }
     }
 
@@ -401,14 +401,14 @@ struct SettingsView: View {
             Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
                 .disabled(working != nil)
             Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
-                .disabled(working != nil)
+                .disabled(working != nil || persistence.isViewOnly(baby))
                 .onChange(of: backupMessage) { _, message in Announce.say(message ?? "", after: Announce.afterATap) }
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
             if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
         } header: {
             Text("Backups of the log")
         } footer: {
-            Text(SettingsNotes.backups(hasOthers: babies.count > 1))
+            Text(SettingsNotes.backups(hasOthers: babies.count > 1, isShared: persistence.isShared(baby)))
         }
     }
 
@@ -616,6 +616,8 @@ struct ShiftsView: View {
     @State private var error: String?
     /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
+    /// iCloud would turn a shift down later, and until then this phone alone goes by it.
+    private var isViewOnly: Bool { PersistenceController.shared.isViewOnly(baby) }
 
     var body: some View {
         // As saved: saving can tie a block to the partner's phone.
@@ -637,6 +639,7 @@ struct ShiftsView: View {
                      + (hasOthers ? "These are \(baby.displayName)'s shifts, on \(baby.hasManyPhones ? "every phone" : "both phones"). Each baby has her own, so set them up there as well. " : "")
                      + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to \(baby.hasManyPhones ? "every phone" : "both phones").")
             }
+            .disabled(isViewOnly)
             if blocks.isEmpty, let fromBackup { backup(fromBackup) }
             Section {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
@@ -650,6 +653,7 @@ struct ShiftsView: View {
                 Section {
                     Button("Clear the schedule", role: .destructive) { blocks = [] }
                 }
+                .disabled(isViewOnly)
             }
         }
         .navigationTitle("Shifts")

@@ -340,7 +340,7 @@ private struct TodayContent: View {
                 StatusRow(symbol: "bell.slash.fill", color: MinaTheme.textMuted) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(quiet).font(.mina(.headline))
-                        Text("No alarm, reminders or partner alerts on this phone").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        Text("No alarm, reminders or alerts on this phone").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 } trailing: {
@@ -403,7 +403,7 @@ private struct TodayContent: View {
                         // On by schedule, the same tap keeps this phone on past the end of it.
                         Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", SaveTrouble.words(for: error)) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
+                            .accessibilityHint("Only this phone rings the alarm and is told what others log")
                     }
                 }
             }
