@@ -113,6 +113,7 @@ enum Guidance {
         ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/how-to-safely-prepare-formula-with-water.aspx"),
         ("AAP: preventing choking", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/Choking-Prevention.aspx"),
         ("AAP: safe sleep", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/A-Parents-Guide-to-Safe-Sleep.aspx"),
+        ("AAP: questions about SIDS", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/Sleep-Position-Why-Back-is-Best.aspx"),
         ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
     ]
 
@@ -230,7 +231,7 @@ enum Guidance {
     // "If you bring your baby into your bed to feed or comfort them, place them back in their own sleep space before you go to sleep."
     // "If there is any possibility that you might fall asleep while your baby is in your bed, remove pillows, blankets, sheets and other items that could cover
     // your baby's face, head or neck or lead to overheating. If you do fall asleep, be sure to move your baby back to their own sleep space as soon as you wake up."
-    // On another page: "there is no safe way to sleep with your baby on the same bed, chair, couch or other surface."
+    // "the AAP states unequivocally that there is no safe way to sleep with your baby on the same bed, chair, couch or other surface." (AAP: questions about SIDS)
     static let herOwnBed = "In your room for at least her first 6 months, but never in your bed: there is no safe way to share it. If you feed her there, put her back in her own before you go to sleep. In case you nod off all the same, first take away pillows, blankets, sheets and anything else that could cover her or make her too hot, and move her back as soon as you wake."
 
     // "Avoid falling asleep with your baby in other spots, too. The risk of sleep-related infant death is up to 67 times higher when infants sleep with someone
