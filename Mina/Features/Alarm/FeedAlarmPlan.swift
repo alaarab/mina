@@ -152,9 +152,11 @@ enum FeedAlarmPlan {
         }
         // Just heard of, just handed over, or corrected before it rang, and already
         // due. Late beats never here too, unless the parent is up and looking at it.
+        // Also for a feed due in the shift before, once the backup's half hour has
+        // passed: this is the phone that is on now.
         let isNews = !sameFeed || tookOn || wasCorrected && !armed.isDismissed && !isRinging
-        let ringsLate = isNews && !settingsChanged && !turn.isBackup && need.onDutyNow && !need.isAttended
-            && due <= soon && now.timeIntervalSince(due) <= latestRing && ![due, now, late].contains(where: isQuiet)
+        let ringsLate = isNews && !settingsChanged && rings && need.onDutyNow && !need.isAttended
+            && due <= soon && now.timeIntervalSince(due) <= latestRing && ![time, now, late].contains(where: isQuiet)
 
         if sameFeed, !settingsChanged {
             // Stopped: it stays stopped until she's fed again, or turns out not to
