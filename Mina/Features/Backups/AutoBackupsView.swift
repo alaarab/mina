@@ -15,6 +15,7 @@ struct AutoBackupsView: View {
     @State private var status: Status?
     @State private var confirmDelete = false
     @State private var error: String?
+    @EnvironmentObject private var sync: SyncMonitor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// What putting a backup back would add, shown before anything is.
@@ -84,6 +85,8 @@ struct AutoBackupsView: View {
         .readableWidth()
         .minaCanvas()
         .disabled(working)
+        .onAppear { AutoBackup.isOnScreen = true }
+        .onDisappear { AutoBackup.isOnScreen = false }
         .task { await load() }
         .alert("Put these back?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { found in
             if let log = found.log {
@@ -161,7 +164,8 @@ struct AutoBackupsView: View {
 
     private func findMissing(in copy: AutoBackup.Copy) async throws -> String? {
         let file = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().missing(from: copy, in: baby, context: context) }
-        guard let question = AutoBackupWords.question(file, for: baby.displayName) else { return AutoBackupWords.nothingMissing }
+        let isArriving = OwnLog.mayStillCome(sync.accountStatus) && !PersistenceController.shared.isShared(baby)
+        guard let question = AutoBackupWords.question(file, for: baby.displayName, isArriving: isArriving) else { return AutoBackupWords.nothingMissing }
         found = Found(copy: copy, question: question, count: file.entries.count)
         return nil
     }
@@ -178,7 +182,8 @@ struct AutoBackupsView: View {
                 return try await findMissing(in: copy)
             }
             let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy, hasShifts: hasShifts), canAdd = !RemovedLogs.contains(log.id)
-            found = Found(copy: copy, question: LostLogWords.question(tapped, besides: baby.displayName, canAdd: canAdd), count: copy.entries, log: tapped, canAdd: canAdd)
+            let question = LostLogWords.question(tapped, besides: baby.displayName, canAdd: canAdd, isArriving: OwnLog.mayStillCome(sync.accountStatus))
+            found = Found(copy: copy, question: question, count: copy.entries, log: tapped, canAdd: canAdd)
             return nil
         }
     }
@@ -224,7 +229,7 @@ enum AutoBackupWords {
     static let nothingMissing = "The log already has everything in this backup. If something is missing, try an older one."
 
     /// Nil when the copy has nothing the log doesn't.
-    static func question(_ missing: Backup.File, for name: String) -> String? {
+    static func question(_ missing: Backup.File, for name: String, isArriving: Bool = false) -> String? {
         let dates = missing.entries.map(\.startedAt)
         guard let first = dates.min(), let last = dates.max() else { return nil }
         let from = first.formatted(date: .abbreviated, time: .omitted), to = last.formatted(date: .abbreviated, time: .omitted)
@@ -232,6 +237,7 @@ enum AutoBackupWords {
         return "This backup of \(missing.babyName)'s log has \(count) that the log doesn't, from \(from == to ? from : "\(from) to \(to)"). Entries deleted on purpose come back too."
             // A copy of a log that is gone goes into the one that is open.
             + (missing.babyName == name ? "" : "\n\nThey would go into \(name)'s log.")
+            + (isArriving ? "\n\n\(OwnLog.mayComeTwice)" : "")
     }
 
     static func putBack(_ entries: Int, lostPictures: Int) -> String {

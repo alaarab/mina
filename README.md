@@ -100,6 +100,13 @@ second asks "Did you both log this?". Nothing is deleted without an answer. For 
 medicine that isn't a vitamin it also says whom to call if she had it twice, and it
 asks "One dose or two?" when the two are up to an hour apart or the amounts differ.
 
+**One question a visit.** That one about a medicine comes at once. Everything else
+Mina would like to know by itself (two logs to merge, a sleep that is too long to be
+true, "Did you both log this?", your name, the feed alarm, the Lock Screen timer) comes
+one at a time, one each time you open it. From 10 PM to 6 AM, and the first time after
+an update, it asks none of them. What's new is a line under Today's log buttons, by
+day, until it was read or waved away.
+
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
 
@@ -146,7 +153,7 @@ Today shows goals for her age: feeds, milk by bottle (about 2½ oz per pound a
 day from her latest logged weight, or the guide's own amount for her age if that is
 more and the weight is over four weeks old; never past 32 oz, since the guide says
 more than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
-the gap since the last feed (the wake-to-feed limit in the first two weeks). The rings
+the gap since the last feed once it nears its limit (when to wake her, in the first two weeks). The rings
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
 guide does. Targets follow the guide's ranges unless you set your own under

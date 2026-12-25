@@ -8,6 +8,7 @@ struct YourNameField: View {
     /// Where every letter is saved as it is typed: once the typing is over, with
     /// the name from before.
     var onChanged: (String) -> Void = { _ in }
+    var onTyping: (Bool) -> Void = { _ in }
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,6 +38,7 @@ struct YourNameField: View {
         }
         .onChange(of: name) { _, _ in check() }
         .onChange(of: typing) { _, isTyping in
+            onTyping(isTyping)
             if isTyping { before = name } else if name != before { onChanged(before) }
         }
     }
@@ -84,19 +86,24 @@ struct YourNameSheet: View {
     }
 }
 
-/// The same question on the phone that joined, at the top of Today until it is
-/// answered or waved away. Not a sheet: the first thing there can be a feed.
+/// The same question on the phone that joined, on Today until it is answered or waved
+/// away. Not a sheet, and below the log buttons: the first thing there can be a feed.
 struct YourNameCard: View {
     @ObservedObject var baby: Baby
+    @Binding var name: String
     @Environment(\.managedObjectContext) private var context
     @AppStorage(Prefs.nameKey, store: Prefs.defaults) private var saved = ""
     @AppStorage(YourName.askedKey, store: Prefs.defaults) private var asked = false
-    @ObservedObject private var visit = TodayVisit.shared
-    @State private var name = ""
+    @Environment(\.todaysQuestion) private var question
+    @State private var isTyping = false
+
+    /// Whoever can only view the log puts a name on nothing.
+    static func isDue(for baby: Baby) -> Bool {
+        YourName.shouldAsk() && PersistenceController.shared.isShared(baby) && !PersistenceController.shared.isViewOnly(baby)
+    }
 
     var body: some View {
-        // Whoever can only view the log puts a name on nothing.
-        if saved.isEmpty, !asked, visit.hasRoom, PersistenceController.shared.isShared(baby), !PersistenceController.shared.isViewOnly(baby) {
+        if question == .name, saved.isEmpty, !asked {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 4) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -111,13 +118,16 @@ struct YourNameCard: View {
                     .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted)
                     .accessibilityLabel("Not now").accessibilityHint("Your name stays in Settings, under Sharing")
                 }
-                YourNameField(baby: baby, name: $name)
-                    .onSubmit { if !isBlank { save() } }
-                Button { save() } label: {
-                    Text("Save").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 32).fillLabel()
+                VStack(alignment: .leading, spacing: 12) {
+                    YourNameField(baby: baby, name: $name, onTyping: { isTyping = $0 })
+                        .onSubmit { if !isBlank { save() } }
+                    Button { save() } label: {
+                        Text("Save").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 32).fillLabel()
+                    }
+                    .buttonStyle(.borderedProminent).tint(MinaTheme.accent)
+                    .disabled(isBlank)
                 }
-                .buttonStyle(.borderedProminent).tint(MinaTheme.accent)
-                .disabled(isBlank)
+                .staysInView(while: isTyping, typed: name)
             }
             .minaCard()
         }

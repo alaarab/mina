@@ -81,7 +81,8 @@ enum Prefs {
         get { defaults.stringArray(forKey: manyPhonesKey) ?? [] }
         set { if newValue != manyPhones { defaults.set(newValue, forKey: manyPhonesKey) } }
     }
-    /// Set when Mina is installed, until iCloud has brought all of the parent's own log.
+    /// Set when Mina is installed, and when iCloud starts on an empty log, until
+    /// it has brought all of the parent's own.
     static let ownLogArrivingKey = "ownLog.isArriving"
 
     /// `-fresh-install` starts a Debug build on an empty log and without

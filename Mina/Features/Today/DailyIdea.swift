@@ -19,6 +19,9 @@ enum DailyIdea {
         return ideas[day < 0 ? day + ideas.count : day]
     }
 
+    /// Nobody practices smiling with her at 3 AM.
+    static func isDay(_ now: Date, calendar: Calendar = .current) -> Bool { !NightMode.isActive(at: now, calendar: calendar, enabled: true) }
+
     /// Whether nothing on Today needs her parents first: no alarm to answer, no
     /// feed overdue, nothing short or worth a call, and no fever since yesterday.
     static func hasRoom(isAlarmWaiting: Bool, feedDue: Date?, goals: [Goal], entries: [LogEntry], now: Date) -> Bool {
@@ -40,6 +43,7 @@ struct DailyIdeaLine: View {
     let onTurnOff: () -> Void
 
     @AppStorage(DailyIdea.onKey, store: Prefs.defaults) private var isOn = true
+    @AppStorage(Changelog.seenKey, store: Prefs.defaults) private var versionSeen: String?
     // What `ShiftAlarmNotice` above goes by.
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarmOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var alarmBlocked = false
@@ -48,7 +52,9 @@ struct DailyIdeaLine: View {
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
 
     var body: some View {
-        if isOn, !isShiftNoticeShowing, let idea = DailyIdea.pick(birthDate: baby.birthDate, on: now) {
+        if Changelog.isDue(seen: versionSeen, current: Changelog.current, at: now), Changelog.hasCurrent, !DebugLaunch.isDemo {
+            WhatsNewLine()
+        } else if isOn, !isShiftNoticeShowing, DailyIdea.isDay(now), let idea = DailyIdea.pick(birthDate: baby.birthDate, on: now) {
             HStack(alignment: .top, spacing: 4) {
                 NavigationLink { DevelopmentView(baby: baby) } label: {
                     HStack(alignment: .top, spacing: 8) {

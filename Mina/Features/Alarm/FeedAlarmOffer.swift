@@ -40,7 +40,7 @@ enum FeedAlarmOffer {
     }
 
     static var detail: String {
-        "It rings \(Format.duration(Double(FeedAlarm.gapMinutes) * 60)) after the last feed, through silent mode, and moves with every feed you log. It's in Settings, under Notifications."
+        "It rings \(Format.duration(Double(FeedAlarm.gapMinutes) * 60)) after the last feed, through silent mode."
     }
 }
 
@@ -50,10 +50,10 @@ struct FeedAlarmOfferRow: View {
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarm: Bool?
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     @AppStorage(FeedAlarmOffer.answeredKey, store: Prefs.defaults) private var answered = false
-    @ObservedObject private var visit = TodayVisit.shared
+    @Environment(\.todaysQuestion) private var question
 
     var body: some View {
-        if isForHer, visit.hasRoom, visit.offersAlarm, FeedAlarmOffer.isOpen(alarm: alarm, remindersOn: remindersOn, answered: answered) {
+        if question == .alarm, isForHer, FeedAlarmOffer.isOpen(alarm: alarm, remindersOn: remindersOn, answered: answered) {
             Divider()
             StatusRow(symbol: "alarm", color: MinaTheme.accent) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -66,6 +66,7 @@ struct FeedAlarmOfferRow: View {
                         Button("Turn on") { alarm = true; answered = true; FeedAlerts.refresh(settingsChanged: true) }
                             .accessibilityLabel("Turn on the feed alarm")
                         Button("Not now") { answered = true }.tint(MinaTheme.textSecondary)
+                            .accessibilityHint("The switch stays in Settings, under Notifications")
                     }
                     .buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
                 }
