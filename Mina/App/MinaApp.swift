@@ -113,6 +113,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 /// Receives the partner's tap on the share link.
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            ShareManager.shared.accept(metadata)
+        }
+    }
+
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         ShareManager.shared.accept(metadata)
     }

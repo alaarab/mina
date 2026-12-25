@@ -1,8 +1,19 @@
+import CloudKit
 import CoreData
 import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testDuplicateShareDeliveryOnlyStartsOnceAndAllowsRetry() {
+        var invitations = ShareManager.Invitations()
+        let share = CKRecord.ID(recordName: "shared")
+        XCTAssertTrue(invitations.begin(share))
+        XCTAssertFalse(invitations.begin(share))
+        XCTAssertTrue(invitations.begin(CKRecord.ID(recordName: "another")))
+        invitations.finish(share)
+        XCTAssertTrue(invitations.begin(share))
+    }
+
     func testOversizedBackupIsRejectedBeforeAnyInsertAndOldValuesStillDisplay() throws {
         let source = try book.createBaby(name: "Source", birthDate: .now, in: context)
         var bottle = EntryDraft(kind: .bottle, startedAt: Date(timeIntervalSince1970: 1234567890))

@@ -81,15 +81,24 @@ final class ShareManager: ObservableObject {
         }
     }
 
-    /// Called straight from the scene and app delegates, which are nonisolated,
-    /// so this reads the persistence controller from its own static rather than
-    /// through the main-actor-isolated `persistence` property.
-    nonisolated func accept(_ metadata: CKShare.Metadata) {
-        let persistence = PersistenceController.shared
-        guard let store = persistence.sharedStore else { return }
+    /// The app and scene delegates can deliver the same invitation together.
+    struct Invitations {
+        private var pending = Set<CKRecord.ID>()
+
+        mutating func begin(_ id: CKRecord.ID) -> Bool { pending.insert(id).inserted }
+        mutating func finish(_ id: CKRecord.ID) { pending.remove(id) }
+    }
+
+    private var invitations = Invitations()
+
+    func accept(_ metadata: CKShare.Metadata) {
+        let id = metadata.share.recordID
+        guard let store = persistence.sharedStore, invitations.begin(id) else { return }
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
-            guard let error else { return }
-            Task { @MainActor in self.error = error.localizedDescription }
+            Task { @MainActor in
+                self.invitations.finish(id)
+                if let error { self.error = error.localizedDescription }
+            }
         }
     }
 
