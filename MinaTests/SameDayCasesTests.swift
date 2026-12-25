@@ -45,4 +45,43 @@ final class SameDayCasesTests: XCTestCase {
         XCTAssertTrue(ask("Today so far").contains(": 2 milk feeds, "), ask("Today so far"))
         XCTAssertTrue(ask("Last milk feed").hasSuffix("(just now)."), ask("Last milk feed"))
     }
+
+    /// She wakes four minutes from now, says the other phone. The total had her sleep up to
+    /// now, and the longest stretch in it was longer.
+    func testTheLongestSleepIsNotMoreThanSheHasHad() throws {
+        try log(.sleep, at(24, 11, 2), to: at(24, 12, 4))
+        XCTAssertEqual(try stat(24).summary.sleepSeconds, 58 * 60)
+        XCTAssertEqual(try stat(24).longestSleep, 58 * 60)
+    }
+
+    /// Today had two hours in one stretch, and Trends, the report, Ask and the digest a longest
+    /// stretch of an hour and ten minutes.
+    func testANapTimedOnTwoPhonesIsOneStretch() throws {
+        try log(.sleep, at(23, 13), to: at(23, 14))
+        try log(.sleep, at(23, 13, 50), to: at(23, 15))
+        XCTAssertEqual(try stat(23).summary.sleeps, 1)
+        XCTAssertEqual(try stat(23).summary.sleepSeconds, 2 * 3600)
+        XCTAssertEqual(try stat(23).longestSleep, 2 * 3600)
+        XCTAssertEqual(WeeklyDigest.summary(entries: entries, from: at(17, 0), days: 7, now: now).longestSleep, 2 * 3600)
+        XCTAssertTrue(ask("Longest single sleep").contains(": 2h, "), ask("Longest single sleep"))
+        // Two naps with a minute between them are two.
+        try log(.sleep, at(23, 15, 1), to: at(23, 18))
+        XCTAssertEqual(try stat(23).longestSleep, 2 * 3600 + 59 * 60)
+    }
+
+    /// Her night is one stretch, on the evening it began, though one phone has the end of it.
+    func testSoIsANight() throws {
+        try log(.sleep, at(22, 22), to: at(23, 2))
+        try log(.sleep, at(23, 0, 10), to: at(23, 6))
+        XCTAssertEqual(try stat(22).longestSleep, 8 * 3600)
+        XCTAssertEqual(try stat(23).longestSleep, 0)
+        XCTAssertEqual(try stat(23).summary.sleepSeconds, 6 * 3600)
+    }
+
+    /// Ask says of the longest that it is too long to be one, also with a bit from the other phone before it.
+    func testAskStillSaysWhenItIsTooLong() throws {
+        try log(.sleep, at(22, 19, 50), to: at(22, 21))
+        try log(.sleep, at(22, 20), to: at(23, 13))
+        XCTAssertTrue(ask("Longest single sleep").contains(": 17h 10m, ") && ask("Longest single sleep").contains("Very long for one sleep"), ask("Longest single sleep"))
+    }
 }

@@ -8,7 +8,9 @@ import Foundation
 struct DayStat: Identifiable {
     let day: Date
     let summary: DaySummary
-    /// The longest finished sleep that began this day.
+    /// The longest finished stretch of sleep that began this day. All of it, so a
+    /// night from 9 PM can be more than the day's own sleep. One still running, or
+    /// that nobody ended, has no length to go by.
     let longestSleep: TimeInterval
     /// The log covers the whole day: something was logged on it, it's over, and
     /// logging was already under way when it began. The evening the app was
@@ -51,12 +53,22 @@ enum TrendMath {
             let nearby = dated[index(of: day.start.addingTimeInterval(-86_400))..<index(of: day.end.addingTimeInterval(86_400))].map(\.entry)
             let all = dated[index(of: day.start)..<index(of: day.end)].map(\.entry)
             let onDay = all.filter(\.kind.isCounted)
-            let longest = onDay.filter { $0.kind == .sleep && $0.endedAt != nil }.compactMap { $0.duration(now: now) }.max() ?? 0
+            let longest = stretches(in: nearby, now: now).filter { $0.from >= day.start && $0.from < day.end }.map { $0.to.timeIntervalSince($0.from) }.max() ?? 0
             let summary = DaySummary(entries: nearby, day: day.start, now: now, calendar: calendar)
             let isCovered = began < day.start && summary.coveredFrom ?? day.start < day.start.addingTimeInterval(day.duration / 2)
             return DayStat(day: day.start, summary: summary,
                            longestSleep: longest, isFull: !onDay.isEmpty && isCovered && day.end <= now,
                            tummySeconds: all.filter { $0.kind == .tummyTime }.compactMap { $0.duration(now: now) }.reduce(0, +))
+        }
+    }
+
+    /// The finished sleeps among `entries`, which come oldest first, by the rule `DaySummary`
+    /// counts stretches by: two that overlap or touch are one, timed on two phones, and what
+    /// is still ahead of now isn't sleep she's had.
+    private static func stretches(in entries: [LogEntry], now: Date) -> [(from: Date, to: Date)] {
+        entries.reduce(into: []) { found, nap in
+            guard nap.kind == .sleep, let from = nap.startedAt, let to = nap.endedAt.map({ min($0, now) }), to > from else { return }
+            if let last = found.last, from <= last.to { found[found.count - 1].to = max(last.to, to) } else { found.append((from, to)) }
         }
     }
 

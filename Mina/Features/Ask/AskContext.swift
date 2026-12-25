@@ -287,7 +287,7 @@ enum AskContext {
         let long = LongSleep.find(in: log, birthDate: birthDate, from: before.suffix(7).first?.day ?? today.day, answered: Prefs.defaults.string(forKey: LongSleep.answeredKey) ?? "", now: now)
         if let longest = stats.suffix(8).filter({ $0.longestSleep > 0 }).max(by: { $0.longestSleep < $1.longestSleep }) {
             lines.append("Longest single sleep in that week and today: \(Format.duration(longest.longestSleep)), starting \(day(longest.day))."
-                + (long.contains { $0.length >= longest.longestSleep } ? " Very long for one sleep: its timer may have run on." : ""))
+                + (long.contains { Calendar.current.isDate($0.start, inSameDayAs: longest.day) } ? " Very long for one sleep: its timer may have run on." : ""))
         }
         if stats.contains(where: { $0.summary.nursingCount > 0 }) {
             lines.append("Nursing has no measured amount, so bottle totals are not all the milk she had.")
