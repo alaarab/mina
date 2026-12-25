@@ -103,10 +103,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         } catch {
             NSLog("watch tap: \(error)")
             // "Set up your baby first" is wrong when the log only isn't open yet.
-            if case LogbookError.notSetUp = error, logbook.persistence.loadError != nil {
-                return ["ok": false, "message": LogNotOpenError().localizedDescription]
-            }
-            return ["ok": false, "message": error.localizedDescription]
+            return ["ok": false, "message": LogNotOpenError.instead(of: error, logOpened: logbook.persistence.loadError == nil).localizedDescription]
         }
     }
 

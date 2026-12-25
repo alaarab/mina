@@ -123,7 +123,7 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
         let unit = Prefs.unit, persistence = logbook.persistence, context = persistence.newBackgroundContext()
         return try await context.perform {
             let children = BabyQuery.one(ofEach: try context.fetch(Baby.request()), persistence: persistence)
-            guard !children.isEmpty else { throw LogbookError.notSetUp }
+            guard !children.isEmpty else { throw LogNotOpenError.instead(of: LogbookError.notSetUp, logOpened: persistence.loadError == nil) }
             return try children.flatMap { baby in
                 let request = LogEntry.request()
                 request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "baby == %@", baby)] + [condition].compactMap { $0 })
@@ -222,7 +222,7 @@ struct DaySummaryEntity: AppEntity, Identifiable {
 
     static func load(day: Date, babyID: UUID? = nil, now: Date = .now, logbook: Logbook = .shared) async throws -> DaySummaryEntity {
         let unit = Prefs.unit
-        return try await logbook.perform(babyID: babyID) { context, baby in
+        do { return try await logbook.perform(babyID: babyID) { context, baby in
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: day)
             let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start
@@ -232,7 +232,7 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             var entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
             entity.spoken += LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? start, now: now)
             return entity
-        }
+        } } catch { throw LogNotOpenError.instead(of: error, logOpened: logbook.persistence.loadError == nil) }
     }
 }
 
