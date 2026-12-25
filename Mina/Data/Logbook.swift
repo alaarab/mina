@@ -750,11 +750,13 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// Removes only this phone's most recently created entry, and only while
-    /// it is still fresh enough for “undo” to be unambiguous.
+    /// it is still fresh enough for “undo” to be unambiguous. One from while the
+    /// phone's clock was ahead isn't the last.
     func undoLastEntry(for baby: Baby, now: Date = .now, maxAge: TimeInterval = 15 * 60,
                        in context: NSManagedObjectContext) throws -> EntrySnapshot? {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND deviceID == %@ AND createdAt >= %@", baby, Prefs.deviceID, now.addingTimeInterval(-maxAge) as NSDate)
+        request.predicate = NSPredicate(format: "baby == %@ AND deviceID == %@ AND createdAt >= %@ AND createdAt <= %@",
+                                        baby, Prefs.deviceID, now.addingTimeInterval(-maxAge) as NSDate, now as NSDate)
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
         request.fetchLimit = 1
         guard let entry = try context.fetch(request).first else { return nil }

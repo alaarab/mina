@@ -63,7 +63,7 @@ enum RemoveBaby {
         // Each time round is one more copy, and those push older ones out.
         for _ in 0..<3 {
             try await waitForQuiet()
-            let saved: Set<UUID>
+            let saved: Set<Backup.Entry>
             do {
                 saved = try await logbook.perform(babyID: id) { context, baby in try backups.saveLast(baby, in: context) }
             } catch LogbookError.logGone {
@@ -89,12 +89,19 @@ enum RemoveBaby {
         return id
     }
 
-    /// False if something was logged for her that isn't in the backup.
-    private static func delete(_ baby: Baby, id: UUID, backedUp: Set<UUID>, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
+    /// False if something was logged or changed for her that isn't in the backup.
+    private static func delete(_ baby: Baby, id: UUID, backedUp: Set<Backup.Entry>, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
         let babies = try context.fetch(Baby.request())
         guard babies.contains(baby) else { throw LogbookError.logGone }
         guard let next = logbook.persistence.preferredBaby(from: babies.filter { $0 != baby }) else { throw NotRemoved(name: baby.displayName, cause: .isLast) }
-        guard try logbook.entryIDs(for: baby, in: context).isSubset(of: backedUp) else { return false }
+        // A context of its own: this one may still have an entry as it was before
+        // the iPad's correction came in.
+        let store = logbook.persistence.newBackgroundContext(), log = baby.objectID
+        let entries = try store.performAndWait { () throws -> Set<Backup.Entry> in
+            guard let stored = try store.fetch(Baby.request()).first(where: { $0.objectID == log }) else { throw LogbookError.logGone }
+            return try AutoBackup.asSaved(stored, in: store)
+        }
+        guard entries.isSubset(of: backedUp) else { return false }
         let picked = Prefs.selectedBabyID, declined = MergeOffer.declinedKey(baby)
         Prefs.selectedBabyID = next.id
         context.delete(baby)
