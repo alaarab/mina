@@ -221,9 +221,9 @@ final class PartnerAlerts {
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         // Three are named, and the Tylenol was in "and 2 more".
         let items = (sorted.filter(mustBeTold) + sorted.filter { !mustBeTold($0) }).prefix(3).map { entry in
-            // No times here, for all of it is recent, but an older dose isn't.
-            let needsTime = mustBeTold(entry) && isOlder(entry.startedAt ?? now, now: now)
-            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (needsTime ? " at \(time(of: entry, now: now))" : "")
+            // No times here, for all of it is recent. But a dose is told of up to a day later, and
+            // again when the log gets here anew: without its time that is a second one.
+            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (mustBeTold(entry) ? " at \(time(of: entry, now: now))" : "")
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }
             return "\(name) \(title)"
