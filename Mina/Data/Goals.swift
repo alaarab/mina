@@ -161,8 +161,8 @@ enum Goals {
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
     /// `sleepBefore` is the sleep logged on each day of the week before, from
     /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
-    /// `lastWet` is from `NewbornLog`, for Today alone.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, lastWet: Date? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+    /// `lastWet` and `onlyBottles` are from `NewbornLog`, for Today alone.
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, lastWet: Date? = nil, onlyBottles: Bool = false, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, custom: custom, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now)
         // On the day logging begins, only the hours since then can be judged.
@@ -213,8 +213,14 @@ enum Goals {
                               guideShortOf: guide[.wet].flatMap { !noDiapers && status(v, $0) == .short ? $0 : nil }))
         }
         if let target = t[.dirty] {
-            let v = Double(summary.dirty); let s = noDiapers ? .onTrack : status(v, target)
-            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))"))
+            let v = Double(summary.dirty)
+            // "If your baby is formula-fed, they should have at least one bowel movement a day": less than the target, which is for breast milk.
+            // A bottle can hold either and the log doesn't say which. So between the two it is neither short nor done, and the row has both numbers.
+            let mayBeFormula = onlyBottles && custom[.dirty] == nil && target > 1 && v < target
+            let s = noDiapers ? .onTrack : mayBeFormula ? (v >= 1 ? .onTrack : status(v, 1)) : status(v, target)
+            let detail = noDiapers ? "none logged yet · goal of \(Int(target))"
+                : mayBeFormula && s == .onTrack ? "\(Int(v)) today · 1 or more on formula, \(Int(target)) or more on breast milk" : "\(Int(v)) of \(Int(target)) · \(word(s))"
+            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: detail))
         }
         if let target = t[.sleep] {
             let v = summary.sleepSeconds / 3600

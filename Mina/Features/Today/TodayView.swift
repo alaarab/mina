@@ -135,7 +135,7 @@ private struct TodayContent: View {
             feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             let newborn = NewbornLog(all, now: now)
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, lastWet: newborn.lastWet, custom: custom, now: now)
+            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, lastWet: newborn.lastWet, onlyBottles: newborn.onlyBottles, custom: custom, now: now)
             concern = newborn.message(goals, summary: summary, weight: weight, birthDate: baby.birthDate, ageDays: ageDays)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first

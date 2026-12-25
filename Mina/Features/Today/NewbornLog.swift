@@ -9,6 +9,8 @@ struct NewbornLog {
     private let now: Date
     /// Newest first.
     private let diapers: [(at: Date, kind: DiaperKind)]
+    /// Since yesterday: no nursing, and nothing pumped or put by either, so the bottles may be formula. They may hold milk from the freezer too.
+    let onlyBottles: Bool
 
     init(_ entries: [LogEntry], now: Date) {
         self.now = now
@@ -16,6 +18,8 @@ struct NewbornLog {
             guard entry.kind == .diaper, let at = entry.startedAt, at <= now else { return nil }
             return (at, entry.diaper ?? .wet)
         }.sorted { $0.at > $1.at }
+        let kinds = Set(entries.map(\.kind))
+        onlyBottles = kinds.contains(.bottle) && kinds.isDisjoint(with: [.nursing, .pumping, .stash])
     }
 
     var lastWet: Date? { diapers.first { $0.kind != .dirty }?.at }

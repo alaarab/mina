@@ -358,7 +358,8 @@ enum Guidance {
             ],
             diapers: [
                 "Day 4: 4 wet. From day 5: 6 or more pale-yellow wet diapers a day.",
-                "Stools turn mustard-yellow and seedy (breastfed) or tan and pastier (formula). 3–4 or more a day is typical.",
+                // "at least 3 to 4 of these per day" (AAP: a newborn who gets enough milk); "If your baby is formula-fed, they should have at least one bowel movement a day." (AAP: a newborn's diapers)
+                "Stools turn mustard-yellow and seedy (breastfed) or tan and pastier (formula). 3–4 or more a day is typical; on formula, at least 1.",
                 "Pink or orange 'brick dust' in the diaper in the first days is urate crystals. Mention it if it lasts past day 4.",
             ],
             sleep: ["16–18 hours a day in short stretches. Day and night are the same to her for now."],
@@ -387,7 +388,7 @@ enum Guidance {
                 "Keep waking her if she goes past 4 hours, until she's regained her birth weight.",
                 "A growth spurt around 7–10 days: she seems hungrier for a day or two, then settles.",
             ],
-            diapers: ["6+ wet and 3–4+ dirty a day. Breastfed stools are loose and yellow; that's not diarrhea."],
+            diapers: ["6+ wet and 3–4+ dirty a day; on formula, at least 1 dirty. Breastfed stools are loose and yellow; that's not diarrhea."],
             sleep: ["15–17 hours in 2–4 hour stretches. The longest stretch, often at night, is 3–4 hours."],
             growth: ["Back to birth weight by 10–14 days, then gaining about 5–7 oz (150–200 g) a week."],
             milestones: ["Lifts her head briefly in tummy time, follows a face slowly, hands mostly fisted."],
