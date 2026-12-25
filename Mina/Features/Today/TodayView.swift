@@ -169,8 +169,9 @@ private struct TodayContent: View {
                                 YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
-                                goalsCard(day)
+                                concern(day)
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                goalsCard(day)
                                 idea(day)
                             }
                             .frame(maxWidth: .infinity)
@@ -185,8 +186,9 @@ private struct TodayContent: View {
                             YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
-                            goalsCard(day)
+                            concern(day)
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            goalsCard(day)
                             idea(day)
                             timeline(day)
                         }
@@ -478,15 +480,22 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Spoken.goal(goal))
             }
-            if let concern = Goals.concern(goals, ageDays: baby.ageDays(on: now)) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                    Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
-                }
-                .padding(.top, 2)
-            }
         }
         .minaCard()
+    }
+
+    /// Apart from the goals it follows from: they are under the log buttons, or each of
+    /// those would be a swipe away, and this is not to be missed.
+    @ViewBuilder
+    private func concern(_ day: Day) -> some View {
+        if let concern = Goals.concern(day.goals, ageDays: baby.ageDays(on: now)) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
+                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .minaCard(padding: 12)
+        }
     }
 
     private func statsRow(_ day: Day) -> some View {
@@ -608,7 +617,7 @@ private struct TodayContent: View {
         }
     }
 
-    /// One quiet line under the log buttons: below two days of entries nobody
+    /// One quiet line under the goals: below two days of entries nobody
     /// would see it. Not there at all while anything needs her parents.
     @ViewBuilder
     private func idea(_ day: Day) -> some View {
