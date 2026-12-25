@@ -23,8 +23,9 @@ struct NewbornLog {
     // MARK: Under the goals
 
     /// The day's one message: what `Goals.concern` says, and what else is worth a call, a line each.
-    func message(_ goals: [Goal], summary: DaySummary, ageDays: Int?, calendar: Calendar = .current) -> String? {
-        let lines = [Goals.concern(goals, ageDays: ageDays), fewWet(summary, ageDays: ageDays, calendar: calendar), noStool(ageDays: ageDays)].compactMap { $0 }
+    func message(_ goals: [Goal], summary: DaySummary, weight: LoggedWeight? = nil, birthDate: Date? = nil, ageDays: Int?, calendar: Calendar = .current) -> String? {
+        let lines = [Goals.concern(goals, ageDays: ageDays), fewWet(summary, ageDays: ageDays, calendar: calendar), noStool(ageDays: ageDays),
+                     WeightAdvice.onToday(weight, birthDate: birthDate, now: now, calendar: calendar)].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
