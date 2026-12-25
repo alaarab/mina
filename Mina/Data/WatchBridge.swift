@@ -157,7 +157,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             switch action {
             case "bottle":
                 var draft = EntryDraft(kind: .bottle, startedAt: date)
-                draft.amountML = milliliters ?? Prefs.lastBottleML
+                draft.amountML = milliliters ?? logbook.bottleML(for: baby, in: context)
                 return try add(draft, "Logged \(Prefs.unit.format(ml: draft.amountML))")
             case "pee", "poop":
                 var draft = EntryDraft(kind: .diaper, startedAt: date)

@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 import AppIntents
 import WatchConnectivity
@@ -100,6 +101,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private func show(_ text: String, _ haptic: WKHapticType) {
         message = text
         WKInterfaceDevice.current().play(haptic)
+        // The words take the place of others at the top, where VoiceOver isn't.
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            AccessibilityNotification.Announcement(text).post()
+        }
         clearing?.cancel()
         clearing = Task {
             // A failure is longer to read, and has to be seen.

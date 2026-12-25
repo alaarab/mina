@@ -386,12 +386,15 @@ struct FeedStatusIntent: AppIntent {
             return .result(dialog: "Yesterday, \(entity.spoken)")
         }
         let now = Date.now
-        let (name, last, lastPoop, summary, ageDays, weight, stageForAge) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, Int?, (grams: Double, at: Date)?, GuideStage?) in
+        let (name, last, lastPoop, summary, goals) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, [Goal]) in
             let last = Logbook.shared.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
             let lastPoop = Logbook.shared.lastDirtyDiaper(for: baby, in: context)?.startedAt
             let start = Calendar.current.startOfDay(for: now)
             let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
-            return (baby.displayName, last, lastPoop, DaySummary(entries: entries, day: now, now: now), baby.ageDays(on: now), Logbook.shared.latestWeight(for: baby, in: context), baby.guideStage(on: now))
+            let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
+            let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at,
+                                       custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
+            return (baby.displayName, last, lastPoop, summary, goals)
         }
         let unit = Prefs.unit
         var text: String
@@ -406,7 +409,6 @@ struct FeedStatusIntent: AppIntent {
         text += Self.today(summary, unit: unit)
         if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
         if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
-        let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: stageForAge, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, now: now)
         if !goals.isEmpty { text += " Goals: \(Goals.spoken(goals))." }
         return .result(dialog: "\(text)")
     }

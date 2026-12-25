@@ -68,7 +68,7 @@ struct ExtraSheet: View {
                     }
                 case .solid:
                     Section("Food") {
-                        TextField("Avocado, oatmeal, banana…", text: $food)
+                        TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
                     }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
@@ -96,7 +96,7 @@ struct ExtraSheet: View {
                     if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
                     Section("Tummy time") {
-                        Stepper("\(minutes) min", value: $minutes, in: 1...60)
+                        MinuteStepper(minutes: $minutes, most: 60)
                     }
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: bodyUnit, birthDate: birthDate, date: start)
@@ -109,8 +109,7 @@ struct ExtraSheet: View {
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }
-            .navigationTitle(kind.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle(kind.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -317,11 +316,12 @@ struct MeasureRow: View {
 
     @ViewBuilder
     private var input: some View {
-        NumberField(title: "\(title) in \(quantity.unit.name)", value: $value)
+        NumberField(title: Spoken.field(title, quantity), value: $value)
             .font(.mina(.title3, weight: .semibold))
             .multilineTextAlignment(.trailing)
         Text(quantity.unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
         Stepper(title, value: $value, in: quantity.steps(from: value), step: quantity.step).labelsHidden()
+            .accessibilityValue(Spoken.amount(value, quantity))
     }
 }
 
@@ -363,8 +363,8 @@ private struct CallLine: View {
         Label(text, systemImage: "phone.fill")
             .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             .fixedSize(horizontal: false, vertical: true)
-            .task {
-                // It comes up while a number is typed, and VoiceOver said only the digits.
+            .task(id: text) {
+                // It comes up, and changes, while a number is typed, and VoiceOver said only the digits.
                 do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
                 UIAccessibility.post(notification: .announcement, argument: text)
             }

@@ -60,8 +60,6 @@ final class AgeCoreTests: XCTestCase {
     }
 
     func testOlderStagesHaveNoNewbornIntakeOrDiaperDefaults() {
-        let saved = Goals.custom()
-        Goals.setCustom([:]); defer { Goals.setCustom(saved) }
         for days in [183, 274, 365, 548, 730, 913] {
             let stage = Guidance.stage(forAgeDays: days)
             let targets = Goals.targets(for: stage, ageDays: days, weightGrams: 14000)
@@ -75,15 +73,13 @@ final class AgeCoreTests: XCTestCase {
     }
 
     func testPersonalTargetsSurviveAgeTransitions() {
-        let saved = Goals.custom()
-        defer { Goals.setCustom(saved) }
-        Goals.setCustom([.feeds: 4, .volume: 300, .wet: 2, .feedGap: 8])
-        let targets = Goals.targets(for: Guidance.stage(forAgeDays: 800), ageDays: 800, weightGrams: 16000)
+        let custom: [Goal.Kind: Double] = [.feeds: 4, .volume: 300, .wet: 2, .feedGap: 8]
+        let targets = Goals.targets(for: Guidance.stage(forAgeDays: 800), ageDays: 800, weightGrams: 16000, custom: custom)
         XCTAssertEqual(targets[.feeds], 4)
         XCTAssertEqual(targets[.volume], 300)
         XCTAssertEqual(targets[.wet], 2)
         XCTAssertEqual(targets[.feedGap], 8)
-        let goals = Goals.evaluate(summary: DaySummary(), lastFeed: nil, stage: Guidance.stage(forAgeDays: 800), ageDays: 800)
+        let goals = Goals.evaluate(summary: DaySummary(), lastFeed: nil, stage: Guidance.stage(forAgeDays: 800), ageDays: 800, custom: custom)
         XCTAssertNil(Goals.concern(goals, ageDays: 800), "Newborn diaper thresholds must not be applied to toddlers")
     }
 

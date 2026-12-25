@@ -25,6 +25,7 @@ struct CareTimerActivity: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Image(systemName: symbol(context.attributes.kind)).foregroundStyle(color(context.attributes.kind))
+                        .accessibilityHidden(true)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(title(context))
@@ -40,7 +41,8 @@ struct CareTimerActivity: Widget {
                     .accessibilityLabel(title(context))
             } compactTrailing: {
                 if context.isStale {
-                    Image(systemName: "clock.badge.questionmark")
+                    // The other half of the island says what it is about.
+                    Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
                 } else {
                     Text(timerInterval: context.state.startedAt...context.state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
                         .font(.system(size: 12, weight: .medium)).monospacedDigit()

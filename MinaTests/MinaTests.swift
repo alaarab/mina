@@ -794,8 +794,7 @@ final class GoalsTests: XCTestCase {
         XCTAssertTrue(vol?.detail.hasPrefix("10 oz of 20 oz") == true, vol?.detail ?? "")
         bottles.nursingCount = 3
         XCTAssertEqual(Goals.evaluate(summary: bottles, lastFeed: nil, stage: stage, ageDays: 20, weightGrams: 4000, now: night).first { $0.kind == .volume }?.status, .onTrack, "a nursed day is never called short on volume")
-        Goals.setCustom([.wet: 2]); defer { Goals.setCustom([:]) }
-        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, now: night)
+        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, custom: [.wet: 2], now: night)
         XCTAssertEqual(custom.first { $0.kind == .wet }?.status, .done, "custom target wins")
     }
 }

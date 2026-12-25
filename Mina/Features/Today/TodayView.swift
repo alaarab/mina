@@ -30,7 +30,7 @@ struct TodayView: View {
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
+            case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate, lastML: Logbook.shared.bottleML(for: baby, in: context)) { try save($0) }.minaSheet()
             case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
             case .note: NoteSheet { try save($0) }.minaSheet()
             case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
@@ -42,13 +42,15 @@ struct TodayView: View {
 
     /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
-        try Logbook.shared.add(draft, to: baby, in: context)
+        let entry = try Logbook.shared.add(draft, to: baby, in: context)
         saved &+= 1
+        Announce.say(Spoken.logged(entry, unit: unit), after: Announce.afterASheet)
     }
 
     private func startNursing(_ side: NursingSide) throws {
         try Logbook.shared.startNursing(side: side, for: baby, in: context)
         saved &+= 1
+        Announce.say("Nursing started, \(side.title.lowercased())", after: Announce.afterASheet)
     }
 }
 
@@ -61,7 +63,7 @@ private struct TodayContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StoredVolumeUnit private var unit
-    /// Read back through `Prefs`, but observed here so the Bottle button's
+    /// Read back through `Logbook`, but observed here so the Bottle button's
     /// "Last 4 oz" follows a feed logged by a widget or by Siri.
     @AppStorage(Prefs.lastBottleKey, store: Prefs.defaults) private var lastBottleML = 0.0
     @FetchRequest private var entries: FetchedResults<LogEntry>
@@ -106,7 +108,7 @@ private struct TodayContent: View {
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, nextFeed: FeedPrediction?, answered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, sleepBefore: [TimeInterval]?, custom: [Goal.Kind: Double], nextFeed: FeedPrediction?, answered: String, now: Date) {
             let all = Array(entries)
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
@@ -128,7 +130,7 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, now: now)
+            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
             sections = TodayLog.days(all, now: now)
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
                 questions[question.pair.second.objectID] = question
@@ -152,7 +154,8 @@ private struct TodayContent: View {
         // The fetch covers only two days: her latest weight is mostly older, and
         // her rhythm takes nine feeds. Each is looked up once per body.
         let day = Day(entries: entries, baby: baby, weight: Logbook.shared.latestWeight(for: baby, in: context),
-                      logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context),
+                      logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), sleepBefore: Logbook.shared.sleepBefore(for: baby, now: now, in: context),
+                      custom: Logbook.shared.goals(setFor: baby, in: context),
                       nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, now: now)
         NavigationStack {
             ScrollView {
@@ -211,7 +214,11 @@ private struct TodayContent: View {
                         } else {
                             Section("Quiet this phone for") {
                                 ForEach(Quiet.Pause.allCases) { pause in
-                                    Button(pause.title) { Quiet.pause(pause, now: now); quietTick &+= 1 }
+                                    Button(pause.title) {
+                                        Quiet.pause(pause, now: now)
+                                        quietTick &+= 1
+                                        Announce.say(Quiet.label(now: .now) ?? "", after: Announce.afterASheet)
+                                    }
                                 }
                             }
                         }
@@ -264,6 +271,7 @@ private struct TodayContent: View {
                         if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
                             Text("Fed \(Format.ago(from: at, to: now))")
                                 .font(.mina(.headline))
+                                .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
                             Text("\(lastFeed.title(unit: unit, now: now)) at \(Format.time(at)) · tap to edit")
                                 .font(.mina(.subheadline))
                                 .foregroundStyle(MinaTheme.textSecondary)
@@ -338,7 +346,7 @@ private struct TodayContent: View {
                             Text(isOn ? "You're on" : "\(who) is on").font(.mina(.headline))
                             Text(Shifts.howLong(for: baby, now: now)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            NobodyIsOn(hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
+                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, in: context, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -362,7 +370,7 @@ private struct TodayContent: View {
             if showsWhoIsOn {
                 if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
             } else {
-                FeedAlarmOfferRow()
+                FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, in: context, now: now))
             }
             if let nursing = day.nursing, let since = nursing.startedAt {
                 Divider()
@@ -447,7 +455,7 @@ private struct TodayContent: View {
     private func goalsCard(_ day: Day) -> some View {
         let goals = day.goals
         return VStack(alignment: .leading, spacing: 12) {
-            let heading = Text("Today's goals").font(.mina(.headline))
+            let heading = Text("Today's goals").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             let stage = Text("for \(day.stage?.title.lowercased() ?? "her age")").font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) { heading; stage }
@@ -516,7 +524,7 @@ private struct TodayContent: View {
     private func quickLog(_ day: Day) -> some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Prefs.lastBottleML))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Logbook.shared.bottleML(for: baby, now: now, in: context)))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                     sheet = .bottle
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {
@@ -584,8 +592,8 @@ private struct TodayContent: View {
             ForEach(groups, id: \.day) { date, dayEntries, summary in
                 VStack(alignment: .leading, spacing: 8) {
                     // The recap sits beside the day; once text is large it goes underneath.
-                    let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline))
-                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
+                    let title = Text(Format.dayTitle(date, now: now)).font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                    let recap = Text(dayLine(summary)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted).accessibilityLabel(Spoken.text(dayLine(summary)))
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 2) { title; recap }.padding(.horizontal, 4)
                     } else {
@@ -664,6 +672,7 @@ private struct TodayContent: View {
     private func resumeAlerts() {
         Quiet.resume()
         quietTick &+= 1
+        Announce.say("Alerts are back on", after: Announce.afterASheet)
     }
 
     // Actions stamp the moment of the tap, not `now`: that is the last time the
@@ -693,7 +702,11 @@ private struct TodayContent: View {
     }
 
     private func switchSide(_ entry: LogEntry) {
-        attempt { try Logbook.shared.switchNursingSide(entry, in: context) }
+        attempt {
+            try Logbook.shared.switchNursingSide(entry, in: context)
+            // The button is the same on either side, and the side is in the row above it.
+            Announce.say(nursingSideText(entry).components(separatedBy: " · ")[0], after: Announce.afterATap)
+        }
     }
 
     private func endNursing(_ entry: LogEntry) {
@@ -757,7 +770,9 @@ private struct TodayContent: View {
         guard undoOffer?.id == tapped.id else { return }
         let failure = tapped.run()
         show(failure?.again)
-        if let failure { fail("Couldn't undo", failure.reason) } else { self.tapped &+= 1 }
+        if let failure { return fail("Couldn't undo", failure.reason) }
+        self.tapped &+= 1
+        Announce.say("Undone", after: Announce.afterATap)
     }
 
     private func show(_ offer: UndoOffer?) {

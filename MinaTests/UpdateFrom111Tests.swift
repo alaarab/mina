@@ -21,6 +21,7 @@ final class UpdateFrom111Tests: XCTestCase {
         context = logbook.persistence.container.viewContext
         baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
         baby.birthDate = Date(timeIntervalSince1970: 1_776_556_800)   // midnight, as 1.1.1 saved it
+        Prefs.defaults.removeObject(forKey: Goals.customKey)   // 1.1.1 had none
         settings = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(Self.settings111.utf8), format: nil) as? [String: Any])
         for (key, value) in settings {
             replaced[key] = .some(Prefs.defaults.object(forKey: key))
@@ -186,7 +187,7 @@ final class UpdateFrom111Tests: XCTestCase {
         XCTAssertFalse(WeeklyDigest.isOn)
         XCTAssertTrue(Reminders.feedRemindersOn)
         XCTAssertTrue(CareSchedule.remindersOn)
-        XCTAssertEqual(Goals.custom(), [.feeds: 9, .sleep: 15.5])
+        XCTAssertEqual(logbook.goals(setFor: baby, in: context), [.feeds: 9, .sleep: 15.5])
         XCTAssertEqual(Quiet.until, Date(timeIntervalSince1970: 1_780_084_800))
         XCTAssertTrue(Quiet.hoursOn)
         XCTAssertEqual([Quiet.hoursStart, Quiet.hoursEnd], [1290, 390])

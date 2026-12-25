@@ -1,4 +1,5 @@
 import Combine
+import CoreData
 import Foundation
 
 /// What this phone will do about a baby's next feed, for Today to say. Read back
@@ -17,6 +18,8 @@ enum NextAlarm: Equatable {
 
     enum Why: Equatable {
         case off
+        /// On for another child here, and not for this one. See `FeedAlerts.wants`.
+        case offForHer(String)
         /// iOS lets Mina ring no alarm, or show no notification.
         case blocked
         /// It has rung, or was due before this phone heard of the feed.
@@ -36,11 +39,20 @@ enum NextAlarm: Equatable {
     var fix: Fix? {
         guard case .none(let why, _) = self else { return nil }
         switch why {
-        case .off: return .turnOn
+        case .off, .offForHer: return .turnOn
         case .blocked: return .openSettings
         case .missing: return .tryAgain
         case .past, .noGuess, .partners, .quiet: return nil
         }
+    }
+
+    /// `Fix.turnOn`. Off for her only, the switch for all of them stays as it is:
+    /// it can be the reminder that is on, with no alarm wanted for anybody.
+    func turnOn(for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) {
+        if case .none(.off, let isAlarm) = self {
+            if isAlarm { FeedAlarm.isOn = true } else { Reminders.feedRemindersOn = true }
+        }
+        FeedAlerts.turnOnForHer(baby, in: context, logbook: logbook, now: now)
     }
 
     /// `held` are the alarms iOS has, nil when it can't say, `snoozed` those of them
@@ -67,6 +79,7 @@ enum NextAlarm: Equatable {
 
     private static func why(_ baby: FeedAlerts.Outlook, isAlarm: Bool, wasStopped: Bool, now: Date) -> Why {
         guard isAlarm ? FeedAlarm.isOn : Reminders.feedRemindersOn else { return .off }
+        if !baby.isWanted { return .offForHer(baby.babyName) }
         if isAlarm ? Prefs.defaults.bool(forKey: FeedAlarm.blockedKey) : Reminders.areRefused { return .blocked }
         let need = isAlarm ? baby.alarm : baby.reminderNeed
         guard let due = need.due else { return isAlarm ? .noGuess : .past }
@@ -94,6 +107,7 @@ enum NextAlarm: Equatable {
             let none = "No \(isAlarm ? "alarm" : "reminder")"
             switch why {
             case .off: return isAlarm ? "Feed alarm is off on this phone" : "Feed reminder is off on this phone"
+            case .offForHer(let name): return "Feed \(isAlarm ? "alarm" : "reminder") is off for \(name) on this phone"
             case .blocked: return "\(none): \(isAlarm ? "alarms" : "notifications") are off for Mina"
             case .past: return "\(none) until the next feed is logged"
             case .noGuess: return "\(none) yet: too few feeds to go by"
@@ -113,11 +127,8 @@ enum NextAlarm: Equatable {
     }
 
     var symbol: String {
-        switch self {
-        case .alarm, .wentOff, .snoozed, .backup(_, isAlarm: true, partner: _): return "alarm"
-        case .reminder, .backup: return "bell"
-        case .none: return "bell.slash"
-        }
+        if case .none = self { return "bell.slash" }
+        return isAlarm ? "alarm" : "bell"
     }
 
     /// Whether something else on Today says the same: the notice about this
@@ -125,15 +136,26 @@ enum NextAlarm: Equatable {
     func isSaid(byNotice: Bool, quietUntil: Date?) -> Bool {
         guard case .none(let why, _) = self else { return false }
         switch why {
-        case .off, .blocked: return byNotice
+        case .off, .offForHer, .blocked: return byNotice
         case .quiet(let due): return byNotice || quietUntil.map { due < $0 } ?? false
         case .past, .noGuess, .partners, .missing: return false
         }
     }
 
+    /// The full-screen alarm, or the notification.
+    var isAlarm: Bool {
+        switch self {
+        case .alarm, .wentOff, .snoozed: return true
+        case .reminder: return false
+        case .backup(_, let isAlarm, _), .none(_, let isAlarm): return isAlarm
+        }
+    }
+
     var isOff: Bool {
-        if case .none(.off, _) = self { return true }
-        return false
+        switch self {
+        case .none(.off, _), .none(.offForHer, _): return true
+        default: return false
+        }
     }
 
     /// Whether it is time to look again.

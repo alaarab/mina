@@ -147,12 +147,17 @@ enum WeeklyDigest {
         return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime) ?? now.addingTimeInterval(7 * 86_400)
     }
 
-    /// The week that ends at `fire`, and the one before it, for every baby on this phone.
-    static func weeks(until fire: Date, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now, calendar: Calendar = .current) -> [Week] {
+    /// The week that ends at `fire`, and the one before it, for every baby on this
+    /// phone. One who is in two logs counts once, with the log Today shows.
+    static func weeks(until fire: Date, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now, calendar: Calendar = .current,
+                      isShared: ((Baby) -> Bool)? = nil) -> [Week] {
         let weekStart = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: fire)) ?? fire
         let lastStart = calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
         let from = calendar.date(byAdding: .day, value: -1, to: lastStart) ?? lastStart
-        return ((try? context.fetch(Baby.request())) ?? []).map { baby in
+        let babies = (try? context.fetch(Baby.request())) ?? []
+        guard let shown = logbook.persistence.preferredBaby(from: babies) else { return [] }
+        let children = FeedAlerts.oneLogEach(babies, shown: shown, isShared: isShared ?? logbook.persistence.isShared)
+        return babies.filter(children.contains).map { baby in
             let entries = logbook.entries(for: baby, from: from, in: context)
             return Week(name: baby.displayName,
                         this: summary(entries: entries, from: weekStart, days: 7, now: now, calendar: calendar),

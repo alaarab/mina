@@ -61,9 +61,11 @@ struct WhatsNewView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(onlyNewest ? "What's new in \(section.version)" : section.id)
                                 .font(.mina(onlyNewest ? .title : .title3, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
                             ForEach(Array(section.groups.enumerated()), id: \.offset) { _, group in
                                 if !group.title.isEmpty {
                                     Text(group.title).font(.mina(.headline)).foregroundStyle(group.title == "Fixed" ? MinaTheme.textSecondary : MinaTheme.accentText)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
                                 ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
                                     HStack(alignment: .top, spacing: 10) {

@@ -257,6 +257,7 @@ struct SettingsView: View {
             }
             Toggle("Remind me when a feed is due", isOn: $feedReminders)
                 .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
+            FeedAlertChildren(babies: FeedAlerts.oneLogEach(Array(babies), shown: baby, isShared: persistence.isShared))
             Toggle(baby.hasManyPhones ? "Alert me when others log" : "Alert me when my partner logs", isOn: $partnerAlerts)
             Toggle("Visit & vaccine reminders", isOn: $careReminders)
                 .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
@@ -307,7 +308,7 @@ struct SettingsView: View {
     private var todaySection: some View {
         Section {
             NavigationLink { GoalsSettingsView(baby: baby, hasOthers: babies.count > 1) } label: {
-                LabeledContent("Daily goals", value: Goals.custom().isEmpty ? "From her age" : "Custom")
+                LabeledContent("Daily goals", value: Logbook.shared.goals(setFor: baby, in: context).isEmpty ? "From her age" : "Custom")
             }
             Toggle("Idea of the day", isOn: $dailyIdea)
         } header: {
@@ -403,6 +404,7 @@ struct SettingsView: View {
                 .disabled(working != nil)
             Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
                 .disabled(working != nil)
+                .onChange(of: backupMessage) { _, message in Announce.say(message ?? "", after: Announce.afterATap) }
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
             if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
         } header: {
@@ -574,8 +576,7 @@ struct AddBabySheet: View {
                     // The date starts at today.
                     Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
-                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby."
-                         + (Goals.custom().isEmpty ? "" : "\n\nThe daily goals you set yourself go for every baby on this phone. For goals that follow each one's age, turn yours off under Daily goals."))
+                    Text("Each baby has its own log, its own sharing and its own daily goals. Switch between them under Settings → Baby.")
                 }
             }
             .navigationTitle("Add a baby")
@@ -814,7 +815,7 @@ struct GoalsSettingsView: View {
             Section {
                 Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age. Your own numbers are on this phone only\(hasOthers ? ", and for every baby on it" : "").\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
+                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age. Your own numbers are \(hasOthers ? "for \(baby.displayName) only, and " : "")on this phone only.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
@@ -835,18 +836,19 @@ struct GoalsSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Daily goals")
+        // Each child has her own.
+        .navigationTitle(Logbook.shared.nameToShow(for: baby, in: context).map { "\($0)'s daily goals" } ?? "Daily goals")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
         .onAppear {
-            custom = Goals.custom()
+            custom = Logbook.shared.goals(setFor: baby, in: context)
             // On with nothing changed is her age's numbers, which is what off means.
             useCustom = !custom.isEmpty
         }
         .onChange(of: useCustom) { _, on in
-            if !on { Goals.setCustom([:]); custom = [:] }
+            if !on { Goals.setCustom([:], for: baby.id); custom = [:] }
         }
     }
 
@@ -857,8 +859,8 @@ struct GoalsSettingsView: View {
     /// `first` is where a goal starts that her age has no number for.
     private func stepper(_ kind: Goal.Kind, in range: ClosedRange<Double>, step: Double = 1, first: Double) -> some View {
         let value = Binding<Double>(get: { shown(kind) ?? first }, set: { number in
-            Goals.change(kind, to: shown(kind) == nil ? first : number, from: defaults, unit: unit)
-            custom = Goals.custom()
+            Goals.change(kind, to: shown(kind) == nil ? first : number, from: defaults, unit: unit, for: baby.id)
+            custom = Goals.custom(for: baby.id)
         })
         let symbol = kind == .volume ? " \(unit.symbol)" : kind == .sleep || kind == .feedGap ? " h" : ""
         return Stepper("\(label(kind)): \(shown(kind).map { VolumeUnit.trim($0) + symbol } ?? "not set")", value: value, in: range, step: step)

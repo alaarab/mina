@@ -106,7 +106,7 @@ final class AskPlainWordsTests: XCTestCase {
     /// whole list and who to call. One with it showed the answer and nothing else.
     func testABabyWhoMayBeHurtOrIllAlwaysGetsWhoToCallAboveTheModelsAnswer() {
         for question in ["she has a rash on her tummy", "she looks pale", "she's not herself", "something is wrong with her",
-                         "her eyes rolled back", "she's having a fit", "her cord stump fell off",
+                         "her cord stump fell off",
                          "she banged her chin", "a pea is stuck in her nose", "she's acting weird", "she has a cough", "she seems weak"] {
             XCTAssertEqual(above(question).lines, [AskSafety.ifWorried], question)
             XCTAssertEqual(above(question).emergencies, [], question)
@@ -125,7 +125,7 @@ final class AskPlainWordsTests: XCTestCase {
         XCTAssertEqual(above("she got bleach in her eye").emergencies, ["contact"])
         XCTAssertEqual(above("she went underwater in the tub").emergencies, ["other"])
         // These have lines of their own under Emergencies, so not the general sentence.
-        for (question, topic) in [("she had a seizure", "seizure"), ("she fell off the bed", "head"), ("I dropped her", "head"), ("she swallowed a coin", "swallowed"),
+        for (question, topic) in [("she had a seizure", "seizure"), ("her eyes rolled back", "seizure"), ("she's having a fit", "seizure"), ("she fell off the bed", "head"), ("I dropped her", "head"), ("she swallowed a coin", "swallowed"),
                                   ("I gave her too much Tylenol", "poison"), ("I gave her a double dose", "poison")] {
             XCTAssertEqual(above(question).emergencies, [topic], question)
             XCTAssertEqual(above(question).lines, [], question)

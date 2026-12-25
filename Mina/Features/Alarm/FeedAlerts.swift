@@ -56,6 +56,8 @@ enum FeedAlerts {
         var babyName = ""
         /// With more than two phones there is no "your partner" to name.
         var hasManyPhones = false
+        /// False with the switch off for her: see `wants`.
+        var isWanted = true
         var alarm = FeedAlarmPlan.Need()
         var reminder: FeedPrediction?
         /// The same questions as for the alarm, at the predicted time.
@@ -70,10 +72,37 @@ enum FeedAlerts {
     static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now, hasPartner: (Baby) -> Bool = { _ in false }) -> [Outlook]? {
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
         guard let shown = logbook.persistence.preferredBaby(from: babies) else { return logbook.persistence.loadError == nil ? [] : nil }
-        let outlooks = oneLogEach(babies, shown: shown, isShared: logbook.persistence.isShared)
-            .map { outlook(logbook: logbook, in: context, for: $0, now: now, hasPartner: hasPartner) }
+        let children = oneLogEach(babies, shown: shown, isShared: logbook.persistence.isShared)
+        let outlooks = children.map { outlook(logbook: logbook, in: context, for: $0, isWanted: wants($0, among: children, now: now), now: now, hasPartner: hasPartner) }
         // One that can't be read isn't one that is gone.
         return outlooks.contains { $0 == nil } ? nil : outlooks.compactMap { $0 }
+    }
+
+    /// Whether this phone rings and reminds for her: what Settings says, else yes.
+    /// Except for a child past her first birthday, with one here who isn't. The
+    /// alarm is on for the baby then, and rang for the other one as well, three
+    /// hours after her bedtime milk, every night. `babies` is each child once: with
+    /// only one, Settings has no switch for her, and one turned off before is void.
+    static func wants(_ baby: Baby, among babies: [Baby], now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard babies.count > 1 else { return true }
+        if let id = baby.id?.uuidString, let choice = Prefs.feedAlertChoices[id] { return choice }
+        func isPastOne(_ child: Baby) -> Bool? {
+            child.birthDate.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }.map { $0 <= now }
+        }
+        return isPastOne(baby) != true || !babies.contains { isPastOne($0) == false }
+    }
+
+    /// The same for the baby on screen, with the others looked up.
+    static func wants(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
+        wants(baby, among: oneLogEach((try? context.fetch(Baby.request())) ?? [], shown: baby, isShared: logbook.persistence.isShared), now: now)
+    }
+
+    /// The switch can be on for the others and off for her. Whether it was.
+    @discardableResult
+    static func turnOnForHer(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
+        guard let id = baby.id?.uuidString, !wants(baby, in: context, logbook: logbook, now: now) else { return false }
+        Prefs.feedAlertChoices[id] = true
+        return true
     }
 
     /// Whoever kept their own log after accepting the partner's has her twice,
@@ -92,7 +121,7 @@ enum FeedAlerts {
     /// For the baby Today shows unless told otherwise. A bottle for the other
     /// twin says nothing about this one. Nil when the log can't be read.
     /// `hasPartner` is what the share says; the log can show it as well.
-    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, for chosen: Baby? = nil, now: Date = .now,
+    static func outlook(logbook: Logbook, in context: NSManagedObjectContext, for chosen: Baby? = nil, isWanted: Bool = true, now: Date = .now,
                         hasPartner: (Baby) -> Bool = { _ in false }) -> Outlook? {
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
         var outlook = Outlook()
@@ -111,6 +140,7 @@ enum FeedAlerts {
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.hasManyPhones = baby.hasManyPhones
+        outlook.isWanted = isWanted
         outlook.alarm.feed = feeds.first
         outlook.alarm.entry = recent.first?.id?.uuidString
         outlook.alarm.hands = Shifts.hands(for: baby)
@@ -146,10 +176,10 @@ enum FeedAlerts {
         // by it still has to ring: late beats never. So this asks for the guess
         // as it stood at the feed.
         let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: $0) }
-        if FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
+        if isWanted, FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
             ask(&outlook.alarm, due: due)
         }
-        if let prediction {
+        if isWanted, let prediction {
             outlook.reminder = prediction
             ask(&outlook.reminderNeed, due: prediction.expectedAt)
         }

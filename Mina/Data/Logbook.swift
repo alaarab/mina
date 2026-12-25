@@ -175,6 +175,7 @@ final class Logbook: @unchecked Sendable {
     /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
+        givePhonesGoals(in: context)   // to a child who is here already, before a new one is picked
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
@@ -475,6 +476,7 @@ final class Logbook: @unchecked Sendable {
     /// one starts on the other. This works it out again after every change, so a
     /// feed added late, a corrected side, a deleted mistake and the partner's
     /// entries all count. The widget button starts on that side without asking.
+    /// Whichever child it was: the side is the mother's, not the child's.
     private func refreshNursingSide(in context: NSManagedObjectContext, now: Date = .now) {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "kindRaw == %@", EntryKind.nursing.rawValue)
@@ -531,6 +533,23 @@ final class Logbook: @unchecked Sendable {
         return try? context.fetch(request).first
     }
 
+    /// What the next bottle starts at, on the sheet and on every button that logs one
+    /// in a tap: her last one from this phone. `Prefs.lastBottleML` is any child's, and
+    /// a toddler's 8 oz is no guide for a newborn, so with two children it is then her
+    /// last one from anybody, or what the guide gives at her age. Read from the log
+    /// each time, an amount put right is right here as well.
+    func bottleML(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Double {
+        func last(_ phone: NSPredicate?) -> Double? {
+            let request = LogEntry.request(), hers = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND amountML > 0", baby, EntryKind.bottle.rawValue)
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [hers, phone].compactMap { $0 })
+            request.fetchLimit = 1
+            return (try? context.fetch(request))?.first?.amountML
+        }
+        if let ours = last(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) { return ours }
+        guard ((try? context.fetch(Baby.request())) ?? []).count > 1 else { return Prefs.lastBottleML }
+        return last(nil) ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
+    }
+
     /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.
     func latestWeight(for baby: Baby, in context: NSManagedObjectContext) -> (grams: Double, at: Date)? {
         let request = LogEntry.request()
@@ -538,6 +557,29 @@ final class Logbook: @unchecked Sendable {
         request.fetchLimit = 1
         guard let entry = try? context.fetch(request).first else { return nil }
         return (entry.weightGrams, entry.startedAt ?? .distantPast)
+    }
+
+    // MARK: Goals
+
+    /// The daily goals her parents set for this child, and for no other.
+    func goals(setFor baby: Baby, in context: NSManagedObjectContext) -> [Goal.Kind: Double] {
+        givePhonesGoals(in: context)
+        return Goals.custom(for: baby.id)
+    }
+
+    /// Up to 1.1.1 a phone had one set for every child on it. The first to read
+    /// goals after the update, the app, a widget or Siri, gives it to the child
+    /// on screen in Mina, whoever was asked about.
+    private func givePhonesGoals(in context: NSManagedObjectContext) {
+        guard Goals.phonesSet != nil, let babies = try? context.fetch(Baby.request()), let shown = persistence.preferredBaby(from: babies) else { return }
+        let isOpen = persistence.loadError == nil
+        if let picked = Prefs.selectedBabyID {
+            // Hers also while her log isn't on this phone: it may be on its way, and
+            // no other child gets her numbers. With one child here they are that one's.
+            Goals.givePhonesSet(to: baby(picked, among: babies)?.id ?? (isOpen && babies.count == 1 ? shown.id : picked))
+        } else if isOpen {
+            Goals.givePhonesSet(to: shown.id)
+        }
     }
 
     /// Whether anyone writes her diapers down: one of any kind in the last seven days, today included.
@@ -548,6 +590,18 @@ final class Logbook: @unchecked Sendable {
                                         (calendar.date(byAdding: .day, value: -6, to: today) ?? today) as NSDate)
         // Not knowing is no reason to keep a warning back.
         return ((try? context.count(for: request)) ?? 1) > 0
+    }
+
+    /// How much sleep was logged on each of the seven days before today, oldest
+    /// first. Nil when the log can't be read.
+    func sleepBefore(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> [TimeInterval]? {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: now)
+        func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        let request = LogEntry.request()
+        // From a day earlier, for the night that runs into the first of them.
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt >= %@", baby, EntryKind.sleep.rawValue, day(8) as NSDate)
+        guard let sleeps = try? context.fetch(request) else { return nil }
+        return (1...7).reversed().map { DaySummary(entries: sleeps, day: day($0), now: now, calendar: calendar).sleepSeconds }
     }
 
     func lastDirtyDiaper(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
@@ -735,8 +789,10 @@ final class Logbook: @unchecked Sendable {
         } while try copyTheRest()
         try endLeftovers(in: target, in: context)
         rememberMerge(of: local, into: target)
+        let old = local.id
         context.delete(local)
         try Self.commit(context)
+        moveSettings(from: old, to: target.id)
         return moved
     }
 
@@ -803,6 +859,15 @@ final class Logbook: @unchecked Sendable {
         for _ in 0...merged.count { last = merged[last] ?? last }
         merged[last] = new.uuidString
         Prefs.defaults.set(merged, forKey: Self.mergedKey)
+        moveSettings(from: UUID(uuidString: last), to: new)
+    }
+
+    /// What a parent set for one child on this phone, when her log goes on under
+    /// another id. What that one has already stays.
+    private func moveSettings(from old: UUID?, to new: UUID?) {
+        Goals.moveCustom(from: old, to: new)
+        guard let old, let new, old != new, let choice = Prefs.feedAlertChoices[old.uuidString] else { return }
+        Prefs.feedAlertChoices = Prefs.feedAlertChoices.filter { $0.key != old.uuidString }.merging([new.uuidString: choice]) { stays, _ in stays }
     }
 
     /// The baby with this id, or the one its log was merged into on this phone.
