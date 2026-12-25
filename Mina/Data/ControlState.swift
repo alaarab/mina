@@ -7,6 +7,7 @@ import Foundation
 /// can check it without a widget process.
 struct ControlState: Equatable {
     var hasBaby = false
+    var babyID: UUID?
     var nursingSince: Date?
     /// The side she is on right now while the timer runs.
     var nursingSide: NursingSide?
@@ -24,6 +25,7 @@ struct ControlState: Equatable {
             context.refreshAllObjects()
             guard let baby = logbook.currentBaby(in: context) else { return }
             state.hasBaby = true
+            state.babyID = baby.id
             if let nursing = logbook.ongoingNursing(for: baby, in: context) {
                 state.nursingSince = nursing.startedAt
                 state.nursingSide = Self.currentSide(of: nursing)

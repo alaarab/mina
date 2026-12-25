@@ -5,6 +5,8 @@ import WidgetKit
 
 /// Everything a widget shows, read once per timeline refresh.
 struct MinaSnapshot {
+    var babyID: UUID?
+    var sleepID: UUID?
     var babyName = "Mina"
     var lastFeedAt: Date?
     var lastFeedTitle = ""
@@ -27,6 +29,7 @@ struct MinaSnapshot {
             context.refreshAllObjects()
             guard let baby = Logbook.shared.currentBaby(in: context) else { return }
             snapshot.hasBaby = true
+            snapshot.babyID = baby.id
             snapshot.babyName = baby.displayName
             if let feed = Logbook.shared.lastFeed(for: baby, in: context) {
                 snapshot.lastFeedAt = feed.startedAt
@@ -40,7 +43,9 @@ struct MinaSnapshot {
             snapshot.wet = summary.wet
             snapshot.dirty = summary.dirty
             snapshot.sleepSeconds = summary.sleepSeconds
-            snapshot.sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
+            let sleep = Logbook.shared.ongoingSleep(for: baby, in: context)
+            snapshot.sleepingSince = sleep?.startedAt
+            snapshot.sleepID = sleep?.id
             let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context), now: now)
             snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
                 switch g.kind {
@@ -201,10 +206,10 @@ struct QuickLogWidgetView: View {
                 .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
             HStack(spacing: 8) {
-                WidgetButton(intent: WidgetLogBottleIntent(), title: snap.unit.format(ml: snap.lastBottleML), symbol: "waterbottle.fill", color: MinaTheme.bottle)
-                WidgetButton(intent: WidgetLogPeeIntent(), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
-                WidgetButton(intent: WidgetLogPoopIntent(), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
-                WidgetButton(intent: WidgetToggleSleepIntent(), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
+                WidgetButton(intent: WidgetLogBottleIntent(babyID: snap.babyID, amountML: snap.lastBottleML), title: snap.unit.format(ml: snap.lastBottleML), symbol: "waterbottle.fill", color: MinaTheme.bottle)
+                WidgetButton(intent: WidgetLogPeeIntent(babyID: snap.babyID), title: "Pee", symbol: "drop.fill", color: MinaTheme.diaper)
+                WidgetButton(intent: WidgetLogPoopIntent(babyID: snap.babyID), title: "Poop", symbol: "drop.circle.fill", color: MinaTheme.diaperDirty)
+                WidgetButton(intent: WidgetToggleSleepIntent(babyID: snap.babyID, asleep: snap.sleepingSince == nil, entryID: snap.sleepID), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
                              symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
             }
         }
