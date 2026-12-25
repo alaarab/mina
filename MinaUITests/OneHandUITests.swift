@@ -38,6 +38,16 @@ final class OneHandUITests: XCTestCase {
         wait("30 minutes ago can be moved") { app.buttons["5 minutes later"].isEnabled }
         keep(app.screenshot(), "The editor")
         tap(changes, in: app) { !editor.exists }
+
+        // The note is the last thing in a bottle, so what its words bring up starts out behind Save.
+        let bottle = app.buttons["quick-log-bottle"], milk = app.buttons["Save bottle"], note = app.textFields["Note (optional)"]
+        tap(bottle, in: app) { note.exists }
+        tap(note, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
+        note.typeText("white poop")
+        let color = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "meconium")).firstMatch
+        XCTAssertTrue(color.waitForExistence(timeout: 10))
+        wait("the line about the color is clear of Save") { color.frame.maxY <= milk.frame.minY }
+        keep(app.screenshot(), "Save, a note's line, keyboard")
     }
 
     /// The warning alone is taller than what the keyboard leaves of a small phone.

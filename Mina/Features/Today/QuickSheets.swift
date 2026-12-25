@@ -97,6 +97,7 @@ struct BottleSheet: View {
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 SaveButton(kind: .bottle, action: save)
                     .disabled(amount <= 0 || !milk.takes(amount))
@@ -246,6 +247,7 @@ struct NursingSheet: View {
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 // Starting the timer is a tap on her side, with nothing to save.
                 if manual { SaveButton(kind: .nursing, action: save).background(MinaTheme.canvas) }
@@ -312,6 +314,7 @@ struct NoteSheet: View {
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
                 SaveButton(kind: .note, title: preparingPhoto ? "Adding photo…" : nil, action: save)
                     .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
