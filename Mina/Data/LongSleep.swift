@@ -33,8 +33,10 @@ struct LongSleep {
     /// The ones that reach past `day`, the longest first, as far as each counts
     /// in the totals. `entries` need every sleep since the one before `day`.
     static func find(in entries: [LogEntry], birthDate: Date?, from day: Date, answered: String = "", now: Date, calendar: Calendar = .current) -> [LongSleep] {
-        entries.compactMap { entry -> LongSleep? in
-            guard entry.kind == .sleep, let start = entry.startedAt else { return nil }
+        // One from before that counts in no total of `day`; see `DaySummary`.
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: day).map(calendar.startOfDay(for:)) ?? day
+        return entries.compactMap { entry -> LongSleep? in
+            guard entry.kind == .sleep, let start = entry.startedAt, start >= dayBefore else { return nil }
             let end = OpenTimers.end(of: entry, in: entries, now: now)
             guard end > day, end.timeIntervalSince(start) > limit(birthDate: birthDate, on: start, calendar: calendar) else { return nil }
             return LongSleep(entry: entry, start: start, end: end, isRunning: entry.endedAt == nil && end == now)

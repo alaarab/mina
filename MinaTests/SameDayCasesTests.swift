@@ -84,4 +84,17 @@ final class SameDayCasesTests: XCTestCase {
         try log(.sleep, at(22, 20), to: at(23, 13))
         XCTAssertTrue(ask("Longest single sleep").contains(": 17h 10m, ") && ask("Longest single sleep").contains("Very long for one sleep"), ask("Longest single sleep"))
     }
+
+    /// Up to 1.1.1 "Woke up" the next evening made it one sleep of 28 hours. The rest of it, on
+    /// the third day, was in Today's total and in no other.
+    func testASleepOfMoreThanADayIsTheSameEverywhere() throws {
+        try log(.sleep, at(22, 21), to: at(24, 1))
+        try log(.bottle, at(23, 12), ml: 100)
+        try log(.sleep, at(24, 9), to: at(24, 10))
+        let shown = try context.fetch(TodayLog.request(for: baby, now: now))
+        XCTAssertEqual(DaySummary(entries: shown, day: now, now: now).sleepSeconds, 3600)
+        XCTAssertEqual(try stat(24).summary.sleepSeconds, 3600)
+        XCTAssertEqual(DaySummary(entries: logbook.entries(for: baby, from: at(23, 0), in: context), day: now, now: now).sleepSeconds, 3600, "the widgets and Siri")
+        XCTAssertEqual(TodayLog.days(shown, now: now).map { $0.summary.sleepSeconds / 3600 }, [1, 24])
+    }
 }
