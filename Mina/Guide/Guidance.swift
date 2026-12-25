@@ -49,6 +49,9 @@ struct GuideStage: Identifiable {
         guard let ageDays, (0...6).contains(ageDays) else { return usual }
         return ageDays < 4 ? ageDays + 1 : 6
     }
+
+    /// The age at which any fever is a call right away. "Months 4–5" comes after it.
+    var isUnderThreeMonths: Bool { ageDays.upperBound <= 90 }
 }
 
 // MARK: The content
@@ -86,6 +89,7 @@ enum Guidance {
         ("AAP: well-child visits", "https://www.aap.org/periodicityschedule"),
         ("HealthyChildren: breathing trouble", "https://www.healthychildren.org/English/tips-tools/symptom-checker/IFrame/Pages/symptomviewer.aspx?symptom=Breathing+Trouble"),
         ("AAP: when to call emergency services", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/When-to-Call-Emergency-Medical-Services-EMS.aspx"),
+        ("AAP: fever", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Fever"),
         ("AAP: signs of illness in a newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Newborn+Illness+-+How+to+Recognize"),
         ("AAP: dehydration", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/dehydration.aspx"),
         ("AAP: vomiting in the first year", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Vomiting+(0-12+Months)"),
@@ -111,8 +115,11 @@ enum Guidance {
     static let olderCallTheDoctor = [
         // "Significant dehydration with signs and symptoms like sunken eyes, not making tears or urinating, lethargy"; "Hard to wake up"
         "Call 911 for trouble breathing, blue or grey lips or face, vomiting blood, a lot of blood in her stool, sunken eyes with no tears or urine, lethargy, or if she won't wake up. Very hard to wake: emergency department now.",
+        // "Call Doctor or Seek Care Now": "Fever higher than 104° F (40° C)"
+        // Its other limits are for calling "Within 24 Hours": "Age 6-24 months old with fever that lasts more than 48 hours. There are
+        // no other symptoms"; "Fever lasts more than 3 days"; "Fever returns after being gone more than 24 hours". "About fever" asks for more.
         // "No urine in more than 8 hours, dark urine, very dry mouth and no tears."
-        "Call her pediatrician about fever, persistent vomiting or blood in stool, and now about dehydration: peeing less, no urine in more than 8 hours, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
+        "Call her pediatrician about fever, and now if it's higher than 104°F (40°C). Call about persistent vomiting or blood in stool, and now about dehydration: peeing less, no urine in more than 8 hours, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
         // "Nonstop crying lasts more than 2 hours. Your child can't be consoled"
         // "Screaming child and can't be consoled"; "Stiff neck (can't move neck normally)"; "Cries when you touch or move your child"
         "Nonstop crying for more than 2 hours that nothing settles: call her pediatrician now. Screaming that nothing settles, a stiff neck, or crying when she's touched or moved: emergency department now.",
@@ -124,7 +131,17 @@ enum Guidance {
     // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
     static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
 
-    /// The words above each line are the pages' own, for what it says and whom to call.
+    // "Contact Doctor Within 24 Hours": "Age 3-6 months old with fever"
+    // "Call Doctor or Seek Care Now": "Fever higher than 104° F (40° C)"
+    static let feverFromThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher from 3 to 6 months old: call her pediatrician within 24 hours. Higher than 104°F (40°C): call her pediatrician now."
+
+    /// "When to get help" for her age. Without a birthday she may be a newborn.
+    static func whenToGetHelp(_ stage: GuideStage?) -> [String] {
+        guard let stage, !stage.isUnderThreeMonths else { return callTheDoctor }
+        return stage.startMonth == nil ? [feverFromThreeMonths] + callTheDoctor.dropFirst() : olderCallTheDoctor
+    }
+
+    /// Before three months. The words above each line are the pages' own, for what it says and whom to call.
     static let callTheDoctor: [String] = [
         feverUnderThreeMonths,
         // "Dehydration suspected. No urine in more than 8 hours, dark urine, very dry mouth and no tears."; "for infants, fewer than six wet diapers per day"; "Sunken soft spot of the head"

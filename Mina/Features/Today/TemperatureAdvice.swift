@@ -1,16 +1,18 @@
 import Foundation
 
 /// What the Guide says about a reading, where the reading is typed: at 3 AM
-/// nobody looks it up. It goes by her age on the day of the reading, and says
-/// nothing that isn't in the Guide.
+/// nobody looks it up. It goes by her age on the day of the reading, and by the
+/// Guide's limits and whom it says to call, never by any of its own.
 enum TemperatureAdvice {
     static func text(typed: Double, birthDate: Date?, on date: Date) -> String? {
+        let stage = birthDate.map { Guidance.stage(birthDate: $0, on: date) }
         if EntryInput.isFever(typed: typed) {
-            // At six months the Guide says "Call her pediatrician about fever". For three to six months it says
-            // nothing, and the AAP's page on fever has "Contact Doctor Within 24 Hours: Age 3-6 months old with fever".
-            return isUnderThreeMonths(birthDate, on: date) ? Guidance.feverUnderThreeMonths : "Call her pediatrician about a fever."
+            guard let stage, !stage.isUnderThreeMonths else { return Guidance.feverUnderThreeMonths }
+            if isOnEitherScale(typed, { $0 > ($1 ? 104 : 40) }) { return "A fever higher than 104°F (40°C): call her pediatrician now." }
+            return stage.startMonth == nil ? Guidance.feverFromThreeMonths : "Call her pediatrician about a fever, and now if it's higher than 104°F (40°C)."
         }
-        if isLow(typed), Emergencies.isFirstMonth(ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date) }) {
+        // Below what `Emergencies.lowTemperature` says.
+        if isOnEitherScale(typed, { $0 < ($1 ? 96.8 : 36) }), Emergencies.isFirstMonth(ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date) }) {
             let line = Emergencies.lowTemperature.text, step = Emergencies.Step.pediatrician.title
             return "In her first month, \(step.prefix(1).lowercased())\(step.dropFirst()) \(line.prefix(1).lowercased())\(line.dropFirst())"
         }
@@ -19,11 +21,11 @@ enum TemperatureAdvice {
 
     /// So does a baby whose birthday nobody has entered.
     static func isUnderThreeMonths(_ birthDate: Date?, on date: Date) -> Bool {
-        (birthDate.flatMap { ChildAge.months(birthDate: $0, on: date) } ?? 0) < 3
+        birthDate.map { Guidance.stage(birthDate: $0, on: date).isUnderThreeMonths } ?? true
     }
 
-    /// Below what `Emergencies.lowTemperature` says, on the scale it was read from.
-    private static func isLow(_ typed: Double) -> Bool {
-        BodyUnit.allCases.contains { Quantity.temperature($0).takes(typed) && EntryInput.tenths(typed) < ($0.isImperial ? 96.8 : 36) }
+    /// On the scale it was read from, whatever Mina is set to. No reading is on both.
+    private static func isOnEitherScale(_ typed: Double, _ matches: (_ reading: Double, _ isImperial: Bool) -> Bool) -> Bool {
+        BodyUnit.allCases.contains { Quantity.temperature($0).takes(typed) && matches(EntryInput.tenths(typed), $0.isImperial) }
     }
 }
