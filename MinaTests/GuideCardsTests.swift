@@ -34,6 +34,14 @@ final class GuideCardsTests: XCTestCase {
         XCTAssertEqual(card(born: nil, on: day(6, 3), questions: 2), "2 questions to ask")
     }
 
+    /// Two cards on food came first from six months on.
+    func testWhereSheSleepsComesBeforeWhatSheMayEat() {
+        for stage in Guidance.stages {
+            let place: GuideStage.SafeSleepPlace? = stage.ageDays.lowerBound < 182 ? .underSleep : stage.ageDays.lowerBound < 365 ? .aboveSolids : nil
+            XCTAssertEqual(stage.safeSleep, place, stage.title)
+        }
+    }
+
     func testTheSourcesAreAsTheirCardSays() {
         let academy = Guidance.sources.filter { $0.url.contains("healthychildren.org") || $0.url.contains("aap.org") }
         XCTAssertGreaterThan(academy.count * 2, Guidance.sources.count)
