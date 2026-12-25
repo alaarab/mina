@@ -22,12 +22,27 @@ enum Reminders {
         if refused != areRefused { Prefs.defaults.set(refused, forKey: refusedKey) }
     }
 
-    static func scheduleFeeds(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], now: Date = .now) {
-        let identifiers = (babies.map(\.babyID) + gone).map { "\(feedIdentifier).\($0)" }
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [feedIdentifier] + identifiers)
+    static func scheduleFeeds(_ babies: [FeedAlerts.Outlook], forgetting gone: [String], now: Date = .now) async {
         for id in gone { Prefs.defaults.removeObject(forKey: "\(lastKey).\(id)") }
-        for baby in babies { if let request = feedRequest(for: baby, now: now) { center.add(request) } }
+        let requests = babies.compactMap { feedRequest(for: $0, now: now) }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: unwanted(babies.map(\.babyID) + gone, besides: requests.map(\.identifier)))
+        for request in requests {
+            // Waited for: only then has iOS taken it, and Today reads next what iOS has.
+            // Should the list lag behind all the same, Today says that there is none,
+            // and a parent sets an alarm they didn't need.
+            do { try await center.add(request) } catch {
+                NSLog("feed reminder: \(error)")
+                // The last one, for a feed that is over, mustn't pass for it.
+                center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+            }
+        }
+    }
+
+    /// A new one takes the place of the one with its name. Removing that first
+    /// could take the new one: iOS removes "asynchronously, on a secondary thread".
+    static func unwanted(_ babyIDs: [String], besides wanted: [String]) -> [String] {
+        ([feedIdentifier] + babyIDs.map { "\(feedIdentifier).\($0)" }).filter { !wanted.contains($0) }
     }
 
     /// The notifications iOS is going to show.
