@@ -426,7 +426,7 @@ struct FeedStatusIntent: AppIntent {
             let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
             let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
             let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
-                                       nurses: Logbook.shared.mostlyNurses(baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
+                                       nurses: Logbook.shared.mostlyNurses(baby, now: now, in: context), logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
             return (baby.displayName, last, lastPoop, summary, goals)
         }
         let unit = Prefs.unit

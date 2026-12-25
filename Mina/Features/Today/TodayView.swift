@@ -804,12 +804,7 @@ private struct TodayContent: View {
 
     // MARK: Text
 
-    private func feedDetail(_ summary: DaySummary) -> String {
-        var parts: [String] = []
-        if summary.bottleML > 0 { parts.append(unit.format(ml: summary.bottleML)) }
-        if summary.nursingCount > 0 { parts.append("\(summary.nursingCount) nursed") }
-        return parts.isEmpty ? "nothing yet" : parts.joined(separator: " · ")
-    }
+    private func feedDetail(_ summary: DaySummary) -> String { summary.feedDetail(unit: unit) }
 
     /// "On the left" while one side is running; the split once she's switched.
     private func nursingSideText(_ entry: LogEntry) -> String {
