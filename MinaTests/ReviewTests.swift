@@ -31,7 +31,7 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(after.entries.count, 2)
         XCTAssertEqual(after.stats.last?.summary.bottleML, 90)
         let edited = try XCTUnwrap(after.entries.first { $0.kind == .solid })
-        XCTAssertEqual(Report.foodTitle(edited, unit: .ounces), "Toast · Egg, Wheat")
+        XCTAssertEqual(Report.foodTitle(edited, unit: .ounces), "Toast · Allergens: Egg, Wheat")
     }
 
     func testOverlappingBackupsDeduplicateWithinAndAcrossFilesAndAreNotUndoable() throws {

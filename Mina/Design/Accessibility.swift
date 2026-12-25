@@ -52,13 +52,15 @@ enum Spoken {
     }
 
     /// "September 13, 5 feeds, 3 diapers, 2 hours sleep"; "nothing logged" on an empty day.
-    static func day(_ day: Date, summary: DaySummary?, isToday: Bool) -> String {
+    static func day(_ day: Date, summary: DaySummary?, isToday: Bool, entryCount: Int = 0) -> String {
         var parts: [String?] = [day.formatted(.dateTime.month(.wide).day())]
         if isToday { parts.append("today") }
         if let summary, summary.feeds + summary.diapers > 0 || summary.sleepSeconds > 0 {
             if summary.feeds > 0 { parts.append(Format.count(summary.feeds, "feed")) }
             if summary.diapers > 0 { parts.append(Format.count(summary.diapers, "diaper")) }
             if summary.sleepSeconds > 0 { parts.append("\(Format.duration(summary.sleepSeconds)) sleep") }
+        } else if entryCount > 0 {
+            parts.append(Format.count(entryCount, "entry", "entries"))
         } else {
             parts.append("nothing logged")
         }

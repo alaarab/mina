@@ -352,6 +352,23 @@ struct StepButton: View {
 
 // MARK: Editor
 
+extension EntryDraft {
+    var displayMinutes: Int {
+        let seconds = (endedAt ?? startedAt).timeIntervalSince(startedAt)
+        return max(kind == .nursing ? 0 : 1, Int((seconds / 60).rounded()))
+    }
+
+    /// Use the original precision unless the parent moved the minute stepper.
+    /// Running sessions are stopped from Today, where the split is finalized.
+    mutating func applyMinutes(_ minutes: Int, startingAt start: Date? = nil) {
+        guard kind != .nursing || endedAt != nil else { return }
+        let duration = minutes == displayMinutes
+            ? (endedAt ?? startedAt).timeIntervalSince(startedAt)
+            : Double(minutes) * 60
+        endedAt = (start ?? startedAt).addingTimeInterval(duration)
+    }
+}
+
 /// Edits any entry. Works on a local draft so Cancel really cancels.
 struct EntryEditor: View {
     @ObservedObject var entry: LogEntry
@@ -380,8 +397,7 @@ struct EntryEditor: View {
         _original = State(initialValue: draft)
         _draft = State(initialValue: draft)
         _amountDisplay = State(initialValue: Prefs.unit.display(ml: abs(draft.amountML)))
-        let seconds = (draft.endedAt ?? draft.startedAt).timeIntervalSince(draft.startedAt)
-        _minutes = State(initialValue: max(1, Int((seconds / 60).rounded())))
+        _minutes = State(initialValue: draft.displayMinutes)
         _ongoing = State(initialValue: draft.kind == .sleep && draft.endedAt == nil)
         _endedAt = State(initialValue: draft.endedAt ?? .now)
         _stashAdding = State(initialValue: draft.amountML >= 0)
@@ -429,7 +445,11 @@ struct EntryEditor: View {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                        if original.endedAt == nil {
+                            Text("Timer running. Stop it on Today.").foregroundStyle(MinaTheme.textSecondary)
+                        } else {
+                            Stepper(minutes == 0 ? "Duration unknown" : "\(minutes) min", value: $minutes, in: 0...120)
+                        }
                     }
                 case .diaper:
                     Section("Diaper") {
@@ -538,18 +558,15 @@ struct EntryEditor: View {
                 final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
             }
         case .nursing, .tummyTime:
-            let duration = (original.endedAt ?? original.startedAt).timeIntervalSince(original.startedAt)
-            if minutes != max(1, Int((duration / 60).rounded())) {
-                final.endedAt = draft.startedAt.addingTimeInterval(Double(minutes) * 60)
-            } else if original.endedAt != nil {
-                final.endedAt = draft.startedAt.addingTimeInterval(duration)
-            }
+            var timing = original
+            timing.applyMinutes(minutes, startingAt: draft.startedAt)
+            final.endedAt = timing.endedAt
         case .sleep: final.endedAt = ongoing ? nil : max(endedAt, draft.startedAt)
         case .diaper, .note, .growth, .medicine, .bath, .temperature, .milestone, .vaccine, .checkup: break
         }
         do {
             try Logbook.shared.applyEdits(final, original: original, to: entry)
-            try context.save()
+            try context.saveOrRollback()
             if let baby = entry.baby {
                 Logbook.shared.didChangeEntries(for: baby, in: context, feedChanged: entry.kind.isFeed)
             }

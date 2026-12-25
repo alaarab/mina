@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 #if canImport(FoundationModels)
 import FoundationModels
@@ -6,6 +7,25 @@ import FoundationModels
 /// Builds the text the on-device model reasons over: her age, the stage
 /// guidance, and two weeks of daily totals. Pure, so it's tested.
 enum AskContext {
+    /// Load once at the start of the chat, independent of the presenting
+    /// screen's fetch window. Include sleep spanning the first midnight.
+    static func load(for baby: Baby, in context: NSManagedObjectContext, unit: VolumeUnit,
+                     now: Date = .now, calendar: Calendar = .current) throws -> (stats: [DayStat], recent: [String]) {
+        let days = 14
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(
+            format: "baby == %@ AND startedAt <= %@ AND (startedAt >= %@ OR (kindRaw == %@ AND (endedAt == nil OR endedAt > %@)))",
+            baby, now as NSDate, start as NSDate, EntryKind.sleep.rawValue, start as NSDate)
+        let entries = try context.fetch(request)
+        let stats = TrendMath.stats(entries: entries, days: days, now: now, calendar: calendar)
+        let recent = entries.prefix(12).map {
+            "\(($0.startedAt ?? now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit, now: now))"
+        }
+        return (stats, recent)
+    }
+
     static func build(babyName: String, age: String, stage: GuideStage?, stats: [DayStat], recent: [String], unit: VolumeUnit) -> String {
         var lines: [String] = []
         lines.append("Baby: \(babyName), \(age).")
@@ -56,8 +76,7 @@ private final class AskSession {
 
 struct AskView: View {
     @ObservedObject var baby: Baby
-    let stats: [DayStat]
-    let recent: [String]
+    @Environment(\.managedObjectContext) private var managedObjectContext
     let unit: VolumeUnit
 
     @Environment(\.dismiss) private var dismiss
@@ -280,8 +299,9 @@ struct AskView: View {
     /// One session per chat: the transcript it keeps is what makes follow-up
     /// questions ("and last week?") land.
     @available(iOS 26.0, *)
-    private func session() -> LanguageModelSession {
+    private func session() throws -> LanguageModelSession {
         if let existing = chat.model as? LanguageModelSession { return existing }
+        let (stats, recent) = try AskContext.load(for: baby, in: managedObjectContext, unit: unit)
         let stage = baby.guideStage()
         let context = AskContext.build(babyName: baby.displayName, age: baby.ageDescription(), stage: stage, stats: stats, recent: recent, unit: unit)
         let made = LanguageModelSession(instructions: AskContext.instructions + "\n\nDATA:\n" + context)

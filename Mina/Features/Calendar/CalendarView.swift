@@ -209,7 +209,7 @@ private struct MonthSection<Header: View>: View {
                     let dayEntries = byDay[day] ?? []
                     DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
                         .onTapGesture { withAnimation(reduceMotion ? nil : .snappy) { selected = day } }
-                        .accessibilityLabel(Spoken.day(day, summary: dayEntries.isEmpty ? nil : DaySummary(entries: dayEntries, day: day, now: now), isToday: day == today))
+                        .accessibilityLabel(Spoken.day(day, summary: dayEntries.isEmpty ? nil : DaySummary(entries: dayEntries, day: day, now: now), isToday: day == today, entryCount: dayEntries.count))
                         .accessibilityAddTraits(day == selected ? [.isButton, .isSelected] : .isButton)
                 } else {
                     Color.clear.frame(height: 54)

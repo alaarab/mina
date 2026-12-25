@@ -109,7 +109,7 @@ struct TrendsView: View {
                     .onDisappear { try? FileManager.default.removeItem(at: document.url) }
             }
             .sheet(isPresented: $asking) {
-                AskView(baby: baby, stats: stats, recent: entries.prefix(12).map { "\(($0.startedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit))" }, unit: unit)
+                AskView(baby: baby, unit: unit)
             }
         }
     }
@@ -288,7 +288,7 @@ enum Report {
     static func foodTitle(_ entry: LogEntry, unit: VolumeUnit) -> String {
         let allergens = SolidMetadata.decode(entry.label).allergens
         let food = entry.title(unit: unit)
-        return allergens.isEmpty ? food : food + " · " + allergens.joined(separator: ", ")
+        return allergens.isEmpty ? food : food + " · Allergens: " + allergens.joined(separator: ", ")
     }
 
     @MainActor
@@ -369,7 +369,7 @@ private struct ReportPage: View {
             let foods = entries.filter { $0.kind == .solid }
             if !foods.isEmpty {
                 Text("Foods and allergens").font(.system(size: 14, weight: .semibold))
-                ForEach(foods.prefix(20)) { entry in
+                ForEach(foods) { entry in
                     Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened)): \(Report.foodTitle(entry, unit: unit))").font(.system(size: 11))
                 }
             }
