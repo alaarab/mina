@@ -5,7 +5,7 @@ import XCTest
 /// A save can fail: the disk is full, the store is busy. The parent sees an
 /// error and tries again, so nothing of the first try may be left behind.
 final class FailedSaveTests: XCTestCase {
-    private final class FlakyContext: NSManagedObjectContext {
+    private final class FlakyContext: NSManagedObjectContext, @unchecked Sendable {
         struct DiskFull: Error {}
         var failing = false
         override func save() throws {

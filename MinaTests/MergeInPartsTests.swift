@@ -6,7 +6,7 @@ import XCTest
 /// save, a merge would be ended halfway every time, and start from nothing again.
 final class MergeInPartsTests: XCTestCase {
     private struct Killed: Error {}
-    private final class CountingContext: NSManagedObjectContext {
+    private final class CountingContext: NSManagedObjectContext, @unchecked Sendable {
         var picturesPerSave: [Int] = []
         var failingSave: Int?
         override func save() throws {

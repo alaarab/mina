@@ -56,8 +56,8 @@ final class SharingEndedTests: XCTestCase {
         defer { SimulatedPhone.restore(before) }
         let sams = try SimulatedPhone("Sam"), gone = try SimulatedPhone("Kim")
         try SimulatedPhone.startTheNight(sams, gone, kinds: [.alarm, .alarm], scheduled: true, evening: midnight.addingTimeInterval(-3 * 3600))
-        try await sams.use { try SharingEnded.check(sams.baby, in: sams.context, others: { .accepted }, isOnThisAccount: { _ in nil }) }
-        try await sams.use { try SharingEnded.check(sams.baby, in: sams.context, others: { .nobody }, isOnThisAccount: { _ in nil }) }
+        _ = try await sams.use { try SharingEnded.check(sams.baby, in: sams.context, others: { .accepted }, isOnThisAccount: { _ in nil }) }
+        _ = try await sams.use { try SharingEnded.check(sams.baby, in: sams.context, others: { .nobody }, isOnThisAccount: { _ in nil }) }
         try await sams.bottle(midnight, at: midnight)
         sams.pass(midnight.addingTimeInterval(5 * 3600))
         XCTAssertEqual(sams.rang, [midnight.addingTimeInterval(3 * 3600)])

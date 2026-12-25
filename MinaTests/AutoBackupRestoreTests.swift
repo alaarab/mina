@@ -6,7 +6,7 @@ import XCTest
 /// whole, so that stopping in between costs nothing but another tap.
 final class AutoBackupRestoreTests: XCTestCase {
     private struct Broken: Error {}
-    private final class CountingContext: NSManagedObjectContext {
+    private final class CountingContext: NSManagedObjectContext, @unchecked Sendable {
         var saves = 0
         var failingSave: Int?
         var picturesPerSave: [Int] = []

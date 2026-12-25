@@ -749,9 +749,9 @@ private struct ShiftBlockRow: View {
 
     /// The other phone signs as "Me" until it has a name. Read here, that would
     /// be this parent. Only what is typed is saved.
+    private var shownName: String { Shifts.isYourPartner(block) && !typed ? "" : block.name }
     private var who: Binding<String> {
-        Binding(get: { Shifts.isYourPartner(block) && !typed ? "" : block.name },
-                set: { if $0 != who.wrappedValue { typed = true; block.name = $0 } })
+        Binding(get: { shownName }, set: { if $0 != shownName { typed = true; block.name = $0 } })
     }
 
     private var stacked: some View {

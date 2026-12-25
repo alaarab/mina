@@ -34,6 +34,13 @@ struct CareTimerPolicy {
         return answer.isRead ? .end(last) : .show(last)
     }
 
+    /// Those of the child Mina shows. Nil when nobody can tell, because her log didn't open.
+    func running(in context: NSManagedObjectContext, logbook: Logbook = .shared, logOpened: Bool, now: Date = .now) -> [TimerSnapshot]? {
+        let baby = logbook.currentBaby(in: context)
+        guard baby != nil || logOpened, logbook.knowsWhichBaby(in: context, logOpened: logOpened) else { return nil }
+        return running(for: baby, in: context, now: now)
+    }
+
     func running(for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> [TimerSnapshot] {
         guard let baby else { return [] }
         return [EntryKind.sleep, .nursing].compactMap { kind in

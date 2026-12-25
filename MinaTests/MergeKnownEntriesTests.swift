@@ -46,12 +46,12 @@ final class MergeKnownEntriesTests: XCTestCase {
         let nap = try logbook.add(EntryDraft(kind: .sleep, startedAt: now - 1800), to: local, in: context)
         let feed = try logbook.startNursing(side: .left, for: local, at: now - 600, in: context)
         var backups = 0
-        try logbook.merge(local, into: shared, in: context) { _ in
+        try logbook.merge(local, into: shared, in: context, beforeRemoval: { _ in
             backups += 1
             guard backups == 1 else { return }
             nap.endedAt = now - 60
             try self.logbook.endNursing(feed, at: now, in: self.context)
-        }
+        })
         XCTAssertEqual(merged.first { $0.kind == .sleep }?.endedAt, now - 60)
         XCTAssertEqual(merged.first { $0.kind == .nursing }?.endedAt, now)
         XCTAssertEqual(merged.first { $0.kind == .nursing }?.label, "left 10m")

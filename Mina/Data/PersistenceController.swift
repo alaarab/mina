@@ -12,7 +12,11 @@ import UIKit
 /// The SQLite files live in the App Group so widgets can read and write them.
 /// Widgets open the same files without CloudKit; the app notices their writes
 /// through persistent history and exports them on its next run.
-final class PersistenceController: ObservableObject {
+///
+/// Unchecked: Core Data confines the work to its contexts, and what can change here
+/// (the stores, `loadError`) is written in `init`, and after that only on the main
+/// thread, for as long as some of the log is still locked.
+final class PersistenceController: ObservableObject, @unchecked Sendable {
     static let cloudContainerIdentifier = "iCloud.com.alaarab.mina"
     static var isExtension: Bool { Bundle.main.bundleURL.pathExtension == "appex" }
     static let shared = PersistenceController(cloud: !isExtension && Prefs.freshInstall == nil, folder: Prefs.freshInstall)

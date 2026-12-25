@@ -141,7 +141,7 @@ final class ShiftOwnerTests: XCTestCase {
     }
 
     func testAFailedSaveDoesNotLeaveTheShiftHalfChanged() throws {
-        final class FullDisk: NSManagedObjectContext {
+        final class FullDisk: NSManagedObjectContext, @unchecked Sendable {
             struct DiskFull: Error {}
             var failing = false
             override func save() throws {
