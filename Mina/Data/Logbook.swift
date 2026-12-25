@@ -615,9 +615,10 @@ final class Logbook: @unchecked Sendable {
     /// Up to 1.1.1 a phone had one set for every child on it. The first to read
     /// goals after the update, the app, a widget or Siri, gives it to the child
     /// on screen in Mina, whoever was asked about.
-    private func givePhonesGoals(in context: NSManagedObjectContext) {
+    /// `logOpened` is for tests, which can't close a log.
+    func givePhonesGoals(in context: NSManagedObjectContext, logOpened: Bool? = nil) {
         guard Goals.phonesSet != nil, let babies = try? context.fetch(Baby.request()), let shown = persistence.preferredBaby(from: babies) else { return }
-        let isOpen = persistence.loadError == nil
+        let isOpen = logOpened ?? (persistence.loadError == nil)
         if let picked = Prefs.selectedBabyID {
             // Hers also while her log isn't on this phone: it may be on its way, and
             // no other child gets her numbers. With one child here they are that one's.
