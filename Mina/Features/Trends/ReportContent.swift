@@ -130,10 +130,13 @@ struct ReportContent: Equatable {
         func name(_ dose: LogEntry) -> String { (dose.label ?? "").components(separatedBy: " · ")[0].trimmingCharacters(in: .whitespaces).lowercased() }
         let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
+        let birthWeight = BirthWeight.find(in: growth, birthDate: birthDate, calendar: calendar)
         sections = [
             section("Growth", growth.filter { sameDay[$0] != nil }, limit: 10, footnote: GrowthStandards.aboutOnPaper) { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)
-                return "\(date(entry.startedAt)): \(([entry.title(unit: unit)] + percentiles + written(sameDay[entry] ?? [])).joined(separator: " · "))"
+                // What it comes to. Whom to call is for her parents, and this is for who they would call.
+                let weight = entry.startedAt.flatMap { WeightAdvice(grams: entry.weightGrams, on: $0, birth: birthWeight, birthDate: birthDate, calendar: calendar)?.brief }
+                return "\(date(entry.startedAt)): \(([entry.title(unit: unit)] + percentiles + [weight].compactMap { $0 } + written(sameDay[entry] ?? [])).joined(separator: " · "))"
             },
             development?.section,
             section("Foods and allergens\(since)", entries.filter { $0.kind == .solid }, limit: 20) { entry in

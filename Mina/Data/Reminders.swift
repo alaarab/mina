@@ -1,6 +1,22 @@
 import Foundation
 import UserNotifications
 
+extension UNUserNotificationCenter {
+    /// Sets these, and takes back the others of `names`. What is set again is not
+    /// removed first: iOS removes "asynchronously, on a secondary thread", so that
+    /// could take the new one, while a new one takes the old one's place by itself.
+    /// Should iOS refuse it, the old one still comes.
+    func set(_ requests: [UNNotificationRequest], outOf names: [String]) {
+        let old = Self.toRemove(names, setting: requests)
+        if !old.isEmpty { removePendingNotificationRequests(withIdentifiers: old) }
+        for request in requests { add(request) }
+    }
+
+    static func toRemove(_ names: [String], setting requests: [UNNotificationRequest]) -> [String] {
+        names.filter { name in !requests.contains { $0.identifier == name } }
+    }
+}
+
 /// One pending "feed is due" notification per baby. `FeedAlerts` remakes them
 /// from the current predictions every time the log changes, on whichever phone
 /// that happened, so there's never more than one for a baby and it's never stale.

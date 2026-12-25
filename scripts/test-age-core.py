@@ -46,7 +46,6 @@ SIMULATOR_ONLY = {
     },
     'MinaTests/OneLogClosedTests.swift': {'func testWithTheSharedFileClosed(': 'opens a store file'},
     'MinaTests/PhotoUndoOnDiskTests.swift': 'opens a store file',
-    'MinaTests/ReminderListTests.swift': {'func testTheReminderIsInTheListOnceItIsSetAndSetAgain(': 'asks iOS for its reminders'},
     'MinaTests/StoreRetryTests.swift': 'opens a store file',
     'MinaTests/SyncTroubleTests.swift': {'func testTheNumbersAreCloudKitsOwn(': "compares with CloudKit's own"},
     'MinaTests/UpdateFrom111Tests.swift': {'func testAnswersAreStillReadAloud(': 'asks the voice'},

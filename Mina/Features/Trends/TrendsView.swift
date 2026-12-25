@@ -326,6 +326,10 @@ struct TrendsView: View {
                                 Text(percentiles.map(\.label).joined(separator: " · "))
                                     .font(.mina(.caption)).foregroundStyle(MinaTheme.accentText)
                             }
+                            if let weight = WeightAdvice.line(for: entry) {
+                                Text(weight.text).font(.mina(.caption)).foregroundStyle(weight.isCall ? MinaTheme.dangerText : MinaTheme.textMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         .accessibilityElement(children: .combine)
                     }

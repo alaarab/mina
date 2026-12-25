@@ -99,21 +99,20 @@ enum CareSchedule {
     }
 
     static func scheduleReminders(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) {
-        let center = UNUserNotificationCenter.current()
-        let identifiers = items.map { identifier($0, baby: baby) }
-        center.removePendingNotificationRequests(withIdentifiers: identifiers)
-        guard remindersOn, let birthDate = baby.birthDate else { return }
+        UNUserNotificationCenter.current().set(reminders(for: baby, in: context, now: now), outOf: items.map { identifier($0, baby: baby) })
+    }
 
-        for (item, fire) in upcoming(birthDate: birthDate, now: now) where !isDone(item, baby: baby, in: context) {
+    static func reminders(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) -> [UNNotificationRequest] {
+        guard remindersOn, let birthDate = baby.birthDate else { return [] }
+        return upcoming(birthDate: birthDate, now: now).filter { !isDone($0.item, baby: baby, in: context) }.map { item, fire in
             let content = UNMutableNotificationContent()
             content.title = "\(item.title) is coming up"
             content.body = "For \(baby.displayName): \(item.detail). Confirm timing with her clinician."
             content.sound = .default
             content.threadIdentifier = "care"
             let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-            let request = UNNotificationRequest(identifier: identifier(item, baby: baby), content: content,
-                                                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
-            center.add(request)
+            return UNNotificationRequest(identifier: identifier(item, baby: baby), content: content,
+                                         trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
         }
     }
 
