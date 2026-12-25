@@ -145,9 +145,15 @@ enum AskContext {
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
     private static func help(_ stage: GuideStage?, in region: HelpRegion) -> String {
-        let lines = stage?.startMonth == nil ? inBrief.map(region.text) : region.whenToGetHelp(stage)
+        let lines = stage?.startMonth == nil ? inBrief(stage).map(region.text) : region.whenToGetHelp(stage)
         return [("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency"), ("emergency services", "emergency")]
             .reduce(lines.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    /// `Guidance.whenToGetHelp` before six months, line by line.
+    static func inBrief(_ stage: GuideStage?) -> [String] {
+        guard let stage, !stage.isUnderThreeMonths else { return inBrief }
+        return ["Rectal 100.4°F (38°C) or higher: pediatrician within 24 hours. Higher than 104°F (40°C): pediatrician now."] + inBrief.dropFirst()
     }
 
     /// `Guidance.callTheDoctor`, line by line. The model's window has no room for it in full.

@@ -21,9 +21,21 @@ struct DuplicateQuestion: Identifiable {
 
     /// What each answer does. A dose that is deleted by mistake reads as one she never had.
     var explanation: String {
-        (pair.first.kind == .medicine ? "If you each gave her a dose, or aren't sure, choose “Both happened”.\n\n" : "")
-            + "“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again."
+        guard mayBeTwoDoses else {
+            return (pair.first.kind == .medicine ? "If you each gave her a dose, or aren't sure, choose “Both happened”.\n\n" : "")
+                + "“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again."
+        }
+        let apart = pair.apart > LikelyDuplicate.closeness ? "These are \(Format.spokenDuration(pair.apart)) apart" : nil
+        let differs = pair.amountsDiffer ? [apart, apart == nil ? "The amounts differ" : "and the amounts differ"].compactMap { $0 }.joined(separator: ", ") : apart ?? ""
+        let same = isOneParents ? "“Same one” is for one dose you logged twice. It deletes the one from this phone, and adds anything only that one says to the other."
+            : "“Same one” is for one dose you both logged. It deletes yours, and adds anything only yours says to the other."
+        // One of the two amounts is wrong then, and it may be the one that stays.
+        let amount = pair.amountsDiffer ? " The amount stays \(MedicineName.dose(in: pair.first.label ?? "")). If that's not what she had, cancel and correct that entry first." : ""
+        return "\(differs). If she had two doses, or you aren't sure, choose “Both happened”: it changes nothing, and Mina won't ask about these two again.\n\n\(same)\(amount)"
     }
+
+    /// Then "Both happened" comes first: a wrong "Same one" deletes a dose she had.
+    var mayBeTwoDoses: Bool { pair.mayBeTwoDoses }
 
     /// Whom to call if she had a medicine twice. Mina knows it before anybody else does.
     func help(in region: HelpRegion = .current) -> Emergencies.Topic? {
@@ -48,7 +60,7 @@ struct DuplicateQuestion: Identifiable {
 
     /// Both can be one parent's, who has an iPad too.
     var isOneParents: Bool { Shifts.isMine(pair.first) }
-    var title: String { isOneParents ? "Did you log this twice?" : "Did you both log this?" }
+    var title: String { mayBeTwoDoses ? "One dose or two?" : isOneParents ? "Did you log this twice?" : "Did you both log this?" }
     var whoWasFirst: String { isOneParents ? "You, on your other phone" : pair.first.loggedBy ?? (pair.first.baby?.hasManyPhones == true ? "Someone else" : "Your partner") }
 
     // MARK: "Both happened"
@@ -104,7 +116,8 @@ extension Logbook {
         // Going by the stored value: one from a newer version reads as nothing.
         if entry.sideRaw == nil { draft.side = other.side }
         if entry.diaperRaw == nil { draft.diaper = other.diaper }
-        if draft.note.isEmpty { draft.note = other.note }
+        // Two doses are asked about whatever was written beside them.
+        if draft.note.isEmpty { draft.note = other.note } else if !other.note.isEmpty, other.note != draft.note { draft.note += "\n" + other.note }
         if entry.kind == .medicine, MedicineName.dose(in: draft.label).isEmpty, !MedicineName.dose(in: other.label).isEmpty {
             draft.label = "\(draft.label) · \(MedicineName.dose(in: other.label))"
         }
@@ -236,6 +249,16 @@ struct DuplicateSheet: View {
             .font(.mina(.subheadline))
             .foregroundStyle(MinaTheme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+        if question.mayBeTwoDoses {
+            bothHappened(proxy)
+            sameOne
+        } else {
+            sameOne
+            bothHappened(proxy)
+        }
+    }
+
+    private var sameOne: some View {
         Button {
             guard !answered else { return }
             do {
@@ -248,6 +271,9 @@ struct DuplicateSheet: View {
         }
         .buttonStyle(.bordered).tint(MinaTheme.accentText)
         .accessibilityHint("Deletes your entry")
+    }
+
+    private func bothHappened(_ proxy: ScrollViewProxy) -> some View {
         Button {
             guard !answered else { return }
             answered = true

@@ -109,8 +109,7 @@ struct ExtraSheet: View {
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }
-            .navigationTitle(kind.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle(kind.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -364,8 +363,8 @@ private struct CallLine: View {
         Label(text, systemImage: "phone.fill")
             .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             .fixedSize(horizontal: false, vertical: true)
-            .task {
-                // It comes up while a number is typed, and VoiceOver said only the digits.
+            .task(id: text) {
+                // It comes up, and changes, while a number is typed, and VoiceOver said only the digits.
                 do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
                 UIAccessibility.post(notification: .announcement, argument: text)
             }

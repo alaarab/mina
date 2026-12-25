@@ -108,8 +108,7 @@ struct BottleSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Bottle")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Bottle")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .errorAlert($error)
@@ -257,8 +256,7 @@ struct NursingSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .minaCanvas()
-            .navigationTitle("Nursing")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Nursing")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
@@ -328,8 +326,7 @@ struct NoteSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Note")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Note")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
@@ -703,8 +700,7 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .navigationTitle("Edit \(draft.kind.title.lowercased())")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
