@@ -98,7 +98,7 @@ final class TwoPhonesScriptTests: XCTestCase {
             }
         }
         let line = try await says(b, after(25)), rings = try XCTUnwrap(b.alarms.values.first)
-        XCTAssertEqual(line, "Backup alarm at \(Format.time(rings))")
+        XCTAssertEqual(line, "Backup alarm at \(Format.time(rings)), for Sam's shift")
         XCTAssertTrue((after(130)...after(160)).contains(rings), "\(rings.timeIntervalSince(feed) / 60) minutes after the feed")
         for phone in [a!, b!] { try await phone.refresh(after(161)) }
         XCTAssertTrue(b.isRinging)
