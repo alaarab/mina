@@ -105,6 +105,11 @@ enum Goals {
 
     /// What her age gives, before anything her parents set.
     /// `weightGrams` is her latest logged weight, from `weighedAt`; volume scales with it.
+    ///
+    /// Until she is back to her birth weight it goes by that one. Taken from the lower
+    /// one the goal fell because she had lost weight, and a baby who needs more milk
+    /// was called done with less. This is Mina's own decision and in no source: the
+    /// AAP's pages say how much a baby takes for what she weighs, and nothing about this.
     static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, now: Date = .now) -> [Goal.Kind: Double] {
         var t: [Goal.Kind: Double] = [:]
         let knownAge = ageDays.map { $0 >= 0 } ?? false
@@ -117,7 +122,8 @@ enum Goals {
                 t[.volume] = usual
                 if let weightGrams, weightGrams > 0, (ageDays ?? 0) >= 7 {
                     let isOld = weighedAt.map { ChildAge.days(birthDate: $0, on: now) > daysAWeightHolds } ?? false
-                    t[.volume] = min(mostMLPerDay, max(weightGrams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
+                    let grams = max(weightGrams, birth?.grams ?? 0)
+                    t[.volume] = min(mostMLPerDay, max(grams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
                 }
                 t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
             }
