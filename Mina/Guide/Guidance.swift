@@ -203,12 +203,18 @@ enum Guidance {
         GuideStage(
             id: "first-week", title: "First week", ageDays: 3...6,
             headline: "Milk is coming in and diapers pick up. Feeds are frequent and short.",
-            expectation: Expectation(feedsPerDay: 8...12, mlPerFeed: 30...90, wetDiapersPerDay: 4, sleepHours: 16...18),
+            expectation: Expectation(feedsPerDay: 8...12, mlPerFeed: 30...60, wetDiapersPerDay: 4, sleepHours: 16...18),
             feeding: [
                 "8–12 feeds a day, every 2–3 hours. Cluster feeding in the evening is normal.",
-                "Bottles: 1–3 oz (30–90 ml) per feed.",
+                // "In the first week after birth, babies should be eating no more than about 1 to 2 ounces (30 to 60 ml) per feed." (AAP: how much formula)
+                "Bottles: 1–2 oz (30–60 ml) per feed.",
                 "Milk comes in around day 3–5: breasts feel fuller and you'll hear her swallowing.",
                 "Keep waking her if she goes past 4 hours, until she's regained her birth weight.",
+                // "The AAP recommends 400 IU of supplemental vitamin D daily, beginning in the first few days of life."
+                // https://www.healthychildren.org/English/ages-stages/Your-Childs-Checkups/Pages/Your-Checkup-Checklist-Newborn-Visit-2-to-5-days-old.aspx
+                // "all infants receive a vitamin D supplement (unless they are consuming more than 27 ounces per day of commercial formula"
+                // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx
+                "Vitamin D: 400 IU a day from these first days on, unless she drinks more than 27 oz (800 ml) of formula a day. Ask her pediatrician about drops.",
             ],
             diapers: [
                 "Day 4: 4 wet. From day 5: 6 or more pale-yellow wet diapers a day.",
@@ -259,10 +265,14 @@ enum Guidance {
             diapers: ["6+ wet a day. Stool frequency starts to vary; some breastfed babies go once a day, some after every feed."],
             sleep: [
                 "15–17 hours. Wake windows are about 45–60 minutes.",
-                "Night stretches of 3–4 hours are common. Longer is a bonus, not a problem, once weight gain is steady.",
+                // "Frequent waking is developmentally appropriate"; "Sleeping undisturbed for prolonged periods at this age is not healthy."
+                // https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/Sleeping-Through-the-Night.aspx
+                "Night stretches of 3–4 hours are common. Once her weight gain is steady you needn't wake her to feed. Waking often is healthy at this age.",
                 "Fussy evenings build from now through 6 weeks. It's a phase, not a verdict on your parenting.",
             ],
-            growth: ["Gaining 5–7 oz a week and about an inch a month."],
+            // "They tend to grow between 1 ½ and 2 inches (3.8 to 5 cm) during this month."
+            // https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx
+            growth: ["Gaining 5–7 oz a week, and 1.5–2 inches (4–5 cm) longer in this first month."],
             milestones: [
                 "Holds her head up briefly, moves it side to side in tummy time, focuses on faces.",
                 "First real smiles show up around 4–6 weeks.",
@@ -280,7 +290,8 @@ enum Guidance {
             feeding: [
                 "6–8 feeds a day, 4–5 oz (120–150 ml) per bottle, every 3–4 hours. About 24–32 oz a day total.",
                 "She may take more per feed and go longer between them.",
-                "Vitamin D drops (400 IU a day) for breastfed babies, if the doctor recommends them.",
+                // As in the first week, until her first birthday.
+                "Vitamin D: 400 IU a day, unless she drinks more than 27 oz (800 ml) of formula a day. Ask her pediatrician about drops.",
             ],
             diapers: ["6+ wet a day. Breastfed babies may stool less often now, even every few days, and that's fine if it's soft."],
             sleep: [
@@ -311,7 +322,9 @@ enum Guidance {
                 "14–16 hours. Wake windows 60–90 minutes. Many babies do a 5–6 hour stretch at night now.",
                 "Naps consolidate slowly; 4–5 naps a day is still typical.",
             ],
-            growth: ["Weight gain slows a little, to about 4–5 oz a week."],
+            // "babies gain between 1.5 and 2 pounds (0.7 to 0.9 kg) and grow 1 to 1.5 inches (2.5 to 4 cm) each month during this period", from 1 to 3 months
+            // https://www.healthychildren.org/English/ages-stages/baby/Pages/Physical-Appearance-and-Growth-1-To-3-Months.aspx
+            growth: ["Still about 1.5–2 lb (0.7–0.9 kg) gained and 1–1.5 inches (2.5–4 cm) longer each month."],
             milestones: ["Holds her head steady, pushes up on her forearms, bats at toys, brings her hands together, laughs and squeals, knows you."],
             checkups: ["No routine visit at 3 months. The next one is at 4 months."],
             watchFor: [
