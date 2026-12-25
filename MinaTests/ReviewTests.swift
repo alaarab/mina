@@ -4,6 +4,19 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testNursingSwitchesAlternateAfterBothSidesWereUsed() throws {
+        let previous = Prefs.lastNursingSide
+        defer { Prefs.lastNursingSide = previous }
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let entry = try book.startNursing(side: .right, for: baby, at: start, in: context)
+        try book.switchNursingSide(entry, at: start.addingTimeInterval(60), in: context)
+        try book.switchNursingSide(entry, at: start.addingTimeInterval(180), in: context)
+        XCTAssertEqual(ControlState.currentSide(of: entry), .right)
+        try book.endNursing(entry, at: start.addingTimeInterval(360), in: context)
+        XCTAssertEqual(entry.label, "left 2m · right 4m")
+        XCTAssertEqual(Prefs.lastNursingSide, .right)
+    }
+
     @MainActor
     func testStaleWatchEndCannotStartOrEndAnotherSleep() async throws {
         let child = try XCTUnwrap(baby.id)

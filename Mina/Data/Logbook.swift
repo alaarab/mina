@@ -337,7 +337,7 @@ final class Logbook: @unchecked Sendable {
 
     /// Records the side change; the entry's side becomes `both`.
     func switchNursingSide(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws {
-        guard entry.isOngoingNursing, let current = entry.side else { return }
+        guard entry.isOngoingNursing, let current = ControlState.currentSide(of: entry) else { return }
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
