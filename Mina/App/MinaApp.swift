@@ -182,7 +182,7 @@ struct RootView: View {
         Group {
             if let baby = persistence.preferredBaby(from: Array(babies)) {
                 MainTabs(baby: baby).id(baby.objectID)
-                    .onChange(of: baby.id, initial: true) { _, id in Prefs.shownBabyID = id }
+                    .onChange(of: baby.id, initial: true) { _, _ in Logbook.shared.rememberShown(baby, logOpened: persistence.loadError == nil) }
                     .task { LogUnits.match(baby, in: context); FirstBottle.match(baby, in: context) }
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
                     .task { WeeklyDigest.schedule(in: context) }

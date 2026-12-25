@@ -55,13 +55,13 @@ final class ReportDevelopmentTests: XCTestCase {
 
     func testItListsWhatIsTickedWithDatesAndTheRestWithoutAVerdict() throws {
         try tick("By 4 months: looks at her hands with interest.", at(10, month: 8))
-        try tick("By 4 months: chuckles when you try to make her laugh.", at(18))
-        let content = try report(now: at(20))
+        try tick("By 4 months: chuckles when you try to make her laugh.", at(18, month: 10))
+        let content = try report(now: at(20, month: 10))
         let section = try XCTUnwrap(content.sections.first { $0.title.hasPrefix("Development") })
         XCTAssertEqual(section.title, "Development: the CDC's list for 4 months")
         XCTAssertEqual(section.lines.count, 4)
-        XCTAssertEqual(section.lines[0], "Counted from her birthday, she reaches 4 months on \(written(try at(1, month: 10))).")
-        XCTAssertEqual(section.lines[1], "Ticked \(written(try at(18))): chuckles when you try to make her laugh")
+        XCTAssertEqual(section.lines[0], "Counted from her birthday, she reached 4 months on \(written(try at(1, month: 10))).")
+        XCTAssertEqual(section.lines[1], "Ticked \(written(try at(18, month: 10))): chuckles when you try to make her laugh")
         XCTAssertEqual(section.lines[2], "Ticked \(written(try at(10, month: 8))): looks at her hands with interest", "ticked before the charts' two weeks")
         let rest = section.lines[3]
         XCTAssertTrue(rest.hasPrefix("The rest aren't ticked in Mina, which may only mean nobody has noted them. To talk over: "), rest)
@@ -72,9 +72,9 @@ final class ReportDevelopmentTests: XCTestCase {
     }
 
     func testNothingTickedSaysItCannotTell() throws {
-        XCTAssertNil(try development(now: at(20)), "an empty log has no page")
-        try tummyTime(5, at(20, 9))
-        let section = try XCTUnwrap(try development(now: at(20)))
+        XCTAssertNil(try development(now: at(20, month: 10)), "an empty log has no page")
+        try tummyTime(5, at(20, 9, month: 10))
+        let section = try XCTUnwrap(try development(now: at(20, month: 10)))
         XCTAssertEqual(section.lines.count, 2, "today's tummy time isn't a day's worth yet")
         XCTAssertTrue(section.lines[1].hasPrefix("None of these is ticked in Mina, so this page can't say which she does. To talk over: "), section.lines[1])
     }
@@ -112,7 +112,9 @@ final class ReportDevelopmentTests: XCTestCase {
         let lines = try XCTUnwrap(try development(now: at(20, month: 12))?.lines)
         XCTAssertTrue(lines.last?.hasPrefix("Tummy time") == true, "the 6-month list")
         try tummyTime(20, at(18, month: 1, year: 2027))
-        XCTAssertFalse(try XCTUnwrap(try development(now: at(20, month: 1, year: 2027))).lines.contains { $0.hasPrefix("Tummy time") })
+        XCTAssertNil(try development(now: at(20, month: 1, year: 2027)), "seven months, with nothing ticked for nine")
+        try tummyTime(20, at(8, month: 3, year: 2027))
+        XCTAssertFalse(try XCTUnwrap(try development(now: at(10, month: 3, year: 2027))).lines.contains { $0.hasPrefix("Tummy time") }, "the 9-month list")
     }
 
     func testTheAgeItGoesBy() throws {

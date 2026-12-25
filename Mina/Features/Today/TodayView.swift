@@ -164,6 +164,7 @@ private struct TodayContent: View {
                         HStack(alignment: .top, spacing: 20) {
                             VStack(alignment: .leading, spacing: 16) {
                                 header
+                                StandInNotice(baby: baby)
                                 YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
@@ -179,6 +180,7 @@ private struct TodayContent: View {
                     } else {
                         VStack(alignment: .leading, spacing: 16) {
                             header
+                            StandInNotice(baby: baby)
                             YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
