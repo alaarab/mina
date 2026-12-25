@@ -108,13 +108,14 @@ struct BottleSheet: View {
             }
             .minaCanvas()
             .sheetTitle("Bottle")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(!note.isEmpty)
+        .interactiveDismissDisabled(isTyped)
     }
 
+    private var isTyped: Bool { !note.isEmpty }
     private var milk: Quantity { .milk(unit) }
     private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
 
@@ -158,6 +159,7 @@ struct NursingSheet: View {
         _manual = State(initialValue: alreadyDone)
     }
 
+    private var isTyped: Bool { !note.isEmpty }
     private var length: TimeInterval { Double(minutes) * 60 }
     private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
 
@@ -263,10 +265,10 @@ struct NursingSheet: View {
             }
             .minaCanvas()
             .sheetTitle("Nursing")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: isTyped) { dismiss() }
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(!note.isEmpty)
+        .interactiveDismissDisabled(isTyped)
     }
 
     private func save() {
@@ -331,13 +333,15 @@ struct NoteSheet: View {
             }
             .minaCanvas()
             .sheetTitle("Note")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
         }
         // Reaching for the top of the screen shouldn't throw a written note away.
-        .interactiveDismissDisabled(!text.isEmpty || photo != nil || preparingPhoto)
+        .interactiveDismissDisabled(isTyped)
     }
+
+    private var isTyped: Bool { !text.isEmpty || photo != nil || preparingPhoto }
 
     private func save() {
         guard !saved else { return }
@@ -769,7 +773,7 @@ struct EntryEditor: View {
                 }
             }
             .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
@@ -781,7 +785,7 @@ struct EntryEditor: View {
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }
-        .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
+        .interactiveDismissDisabled(isTyped)
     }
 
     private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
@@ -841,9 +845,9 @@ struct EntryEditor: View {
         }
     }
 
-    /// Words, or a picture, that a swipe down would throw away.
-    private var hasUnsaved: Bool {
-        if draft.note != opened.note || draft.hasNewPhoto(since: opened) { return true }
+    /// Words, or a picture, that would be gone with the sheet.
+    private var isTyped: Bool {
+        if preparingPhoto || draft.note != opened.note || draft.hasNewPhoto(since: opened) { return true }
         switch draft.kind {
         case .solid: return solidFood != SolidMetadata.decode(opened.label).food
         case .medicine, .milestone, .vaccine, .checkup: return draft.label != opened.label

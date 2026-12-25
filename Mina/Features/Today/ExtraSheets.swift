@@ -134,7 +134,7 @@ struct ExtraSheet: View {
             .showsNewLines()
             .safeAreaInset(edge: .bottom) { SaveButton(kind: kind, action: save).disabled(!canSave).background(.bar) }
             .sheetTitle(kind.title)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
         }
@@ -147,8 +147,10 @@ struct ExtraSheet: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { _ in
             DispatchQueue.main.async { lookUpMedicine() }
         }
-        .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || amount > 0 || temperature > 0 || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
+        .interactiveDismissDisabled(isTyped)
     }
+
+    private var isTyped: Bool { !note.isEmpty || !food.isEmpty || !growth.isEmpty || amount > 0 || temperature > 0 || medicine != (suggestedMedicine ?? "") || !dose.isEmpty }
 
     /// The baby on Today, chosen the way RootView chooses it.
     private var shownBaby: Baby? { PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? []) }
