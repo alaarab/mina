@@ -57,8 +57,9 @@ struct MinaSnapshot {
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let dates = WidgetTimeline.dates(dates, asleepSince: sleepingSince)
             let weight = Logbook.shared.latestWeight(for: baby, in: context)
-            let custom = Logbook.shared.goals(setFor: baby, in: context), nurses = Logbook.shared.mostlyNurses(baby, now: first, in: context)
-            let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first
+            let custom = Logbook.shared.goals(setFor: baby, in: context)
+            // Two days back, for whether she mostly nurses: asked once, it was yesterday's answer after midnight.
+            let start = Calendar.current.date(byAdding: .day, value: -2, to: Calendar.current.startOfDay(for: first)) ?? first
             let entries = Logbook.shared.entries(for: baby, from: start, in: context)
             let feedTitles = feed?.surfaceTitles(unit: Prefs.unit, at: dates)
             return dates.enumerated().map { index, date in
@@ -81,11 +82,13 @@ struct MinaSnapshot {
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
                 snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
-                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: nurses, custom: custom, now: date)
-                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
+                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.mostlyNurses(entries, now: date), custom: custom, now: date)
+                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty && !($0.nursedToo && $0.value == 0) }.map { g -> String in
                     switch g.kind {
                     case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
-                    case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
+                    case .volume:
+                        let shown = Goals.milk(g.value, of: g.target, unit: Prefs.unit)
+                        return g.nursedToo ? "\(shown.had) \(g.unit)" : "\(shown.had)/\(shown.target) \(g.unit)"
                     default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
                     }
                 }.joined(separator: " · ")
@@ -139,6 +142,9 @@ private extension MinaSnapshot {
         if let at = lastFeedAt { return Text(ControlState.named("Fed ", name)) + Text(at, style: .relative) + Text(" ago") }
         return Text(ControlState.named("No feeds yet", name))
     }
+
+    /// "8 feeds" for a day of nursing, as in the app: "8 feeds · 0 oz" was a day without milk.
+    var fed: String { Format.count(feeds, "feed") + (bottleML > 0 ? " · \(unit.format(ml: bottleML))" : "") }
 
     /// The last feed. While she sleeps the headline doesn't say when that was,
     /// which is what a parent checks before the next one.
@@ -237,7 +243,7 @@ struct StatusWidgetView: View {
                 if let notSince = snap.notSince {
                     Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
                 } else if snap.hasBaby {
-                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
+                    Text(snap.fed)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                     Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
@@ -265,7 +271,7 @@ struct QuickLogWidgetView: View {
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
                 } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
+                        Text(snap.fed).fitted()
                         Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()
                     }
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)

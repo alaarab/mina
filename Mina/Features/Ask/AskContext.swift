@@ -57,7 +57,8 @@ enum AskContext {
     /// about her development gets its notes from the guide; medicine and the days
     /// behind the averages make room. `custom` is what her parents set as goals.
     static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
-        let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
+        // Also what is a few minutes ahead: the other phone's clock can be, and everywhere else that feed is in the log.
+        let log = entries.filter { $0.startedAt != nil }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
         let ageDays = birthDate.map { ChildAge.days(birthDate: $0, on: now) }
@@ -286,7 +287,7 @@ enum AskContext {
         let long = LongSleep.find(in: log, birthDate: birthDate, from: before.suffix(7).first?.day ?? today.day, answered: Prefs.defaults.string(forKey: LongSleep.answeredKey) ?? "", now: now)
         if let longest = stats.suffix(8).filter({ $0.longestSleep > 0 }).max(by: { $0.longestSleep < $1.longestSleep }) {
             lines.append("Longest single sleep in that week and today: \(Format.duration(longest.longestSleep)), starting \(day(longest.day))."
-                + (long.contains { $0.length >= longest.longestSleep } ? " Very long for one sleep: its timer may have run on." : ""))
+                + (long.contains { Calendar.current.isDate($0.start, inSameDayAs: longest.day) } ? " Very long for one sleep: its timer may have run on." : ""))
         }
         if stats.contains(where: { $0.summary.nursingCount > 0 }) {
             lines.append("Nursing has no measured amount, so bottle totals are not all the milk she had.")
