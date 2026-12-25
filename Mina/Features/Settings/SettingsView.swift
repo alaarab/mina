@@ -169,7 +169,7 @@ struct SettingsView: View {
                 Text("You can only view this log. To add to it, ask the parent who shared it to let you make changes, in Mina's Settings on their phone, under Sharing.")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
-            if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
+            if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared, isViewOnly: persistence.isViewOnly) {
                 Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.shared.displayName)", systemImage: "arrow.triangle.merge") }
             }
             Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
@@ -686,7 +686,7 @@ struct ShiftsView: View {
         .navigationTitle("Shifts")
         .navigationBarTitleDisplayMode(.inline)
         // One shift went only by swiping it away.
-        .toolbar { if !blocks.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } } }
+        .toolbar { if !blocks.isEmpty, !isViewOnly { ToolbarItem(placement: .primaryAction) { EditButton() } } }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()

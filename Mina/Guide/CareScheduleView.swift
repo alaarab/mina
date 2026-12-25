@@ -64,6 +64,7 @@ struct CareScheduleView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            .readableWidth()
             .minaCanvas()
             .navigationTitle("Visits & vaccines")
             .navigationBarTitleDisplayMode(.inline)

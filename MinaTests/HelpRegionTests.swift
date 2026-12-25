@@ -21,6 +21,12 @@ final class HelpRegionTests: XCTestCase {
         for poison in [true, false] {
             XCTAssertEqual(HelpRegion.unitedStates.numbers(poison: poison).calls.map(\.title), poison ? ["Call 911", "Call Poison Control: 1-800-222-1222"] : ["Call 911"])
             XCTAssertEqual(HelpRegion.canada.numbers(poison: poison).calls.map(\.url), ["tel:911"])
+            // An iPad may have nothing to call with, and the button then does nothing.
+            for region in HelpRegion.allCases {
+                let numbers = region.numbers(poison: poison), onPad = numbers.note(onPad: true)
+                XCTAssertEqual(numbers.note(onPad: false), numbers.note)
+                XCTAssertEqual(onPad == numbers.note, numbers.calls.isEmpty, onPad)
+            }
             XCTAssertEqual(HelpRegion.elsewhere.numbers(poison: poison).calls.map(\.url), [], "no button at all")
         }
     }

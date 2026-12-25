@@ -38,6 +38,7 @@ struct VisitQuestionsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .readableWidth()
         .minaCanvas()
         .navigationTitle("Questions")
         .navigationBarTitleDisplayMode(.inline)

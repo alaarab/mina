@@ -779,7 +779,18 @@ struct EntryEditor: View {
                 }
                 if !isViewOnly {
                     Section {
+                        // On the button: an iPad opens it as a bubble pointing at what it is on, and
+                        // on the whole form that was the middle of the sheet.
                         Button("Delete entry", role: .destructive) { confirmDelete = true }
+                            .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) {
+                                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = SaveTrouble.words(for: error); return }
+                                    dismiss()
+                                    Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
+                                }
+                            } message: {
+                                Text(BeforeTheTap.deleteEntry(hasPhoto: entry.photoThumb != nil))
+                            }
                     }
                 }
             }
@@ -794,15 +805,6 @@ struct EntryEditor: View {
             .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
             .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
-            .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = SaveTrouble.words(for: error); return }
-                    dismiss()
-                    Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
-                }
-            } message: {
-                Text(BeforeTheTap.deleteEntry(hasPhoto: entry.photoThumb != nil))
-            }
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
         }

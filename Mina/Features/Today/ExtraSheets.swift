@@ -402,7 +402,7 @@ private struct TwiceSection: View {
                 }
             }
         } footer: {
-            Text(numbers.note)
+            Text(numbers.note(onPad: UIDevice.current.userInterfaceIdiom == .pad))
         }
     }
 }
