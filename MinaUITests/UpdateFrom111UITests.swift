@@ -8,6 +8,8 @@ final class UpdateFrom111UITests: XCTestCase {
     func testTheUpdateAsksNothingAndKeepsWhatWasSet() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-fresh-install", "-update-from-1.1.1", "-appearance", "light", "-AppleLocale", "en_US"]
+        // The console then has every question to the log: what a launch asks twice, and for how long.
+        app.launchArguments += ["-com.apple.CoreData.SQLDebug", "1"]
         // Somewhere it is past two in the afternoon now: enough of a day to count, and no
         // night, when Mina asks nothing anyway.
         var calendar = Calendar(identifier: .gregorian)
