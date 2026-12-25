@@ -12,7 +12,7 @@ enum SettingsNotes {
     static func whoIsOn(hasManyPhones: Bool) -> String {
         hasManyPhones
             ? "One person is on at a time. Their phone rings the feed alarm and is told what the others log. With nobody on, every phone does both."
-            : "For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts. With nobody on, both do."
+            : "For two phones with the same log. The one that's on rings the feed alarm and is told what the other logs. With nobody on, both do."
     }
 
     /// In Shifts.
@@ -22,9 +22,7 @@ enum SettingsNotes {
             : "Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged, or that were during its own shift or came due shortly before it, and can't tell when your phone is off or its battery is empty. Charge the one that's on."
     }
 
-    static func quiet(hasManyPhones: Bool) -> String {
-        "This phone then gets no feed alarm, feed reminders or partner alerts. \(hasManyPhones ? "Every phone" : "Your partner's phone") has its own quiet hours."
-    }
+    static let quiet = "This phone then gets no feed alarm, no reminder and no alert. Every phone has quiet hours of its own."
 
     static func display(hours: String, hasOthers: Bool) -> String {
         "Dim mode uses Mina's dark colors from \(hours); the screen's brightness stays as it is.\n\n"
@@ -35,8 +33,10 @@ enum SettingsNotes {
         "“Hey Siri, my baby ate \(example).” No setup needed." + (hasControls ? " How to add Mina's buttons to Control Center is in there too." : "")
     }
 
-    static func backups(hasOthers: Bool) -> String {
-        "Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else."
+    /// `isShared` is whether somebody shared it with this phone, which then keeps no backups of it.
+    static func backups(hasOthers: Bool, isShared: Bool = false) -> String {
+        (isShared ? "This log's automatic backups are on the phone of the parent who shared it."
+            : "Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.")
             + (hasOthers ? " A file holds one baby's log. For another, pick her under “Showing” at the top." : "")
             + "\n\nImporting adds only entries that aren't in the log yet, so the same file twice is safe."
     }

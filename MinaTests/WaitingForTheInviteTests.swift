@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// "I'm joining my partner" turns the first screen into a list of steps, across
+/// "I'm joining a log" turns the first screen into a list of steps, across
 /// launches, until the log is here.
 final class WaitingForTheInviteTests: XCTestCase {
     private let key = "onboarding.waitingForInvite"

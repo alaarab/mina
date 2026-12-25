@@ -296,6 +296,7 @@ struct NursingSheet: View {
 // MARK: Note
 
 struct NoteSheet: View {
+    var isToddler = false
     let onSave: (EntryDraft) throws -> Void
     /// Switched on when it is opened to ask the pediatrician something.
     @State var mark = ""
@@ -312,7 +313,7 @@ struct NoteSheet: View {
         NavigationStack {
             ScrollView {
             VStack(spacing: 20) {
-                TextField("Spit up after the bottle, vitamin D drops, first smile…", text: $text, axis: .vertical)
+                TextField(TodayLayout.noteExample(isToddler: isToddler), text: $text, axis: .vertical)
                     .accessibilityLabel("Note")
                     .lineLimit(3...8)
                     .font(.mina(.body))

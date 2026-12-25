@@ -49,6 +49,15 @@ struct GuideStage: Identifiable {
         return ageDays < 4 ? ageDays + 1 : 6
     }
 
+    enum SafeSleepPlace { case aboveSolids, underSleep }
+
+    /// Where the Guide has it, until her first birthday. From six months what she may eat,
+    /// and may not yet, stood before where she sleeps.
+    var safeSleep: SafeSleepPlace? {
+        guard let startMonth else { return .underSleep }
+        return startMonth < 12 ? .aboveSolids : nil
+    }
+
     /// The age at which any fever is a call right away. "Months 4–5" comes after it.
     var isUnderThreeMonths: Bool { ageDays.upperBound <= 90 }
 }
