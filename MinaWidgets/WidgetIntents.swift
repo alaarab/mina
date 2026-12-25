@@ -9,22 +9,28 @@ import WidgetKit
 /// once. Run in the widget's process instead, a bottle logged from the widget
 /// left the alarm armed for the previous feed and it rang anyway.
 /// Hidden from Shortcuts, where the app's own intents already cover this.
-private func logFromWidget(_ draft: EntryDraft) {
-    let context = PersistenceController.shared.container.viewContext
-    context.performAndWait {
-        guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-        _ = try? Logbook.shared.add(draft, to: baby, in: context)
-    }
-}
-
 struct WidgetLogBottleIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log last bottle amount"
     static var isDiscoverable = false
 
+    /// What the button showed: a widget can be behind on both. The baby is nil
+    /// while there is one, and both are on a button drawn by an earlier build.
+    @Parameter(title: "Baby")
+    var baby: String?
+    @Parameter(title: "Milliliters")
+    var milliliters: Double?
+
+    init() {}
+    init(baby: String?, milliliters: Double) {
+        self.baby = baby
+        self.milliliters = milliliters
+    }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .bottle)
-        draft.amountML = Prefs.lastBottleML
-        logFromWidget(draft)
+        draft.amountML = milliliters ?? 0
+        logFromWidget(draft, baby: baby)
+        await FeedAlerts.settle()
         return .result()
     }
 }
@@ -33,10 +39,16 @@ struct WidgetLogPeeIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log a pee"
     static var isDiscoverable = false
 
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .diaper)
         draft.diaper = .wet
-        logFromWidget(draft)
+        logFromWidget(draft, baby: baby)
         return .result()
     }
 }
@@ -45,10 +57,16 @@ struct WidgetLogPoopIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log a poop"
     static var isDiscoverable = false
 
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
+
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .diaper)
         draft.diaper = .dirty
-        logFromWidget(draft)
+        logFromWidget(draft, baby: baby)
         return .result()
     }
 }
@@ -57,13 +75,22 @@ struct WidgetToggleSleepIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Start or end sleep"
     static var isDiscoverable = false
 
+    /// What the button said: true for "Sleep", false for "Awake". Nil only on a
+    /// widget last drawn by a build whose button flipped whatever was saved.
+    @Parameter(title: "Asleep")
+    var asleep: Bool?
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(asleep: Bool, baby: String?) {
+        self.asleep = asleep
+        self.baby = baby
+    }
+
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if (try? Logbook.shared.endSleep(for: baby, in: context)) ?? nil != nil { return }
-            _ = try? Logbook.shared.add(EntryDraft(kind: .sleep), to: baby, in: context)
-        }
+        setSleepFromWidget(asleep, baby: baby)
+        await CareTimerActivities.settle()
         return .result()
     }
 }
@@ -80,18 +107,15 @@ struct WidgetSetSleepIntent: SetValueIntent, LiveActivityIntent {
 
     @Parameter(title: "Asleep")
     var value: Bool
+    @Parameter(title: "Baby")
+    var baby: String?
+
+    init() {}
+    init(baby: String?) { self.baby = baby }
 
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if value {
-                guard Logbook.shared.ongoingSleep(for: baby, in: context) == nil else { return }
-                _ = try? Logbook.shared.add(EntryDraft(kind: .sleep), to: baby, in: context)
-            } else {
-                _ = try? Logbook.shared.endSleep(for: baby, in: context)
-            }
-        }
+        setSleepFromWidget(value, baby: baby)
+        await CareTimerActivities.settle()
         return .result()
     }
 }
@@ -102,17 +126,72 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
 
     @Parameter(title: "Nursing")
     var value: Bool
+    @Parameter(title: "Baby")
+    var baby: String?
+    /// "Left next", as the button said, which can be behind the log.
+    @Parameter(title: "Side")
+    var side: String?
+
+    init() {}
+    init(baby: String?, side: NursingSide?) {
+        self.baby = baby
+        self.side = side?.rawValue
+    }
 
     func perform() async throws -> some IntentResult {
-        let context = PersistenceController.shared.container.viewContext
-        context.performAndWait {
-            guard let baby = Logbook.shared.currentBaby(in: context) else { return }
-            if value {
-                _ = try? Logbook.shared.startNursing(side: Prefs.suggestedNursingSide, for: baby, in: context)
-            } else if let running = Logbook.shared.ongoingNursing(for: baby, in: context) {
-                _ = try? Logbook.shared.endNursing(running, in: context)
-            }
+        setNursingFromWidget(value, side: side.flatMap { NursingSide(rawValue: $0) }, baby: baby)
+        await FeedAlerts.settle()
+        await CareTimerActivities.settle()
+        return .result()
+    }
+}
+
+// MARK: Live Activities
+
+/// On the nursing and sleep timers, on the Lock Screen and in the Dynamic
+/// Island. A locked phone asks for Face ID first, which is iOS's own rule for
+/// these; the ones in Control Center work without.
+
+struct TimerSwitchSideIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Switch side"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Timer")
+    var timer: String?
+    /// The side to go to, so that a double tap doesn't go back.
+    @Parameter(title: "Side")
+    var side: String?
+
+    init() {}
+    init(timer: UUID, to side: NursingSide?) {
+        self.timer = timer.uuidString
+        self.side = side?.rawValue
+    }
+
+    func perform() async throws -> some IntentResult {
+        let side = side.flatMap { NursingSide(rawValue: $0) }
+        if let timer = timer.flatMap({ UUID(uuidString: $0) }) {
+            await CareTimerActivities.tapped(timer) { TimerTap.switchSide(timer, to: side) }
         }
+        return .result()
+    }
+}
+
+struct TimerEndIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "End the timer"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Timer")
+    var timer: String?
+
+    init() {}
+    init(timer: UUID) { self.timer = timer.uuidString }
+
+    func perform() async throws -> some IntentResult {
+        if let timer = timer.flatMap({ UUID(uuidString: $0) }) {
+            await CareTimerActivities.tapped(timer) { TimerTap.end(timer) }
+        }
+        await FeedAlerts.settle()
         return .result()
     }
 }

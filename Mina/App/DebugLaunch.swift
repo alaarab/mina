@@ -5,8 +5,17 @@ import UIKit
 /// Debug-only launch arguments: `-seed-demo` fills a fresh store with a
 /// realistic day (`-seed-empty` makes the baby and nothing else, for the empty
 /// states), `-tab calendar|guide|settings` opens on that tab, `-open
-/// bottle|ask|history` opens a sheet or screen. Used for screenshots and quick
-/// manual checks in the simulator.
+/// bottle|ask|history|moments|whats-new|ideas` opens a sheet or screen (`ideas` as after a
+/// tap on the idea widget), `-open widgets` shows the widgets, Live Activities and
+/// controls in place of the app (`WidgetGallery`), `-appearance
+/// dark|light` shows it as at night or by day whatever the hour, `-sharing-error
+/// x` fails an invite. `-open-entry bottle|gone` is a tap on a result in the phone's
+/// search, for the newest bottle or for an entry deleted since. `-fresh-install` starts with the setup, on an empty log
+/// that lasts until Mina quits, and in the units of the phone's region; with
+/// `-seed-demo` it is that one that gets filled, and with `-update-from-1.1.1` it is
+/// a phone that had 1.1.1 until now: see `Phone111`; `-seed-days 310` then gives it a
+/// log of 5,000 entries. Used for screenshots, UI tests and quick manual checks in the
+/// simulator.
 enum DebugLaunch {
     /// Screenshot runs skip the notification prompt so it doesn't cover the UI.
     static var isDemo: Bool {
@@ -32,8 +41,58 @@ enum DebugLaunch {
         #endif
     }
 
+    /// Before anything opens the log or reads a setting. Only ever in a folder and in
+    /// settings of its own, so without `-fresh-install` nothing happens.
+    static func putPhoneInPlace() {
+        #if DEBUG
+        _ = began
+        guard Phone111.isWanted, let folder = Prefs.freshInstall else { return }
+        do {
+            try UpdateFrom111.put(Phone111(days: argument("-seed-days").flatMap(Int.init) ?? 6), in: folder, defaults: Prefs.defaults, current: Changelog.current, photo: demoPhoto(seed: 2).map { ($0.full, $0.thumb) })
+            UpdateFrom111.watch(Prefs.defaults, suite: folder.lastPathComponent)
+            NSLog("update: in place, and Mina's own start begins")
+        } catch { NSLog("update: \(error)") }
+        began = .now
+        #endif
+    }
+
+    /// Says how long that took, from the first line of Mina's own.
+    static func todayIsThere() { isThere("Today") }
+    /// A family's first launch ends here. Counted until Today is there, it took ten
+    /// seconds: a name was typed meanwhile.
+    static func setupIsThere() { isThere("the setup") }
+
+    private static func isThere(_ screen: String) {
+        #if DEBUG
+        guard let since = began else { return }
+        began = nil
+        func milliseconds() -> Int { Int(Date.now.timeIntervalSince(since) * 1000) }
+        NSLog("launch: \(screen) is there after \(milliseconds()) ms")
+        // Nothing of it is drawn yet. Last in line before the main thread rests, this
+        // comes after UIKit has handed the screen over, when a tap is answered at once.
+        let rest = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            NSLog("launch: at rest after \(milliseconds()) ms")
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), rest, CFRunLoopMode.commonModes)
+        #endif
+    }
+
+    #if DEBUG
+    private static var began: Date? = .now
+    #endif
+
     static func seedIfRequested(logbook: Logbook, context: NSManagedObjectContext) {
         #if DEBUG
+        if let message = argument("-sharing-error") { Task { @MainActor in ShareManager.shared.error = message } }
+        // The log is made in a folder of its own, where nothing else does this.
+        if Prefs.freshInstall != nil { Prefs.startUnits(newInstall: !Phone111.isWanted) }
+        defer {
+            if let wanted = argument("-open-entry") {
+                let newest = logbook.currentBaby(in: context).flatMap { baby in logbook.entries(for: baby, from: .distantPast, in: context).filter { $0.kind == .bottle }.max { ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast) } }
+                let id = wanted == "gone" ? UUID() : newest?.id ?? UUID()
+                Task { @MainActor in EntryToOpen.shared.open(id) }
+            }
+        }
         guard ProcessInfo.processInfo.arguments.contains("-seed-demo"),
               logbook.currentBaby(in: context) == nil else { return }
         let clock = Date.now

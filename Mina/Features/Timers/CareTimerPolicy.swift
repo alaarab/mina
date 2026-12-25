@@ -10,27 +10,50 @@ struct CareTimerPolicy {
     let defaults: UserDefaults
     let deviceID: String
 
+    static func key(for kind: EntryKind) -> String { kind == .sleep ? sleepKey : nursingKey }
+
     func setEnabled(_ enabled: Bool, for kind: EntryKind, now: Date = .now) {
-        let key = kind == .sleep ? Self.sleepKey : Self.nursingKey
+        let key = Self.key(for: kind)
         defaults.set(enabled ? now : nil, forKey: key + ".since")
         defaults.set(enabled, forKey: key)
+    }
+
+    enum Next: Equatable { case show(CareTimerAttributes.ContentState), end(CareTimerAttributes.ContentState?), leave }
+
+    /// What becomes of an activity on screen. `running` is its timer, if that still
+    /// goes, `isOver` whether the activity has ended and only stands there.
+    static func next(for state: CareTimerAttributes.ContentState, isOver: Bool, running: TimerSnapshot?, answer: TimerTap.Answer?, now: Date) -> Next {
+        let answer = answer.flatMap { now.timeIntervalSince($0.at) < TimerTap.Answer.shownFor ? $0 : nil }
+        if let running {
+            // Running again, after Undo in Mina. That one takes no more updates.
+            return isOver ? .end(nil) : .show(.init(startedAt: running.startedAt, detail: running.detail, problem: answer?.problem))
+        }
+        guard let answer, let logged = answer.logged else { return .end(nil) }
+        if isOver { return .leave }
+        let last = CareTimerAttributes.ContentState(startedAt: state.startedAt, detail: answer.detail, logged: logged)
+        return answer.isRead ? .end(last) : .show(last)
+    }
+
+    /// Those of the child Mina shows. Nil when nobody can tell, because her log didn't open.
+    func running(in context: NSManagedObjectContext, logbook: Logbook = .shared, logOpened: Bool, now: Date = .now) -> [TimerSnapshot]? {
+        let baby = logbook.currentBaby(in: context)
+        guard baby != nil || logOpened, logbook.knowsWhichBaby(in: context, logOpened: logOpened) else { return nil }
+        return running(for: baby, in: context, now: now)
     }
 
     func running(for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> [TimerSnapshot] {
         guard let baby else { return [] }
         return [EntryKind.sleep, .nursing].compactMap { kind in
-            let key = kind == .sleep ? Self.sleepKey : Self.nursingKey
+            let key = Self.key(for: kind)
             guard defaults.bool(forKey: key), let since = defaults.object(forKey: key + ".since") as? Date else { return nil }
-            let request = LogEntry.request()
-            // A newer completed sleep supersedes an abandoned open record too.
-            request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, kind.rawValue)
-            request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: false)]
-            request.fetchLimit = 1
-            guard let entry = try? context.fetch(request).first,
-                  entry.endedAt == nil, entry.deviceID == deviceID,
-                  let start = entry.startedAt, start >= since, start <= now,
-                  now.timeIntervalSince(start) < Self.maximumAge else { return nil }
+            let running = kind == .sleep ? Logbook.shared.ongoingSleep(for: baby, in: context) : Logbook.shared.ongoingNursing(for: baby, in: context)
+            guard let entry = running, canShow(entry, now: now), let start = entry.startedAt, start >= since else { return nil }
             return TimerSnapshot(entry)
         }
+    }
+
+    func canShow(_ timer: LogEntry, now: Date) -> Bool {
+        guard timer.deviceID == deviceID, let start = timer.startedAt else { return false }
+        return start <= now && now.timeIntervalSince(start) < Self.maximumAge
     }
 }

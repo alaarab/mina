@@ -25,46 +25,70 @@
 <div class="wrap">
   <header><img src="assets/apple-touch-icon.png" alt=""><a href="index.html" style="color:var(--ink)">Mina</a></header>
   <h1>Privacy Policy</h1>
-  <p class="meta">Effective September 12, 2026 · applies to the Mina iPhone app and its widgets</p>
+  <!-- Before publishing: set this to the day the changes below go live. -->
+  <p class="meta">Effective December 25, 2026 · applies to the Mina app for iPhone, iPad and Apple Watch, and its widgets</p>
 
   <div class="card"><p style="margin:0"><strong>The short version:</strong> Mina has no server and no account. What you log stays on your phone and in your own iCloud, shared only with the people you invite. We don't collect, see, sell or analyze anything.</p></div>
 
   <h2>What the app stores</h2>
-  <p>Entries you create: feeds, diapers, sleep, notes, pumping, growth measurements, medicine, tummy time, baths, temperatures and milestones, each with a time, an optional note, and an optional name you choose to show on entries. Also the baby's name and birthday you enter, and your settings (units, notification preferences).</p>
+  <p>Entries you create: feeds, food and allergens, diapers, sleep, notes, pumping and milk stash, growth measurements, medicine, tummy time, baths, temperatures, milestones, checkups and vaccines, each with a time, an optional note, and an optional name you choose to show on entries. Also photos you add, the baby's name and birthday you enter, who is on duty, any shift times you set and, with them, the time zone of the phone that last logged a feed or other care, and your settings (units, targets, notification preferences).</p>
+  <p>Each entry also carries a random code for the phone that logged it, so Mina can tell your entries from your partner's. The code is made up by the app and isn't linked to you or your phone's hardware.</p>
 
   <h2>Where it is stored</h2>
   <ul>
-    <li><strong>On your phone</strong>, in the app's own storage, which your widgets also read.</li>
+    <li><strong>On your phone</strong>, in the app's own storage, which your widgets also read. Mina doesn't leave it out of your iPhone's own backups, to iCloud or a computer, so they can have a copy too.</li>
     <li><strong>In your iCloud</strong>, in the private CloudKit database attached to your Apple Account, so your own devices stay in sync. Apple encrypts this data in transit and at rest. Apple's handling of iCloud data is described in <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>.</li>
-    <li><strong>With people you invite.</strong> If you use “Share with your partner”, the log is shared through iCloud sharing with the specific Apple Accounts you choose. They can read and add entries. You can stop sharing at any time from Settings, and Apple removes their access.</li>
+    <li><strong>With people you invite.</strong> If you use “Share with your partner” or “Share with someone who can only view it”, the log is shared through iCloud sharing with the specific Apple Accounts you choose. They can read, add, change and delete entries, photos and notes included, change the baby's name and birthday and the shifts, and see who is on duty and that time zone. Whoever you invite to view only can read all of that and change none of it. The invitation has the baby's name in it. Settings shows you the names of the people on the share as iCloud gives them, which your phone keeps, or the email or phone number you invited them with. You can stop sharing at any time from Settings, which ends their access in iCloud. Files they exported and pictures they saved stay with them, and a phone that is offline keeps its copy of the log.</li>
   </ul>
-  <p>Mina does not operate any servers. No entry, name, date or usage information is ever sent to the developer or to any third party.</p>
+  <p>Mina sends no entry, name, date or usage information to the developer or to any third party.</p>
 
   <h2>What the app does not do</h2>
   <ul>
-    <li>No analytics, telemetry, or crash reporting.</li>
+    <li>No analytics, telemetry, or crash reporting in the app. Whether your iPhone shares crash reports with Apple and app developers is a setting of iOS.</li>
     <li>No advertising and no advertising identifiers.</li>
     <li>No third-party SDKs.</li>
     <li>No tracking across apps or websites.</li>
   </ul>
 
+  <h2>Photos</h2>
+  <p>You can take a photo in Mina or pick one with Apple's photo picker, which hands the app only the picture you choose. Before saving, Mina makes its own copy, shrunk if the picture is large, that leaves out the location, time and camera details of the original. The copy is kept with its entry: on your phone, in your iCloud, and with the people you share the log with. Mina adds a photo to your library only when you share it and tap Save Image.</p>
+
+  <h2>Ask</h2>
+  <p>Ask uses Apple's on-device model (Apple Intelligence, iOS 26 and later). For each question, Mina gives the model the baby's name and age, the last two weeks of the log with its notes, her latest measurements, medicine, visits and milestones, the goals you set, and the last few questions and answers of that chat. This happens on the phone. On phones without Apple Intelligence, Ask only looks your words up in the app's own guide. Mina doesn't save your questions or the answers; they are gone when you close Ask.</p>
+
+  <h2>Search on your phone</h2>
+  <p>On iOS 18 and later, Mina adds up to 300 of the latest entries to your phone's own search (Spotlight) so you can find them there. That includes the text of notes, small versions of photos and, with more than one baby, whose entry it is. Mina sends this index nowhere.</p>
+
+  <h2>Apple Watch</h2>
+  <p>If you install the Watch app, your iPhone passes it the baby's name and a code for her log, the last feed, when a sleep started, your last bottle size and unit, and whether you can only view the log, over Apple's own connection between the two. What you tap on the watch goes back to the iPhone, which logs it.</p>
+
   <h2>Siri and Shortcuts</h2>
-  <p>Voice phrases are handled by Apple's Siri on your device and passed to the app as a structured request (for example, “log a 4 ounce bottle”). Mina receives only the resulting values, not audio. Apple's handling of Siri requests is covered by Apple's privacy policy.</p>
+  <p>Siri is Apple's, and Apple's privacy policy covers what you say to it. Mina gets no audio, only the request (for example, “log a 4 ounce bottle”), and gives Siri the babies' names so that it knows them. Siri also logs and answers on a locked phone, whoever asks: when the baby last ate, whether she is nursing now, or the day's totals. You can turn off Siri for the locked phone in iOS Settings.</p>
+  <p>Shortcuts you make can also read recent entries and a day's totals from Mina. What they do with them is up to the shortcut.</p>
 
   <h2>Dictation and read-aloud</h2>
   <p>The Ask screen can take a question by voice and read the answer aloud. Dictation uses Apple's on-device speech recognition and is disabled if the phone can't recognise speech locally; audio never leaves the phone. Read-aloud uses the system voice. Both are optional and off until you tap them.</p>
 
-  <h2>Notifications</h2>
-  <p>Partner alerts and feed reminders are created on your phone from data already on it. Mina uses Apple's silent push only so iCloud can tell the app that new data is available; those pushes carry no content.</p>
+  <h2>Notifications and the locked phone</h2>
+  <p>Partner alerts, feed reminders and alarms, visit reminders and the weekly summary are created on your phone from data already on it. They can show the baby's name and what was logged, the start of a note included, on the Lock Screen, and so can the optional sleep and nursing timers.</p>
+  <p>If you add them, Mina's widgets on the Lock Screen and in Today View can show the last feed or sleep and the day's totals while the phone is locked, and its buttons in Control Center log without unlocking. To stop that, remove them, or turn off Lock Screen widgets, Today View or Control Center in iOS Settings → Face ID &amp; Passcode → Allow Access When Locked.</p>
+  <p>Mina uses Apple's silent push only so iCloud can tell the app that new data is available; those pushes carry no content.</p>
+
+  <h2>Backups and reports</h2>
+  <p>The backup (JSON), spreadsheet (CSV) and pediatrician's report (PDF) are made on your phone and go only where you send them. All three include your notes, and a backup also your photos and your shifts, with the names in them.</p>
+  <p>Mina also makes a copy of your own log about once a day, so you can get back entries deleted by mistake. These copies hold the entries, their photos and your shifts. They stay on that phone, are left out of your iPhone's backups, and are replaced over about five weeks; until then a deleted entry is still in them. If your own log is no longer on the phone, for example because you merged it into your partner's, its last copies stay until you delete them. Settings → Automatic backups deletes all copies at once. A phone that a log was shared with makes no copies of it.</p>
+
+  <h2>Links</h2>
+  <p>The Guide links to its sources, such as the CDC and the American Academy of Pediatrics. Tapping one opens that website, which has its own privacy policy.</p>
 
   <h2>Nanit (optional)</h2>
-  <p>If you choose to connect a Nanit camera, Mina signs in to Nanit's service with the email and password you enter, keeps only the resulting sign-in token in your phone's Keychain, and periodically reads the camera's event list to create sleep entries. Your password is not stored. This is an unofficial integration with Nanit's own service and is governed by <a href="https://www.nanit.com/">Nanit's</a> terms and privacy policy. Disconnecting in Settings deletes the token.</p>
+  <p>This is switched off in the App Store version. If you use a build that has it and choose to connect a Nanit camera, Mina signs in to Nanit's service with the email and password you enter, keeps the resulting sign-in token in your phone's Keychain, and periodically reads the camera's event list to create sleep entries. It also notes on your phone which camera and baby you picked and which events it has read. Your password is not stored. This is an unofficial integration with Nanit's own service and is governed by <a href="https://www.nanit.com/">Nanit's</a> terms and privacy policy. Disconnecting in Settings deletes the token and those notes.</p>
 
   <h2>Children's privacy</h2>
-  <p>Mina is used by parents and caregivers to keep notes about their own child. It does not collect any information from children and does not transmit information about a child to the developer.</p>
+  <p>Mina is used by parents and caregivers to keep notes about their own child. It collects nothing from children and sends nothing about a child to the developer.</p>
 
   <h2>Deleting your data</h2>
-  <p>Delete entries in the app, or delete the app to remove local data. To remove the iCloud copy, delete the app's data under Settings → Apple Account → iCloud → Manage Storage, or stop sharing to remove a partner's access.</p>
+  <p>Delete entries in the app, or delete the app to remove local data. Automatic backups have to be deleted separately. To remove the iCloud copy, delete the app's data under Settings → Apple Account → iCloud → Manage Storage, and look whether an iPhone backup is there as well. Files you exported stay where you put them.</p>
 
   <h2>Changes and contact</h2>
   <p>Mina is open source. This policy and the code that implements it are at <a href="https://github.com/alaarab/mina">github.com/alaarab/mina</a>; changes to this policy are made there. Questions: open an issue on that repository.</p>

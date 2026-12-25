@@ -48,7 +48,7 @@ final class UnitTests: XCTestCase {
     func testWHOStandardsReturnThePublishedMedian() {
         XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 3.2322, ageMonths: 0, kind: .weight)), 50, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 49.148, ageMonths: 0, kind: .length)), 50, accuracy: 0.01)
-        XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 33.879, ageMonths: 0, kind: .head)), 50, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(GrowthStandards.percentile(value: 33.8787, ageMonths: 0, kind: .head)), 50, accuracy: 0.01)
         XCTAssertNil(GrowthStandards.percentile(value: 90, ageMonths: 25, kind: .length), "WHO recumbent-length table ends at 24 months")
         XCTAssertEqual(GrowthStandards.ordinal(12), "12th")
         XCTAssertEqual(GrowthStandards.ordinal(23), "23rd")
@@ -297,7 +297,7 @@ final class PredictorTests: XCTestCase {
         XCTAssertEqual(Predictor.nextNap(lastWake: wake, ageDays: 40, now: wake)?.expectedAt, wake.addingTimeInterval(75 * 60))
         XCTAssertNil(Predictor.nextNap(lastWake: nil, ageDays: 40))
         XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(35 * 60), now: wake), "in 35m")
-        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "20m ago")
+        XCTAssertEqual(Predictor.phrase(for: wake.addingTimeInterval(-20 * 60), now: wake), "was expected 20m ago")
     }
 }
 
@@ -341,7 +341,7 @@ final class BabyWeightTests: XCTestCase {
     func testGramsAndSpokenForms() {
         XCTAssertEqual(BabyWeight.lb7oz4.grams, (7 * 16 + 4) * Measure.gramsPerOunce, accuracy: 0.001)
         XCTAssertEqual(BabyWeight.lb5oz0.grams, 80 * Measure.gramsPerOunce, accuracy: 0.001)
-        XCTAssertEqual(BabyWeight.allCases.count, 11 * 16)
+        XCTAssertEqual(BabyWeight.allCases.filter { $0.rawValue.hasPrefix("lb") }.count, 11 * 16)
         XCTAssertEqual(Measure.weight(grams: BabyWeight.lb7oz4.grams, unit: .imperial), "7 lb 4 oz")
         for weight in BabyWeight.allCases {
             XCTAssertNotNil(BabyWeight.caseDisplayRepresentations[weight], "\(weight.rawValue) has no spoken form")
@@ -361,8 +361,7 @@ final class AskContextTests: XCTestCase {
         draft.amountML = 120
         try logbook.add(draft, to: baby, in: context)
         let entries = logbook.entries(for: baby, from: .distantPast, in: context)
-        let stats = TrendMath.stats(entries: entries, days: 3, now: now)
-        let text = AskContext.build(babyName: "Test", age: baby.ageDescription(on: now), stage: Guidance.stage(forAgeDays: 20), stats: stats, recent: ["now: Bottle · 4 oz"], unit: .ounces)
+        let text = AskContext.build(babyName: "Test", birthDate: baby.birthDate, entries: entries, unit: .ounces, now: now)
         XCTAssertTrue(text.contains("Stage: Weeks 3–4"))
         XCTAssertTrue(text.contains("4 oz"), "today's bottle total should appear")
         XCTAssertEqual(text.components(separatedBy: "\n").filter { $0.contains(": ") && $0.contains(", ") }.count >= 3, true)
@@ -739,6 +738,7 @@ final class SpokenFormatTests: XCTestCase {
 
 
 final class BabyChoiceTests: XCTestCase {
+    @MainActor
     func testPerformAsksWhenTwoBabiesAndNoneSelected() async throws {
         let persistence = PersistenceController(inMemory: true)
         let logbook = Logbook(persistence: persistence)
@@ -794,15 +794,14 @@ final class GoalsTests: XCTestCase {
         XCTAssertTrue(vol?.detail.hasPrefix("10 oz of 20 oz") == true, vol?.detail ?? "")
         bottles.nursingCount = 3
         XCTAssertEqual(Goals.evaluate(summary: bottles, lastFeed: nil, stage: stage, ageDays: 20, weightGrams: 4000, now: night).first { $0.kind == .volume }?.status, .onTrack, "a nursed day is never called short on volume")
-        Goals.setCustom([.wet: 2]); defer { Goals.setCustom([:]) }
-        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, now: night)
+        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, custom: [.wet: 2], now: night)
         XCTAssertEqual(custom.first { $0.kind == .wet }?.status, .done, "custom target wins")
     }
 }
 
 final class WeeklyDigestTests: XCTestCase {
     func testDigestTextAndComparison() {
-        var this = WeeklyDigest.Summary(); this.feeds = 52; this.bottleML = 7 * 17 * VolumeUnit.millilitersPerOunce; this.wet = 41; this.dirty = 12; this.sleepSeconds = 7 * 14.5 * 3600; this.longestSleep = 5 * 3600 + 600; this.nights = 7
+        var this = WeeklyDigest.Summary(); this.feeds = 52; this.bottleML = 7 * 17 * VolumeUnit.millilitersPerOunce; this.wet = 41; this.dirty = 12; this.sleepSeconds = 7 * 14.5 * 3600; this.longestSleep = 5 * 3600 + 600; this.nights = 7; this.sleepNights = 7
         var last = this; last.bottleML = 7 * 15 * VolumeUnit.millilitersPerOunce; last.longestSleep = 4 * 3600
         let text = WeeklyDigest.text(this: this, last: last, unit: .ounces, babyName: "Test")
         XCTAssertTrue(text.hasPrefix("Test this week: 52 feeds, 17 oz a day by bottle, 41 wet and 12 dirty diapers, 14h 30m of sleep a day, longest stretch 5h 10m."), text)
@@ -824,12 +823,12 @@ final class PartnerAlertBatchingTests: XCTestCase {
         var entries: [LogEntry] = []
         for (i, kind) in [EntryKind.bottle, .diaper, .sleep, .note].enumerated() {
             var d = EntryDraft(kind: kind, startedAt: Date.now.addingTimeInterval(Double(-i * 600)))
-            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kiley"; d.note = "hi"
+            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kim"; d.note = "hi"
             if kind == .sleep { d.endedAt = d.startedAt.addingTimeInterval(1800) }
             entries.append(try logbook.add(d, to: baby, in: context))
         }
         let summary = PartnerAlerts.summary(for: entries, unit: .ounces)
-        XCTAssertEqual(summary.title, "Kiley logged 4 things for Mina")
+        XCTAssertEqual(summary.title, "Kim logged 4 things for Mina")
         XCTAssertTrue(summary.body.contains("and 1 more"), summary.body)
         Prefs.defaults.removeObject(forKey: "partnerAlerts.posted")
         for _ in 0..<PartnerAlerts.maxAlertsPerHour { PartnerAlerts.recordAlertPosted(now: .now) }
@@ -980,17 +979,18 @@ final class SpokenTests: XCTestCase {
         draft.amountML = 4 * VolumeUnit.millilitersPerOunce
         draft.loggedBy = "Mom"
         let bottle = try logbook.add(draft, to: baby, in: context)
-        XCTAssertEqual(Spoken.entry(bottle, unit: .ounces, now: start), "Bottle, 4 ounces, by Mom, \(Format.time(start))")
+        let facts = TodayFacts(baby: baby, now: start, logbook: logbook, in: context)
+        XCTAssertEqual(Spoken.entry(bottle, unit: .ounces, facts: facts), "Bottle, 4 ounces, by Mom, \(Format.time(start))")
 
         var sleep = EntryDraft(kind: .sleep, startedAt: start)
         sleep.endedAt = start.addingTimeInterval(80 * 60)
         sleep.loggedBy = ""
         let nap = try logbook.add(sleep, to: baby, in: context)
-        XCTAssertEqual(Spoken.entry(nap, unit: .ounces, now: start), "Sleep, 1 hour 20 minutes, \(Format.time(start)), to \(Format.time(sleep.endedAt!))")
+        XCTAssertEqual(Spoken.entry(nap, unit: .ounces, facts: facts), "Sleep, 1 hour 20 minutes, \(Format.time(start)), to \(Format.time(sleep.endedAt!))")
 
         let goal = Goal(kind: .feeds, title: "Feeds", value: 5, target: 8, unit: "feeds", status: .onTrack, detail: "5 of 8 · on track")
         XCTAssertEqual(Spoken.goal(goal), "Feeds, 5 of 8, on track")
-        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "5", detail: "12 oz · 2 nursed", expect: "expect 8–12 a day"), "Feeds, 5, 12 ounces, 2 nursed, expect 8 to 12 a day")
+        XCTAssertEqual(Spoken.tile(title: "Feeds", value: "5", detail: "12 oz · 2 nursed"), "Feeds, 5, 12 ounces, 2 nursed")
 
         let summary = DaySummary(entries: [bottle, nap], day: start, now: start.addingTimeInterval(6 * 3600))
         let day = Spoken.day(start, summary: summary, isToday: false)
@@ -1014,21 +1014,21 @@ final class ControlStateTests: XCTestCase {
         XCTAssertFalse(idle.isSleeping)
         XCTAssertEqual(idle.sleepValue, "Awake")
         idle.suggestedSide = .right
-        XCTAssertEqual(idle.nursingValue, "Start on the right")
+        XCTAssertEqual(idle.nursingValue, "Right next")
         idle.unit = .ounces
         idle.lastBottleML = 4 * VolumeUnit.millilitersPerOunce
         XCTAssertEqual(idle.bottleValue, "4 oz")
 
         let nursing = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
         try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: baby, in: context)
-        var running = ControlState.load(logbook: logbook, context: context)
+        var running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(60))
         XCTAssertEqual(running.nursingSince, start)
         XCTAssertEqual(running.nursingSide, .left)
-        XCTAssertEqual(running.nursingValue, "Left since \(Format.time(start))")
-        XCTAssertEqual(running.sleepValue, "Asleep since \(Format.time(start))")
+        XCTAssertEqual(running.nursingValue, "Left · \(Format.time(start))")
+        XCTAssertEqual(running.sleepValue, "Since \(Format.time(start))")
 
         try logbook.switchNursingSide(nursing, at: start.addingTimeInterval(300), in: context)
-        running = ControlState.load(logbook: logbook, context: context)
+        running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(360))
         XCTAssertEqual(running.nursingSide, .right, "the side shown is the one she is on now, not the entry's 'both'")
 
         try logbook.endNursing(nursing, at: start.addingTimeInterval(600), in: context)
