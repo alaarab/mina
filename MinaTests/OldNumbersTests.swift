@@ -90,7 +90,7 @@ final class OldNumbersTests: XCTestCase {
         XCTAssertEqual(state.sleepValue, "Awake", "that is something to look at")
         try logbook.startNursing(side: .left, for: baby, in: context)
         state = ControlState.load(logbook: logbook, context: context)
-        XCTAssertTrue(state.nursingValue.contains("since"), state.nursingValue)
+        XCTAssertTrue(state.nursingValue.hasPrefix("Left · "), state.nursingValue)
 
         ViewOnlyLog.remember(nil)
         XCTAssertNotEqual(ControlState.load(logbook: logbook, context: context, now: now).bottleValue, "View only", "her partner let everyone make changes")

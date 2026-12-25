@@ -128,7 +128,7 @@ final class SurfaceTimerTests: XCTestCase {
         try logbook.switchNursingSide(entry, at: ago(0.2), in: context)
         let state = ControlState.load(logbook: logbook, context: context, now: now)
         XCTAssertEqual(state.nursingSince, ago(0.5))
-        XCTAssertEqual(state.nursingValue, "Right since \(Format.time(ago(0.2)))")
+        XCTAssertEqual(state.nursingValue, "Right · \(Format.time(ago(0.2)))")
         XCTAssertEqual(entry.surfaceTitle(unit: .ounces, now: now), "Nursing · both · 30m")
         XCTAssertEqual(entry.surfaceTitle(unit: .ounces, now: now, timed: false), "Nursing · both", "the watch would go on showing 30m")
     }

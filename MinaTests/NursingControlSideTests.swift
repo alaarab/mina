@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// The Nursing button in Control Center says "Start on the left". iOS can be behind
+/// The Nursing button in Control Center says "Left next". iOS can be behind
 /// with drawing it, as with the amount on the bottle button.
 final class NursingControlSideTests: XCTestCase {
     private var logbook: Logbook!
@@ -23,7 +23,7 @@ final class NursingControlSideTests: XCTestCase {
     func testItStartsOnTheSideItSaid() throws {
         Prefs.lastNursingSide = .right
         let drawn = ControlState.load(logbook: logbook, context: context)
-        XCTAssertEqual(drawn.nursingValue, "Start on the left")
+        XCTAssertEqual(drawn.nursingValue, "Left next")
         // The partner's phone sends a feed that finished on the left.
         Prefs.lastNursingSide = .left
         setNursingFromWidget(true, side: drawn.suggestedSide, logbook: logbook)
