@@ -31,6 +31,9 @@ enum CareTimerActivities {
         refresh() // Also dismiss pre-upgrade activities when no baby is selected.
     }
 
+    /// Off for Mina, or for every app, in iOS's own Settings.
+    static var areAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
     static func refresh() {
         jobs.enqueue { await reconcile() }
     }
@@ -106,7 +109,7 @@ enum CareTimerActivities {
         for snapshot in running where !isUp.contains(snapshot.id) {
             let deadline = snapshot.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge)
             let content = ActivityContent(state: CareTimerAttributes.ContentState(startedAt: snapshot.startedAt, detail: snapshot.detail), staleDate: deadline)
-            if !shown.contains(snapshot.id), ActivityAuthorizationInfo().areActivitiesEnabled {
+            if !shown.contains(snapshot.id), areAllowed {
                 let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)
                 if (try? Activity.request(attributes: attributes, content: content, pushType: nil)) != nil { shown.insert(snapshot.id) }
             }

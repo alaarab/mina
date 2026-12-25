@@ -10,8 +10,10 @@ struct CareTimerPolicy {
     let defaults: UserDefaults
     let deviceID: String
 
+    static func key(for kind: EntryKind) -> String { kind == .sleep ? sleepKey : nursingKey }
+
     func setEnabled(_ enabled: Bool, for kind: EntryKind, now: Date = .now) {
-        let key = kind == .sleep ? Self.sleepKey : Self.nursingKey
+        let key = Self.key(for: kind)
         defaults.set(enabled ? now : nil, forKey: key + ".since")
         defaults.set(enabled, forKey: key)
     }
@@ -35,13 +37,16 @@ struct CareTimerPolicy {
     func running(for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> [TimerSnapshot] {
         guard let baby else { return [] }
         return [EntryKind.sleep, .nursing].compactMap { kind in
-            let key = kind == .sleep ? Self.sleepKey : Self.nursingKey
+            let key = Self.key(for: kind)
             guard defaults.bool(forKey: key), let since = defaults.object(forKey: key + ".since") as? Date else { return nil }
             let running = kind == .sleep ? Logbook.shared.ongoingSleep(for: baby, in: context) : Logbook.shared.ongoingNursing(for: baby, in: context)
-            guard let entry = running, entry.deviceID == deviceID,
-                  let start = entry.startedAt, start >= since, start <= now,
-                  now.timeIntervalSince(start) < Self.maximumAge else { return nil }
+            guard let entry = running, canShow(entry, now: now), let start = entry.startedAt, start >= since else { return nil }
             return TimerSnapshot(entry)
         }
+    }
+
+    func canShow(_ timer: LogEntry, now: Date) -> Bool {
+        guard timer.deviceID == deviceID, let start = timer.startedAt else { return false }
+        return start <= now && now.timeIntervalSince(start) < Self.maximumAge
     }
 }

@@ -23,6 +23,7 @@ final class TodayFacts {
     }
 
     private(set) lazy var weight = logbook.latestWeight(for: baby, in: context)
+    private(set) lazy var mostlyNurses = logbook.mostlyNurses(baby, now: now, in: context)
     private(set) lazy var logsDiapers = logbook.logsDiapers(for: baby, now: now, in: context)
     private(set) lazy var sleepBefore = logbook.sleepBefore(for: baby, now: now, in: context)
     private(set) lazy var nextFeed = TodayLog.nextFeed(for: baby, now: now, logbook: logbook, in: context)
@@ -38,7 +39,7 @@ final class TodayFacts {
     /// was born with, say, was left out.
     func goals(for summary: DaySummary, lastFeed: Date?, newborn: NewbornLog? = nil, custom: [Goal.Kind: Double]) -> [Goal] {
         Goals.evaluate(summary: summary, lastFeed: lastFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
-                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore,
+                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: mostlyNurses, logsDiapers: logsDiapers, sleepBefore: sleepBefore,
                        lastWet: newborn?.lastWet, onlyBottles: newborn?.onlyBottles ?? false, custom: custom, now: now)
     }
 
@@ -69,6 +70,12 @@ final class TodayFacts {
         titles[key] = title
         return title
     }
+
+    /// The questions for the pediatrician, on the day of a visit. `entries` are Today's.
+    func visitLine(among entries: [LogEntry]) -> String? {
+        VisitQuestion.todaysLine(among: entries, now: now) { openQuestions }
+    }
+    private lazy var openQuestions = (try? context.count(for: VisitQuestion.request(for: baby, marked: [.open]))) ?? 0
 }
 
 /// Keeps the facts from one redraw to the next, for as long as they are true:

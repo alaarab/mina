@@ -87,8 +87,9 @@ partner a little later than one logged in the app or by Siri.
 Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
-more menu: growth (weight, length, head), medicine (starts with the
-last one's name, never a dose, and shows when it was last logged), tummy time, bath,
+more menu: growth (weight, length, head), medicine (starts with the name
+of the one she gets, or a choice of those given lately, never a dose, and shows when it
+was last logged), tummy time, bath,
 temperature (with what the Guide says about a fever at her age). Weight, length and temperature have their own unit setting (pounds and
 ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
 milliliters). A new install starts in US units in the United States and metric
@@ -255,7 +256,10 @@ are only on that phone, and a log somebody shared with you is not copied.
   routine rather than a newborn wake-window estimate.
 - **Trends** tab: 14-day charts for bottle volume and feed count, sleep with the longest
   stretch, wet/dirty diapers and food entries; 7-day averages; growth entries. **Report for the
-  pediatrician** opens a one-page PDF with the week, growth, visits and notes, to read and then share.
+  pediatrician** opens a one-page PDF with the questions for the visit, the week, growth, visits and notes, to read and then share.
+- **Questions for the pediatrician**: switch on "For the next visit" on any note. They are first in the
+  report, under the next visit in the Guide (Visits & vaccines), and on Today on the day of a visit in the log; a tap
+  marks one as answered, with room for what the doctor said. Both parents see the same list.
 - **History** (Calendar → magnifier): every entry, searchable, filtered by feeds, diapers, sleep, health or notes, grouped by day; the month title jumps to any of the last 24 months.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
@@ -279,7 +283,7 @@ AAP and AASM sources. Visits & vaccines includes the 30-month and 3-year visits.
 Correcting her birthday updates the stage and care reminder dates without changing
 entries, milestone dates or sharing.
 
-Food is available under Today → Food, milk stash, growth and more. Log meals,
+Food is available under Today → Medicine, temperature, food and more. Log meals,
 snacks and common allergens; food entries have their own Today total, Trends chart,
 weekly digest count and report rows. Milk feeds stay separate. Use notes for toilet
 learning, routines and questions for visits.
@@ -334,6 +338,9 @@ minutes it was.
 
 Phrases live in `Mina/Intents/Intents.swift`. Spoken amounts are an enum so
 Siri can match them without launching the app.
+
+An entry found in the phone's own search (iOS 18 and later) opens in Mina when it
+is tapped. With twins that doesn't change which of them is picked.
 
 ## Security
 

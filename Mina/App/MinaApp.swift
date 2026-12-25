@@ -170,6 +170,9 @@ struct RootView: View {
     @ObservedObject private var sharing = ShareManager.shared
     @ObservedObject private var putBack = PutBackNotice.shared
     @ObservedObject private var mergeAnswer = MergeAnswer.shared
+    @ObservedObject private var entryToOpen = EntryToOpen.shared
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var opened: LogEntry?
     @State private var mergeOffer: MergeOffer?
     @State private var logGone: String?
     /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
@@ -222,12 +225,17 @@ struct RootView: View {
             Text(shownText)
         }
         .onChange(of: isAlerting) { _, isOpen in if !isOpen { settle(shown) } }
+        .entryEditor($opened)
+        .onChange(of: opened) { _, entry in if entry == nil { settle(shown) } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { entryToOpen.forget() } }
     }
 
     // MARK: One alert at a time
 
     private var waiting: RootAlert? {
-        RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text, gone: logGone)
+        // While no log can be opened the screen says so, and the entry waits for it.
+        let canLook = !babies.isEmpty || PersistenceController.shared.loadError == nil
+        return RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text, gone: logGone, entry: canLook ? entryToOpen.id : nil)
     }
 
     private func showWaiting() async {
@@ -240,6 +248,11 @@ struct RootView: View {
             try await Screen.uncovered()
         } catch { return }
         switch next {
+        case .entry(let id):
+            switch EntryToOpen.find(id, in: context, logOpened: PersistenceController.shared.loadError == nil) {
+            case .entry(let entry): (shown, opened) = (next, entry); return
+            case .nothing(let why): shownText = why
+            }
         case .sharing(let text), .gone(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):
             // By now it may be merged or declined in Settings, no longer shared,
@@ -257,6 +270,7 @@ struct RootView: View {
     private func settle(_ alert: RootAlert) {
         switch alert {
         case .sharing(let text): if sharing.error == text { sharing.error = nil }
+        case .entry(let id): entryToOpen.done(id)
         case .gone(let text): if logGone == text { logGone = nil }
         case .backup(let text): if putBack.text == text { putBack.text = nil }
         case .notMerged(let text): if mergeAnswer.error == text { mergeAnswer.error = nil }

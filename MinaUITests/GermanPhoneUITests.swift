@@ -37,7 +37,7 @@ final class GermanPhoneUITests: XCTestCase {
         }
         let dim = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Dim mode uses")).firstMatch
         scroll(to: dim, in: app)
-        XCTAssertTrue(dim.label.contains("from 22:00 to 06:00"), dim.label)
+        XCTAssertNotNil(dim.label.range(of: "from 22:00 to 0?6:00;", options: .regularExpression), dim.label)
     }
 
     /// Opens a sheet, types over the number in its field, and saves.

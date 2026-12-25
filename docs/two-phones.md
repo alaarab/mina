@@ -70,12 +70,15 @@ Wi-Fi. (Control Center isn't enough.) In Mina on the watch, tap the green drop.
 - *If not:* **Not saved** means the phone or the watch still has the old version. Nothing on
   A, or two: don't log on the watch away from the phone.
 
-**7. The widget and Control Center.** ✎ On A, add the **Quick log** widget, and Mina's
-**Sleep** button in Control Center. Tap **Poop** on the widget. Lock A, and tap **Sleep**
-in Control Center. On B, tap **Woke up** on Today.
-- *Must:* both phones have one dirty diaper and one short sleep.
-- *If not:* on neither phone: the button did nothing, so don't trust it at night. Only on
-  A: iCloud was slow.
+**7. The buttons on a locked phone.** ✎ On A, add the **Quick log** widget, and Mina's
+**Sleep** button in Control Center, and turn on **Sleep timer on the Lock Screen** in
+**Settings → Display**. Tap **Poop** on the widget. Lock A, tap **Sleep** in Control
+Center, and then **Woke up** on the timer that comes up on the Lock Screen.
+- *Must:* the timer says how long she slept, and Mina didn't open. Both phones have one
+  dirty diaper and one short sleep.
+- *If not:* no timer: tap **Woke up** on Today, and look whether iOS allows Mina Live
+  Activities. Nothing logged on either phone: don't trust the button at night. Only on A:
+  iCloud was slow.
 
 **8. Clean up.** Tap what you made up in 6 and 7, then **Delete entry**: a made-up diaper
 can hide that she has had too few. It must go from the other phone as well. Set **Ring

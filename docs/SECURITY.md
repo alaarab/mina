@@ -71,6 +71,21 @@ what was in it. The shortcut action "Get recent entries" does return notes, to
 shortcuts the parent builds. A parent who doesn't want this can turn off Siri
 for the locked phone in iOS Settings.
 
+Control Center is the other one, for a parent who has put Mina's controls there
+or on the Lock Screen. Whoever holds the locked phone can log with them: the usual
+bottle, a wet diaper, and nursing and sleep, which they can also end. What is
+finished they can't change or delete, and what they log stands in the log under
+this phone's name, for a parent to delete. They see whether nursing or a sleep is
+on; amounts, times and sides are `.privacySensitive()`. To stop it, take the
+control away again, or turn off Control Center in iOS Settings → Face ID & Passcode
+→ Allow Access When Locked.
+
+The nursing and sleep timers go on the Lock Screen only when a parent turns that
+on. Their words and times are `.privacySensitive()` too, but not the buttons:
+"Switch side" and "Woke up" tell that she is nursing or asleep. A tap on one asks for
+Face ID or the passcode first, which is iOS's rule. They are turned off in Mina under
+Settings → Display.
+
 **Someone has the iCloud account.** They have everything: the records, and the
 ability to add themselves to the share. iCloud is the trust boundary; Mina
 cannot be stronger than the Apple Account behind it. Two-factor authentication

@@ -51,6 +51,10 @@ enum TodayLog {
         return (try? context.fetch(request))?.isEmpty ?? false
     }
 
+    /// What "Did she eat?" can be answered with after the feed alarm, the way she was fed
+    /// last first. "Log it" had the bottle behind it, whoever nursed her.
+    static func answers(lastFeed: EntryKind?) -> [EntryKind] { lastFeed == .nursing ? [.nursing, .bottle] : [.bottle, .nursing] }
+
     static func firstDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -1, to: today).map { calendar.startOfDay(for: $0) } ?? today

@@ -47,6 +47,8 @@ final class MergeAnswer: ObservableObject {
 enum RootAlert: Equatable {
     /// First: iOS hands an invite over once, and this says to open it again.
     case sharing(String)
+    /// Tapped in the phone's search. A sheet with the entry, or the word that it is gone.
+    case entry(UUID)
     /// The log a partner shared has left this phone.
     case gone(String)
     /// The backup of a log that was gone, when not all of it is back.
@@ -55,14 +57,15 @@ enum RootAlert: Equatable {
     case merged(String)
     case offer(MergeOffer)
 
-    static func next(sharingError: String?, mergeError: String?, mergeResult: String?, offer: MergeOffer?, backup: String? = nil, gone: String? = nil) -> RootAlert? {
-        sharingError.map(sharing) ?? gone.map(RootAlert.gone) ?? backup.map(RootAlert.backup) ?? mergeError.map(notMerged) ?? mergeResult.map(merged) ?? offer.map(RootAlert.offer)
+    static func next(sharingError: String?, mergeError: String?, mergeResult: String?, offer: MergeOffer?, backup: String? = nil, gone: String? = nil, entry: UUID? = nil) -> RootAlert? {
+        sharingError.map(sharing) ?? entry.map(RootAlert.entry) ?? gone.map(RootAlert.gone) ?? backup.map(RootAlert.backup) ?? mergeError.map(notMerged) ?? mergeResult.map(merged) ?? offer.map(RootAlert.offer)
     }
 
     func title(hasLog: Bool) -> String {
         switch self {
         case .sharing(Invite.ownWords): return "This is your own invite"
         case .sharing: return hasLog ? "Sharing problem" : "Couldn't open the shared log"
+        case .entry: return "That entry isn't here"
         case .gone: return "No longer on this phone"
         case .backup: return "Your backup"
         case .notMerged: return "Couldn't merge"

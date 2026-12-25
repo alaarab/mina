@@ -3,12 +3,20 @@ import UserNotifications
 import XCTest
 @testable import Mina
 
+extension XCTestCase {
+    /// iOS says yes to a reminder from an app that nobody has allowed any, and keeps
+    /// none. The provisional permission is the one it gives without a question on screen.
+    func allowNotifications() async throws {
+        let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .provisional])
+        XCTAssertTrue(allowed, "or nothing below says anything about iOS")
+    }
+}
+
 /// "Reminder at 3:12 AM" on Today is read from the list iOS keeps, straight
 /// after setting it. On a simulator this asks iOS itself whether that works.
 @MainActor
 final class ReminderListTests: XCTestCase {
     private var logbook: Logbook!
-    private let center = UNUserNotificationCenter.current()
 
     override func setUp() async throws {
         Prefs.defaults.set(true, forKey: Reminders.feedKey)
@@ -21,9 +29,7 @@ final class ReminderListTests: XCTestCase {
     }
 
     func testTheReminderIsInTheListOnceItIsSetAndSetAgain() async throws {
-        let probe = UNNotificationRequest(identifier: "probe", content: UNMutableNotificationContent(), trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
-        do { try await center.add(probe) } catch { throw XCTSkip("no notifications here: \(error)") }
-        center.removePendingNotificationRequests(withIdentifiers: ["probe"])
+        try await allowNotifications()
 
         let now = Date.now, context = logbook.persistence.container.viewContext
         let mina = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-20 * 86_400), in: context)

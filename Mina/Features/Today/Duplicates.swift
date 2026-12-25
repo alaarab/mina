@@ -265,7 +265,7 @@ struct DuplicateSheet: View {
                 try onSame()
                 answered = true
                 dismiss()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = SaveTrouble.words(for: error) }
         } label: {
             Text("Same one").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
         }

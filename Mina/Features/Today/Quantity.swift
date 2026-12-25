@@ -149,6 +149,13 @@ enum Quantity: Equatable {
     /// Where a stepper may go. From a number past the limit only back towards it.
     func steps(from value: Double) -> ClosedRange<Double> { min(range.lowerBound, value)...max(range.upperBound, value) }
 
+    /// Where a tap on a stepper goes `to`. From an empty thermometer field the first one
+    /// is a usual reading: it is a long way up from 0.
+    func nudged(from value: Double, to next: Double) -> Double {
+        guard case .temperature(let unit) = self, value == 0 else { return next }
+        return unit.isImperial ? 98.6 : 37
+    }
+
     func stepped(_ value: Double, by steps: Double) -> Double {
         let range = self.steps(from: value)
         return min(max(value + steps * step, range.lowerBound), range.upperBound)
