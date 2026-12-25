@@ -28,7 +28,8 @@ final class BlockedAlarmTests: XCTestCase {
 
     func testAShiftIsStillAboutTheShift() {
         XCTAssertEqual(today(turn: now), .init(gap: .blocked, turn: now))
-        XCTAssertEqual(today(turn: now)?.title(now: now), "You're on, and your feed alarm is off")
+        XCTAssertEqual(today(turn: now)?.title(now: now), "Your feed alarm can't ring")
+        XCTAssertEqual(today(turn: now)?.detail, "Alarms are off for Mina in this iPhone's settings. Your partner's alarm won't ring on time during your shift.")
         XCTAssertEqual(today(turn: now, on: false), .init(gap: .off, turn: now))
         XCTAssertNil(today(turn: now, on: false, dismissed: true))
         XCTAssertEqual(today(turn: now, dismissed: true), .init(gap: .blocked, turn: nil), "waved away when the alarm was off; now it is on")

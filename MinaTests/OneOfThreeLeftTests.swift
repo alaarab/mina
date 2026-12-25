@@ -75,6 +75,38 @@ final class OneOfThreeLeftTests: XCTestCase {
         XCTAssertEqual(names, ["Dad", "Mom"])
     }
 
+    /// Apple says that both names are of a person's user record, and nowhere that
+    /// they are spelled alike. If they weren't, Sam's shift would have stayed, and
+    /// every feed in it have waited half an hour for a phone without the log.
+    func testNamesThatMatchNobodyCountAsGone() async throws {
+        try planAllThree()
+        let accounts = ["moms-phone": "_mom", "sams-phone": "sam@icloud"]
+        XCTAssertFalse(try look(at: ["_mom", "_sam"], accounts: accounts), "nobody left")
+        XCTAssertTrue(try look(at: ["_mom"], accounts: accounts))
+        XCTAssertEqual(names, ["Dad", "Mom"])
+    }
+
+    func testOneLessCountsWithoutNamesToo() async throws {
+        try planAllThree()
+        XCTAssertFalse(try look(at: ["_mom", ""]))
+        XCTAssertFalse(try look(at: ["_mom", "_sam"]), "iCloud has a name for Sam now")
+        XCTAssertFalse(try look(at: ["_mom", ""]), "and hasn't again")
+        XCTAssertTrue(try look(at: ["_mom"]))
+        XCTAssertEqual(names, ["Dad", "Mom"])
+    }
+
+    /// Mom's phone uses Dad's Apple Account, and is no name of its own on the share.
+    func testAPhoneOnThisAccountStaysWhenTheSitterLeaves() async throws {
+        try planAllThree()
+        let accounts = ["moms-phone": "me", "sams-phone": "_sam"]
+        func look(at people: [String]) throws -> Bool {
+            try SharingEnded.check(baby, in: context, others: { people.isEmpty ? .nobody : .accepted }, isOnThisAccount: { accounts[$0] == "me" }, people: { people }, account: { accounts[$0] })
+        }
+        XCTAssertFalse(try look(at: ["_sam", "_grandma"]))
+        XCTAssertTrue(try look(at: ["_grandma"]))
+        XCTAssertEqual(names, ["Dad", "Mom"])
+    }
+
     func testNobodyLeftWhenICloudCannotNameThem() async throws {
         try planAllThree()
         XCTAssertFalse(try look(at: ["_mom", "_sam"]))

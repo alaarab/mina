@@ -71,7 +71,7 @@ final class UnloggedSleepTests: XCTestCase {
     }
 
     func testItIsAskedOfOneBaby() throws {
-        let twin = try logbook.createBaby(name: "Kiley", birthDate: at(-60, 0), in: context)
+        let twin = try logbook.createBaby(name: "Kim", birthDate: at(-60, 0), in: context)
         for day in -7...(-1) { try sleep(day, 0, 14, for: twin) }
         try sleep(0, 13, 1.5)
         XCTAssertEqual(try row().status, .onTrack)

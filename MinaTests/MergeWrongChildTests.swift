@@ -52,7 +52,7 @@ final class MergeWrongChildTests: XCTestCase {
     func testTheQuestionNamesBothWhenTheNamesDiffer() throws {
         let unnamed = try baby("Baby"), mina = try baby("Mina")
         let asked = try XCTUnwrap(offer(local: [unnamed], shared: [mina])).question(entries: 3, partnerIsOnMine: false)
-        XCTAssertTrue(asked.contains("log your partner shared for Mina"), asked)
+        XCTAssertTrue(asked.contains("log that was shared with you for Mina"), asked)
         XCTAssertTrue(asked.contains("the same child"), asked)
         let same = MergeOffer(local: try baby("Mina"), shared: mina).question(entries: 3, partnerIsOnMine: false)
         XCTAssertFalse(same.contains("the same child"), same)
