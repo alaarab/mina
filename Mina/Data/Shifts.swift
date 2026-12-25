@@ -9,6 +9,9 @@ struct ShiftBlock: Codable, Identifiable, Equatable {
     var deviceID: String?
     var startMinute: Int      // minutes after midnight
     var endMinute: Int        // may be less than start: wraps past midnight
+    /// Whose clock that is: where she was last logged, see `Shifts.follow`. Nil until then, and
+    /// after 1.1.1 has saved the schedule: it reads past this and leaves it out.
+    var zone: String?
 
     func contains(_ minute: Int) -> Bool {
         startMinute <= endMinute ? (minute >= startMinute && minute < endMinute) : (minute >= startMinute || minute < endMinute)
@@ -19,6 +22,21 @@ enum Shifts {
     static func blocks(for baby: Baby) -> [ShiftBlock] {
         guard let json = baby.shiftsJSON, let data = json.data(using: .utf8) else { return [] }
         return (try? JSONDecoder().decode([ShiftBlock].self, from: data)) ?? []
+    }
+
+    /// The clock her shifts go by. Every phone went by its own: with Kim six hours ahead there
+    /// were hours in which each of the two phones left her to the other.
+    static func clock(for blocks: [ShiftBlock], else calendar: Calendar) -> Calendar {
+        guard let zone = blocks.lazy.compactMap(\.zone).compactMap({ TimeZone(identifier: $0) }).first else { return calendar }
+        var hers = calendar
+        hers.timeZone = zone
+        return hers
+    }
+
+    /// By the clock that is passed, whatever the schedule says.
+    static func block(among blocks: [ShiftBlock], at date: Date, by clock: Calendar) -> ShiftBlock? {
+        let minute = clock.component(.hour, from: date) * 60 + clock.component(.minute, from: date)
+        return blocks.first { $0.contains(minute) }
     }
 
     static func isMyName(_ name: String) -> Bool {
@@ -45,8 +63,8 @@ enum Shifts {
     /// Whether this parent's turn at `date` belongs to another phone of theirs,
     /// or to the one they had before.
     static func isOnOtherPhone(for baby: Baby, at date: Date, calendar: Calendar = .current) -> Bool {
-        let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
-        guard let phone = baby.onDutyDeviceID ?? blocks(for: baby).first(where: { isMine($0) && $0.contains(minute) })?.deviceID else { return false }
+        let blocks = blocks(for: baby)
+        guard let phone = baby.onDutyDeviceID ?? block(among: blocks.filter(isMine), at: date, by: clock(for: blocks, else: calendar))?.deviceID else { return false }
         return phone != Prefs.deviceID
     }
 
@@ -58,14 +76,14 @@ enum Shifts {
 
     /// The block covering `date`, if any.
     static func scheduled(for baby: Baby, at date: Date = .now, calendar: Calendar = .current) -> ShiftBlock? {
-        let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
-        return blocks(for: baby).first { $0.contains(minute) }
+        let blocks = blocks(for: baby)
+        return block(among: blocks, at: date, by: clock(for: blocks, else: calendar))
     }
 
     /// True if this phone should ring and be alerted right now.
-    static func thisPhoneIsOn(for baby: Baby, at date: Date = .now) -> Bool {
+    static func thisPhoneIsOn(for baby: Baby, at date: Date = .now, calendar: Calendar = .current) -> Bool {
         if baby.onDutyDeviceID != nil { return tookOver(baby) }
-        if let block = scheduled(for: baby, at: date) {
+        if let block = scheduled(for: baby, at: date, calendar: calendar) {
             return isMine(block)
         }
         return true   // nobody claimed it: everyone is on
@@ -82,13 +100,15 @@ enum Shifts {
     /// starts. Nil with no turn of its own coming up.
     static func nextTurn(for baby: Baby, from now: Date = .now, calendar: Calendar = .current) -> Date? {
         if baby.onDutyDeviceID != nil { return tookOver(baby) ? now : nil }
-        if let block = scheduled(for: baby, at: now, calendar: calendar), isMine(block) { return now }
-        return blocks(for: baby).filter(isMine).compactMap { next($0.startMinute, after: now, calendar: calendar) }.min()
+        let blocks = blocks(for: baby), clock = clock(for: blocks, else: calendar)
+        if let block = block(among: blocks, at: now, by: clock), isMine(block) { return now }
+        return blocks.filter(isMine).compactMap { next($0.startMinute, after: now, calendar: clock) }.min()
     }
 
     /// With nobody on, when that ends.
     static func nextStart(for baby: Baby, after now: Date, calendar: Calendar = .current) -> Date? {
-        blocks(for: baby).compactMap { next($0.startMinute, after: now, calendar: calendar) }.min()
+        let blocks = blocks(for: baby), clock = clock(for: blocks, else: calendar)
+        return blocks.compactMap { next($0.startMinute, after: now, calendar: clock) }.min()
     }
 
     private static func next(_ minute: Int, after date: Date, calendar: Calendar) -> Date? {
@@ -102,7 +122,8 @@ enum Shifts {
     /// Under who is on: since when, or until when the schedule has them.
     static func howLong(for baby: Baby, now: Date, calendar: Calendar = .current) -> String {
         if baby.onDutyDeviceID != nil { return since(baby.onDutySince ?? now, now: now, calendar: calendar) }
-        guard let end = scheduled(for: baby, at: now, calendar: calendar).flatMap({ next($0.endMinute, after: now, calendar: calendar) }) else { return "by schedule" }
+        let blocks = blocks(for: baby), clock = clock(for: blocks, else: calendar)
+        guard let end = block(among: blocks, at: now, by: clock).flatMap({ next($0.endMinute, after: now, calendar: clock) }) else { return "by schedule" }
         return "until \(Format.time(end))"
     }
 

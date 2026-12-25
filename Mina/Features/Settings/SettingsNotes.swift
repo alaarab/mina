@@ -18,9 +18,11 @@ enum SettingsNotes {
     /// In Shifts.
     static func shifts(hasManyPhones: Bool) -> String {
         hasManyPhones
-            ? "Take over with “I'm on” on Today, or set a schedule here. It is the same every day: a sitter who comes on some evenings taps “I'm on” then, and “Hand off” on leaving.\n\nIf a feed is 30 minutes overdue and nothing is logged, other phones may ring too: a backup alarm, in case the first one wasn't heard. If one shouldn't, turn its feed alarm and reminder off. A phone backs up only feeds it logged, or that were during its own shift, came due shortly before it, or were while nobody was on, and can't tell when another is off or its battery is empty. Charge the one that's on."
-            : "Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged, or that were during its own shift or came due shortly before it, and can't tell when your phone is off or its battery is empty. Charge the one that's on."
+            ? "Take over with “I'm on” on Today, or set a schedule here. It is the same every day: a sitter who comes on some evenings taps “I'm on” then, and “Hand off” on leaving. \(trip)\n\nIf a feed is 30 minutes overdue and nothing is logged, other phones may ring too: a backup alarm, in case the first one wasn't heard. If one shouldn't, turn its feed alarm and reminder off. A phone backs up only feeds it logged, or that were during its own shift, came due shortly before it, or were while nobody was on, and can't tell when another is off or its battery is empty. Charge the one that's on."
+            : "Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here. \(trip)\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged, or that were during its own shift or came due shortly before it, and can't tell when your phone is off or its battery is empty. Charge the one that's on."
     }
+
+    private static let trip = "The schedule goes by the clock where she is: that of the phone that last logged a feed, a diaper or a sleep."
 
     static let quiet = "This phone then gets no feed alarm, no reminder and no alert. Every phone has quiet hours of its own."
 

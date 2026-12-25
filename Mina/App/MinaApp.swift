@@ -41,6 +41,7 @@ struct MinaApp: App {
             VisitReminders.entryLogged()
             Task { @MainActor in WatchBridge.shared.refresh() }
         }
+        Logbook.loggedHere = { entry, context in Shifts.follow(entry, in: context) }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
         Logbook.timerChanged = { _, _ in
             Task { @MainActor in CareTimerActivities.refresh() }

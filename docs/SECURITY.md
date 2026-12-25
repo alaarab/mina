@@ -13,7 +13,7 @@ what an attacker gets in the three cases worth worrying about.
 | Settings: units, your name, partner alerts on/off, device id, last bottle, each child's daily goals and whether the feed alarm is for her, the ids of the children removed on this phone, shifts from a backup until they are used again, iCloud's names for the people on a share, the names of the logs shared with this phone, and ids and times that keep the alarm, the alerts and the timers in order | `UserDefaults` in the same App Group, and the device id once more in a file there |
 | What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit, whether this phone may only view the log, and whether a tap on the watch wasn't saved because of that | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails, and her name if there is more than one baby | The phone's own Spotlight index, which takes in or out what a change is about, and once a day all of it |
-| Automatic backups: a daily copy of the entries and the shifts (names, times and the phones' ids) for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's or removed in Settings, stay until deleted. Settings can delete them all at once |
+| Automatic backups: a daily copy of the entries and the shifts (names, times, the phones' ids and a time zone) for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's or removed in Settings, stay until deleted. Settings can delete them all at once |
 | A file made for sharing: the export (JSON), the spreadsheet (CSV) and the pediatrician's report (PDF, made whenever Trends is opened) | The app's temporary folder, until the next one of the same name or until iOS empties it. It goes where the parent sends it, and nowhere by itself |
 | Questions to Ask and its answers | Memory only, gone when the sheet closes |
 | Nanit sign-in token, if a camera is connected | Keychain, service `com.alaarab.mina.nanit` |
@@ -168,7 +168,8 @@ report through the repository rather than privately.
 ## Who's on, alarms and pushes
 
 "Who's on" is stored on the shared baby record (a device id, a display name and a
-timestamp), and so are the shifts (names, times and device ids), so every participant sees
+timestamp), and so are the shifts (names, times, device ids, and the time zone of the phone
+that last logged a feed, a diaper, a sleep or other care), so every participant sees
 them; the device id is a random UUID with no
 link to the person or the hardware. The feed alarm is scheduled locally through
 AlarmKit and never writes to the log: its Stop button only records a dismissal
