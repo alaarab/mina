@@ -366,10 +366,10 @@ private struct TodayContent: View {
                     VStack(alignment: .leading, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
-                            Text("Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                            Text(TodayLog.afterTheAlarm(canLog: !isViewOnly)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         }
                         .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Did she eat?")
+                        .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). \(TodayLog.afterTheAlarm(canLog: !isViewOnly))")
                         if !isViewOnly { sheAte(TodayLog.answers(lastFeed: day.lastFeed?.kind)) }
                     }
                 } trailing: {
@@ -381,7 +381,7 @@ private struct TodayContent: View {
                     } label: {
                         Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel("Dismiss, she didn't eat")
+                    .buttonStyle(.plain).foregroundStyle(MinaTheme.textMuted).accessibilityLabel(isViewOnly ? "Dismiss" : "Dismiss, she didn't eat")
                 }
                 // A warning tap when the "did she eat?" prompt comes up.
                 .onAppear { promptShown &+= 1 }

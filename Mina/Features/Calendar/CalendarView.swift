@@ -73,8 +73,8 @@ enum MonthGrid {
 
     /// Under the totals of a day that has no entries of its own. Its sleep can
     /// still be hours, from a night that began the evening before.
-    static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(day, inSameDayAs: now) { return "Nothing logged yet today. Her first feed goes in from the Today tab." }
+    static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, canLog: Bool = true, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) { return "Nothing logged yet today." + (canLog ? " Her first feed goes in from the Today tab." : "") }
         if day > now { return "That day hasn't come yet." }
         return sleepSeconds > 0 ? "Only the sleep that began the evening before." : "Nothing was logged this day."
     }
@@ -329,7 +329,7 @@ private struct MonthSection<Header: View>: View {
                 SummaryPill(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, text: words.sleep)
             }
             if sorted.isEmpty {
-                Text(MonthGrid.emptyDay(selected, sleepSeconds: summary.sleepSeconds, now: now))
+                Text(MonthGrid.emptyDay(selected, sleepSeconds: summary.sleepSeconds, canLog: onDelete != nil, now: now))
                     .font(.mina(.subheadline))
                     .foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)

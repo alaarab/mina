@@ -310,7 +310,7 @@ struct RootView: View {
     private func offerMergeIfNeeded() {
         guard mergeSettled else { return }
         var skipped = mergeAnswer.unmerged
-        while let offer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared, skipping: {
+        while let offer = MergeOffer.find(in: Array(babies), isShared: PersistenceController.shared.isShared, isViewOnly: PersistenceController.shared.isViewOnly, skipping: {
             skipped.contains($0.objectID) || Prefs.defaults.bool(forKey: MergeOffer.declinedKey($0))
         }) {
             // Each shared a log with the other: if both merged, both logs would be gone.
@@ -383,8 +383,9 @@ struct MergeOffer: Equatable {
     }
 
     /// The first pair not to be skipped. Every shared baby is looked at: twins come as two.
-    static func find(in babies: [Baby], isShared: (Baby) -> Bool, skipping: (Baby) -> Bool) -> MergeOffer? {
-        for shared in babies where isShared(shared) {
+    /// Never into one this phone can only view: nothing could be moved there.
+    static func find(in babies: [Baby], isShared: (Baby) -> Bool, isViewOnly: (Baby) -> Bool = { _ in false }, skipping: (Baby) -> Bool) -> MergeOffer? {
+        for shared in babies where isShared(shared) && !isViewOnly(shared) {
             let name = shared.displayName.lowercased()
             // Left out on both phones, it isn't a name they have in common.
             if name != unnamed, let local = babies.first(where: { !isShared($0) && !skipping($0) && $0.displayName.lowercased() == name }) {
@@ -395,7 +396,7 @@ struct MergeOffer: Equatable {
             // With twins it could be either, whichever phone has them. The ones
             // to skip count too: "Keep both" doesn't make one twin the other.
             let sameAge = babies.filter { $0 != local && isSameAge($0, local) }
-            if sameAge.count == 1, let shared = sameAge.first, isShared(shared), [local, shared].contains(where: { $0.displayName.lowercased() == unnamed }) {
+            if sameAge.count == 1, let shared = sameAge.first, isShared(shared), !isViewOnly(shared), [local, shared].contains(where: { $0.displayName.lowercased() == unnamed }) {
                 return MergeOffer(local: local, shared: shared)
             }
         }
