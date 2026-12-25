@@ -50,7 +50,7 @@ final class LogTakenAwayTests: XCTestCase {
         XCTAssertNil(look([]))
     }
 
-    /// "I'm joining my partner" was still remembered months later: the first
+    /// "I'm joining a log" was still remembered months later: the first
     /// screen waited for an invite then, with no way to see a backup.
     func testTheWaitForAnInviteEndsWhenALogIsHere() throws {
         Prefs.defaults.set(true, forKey: Invite.waitingKey)

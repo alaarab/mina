@@ -21,10 +21,11 @@ enum TrendWords {
         charts(stats).isEmpty ? "Trends fill in as you log. Come back after a few days." : nil
     }
 
-    /// Under the averages. Nil before the first full day, which the tiles say.
+    /// Under the averages. Today's bar is paler by day and darker at night, and always the
+    /// last. Nil before the first full day, which the tiles say.
     static func averages(_ average: DayAverages) -> String? {
         guard average.days > 0 else { return nil }
         return [average.days < 7 ? "Averaged over \(Format.count(average.days, "full day")) of logging." : nil,
-                average.sleepNote, average.diaperNote, "Today, the paler bar, counts once it's over."].compactMap { $0 }.joined(separator: " ")
+                average.sleepNote, average.diaperNote, "Today, the last bar, counts once it's over."].compactMap { $0 }.joined(separator: " ")
     }
 }

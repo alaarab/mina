@@ -64,5 +64,22 @@ for bundle in "$app" "$widgets"; do
     [[ -f "$bundle/PrivacyInfo.xcprivacy" ]] || fail "Missing $bundle/PrivacyInfo.xcprivacy"
 done
 
+# The Debug app draws the widgets for `-open widgets`, and the release may not. Swift keeps
+# the names of the views and widgets a program uses: that each has its own shows that they
+# can be found there. A plain struct's name can be gone, so none is in this list.
+app_program="$app/$(plist_value "$app" CFBundleExecutable string)"
+widgets_program="$widgets/$(plist_value "$widgets" CFBundleExecutable string)"
+has() { LC_ALL=C grep -aqF "$2" "$1"; }
+has "$app_program" RootView || fail "$app_program has no RootView, so nothing can be said about what else it has"
+for type in StatusWidgetView IdeaWidgetView CareTimerActivity LogBottleControl; do
+    has "$widgets_program" "$type" || fail "$widgets_program has no $type, so nothing can be said about the app"
+    ! has "$app_program" "$type" || fail "$app_program has $type, which only the Debug app may"
+done
+! has "$app_program" WidgetGallery || fail "$app_program has WidgetGallery, which only the Debug app may"
+# Nor what makes up a phone with 1.1.1's log and settings. Its argument would be found as
+# a key of the settings is.
+has "$app_program" whatsNew.seenVersion || fail "$app_program has no whatsNew.seenVersion, so nothing can be said about its other words"
+! has "$app_program" update-from-1.1.1 || fail "$app_program has -update-from-1.1.1, which only the Debug app may"
+
 printf 'Archive %s (%s): app, widget, watch, encryption and privacy manifests pass\n' \
     "$marketing_version" "$build_version"

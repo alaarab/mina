@@ -3,8 +3,8 @@ import CoreData
 import SwiftUI
 
 /// The first screen on a fresh install: a name, a birthday, and one button that
-/// creates the baby. The partner lands here too if they open the app before the
-/// share link, so the first question is whether there is an invite: a second
+/// creates the baby. Whoever was invited lands here too if they open the app before
+/// the share link, so the first question is whether there is an invite: a second
 /// baby on that phone is the one mistake that splits the log.
 
 struct OnboardingView: View {
@@ -37,7 +37,7 @@ struct OnboardingView: View {
                     VStack(spacing: 8) {
                         Text("Welcome, little one")
                             .font(.mina(.largeTitle, weight: .bold))
-                        Text("Log feeds, diapers and sleep. Share once with your partner and you both see the same log on your own phones.")
+                        Text("Log feeds, diapers and sleep, and share the log with whoever looks after her.")
                             .font(.mina(.body))
                             .foregroundStyle(MinaTheme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -90,16 +90,16 @@ struct OnboardingView: View {
                     .background(MinaTheme.cardTint, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Is your partner already using Mina?")
+                    Text(Invite.question)
                         .font(.mina(.headline))
-                    Text("Join their log instead of starting a second one.")
+                    Text("Join it instead of starting a second one.")
                         .font(.mina(.footnote))
                         .foregroundStyle(MinaTheme.textMuted)
                 }
                 Spacer(minLength: 0)
             }
             Button { waiting = true } label: {
-                Text("I'm joining my partner").font(.mina(.subheadline, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 32)
+                Text(Invite.join).font(.mina(.subheadline, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.bordered)
         }
@@ -111,14 +111,12 @@ struct OnboardingView: View {
     private var inviteSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isJoining {
-                Text("Joining your partner's log").font(.mina(.headline))
+                Text("Joining the log").font(.mina(.headline))
                 Text("The invite is open. Keep Mina open and this phone online: the log appears here by itself, usually within a minute.")
                 Text("Still nothing after a few minutes? Open the invite in Messages once more.")
             } else {
                 Text("Waiting for the shared log").font(.mina(.headline))
-                Text("1. On your partner's phone: open Settings in Mina, tap “Share with your partner” and send you the invite.")
-                Text("2. On this phone: open the invite in Messages.")
-                Text("3. Keep Mina open. The log appears here by itself, usually within a minute.")
+                ForEach(Invite.steps, id: \.self) { Text($0) }
             }
             if !lost.isEmpty { Text(LostLogWords.whileJoining) }
             Divider()
@@ -149,7 +147,7 @@ struct OnboardingView: View {
     private var usedBefore: some View {
         Text(sync.accountStatus == .noAccount
              ? "Used Mina before? This phone isn't signed in to iCloud. Sign in at the top of the phone's own Settings app, and your log comes back by itself."
-             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one. A log your partner shared comes back only while they share it with you.")
+             : "Used Mina before? Your log comes back from iCloud and opens by itself. Give it a few minutes before you start a new one. One that was shared with you comes back only while it still is.")
             .font(.mina(.subheadline))
             .foregroundStyle(MinaTheme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)

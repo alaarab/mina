@@ -64,11 +64,12 @@ struct EntryRow: View {
     }
 
     private var titles: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let lines = TodayLog.rowLines(entry.kind, isLarge: dynamicTypeSize.isAccessibilitySize)
+        return VStack(alignment: .leading, spacing: 2) {
             Text(facts.title(of: entry, unit: unit))
                 .font(.mina(.body, weight: .medium))
                 .foregroundStyle(MinaTheme.text)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                .lineLimit(lines.title)
             if let weight = facts.line(under: entry) {
                 Text(weight.text)
                     .font(.mina(.caption))
@@ -79,7 +80,7 @@ struct EntryRow: View {
                 Text(subtitle)
                     .font(.mina(.caption))
                     .foregroundStyle(MinaTheme.textMuted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(lines.under)
             }
         }
     }

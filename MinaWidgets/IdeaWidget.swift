@@ -24,10 +24,12 @@ struct IdeaProvider: TimelineProvider {
 
 struct IdeaWidgetView: View {
     let card: IdeaCard
+    /// See `StatusWidgetView.size`.
+    var size: WidgetFamily?
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let isSmall = family == .systemSmall
+        let isSmall = (size ?? family) == .systemSmall
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 // VoiceOver reads the title where her name takes its place.
@@ -38,7 +40,7 @@ struct IdeaWidgetView: View {
             .font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
             Text(isSmall ? card.shortText : card.text)
                 .font(.mina(isSmall ? .footnote : .subheadline, weight: .medium)).foregroundStyle(MinaTheme.text)
-                .minimumScaleFactor(0.8)
+                .fitted(lines: nil, to: 0.8)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

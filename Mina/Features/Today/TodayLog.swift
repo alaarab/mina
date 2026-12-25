@@ -38,9 +38,28 @@ enum TodayLog {
 
     /// What Today says without a feed in its two days. "No feeds logged yet",
     /// after a weekend nobody logged, read as if the log was gone.
-    static func noFeedTitle(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
-        guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
-        return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+    ///
+    /// "Last feed logged 5 months ago" was the first line about a child who eats at the table.
+    /// From her first birthday it is the last meal of any kind, and if nobody writes those
+    /// down the last thing somebody did.
+    static func noFeedTitle(for baby: Baby, now: Date, layout: TodayLayout? = nil, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
+        guard let layout, layout.isToddler else {
+            guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
+            return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+        }
+        let meals: Set<EntryKind> = [.solid, .bottle, .nursing], eats = !layout.lately.isDisjoint(with: meals), hers = NSPredicate(format: "baby == %@", baby)
+        let request = LogEntry.request()
+        request.predicate = eats ? NSCompoundPredicate(andPredicateWithSubpredicates: [hers, NSPredicate(format: "kindRaw IN %@", meals.map(\.rawValue))]) : hers
+        request.fetchLimit = 1
+        guard let last = (try? context.fetch(request))?.first, let at = last.startedAt else { return "Nothing logged yet" }
+        return "Last \(!eats ? "" : last.kind == .solid ? "meal " : "feed ")logged \(Format.spokenAgo(from: at, to: now))"
+    }
+
+    /// What the first line of Today is about: her last feed, and from her first birthday the
+    /// last meal, too. After lunch it still said "Fed 7h ago", of a bottle at breakfast.
+    static func lastMeal(among entries: [LogEntry], lastFeed: LogEntry?, isToddler: Bool) -> LogEntry? {
+        guard isToddler, let food = entries.first(where: { $0.kind == .solid }) else { return lastFeed }
+        return (food.startedAt ?? .distantPast) > (lastFeed?.startedAt ?? .distantPast) ? food : lastFeed
     }
 
     /// The same for the timeline: the first entry ever, or only none lately.
@@ -61,15 +80,28 @@ enum TodayLog {
     /// thing on the screen already, until the limit is near. And there is no goal in ounces
     /// for a day of nursing alone: it said "0 oz by bottle" and could never be met. What
     /// her parents set themselves, `custom`, always shows.
-    static func shown(_ goals: [Goal], for summary: DaySummary, custom: [Goal.Kind: Double]) -> [Goal] {
+    static func shown(_ goals: [Goal], for summary: DaySummary, custom: [Goal.Kind: Double], layout: TodayLayout? = nil) -> [Goal] {
         goals.filter { goal in
             if custom[goal.kind] != nil { return true }
             switch goal.kind {
+            case .sleep: return layout?.hasSleep ?? true
             case .feedGap: return goal.status != .onTrack || goal.guideShortOf != nil
             case .volume: return summary.nursingCount == 0 || summary.bottleML > 0
             default: return true
             }
         }
+    }
+
+    /// Under "Pump", each on its own line: in one, "4 oz today · 4" stood over "oz stashed".
+    static func pumped(_ ml: Double, stash: Double, unit: VolumeUnit) -> String? {
+        let lines = [ml > 0 ? "\(unit.format(ml: ml)) today" : nil, ml > 0 || stash != 0 ? "\(unit.format(ml: stash)) stashed" : nil].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// How many lines a row has for what was logged, and for the note under it. A milestone is
+    /// a memory and has all it needs: "By 2 months: reacts to loud soun…".
+    static func rowLines(_ kind: EntryKind, isLarge: Bool) -> (title: Int?, under: Int?) {
+        kind == .milestone ? (nil, nil) : isLarge ? (3, 2) : (2, 1)
     }
 
     /// Beside the title of a day. Today's own numbers are in the tiles, all but what was pumped.
@@ -109,8 +141,29 @@ enum TodayLog {
     /// Whether to say who's on. With one phone there is nobody to hand off to.
     /// A second one doesn't need a share: both can use the same iCloud account.
     /// Somebody on, or on the plan, always shows, or nobody could change it.
-    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool) -> Bool {
-        isShared || baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || entries.contains(where: \.isFromPartner)
+    ///
+    /// `isOver` is a toddler's log whose parents have stopped taking turns: "Alerts go to
+    /// both phones" and "I'm on" stood over her lunch until she was three.
+    static func showsWhoIsOn(for baby: Baby, entries: [LogEntry], isShared: Bool, isOver: Bool = false) -> Bool {
+        baby.onDutyDeviceID != nil || !Shifts.blocks(for: baby).isEmpty || !isOver && (isShared || entries.contains(where: \.isFromPartner))
+    }
+
+    /// When this phone last showed somebody who was on.
+    static let lastShiftKey = "shifts.lastSeen"
+
+    /// `rings` is whether this phone's alarm or reminder is on for her: then who is on matters
+    /// at any age.
+    static func areShiftsOver(isToddler: Bool, rings: Bool, now: Date, in defaults: UserDefaults = Prefs.defaults) -> Bool {
+        let last = defaults.double(forKey: lastShiftKey)
+        if last == 0, defaults.bool(forKey: ShiftAlarmGap.hadShiftsKey) { return false }
+        return isToddler && !rings && now.timeIntervalSince1970 - last > Double(TodayLayout.days) * 86_400
+    }
+
+    /// With each minute of Today. A phone that has had shifts and doesn't know when counts from now.
+    static func noteShift(isSomebodyOn: Bool, now: Date, in defaults: UserDefaults = Prefs.defaults) {
+        let last = defaults.double(forKey: lastShiftKey)
+        guard isSomebodyOn ? now.timeIntervalSince1970 - last > 3600 : last == 0 && defaults.bool(forKey: ShiftAlarmGap.hadShiftsKey) else { return }
+        defaults.set(now.timeIntervalSince1970, forKey: lastShiftKey)
     }
 }
 

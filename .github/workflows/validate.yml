@@ -116,6 +116,14 @@ jobs:
             tests Mina-again || status=$?
           fi
           exit $status
+      # Nobody sees the watch app otherwise. Last, with the phone off, as this Mac has no
+      # room for two simulators; some two minutes at most, and it can't fail the run.
+      - name: Pictures of the watch
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python3 scripts/watch-output.py 20 xcrun simctl shutdown all || true
+          python3 scripts/watch-pictures.py "$RUNNER_TEMP/MinaDerivedData/Build/Products/Debug-watchsimulator/MinaWatch.app" "$RUNNER_TEMP/watch"
       - name: Test evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -124,4 +132,5 @@ jobs:
           path: |
             ${{ runner.temp }}/Mina*.xcresult
             ${{ runner.temp }}/mina-xcode.log
+            ${{ runner.temp }}/watch
           retention-days: 1

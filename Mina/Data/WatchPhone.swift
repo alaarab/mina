@@ -39,4 +39,11 @@ struct WatchPhone {
 
     /// 1.1.1 throws away what the watch queues for it.
     var takesQueuedTaps: Bool { !is111 }
+
+    /// A queued tap that watchOS couldn't hand over, to queue once more: the same tap,
+    /// so that the phone logs it once even if it did get there. Nil after five times.
+    static func again(_ tap: [String: Any]) -> [String: Any]? {
+        let tries = tap["tries"] as? Int ?? 1
+        return tries < 5 ? tap.merging(["tries": tries + 1]) { $1 } : nil
+    }
 }

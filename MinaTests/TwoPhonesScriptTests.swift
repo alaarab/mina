@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// docs/two-phones.md, steps 1 to 4, as a parent plays them before a release: what
+/// docs/two-phones.md, steps 1 to 4 and 9, as a parent plays them before a release: what
 /// it says must happen, happens here. Change that page with these.
 @MainActor
 final class TwoPhonesScriptTests: XCTestCase {
@@ -75,6 +75,34 @@ final class TwoPhonesScriptTests: XCTestCase {
         lineB = try await says(b, minutes(40))
         XCTAssertEqual([lineA, lineB], [next, next])
         for phone in [a!, b!] { XCTAssertFalse(phone.isRinging) }
+    }
+
+    /// 9: A has 4 hours and is on until 2 h 10 after the feed, and B has 2 and is on from
+    /// then. Each is set after the feed, as on the page, where both rang until then.
+    func testAfterDifferentTimes() async throws {
+        for phone in [a!, b!] { phone.gapMinutes = 120 }
+        let feed = minutes(6)
+        func after(_ minutes: Double) -> Date { feed.addingTimeInterval(minutes * 60) }
+        try await a.bottle(feed, at: feed)
+        try await b.hears(from: a, at: after(1))
+        a.gapMinutes = 240
+        try await a.refresh(after(20), onScreen: true)
+        func minute(_ date: Date) -> Int { Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date) }
+        var shifts = [ShiftBlock(name: "Sam", deviceID: a.deviceID, startMinute: minute(after(-40)), endMinute: minute(after(130)))]
+        for (count, kims) in [[], [ShiftBlock(name: "Kim", deviceID: b.deviceID, startMinute: minute(after(130)), endMinute: minute(after(310)))]].enumerated() {
+            shifts += kims
+            for phone in [a!, b!] {
+                phone.baby.shiftsJSON = String(data: try JSONEncoder().encode(shifts), encoding: .utf8)
+                try phone.context.save()
+                try await phone.refresh(after(21 + Double(count)))
+            }
+        }
+        let line = try await says(b, after(25)), rings = try XCTUnwrap(b.alarms.values.first)
+        XCTAssertEqual(line, "Backup alarm at \(Format.time(rings)), for Sam's shift")
+        XCTAssertTrue((after(130)...after(160)).contains(rings), "\(rings.timeIntervalSince(feed) / 60) minutes after the feed")
+        for phone in [a!, b!] { try await phone.refresh(after(161)) }
+        XCTAssertTrue(b.isRinging)
+        XCTAssertFalse(a.isRinging)
     }
 
     /// "If B stays silent": A rings again, half an hour after she was due.
