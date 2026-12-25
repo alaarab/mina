@@ -71,8 +71,9 @@ nothing until the phone is unlocked, which is iOS's rule. Notifications obey the
 "show previews when unlocked" setting; what they say is under "Decisions worth knowing".
 
 Siri answers there too, on purpose. "When did Mina last eat?" is answered aloud
-on a locked phone, to whoever asks: the last feed and the last poop, today's
-feeds, milk, diapers and goals, or yesterday's totals with sleep. Logging by
+on a locked phone, to whoever asks: the last feed or meal, whether she is nursing now
+and which side is next, the last poop, today's feeds, milk, diapers, sleep and goals,
+or yesterday's totals. Logging by
 voice, and undoing this phone's last entry within 15 minutes, work there too.
 Asking hands-free in the dark is what Siri is for here, so Mina doesn't ask for
 Face ID first. What a parent typed is not read out: undo says "the note", not

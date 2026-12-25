@@ -319,9 +319,9 @@ are only on that phone, and a log somebody shared with you is not copied.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date
   and shows up on the timeline and in the report.
 - **Emergencies** (top of the Guide at every age): when to call 911, Poison Control or her
-  pediatrician, in the American Academy of Pediatrics' terms, with the numbers to tap, then
+  pediatrician, in the terms of the American Academy of Pediatrics, the CDC and medical journals, with the numbers to tap, then
   a list of what can have happened, each a tap from its lines. The signs of illness in a newborn come first until she is a month old. Every
-  line in `Emergencies.swift` names the AAP page it came from and quotes it; read that page
+  line in `Emergencies.swift` names the page it came from and quotes it; read that page
   before changing one. The words are for the US. `HelpRegion.swift` is the one place that
   turns them into "emergency services" and "your local poison center" on a phone set to
   another region, where no button rings a US number (911 stays in Canada).
@@ -369,8 +369,8 @@ backend.
 The app's name is the trigger, and "my baby", "the baby" and "our baby" work as
 alternates, so it reads naturally whatever the child is called. Replies use the
 baby's real name. With more than one baby, phrases log to the one picked in Settings;
-say "log a bottle for Olivia in Mina" to name another. Until one is picked, Siri logs
-nothing and says so. A phrase needs the app's name in it: without "in Mina", Siri
+say "log a bottle for Olivia in Mina" to name another. Until one is picked, Siri asks
+which and waits for the name. A phrase needs the app's name in it: without "in Mina", Siri
 doesn't know it is meant for the app.
 
 Phrases:
