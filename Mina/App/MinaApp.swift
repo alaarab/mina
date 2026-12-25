@@ -173,6 +173,9 @@ struct RootView: View {
     @ObservedObject private var entryToOpen = EntryToOpen.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var opened: LogEntry?
+    /// The idea widget was tapped, and Learning & play waits for its turn.
+    @State private var wantsIdeas = DebugLaunch.argument("-open") == "ideas"
+    @State private var showsIdeas = false
     @State private var mergeOffer: MergeOffer?
     @State private var logGone: String?
     /// The alert on screen, or the last one. Kept while it closes, or its words would go first.
@@ -228,7 +231,12 @@ struct RootView: View {
         .onChange(of: isAlerting) { _, isOpen in if !isOpen { settle(shown) } }
         .entryEditor($opened)
         .onChange(of: opened) { _, entry in if entry == nil { settle(shown) } }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { entryToOpen.forget() } }
+        // Left open the last time, it is what the tap asks for.
+        .onOpenURL { url in if url == IdeaCard.url, !babies.isEmpty, !showsIdeas { wantsIdeas = true } }
+        .sheet(isPresented: $showsIdeas, onDismiss: { wantsIdeas = false }) {
+            if let baby = persistence.preferredBaby(from: Array(babies)) { IdeasSheet(baby: baby).minaSheet() }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { entryToOpen.forget(); wantsIdeas = false } }
     }
 
     // MARK: One alert at a time
@@ -236,7 +244,7 @@ struct RootView: View {
     private var waiting: RootAlert? {
         // While no log can be opened the screen says so, and the entry waits for it.
         let canLook = !babies.isEmpty || PersistenceController.shared.loadError == nil
-        return RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text, gone: logGone, entry: canLook ? entryToOpen.id : nil)
+        return RootAlert.next(sharingError: sharing.error, mergeError: mergeAnswer.error, mergeResult: mergeAnswer.result, offer: mergeOffer, backup: putBack.text, gone: logGone, entry: canLook ? entryToOpen.id : nil, ideas: wantsIdeas)
     }
 
     private func showWaiting() async {
@@ -259,6 +267,7 @@ struct RootView: View {
             case .entry(let entry): (shown, opened) = (next, entry); return
             case .nothing(let why): shownText = why
             }
+        case .ideas: (shown, showsIdeas) = (next, true); return
         case .sharing(let text), .gone(let text), .backup(let text), .notMerged(let text), .merged(let text): shownText = text
         case .offer(let offer):
             // By now it may be merged or declined in Settings, no longer shared,
@@ -277,6 +286,7 @@ struct RootView: View {
         switch alert {
         case .sharing(let text): if sharing.error == text { sharing.error = nil }
         case .entry(let id): entryToOpen.done(id)
+        case .ideas: wantsIdeas = false
         case .gone(let text): if logGone == text { logGone = nil }
         case .backup(let text): if putBack.text == text { putBack.text = nil }
         case .notMerged(let text): if mergeAnswer.error == text { mergeAnswer.error = nil }
@@ -301,6 +311,19 @@ struct RootView: View {
                 return
             }
             skipped.insert(offer.local.objectID)
+        }
+    }
+}
+
+/// Learning & play over whatever tab is open, which is there again after it.
+private struct IdeasSheet: View {
+    let baby: Baby
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            DevelopmentView(baby: baby)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

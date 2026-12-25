@@ -66,7 +66,11 @@ enum CareTimerActivities {
 
     private static func reconcile() async {
         let persistence = PersistenceController.shared, now = Date.now
-        guard persistence.privateStore != nil || persistence.sharedStore != nil else {
+        // Off the screen's thread: it looks through all of her entries, after every save.
+        let context = persistence.newBackgroundContext(), logOpened = persistence.loadError == nil
+        guard persistence.privateStore != nil || persistence.sharedStore != nil, let running = await context.perform({
+            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).running(in: context, logOpened: logOpened)
+        }) else {
             // Not that nothing is running: nobody can tell yet.
             for activity in Activity<CareTimerAttributes>.activities {
                 guard let problem = answers[activity.attributes.entryID]?.problem else { continue }
@@ -75,12 +79,6 @@ enum CareTimerActivities {
                 await activity.update(ActivityContent(state: state, staleDate: activity.content.staleDate))
             }
             return
-        }
-        // Off the screen's thread: it looks through all of her entries, after every save.
-        let context = persistence.newBackgroundContext()
-        let running = await context.perform {
-            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
-                .running(for: Logbook.shared.currentBaby(in: context), in: context)
         }
         let ids = Set(running.map(\.id))
         // Undone in Mina since: what it logged no longer holds. A tap made while the
