@@ -32,7 +32,10 @@ struct TrendsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// Green and brown are equally light, so without their colors a day is one bar.
-    private var dirtyColor: Color { withoutColor ? MinaTheme.text : MinaTheme.diaperDirty }
+    private func dirtyBar(_ stat: DayStat) -> Color {
+        guard withoutColor else { return bar(TextShade.dirtyBar, today: TextShade.dirtyBarToday, stat) }
+        return Calendar.current.isDateInToday(stat.day) ? MinaTheme.textSecondary : MinaTheme.text
+    }
 
     private static let days = 14
     private static let measurementsShown = 5
@@ -67,10 +70,9 @@ struct TrendsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    let logged = stats.filter { $0.summary.feeds + $0.summary.foods + $0.summary.diapers > 0 || $0.summary.sleepSeconds > 0 }.count
-                    if logged < 7 {
-                        Label(logged == 0 ? "Trends fill in as you log. Come back after a few days."
-                              : "Trends fill in as the week goes. \(Format.count(logged, "day")) logged so far.", systemImage: "chart.bar")
+                    let charts = TrendWords.charts(stats)
+                    if let nothingYet = TrendWords.nothingYet(stats) {
+                        Label(nothingYet, systemImage: "chart.bar")
                             .font(.mina(.footnote))
                             .foregroundStyle(MinaTheme.textSecondary)
                             .minaCard(padding: 12)
@@ -80,13 +82,11 @@ struct TrendsView: View {
                     if let first = stats.first?.day, let sleep = LongSleep.find(in: Array(entries), birthDate: baby.birthDate, from: first, answered: longSleepsAnswered, now: .now).first {
                         LongSleepNotice(sleep: sleep, now: .now, canEdit: !PersistenceController.shared.isViewOnly(baby)) { editing = sleep.entry }
                     }
-                    if stats.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6 {
-                        foodChart(stats)
-                    }
-                    feedChart(stats)
-                    sleepChart(stats)
-                    diaperChart(stats)
-                    // Only once some is logged: the band over an empty chart would read as falling short.
+                    if charts.contains(.food) { foodChart(stats) }
+                    if charts.contains(.bottle) || charts.contains(.feeds) { feedChart(stats, countsFeeds: charts.contains(.feeds)) }
+                    if charts.contains(.sleep) { sleepChart(stats) }
+                    if charts.contains(.diapers) { diaperChart(stats) }
+                    // As these, only once some is logged: the band over an empty chart would read as falling short.
                     if Development.showsTummyTime(month: Development.checklist(birthDate: baby.birthDate).month), stats.contains(where: { $0.tummySeconds > 0 }) {
                         tummyChart(stats)
                     }
@@ -129,8 +129,7 @@ struct TrendsView: View {
         let average = DayAverages(Array(stats.dropLast().suffix(7)))
         let recent = stats.suffix(8)
         let longest = recent.map(\.longestSleep).max() ?? 0
-        let showsFood = recent.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6
-        let notes = [average.sleepNote, average.diaperNote].compactMap { $0.map { $0 + " " } }.joined()
+        let showsFood = recent.contains(where: { $0.summary.foods > 0 })
         func value(_ number: Double) -> String { average.days > 0 ? String(format: "%.1f", number) : "–" }
         /// "0.0 wet" for a family that writes down no diapers is none of hers.
         func logged(_ number: Double) -> String { number > 0 ? value(number) : "–" }
@@ -140,7 +139,7 @@ struct TrendsView: View {
             StatTiles(columns: showsFood ? 4 : 3) {
                 if showsFood {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                        StatTile(title: "Food", value: value(average.foods), color: MinaTheme.diaperDirtyText, detail: "meals & snacks logged")
+                        StatTile(title: "Food", value: logged(average.foods), color: MinaTheme.diaperDirtyText, detail: detail(average.foods == 0 ? "none before today" : "meals & snacks"))
                     }
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
@@ -153,15 +152,15 @@ struct TrendsView: View {
                     StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged")
                 }
             }
-            Text(average.days == 0 ? "Averages start after the first full day of logging."
-                 : "Averaged over \(Format.count(average.days, "full day")) of logging. \(notes)Today, the paler bar, counts once it's over.")
-                .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+            if let averages = TrendWords.averages(average) {
+                Text(averages).font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+            }
         }
     }
 
     /// Today's bar is still growing. Paler, it doesn't read as a day she ate or slept less.
-    private func shade(_ color: Color, _ stat: DayStat) -> Color {
-        Calendar.current.isDateInToday(stat.day) ? color.opacity(0.45) : color
+    private func bar(_ full: TextShade.Shade, today: TextShade.Shade, _ stat: DayStat) -> Color {
+        Color.adaptive(Calendar.current.isDateInToday(stat.day) ? today : full)
     }
 
     /// What VoiceOver calls each bar; its value follows, in words.
@@ -169,18 +168,21 @@ struct TrendsView: View {
         Spoken.bar(stat.day, isToday: Calendar.current.isDateInToday(stat.day))
     }
 
-    private func feedChart(_ stats: [DayStat]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Bottle \(unit.symbol) per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
-                .accessibilityLabel(unit == .ounces ? "Bottle ounces per day" : "Bottle milliliters per day")
+    /// `countsFeeds` for a baby who only nurses: how often, where there are no ounces.
+    private func feedChart(_ stats: [DayStat], countsFeeds: Bool) -> some View {
+        let spoken = countsFeeds ? "Feeds per day" : unit == .ounces ? "Bottle ounces per day" : "Bottle milliliters per day"
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(countsFeeds ? "Feeds per day" : "Bottle \(unit.symbol) per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(spoken)
             Chart(stats) { stat in
-                BarMark(x: .value("Day", stat.day, unit: .day), y: .value(unit.symbol, unit.display(ml: stat.summary.bottleML)))
-                    .foregroundStyle(shade(MinaTheme.bottle, stat))
+                let height = countsFeeds ? Double(stat.summary.feeds) : unit.display(ml: stat.summary.bottleML)
+                BarMark(x: .value("Day", stat.day, unit: .day), y: .value(countsFeeds ? "Feeds" : unit.symbol, height))
+                    .foregroundStyle(countsFeeds ? bar(TextShade.nursingBar, today: TextShade.nursingBarToday, stat) : bar(TextShade.bottleBar, today: TextShade.bottleBarToday, stat))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
-                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([unit.format(ml: stat.summary.bottleML), Format.count(stat.summary.feeds, "feed")]))
+                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([countsFeeds ? nil : unit.format(ml: stat.summary.bottleML), Format.count(stat.summary.feeds, "feed")]))
                 // The counts above the bars collide once text is large; the bars stand alone then.
-                if stat.summary.feeds > 0, !dynamicTypeSize.isAccessibilitySize {
+                if !countsFeeds, stat.summary.feeds > 0, !dynamicTypeSize.isAccessibilitySize {
                     PointMark(x: .value("Day", stat.day, unit: .day), y: .value(unit.symbol, unit.display(ml: stat.summary.bottleML)))
                         .annotation(position: .top) { Text("\(stat.summary.feeds)").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted) }
                         .opacity(0)
@@ -190,8 +192,8 @@ struct TrendsView: View {
             .chartXAxis { AxisMarks(values: .stride(by: .day, count: 2)) { _ in AxisValueLabel(format: .dateTime.day()) } }
             .frame(height: chartHeight)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(unit == .ounces ? "Bottle ounces per day, last 14 days" : "Bottle milliliters per day, last 14 days")
-            if !dynamicTypeSize.isAccessibilitySize {
+            .accessibilityLabel("\(spoken), last 14 days")
+            if !countsFeeds, !dynamicTypeSize.isAccessibilitySize {
                 Text("Number above each bar is the feed count, nursing included.").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
         }
@@ -203,7 +205,7 @@ struct TrendsView: View {
             Text("Food entries per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Food entries", stat.summary.foods))
-                    .foregroundStyle(shade(EntryKind.solid.color, stat))
+                    .foregroundStyle(bar(TextShade.dirtyBar, today: TextShade.dirtyBarToday, stat))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(Format.count(stat.summary.foods, "food entry", "food entries"))
@@ -223,7 +225,7 @@ struct TrendsView: View {
             Text("Sleep hours per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Hours", stat.summary.sleepSeconds / 3600))
-                    .foregroundStyle(Color.adaptive(Calendar.current.isDateInToday(stat.day) ? TextShade.sleepBarToday : TextShade.sleepBar))
+                    .foregroundStyle(bar(TextShade.sleepBar, today: TextShade.sleepBarToday, stat))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(stat.summary.sleepSeconds > 0
@@ -252,11 +254,11 @@ struct TrendsView: View {
             Text("Diapers per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Wet", stat.summary.wet))
-                    .foregroundStyle(shade(MinaTheme.diaper, stat))
+                    .foregroundStyle(bar(TextShade.diaperBar, today: TextShade.diaperBarToday, stat))
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(stat.summary.diapers == 0 ? "no diapers logged" : "\(stat.summary.wet) wet, \(stat.summary.dirty) dirty")
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Dirty", stat.summary.dirty))
-                    .foregroundStyle(shade(dirtyColor, stat))
+                    .foregroundStyle(dirtyBar(stat))
                     .accessibilityHidden(true)
             }
             .chartXAxis { AxisMarks(values: .stride(by: .day, count: 2)) { _ in AxisValueLabel(format: .dateTime.day()) } }
@@ -265,8 +267,8 @@ struct TrendsView: View {
             .accessibilityLabel("Diapers per day, last 14 days")
             HStack(spacing: 12) {
                 // The dots match the bars; the words are the readable shade.
-                Label { Text("Wet").foregroundStyle(MinaTheme.diaperText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaper) }
-                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(dirtyColor) }
+                Label { Text("Wet").foregroundStyle(MinaTheme.diaperText) } icon: { Image(systemName: "circle.fill").foregroundStyle(Color.adaptive(TextShade.diaperBar)) }
+                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(withoutColor ? MinaTheme.text : Color.adaptive(TextShade.dirtyBar)) }
             }
             .font(.mina(.caption2))
             if stats.contains(where: { $0.summary.wet + $0.summary.dirty > $0.summary.diapers }) {
@@ -294,7 +296,7 @@ struct TrendsView: View {
                 ForEach(stats) { stat in
                     if stat.tummySeconds > 0 {
                         BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Minutes", stat.tummySeconds / 60))
-                            .foregroundStyle(shade(EntryKind.tummyTime.color, stat))
+                            .foregroundStyle(bar(TextShade.diaperBar, today: TextShade.diaperBarToday, stat))
                             .cornerRadius(4)
                             .accessibilityLabel(spokenDay(stat))
                             .accessibilityValue(Spoken.text(Format.duration(stat.tummySeconds)))
