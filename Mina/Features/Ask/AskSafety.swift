@@ -34,11 +34,31 @@ enum AskSafety {
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
         let asked = AskWords.aboutHer(question)
         let matched = topics.filter { matches($0.asked, in: asked) }
-        let lines = region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
+        let lines = firstTwoWeeks(question, asked, stage).map(region.text) + region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
         guard stage?.isUnderThreeMonths ?? true, isFeverUnderHerArm(asked) else { return lines }
         // Beside it, the rectal 100.4 would say that 99.5 is no fever.
         return [Guidance.armpitFeverUnderThreeMonths] + lines.filter { $0 != Guidance.feverUnderThreeMonths || matches(rectal, in: asked) }
     }
+
+    /// On day 3, "only 2 wet diapers" had only the line that counts "after day 5", which reads as if two were enough. What
+    /// the Guide says of these days is on her stage and not under "When to get help": its words, and `Worth a call` for its heading.
+    private static func firstTwoWeeks(_ question: String, _ asked: String, _ stage: GuideStage?) -> [String] {
+        guard let stage, stage.ageDays.upperBound < 14 else { return [] }
+        var lines: [String] = []
+        // The later stage's count is in "When to get help" already.
+        if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") }.map(worthACall) }
+        if matches(noStool, in: asked) { lines += stage.watchFor.filter { $0.hasPrefix("No stool") }.map(worthACall) }
+        // "Her weight dropped" is taken out of `asked`, where it can't be a fall.
+        if matches(lostWeight, in: AskWords.read(question)) { lines += stage.growth + stage.watchFor.filter { $0.contains("birth weight") }.map(worthACall) }
+        if matches(longWithoutFeed, in: asked) { lines += stage.feeding.filter { matches(#"\b(wake|waking) her\b"#, in: $0) } }
+        return lines
+    }
+
+    private static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
+    private static let fewWet = #"\b(wet|pee|peed|peeing|urine)\b|\bdry diaper"#
+    private static let noStool = #"\b(no|without|hasn't|hasnt|haven't|not|didn't|didnt|doesn't|doesnt|stopped|isn't|isnt)\b.{0,20}\b(poop\w*|poo|stools?|dirty|bowel movements?)\b|\bconstipat\w*"#
+    private static let lostWeight = #"\b(lost|losing|lose|loses|loss|drop\w*|fell|down|under|below|not gain\w*|(isn't|hasn't|isnt|hasnt) (\w+ )?gain\w*)\b.{0,30}(\b(weight|percent|ounces|oz|pounds|lbs?|grams)\b|%)|\bweight\b.{0,20}\b(loss|lost|down|dropp\w*|fell|low|falling)\b|\bbirth ?weight\b"#
+    private static let longWithoutFeed = #"\b(wak(e|ing) (her|him)( up)?|let (her|him) sleep)\b.{0,25}\b(feed|feeds|feeding|eat|nurse|bottle)\b|\bhow long\b.{0,30}\b(without|between)\b.{0,12}\b(eat\w*|feed\w*|food|milk|bottles?)\b|\b(once|one|1|two|2) (feeds?|feedings?|bottles?) in\b|\b(hasn't|hasnt|has not|not|didn't|didnt) (\w+ )?(eaten|ate|eat|fed|nursed) (in|for|since)\b"#
 
     /// By the limits of the sheet where a reading is typed. Without a birthday it takes her to be under three months.
     private static func isFeverUnderHerArm(_ asked: String) -> Bool {
@@ -99,7 +119,7 @@ enum AskSafety {
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
-    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], in region: HelpRegion) -> GuideReply {
+    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], sleep: [String] = [], in region: HelpRegion) -> GuideReply {
         let emergencies = AskEmergencies.topics(for: question, ageDays: ageDays ?? stage?.ageDays.lowerBound, in: region)
         let help = help(for: question, stage: stage, in: region), whoToCall = whoToCall(emergencies, in: region)
         let lines = region.whenToGetHelp(stage), notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
@@ -125,7 +145,7 @@ enum AskSafety {
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])
         }
-        guard foods.isEmpty else {
+        guard foods.isEmpty, sleep.isEmpty else {
             return GuideReply(emergencies: [], help: [], text: "This is what the Guide says about that, going by the words you used. \(ifWorried)", list: [])
         }
         return GuideReply(emergencies: [], help: [], text: """
@@ -136,7 +156,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal] }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, lostWeight, longWithoutFeed] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }
