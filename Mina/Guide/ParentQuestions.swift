@@ -54,23 +54,24 @@ enum ParentQuestions {
         // fussy baby); "lay the baby on their back in the crib or another safe place and leave the room for a few minutes" (AAP: colic)
         Line(text: "Feeling angry or worn out is normal. Lay her on her back in her crib, with nothing else in it, and leave the room.", months: 0..<12),
         Line(text: "Feeling angry or worn out is normal. Put her somewhere safe, such as her crib, and leave the room.", months: 12..<72),
-        // "it is never safe to shake, throw, hit, slam or jerk any child" (AAP: abusive head trauma); "Shaking an infant hard can cause blindness, brain damage or even death." (AAP: colic)
-        Line(text: "Never shake, throw or hit her, however bad it gets. Shaking can blind her, damage her brain or kill her."),
+        // "it is never safe to shake, throw, hit, slam or jerk any child" (AAP: abusive head trauma); "Shaking an infant hard can cause blindness, brain damage or even death." (AAP: colic);
+        // "Anyone who cares for your children, including parents, child care providers … should know about the dangers of shaking or striking a baby's head." (AAP: abusive head trauma)
+        Line(text: "Never shake, throw or hit her, however bad it gets. Shaking can blind her, damage her brain or kill her. Tell everyone who looks after her never to shake her."),
         // "Take a deep breath and count to 10."; "Call a friend or family member for emotional support."; "do not pick them up until you feel you have calmed down" (AAP: abusive head trauma);
         // "Continue to check on the baby every five to 10 minutes." (CDC: abusive head trauma). The AAP's pages say after 10 to 15.
-        Line(text: "Breathe, count to 10, call someone. Look in on her every 5 to 10 minutes, and go back to her once you are calm."),
-        // "have a family member or a friend look after the baby"; "Even an hour or two away" (AAP: colic); "Anyone who cares for your children, including parents, child care providers …
-        // should know about the dangers of shaking or striking a baby's head." (AAP: abusive head trauma)
-        Line(text: "Let someone else take over, even for an hour. Tell everyone who looks after her never to shake her."),
-        // The first is the Guide's own, under "Looking after you helps her". "Vomiting", "Seizures", "Decreased alertness", "Coma (unable to be awakened)", "Trouble breathing" (AAP: abusive head trauma);
-        // "If your child's life is in danger … go to the nearest emergency room. If your child is medically stable but shows signs of maltreatment, call their doctor to book an urgent visit."
-        // (AAP: child abuse)
-        Line(text: "If you might hurt her or yourself, call 911 now. Also if she has been shaken or hit and vomits, has trouble breathing, has a seizure or is hard to wake. If she seems well after it, call her pediatrician now for an urgent visit."),
+        // "have a family member or a friend look after the baby"; "Even an hour or two away" (AAP: colic)
+        Line(text: "Breathe, count to 10, call someone. Look in on her every 5 to 10 minutes, and go back to her once you are calm. Let someone else take over, even for an hour."),
+        // The first is the Guide's own, under "Looking after you helps her". "Vomiting", "Seizures", "Decreased alertness", "Coma (unable to be awakened)", "Trouble breathing" (AAP: abusive head trauma)
+        Line(text: "If you might hurt her or yourself, call 911 now. Also if she has been shaken or hit and vomits, has trouble breathing, has a seizure or is hard to wake."),
+        // No page found says in so many words where a shaken baby who seems well is to be seen, or how fast. A brain scan is called for by what happened alone, "e.g., reported shaking or impact,
+        // particularly in infants", and a CT comes first (Canadian Paediatric Society, read in its French version, PMC12208362). "Of 169 neurologically normal infants evaluated for abuse, occult
+        // head injury was identified in 6.5 %", bleeding in the head among them (study: hurt without a sign). So today, and not the "urgent visit" of the AAP's page on child abuse in general.
+        Line(text: "If she has been shaken or hit, she must be seen today even if she seems well: she can be bleeding inside. Call her pediatrician now, and go to the emergency department if they can't see her today."),
     ], sources: [
         ("AAP: abusive head trauma", aap + "safety-prevention/at-home/Pages/Abusive-Head-Trauma-Shaken-Baby-Syndrome.aspx"),
         ("CDC: abusive head trauma", "https://www.cdc.gov/child-abuse-neglect/about/about-abusive-head-trauma.html"),
         ("AAP: calming a fussy baby", calmingPage), ("AAP: colic", colicPage),
-        ("AAP: child abuse", aap + "safety-prevention/at-home/Pages/What-to-Know-about-Child-Abuse.aspx"),
+        ("Canadian Paediatric Society: head injury", pmc + "PMC12402887/"), ("Study: hurt without a sign", pmc + "PMC7276264/"),
     ])
 
     static let calming = Question(id: "calming", title: "How do I calm her when she keeps crying?", topic: "crying", months: 0..<6, written: [
@@ -294,6 +295,7 @@ enum ParentQuestions {
     // MARK: Pages
 
     private static let aap = "https://www.healthychildren.org/English/"
+    private static let pmc = "https://pmc.ncbi.nlm.nih.gov/articles/"
     private static let checker = aap + "tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom="
     private static let calmingPage = aap + "ages-stages/baby/crying-colic/Pages/Calming-A-Fussy-Baby.aspx"
     private static let colicPage = aap + "ages-stages/baby/crying-colic/Pages/Colic.aspx"
