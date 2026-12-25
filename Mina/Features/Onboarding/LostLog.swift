@@ -86,6 +86,7 @@ extension AutoBackup {
     /// with one id couldn't be told apart, and each phone could log to another.
     func putBack(_ logs: [LostLog], logbook: Logbook = .shared, in context: NSManagedObjectContext) throws -> String? {
         guard try context.count(for: Baby.request()) == 0 else { return LostLogWords.anotherCameFirst }
+        guard let store = logbook.persistence.privateStore else { throw OwnLogClosed() }
         var notices: [String] = [], started: UUID?
         for log in logs {
             // Not saved here, but with the first of its entries: whatever goes
@@ -95,7 +96,7 @@ extension AutoBackup {
             baby.id = id
             baby.name = log.name
             baby.birthDate = log.birthDate
-            if let store = logbook.persistence.privateStore { context.assign(baby, to: store) }
+            context.assign(baby, to: store)
             var stopped: Backup.Stopped?
             do {
                 // Entries go to the store their baby's id names. A new one names none yet.
