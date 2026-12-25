@@ -276,7 +276,9 @@ enum Guidance {
 
     // "Never give extra water to infants younger than 6 months. Reason: too much water can cause a seizure."
     // "it is OK to offer a little water when you begin to give your baby solid foods. Use an open, sippy or strawed cup and limit water to no more than 1 cup (8 ounces) each day."
-    static let water = "No water before about 6 months, unless her pediatrician has told you to give it: too much can cause a seizure. Once she eats solids, a little from a cup is fine, up to 8 oz (240 ml) a day."
+    // Its page on bottle-feeding is stricter, so this goes by that one: "Limit water for infants age 6 to 12 months: don't give more than 4 ounces (120 mL) of extra water per day.
+    // On hot days, can give up to 8 ounces (240 mL) per day (AAP)."
+    static let water = "No water before about 6 months, unless her pediatrician has told you to give it: too much can cause a seizure. Once she eats solids, a little from a cup is fine, up to 4 oz (120 ml) a day, or 8 oz (240 ml) on a hot day."
 
     // "Foods to avoid under 1 year of age include hot dogs (including meat sticks, or baby food "hot dogs"); nuts and seeds; chunks of meat or cheese; whole grapes;
     // popcorn; chunks of peanut butter; raw vegetables; fruit chunks, such as apple chunks; and hard, gooey or sticky candy."
