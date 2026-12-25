@@ -93,6 +93,11 @@ final class AfterTheUpdateTests: XCTestCase {
         XCTAssertEqual(reason(isCalm: true), .reminder)
     }
 
+    func testTheIdeaOfTheDayIsForTheDay() async throws {
+        for hour in [22, 3, 5] { XCTAssertFalse(DailyIdea.isDay(time(hour), calendar: calendar), "at \(hour)") }
+        for hour in [6, 12, 21] { XCTAssertTrue(DailyIdea.isDay(time(hour), calendar: calendar), "at \(hour)") }
+    }
+
     // MARK: One question a visit
 
     /// After the name was given, or waved away, the Lock Screen timer came up in its place.

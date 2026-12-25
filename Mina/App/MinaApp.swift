@@ -384,7 +384,7 @@ struct MainTabs: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var baby: Baby
     @State private var tab = DebugLaunch.initialTab ?? "today"
-    @State private var showingWhatsNew = DebugLaunch.isDemo ? DebugLaunch.argument("-open") == "whats-new" : Changelog.shouldShow
+    @State private var showingWhatsNew = DebugLaunch.isDemo && DebugLaunch.argument("-open") == "whats-new"
 
     var body: some View {
         TabView(selection: $tab) {
@@ -404,6 +404,7 @@ struct MainTabs: View {
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag("settings")
         }
+        .environment(\.showWhatsNew, { showingWhatsNew = true })
         .task(id: baby.birthDate) { VisitReminders.refresh(in: context) }
         .modifier(NotificationAsking())
         .sheet(isPresented: $showingWhatsNew, onDismiss: { Changelog.markSeen() }) { WhatsNewView(onlyNewest: true).minaSheet() }
