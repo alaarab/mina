@@ -163,9 +163,11 @@ enum FeedAlarmPlan {
             // woken.
             if armed.isDismissed, !armed.isScheduled, !gaveUp, !tookOn, !(wasCorrected && armed.ringsAt.map { $0 < due } ?? true) { return .keep }
             // Ringing or snoozed: a screen refresh must not take the snooze away.
-            // Handing the shift over does, and leaves a backup.
+            // Handing the shift over does, and leaves a backup, and so does a pause by
+            // hand, which makes the time it rang quiet too. Quiet hours that began
+            // since don't: whoever snoozed it counts on it coming back.
             if isRinging {
-                guard rings, !isQuiet(now) else { return .clear }
+                guard rings, !isQuiet(now) || !isQuiet(armed.ringsAt ?? now) else { return .clear }
                 // Unless it rang too early: corrected since, she isn't due for a while.
                 let rangTooEarly = wasCorrected && time > soon && armed.ringsAt.map { $0 < due } ?? false
                 if !rangTooEarly, armed.isBackup || !backsUp || !changedHands(need, armed) { return .keep }
