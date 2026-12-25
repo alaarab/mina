@@ -87,10 +87,20 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
     }
 
     func entities(matching string: String) async throws -> [LogEntryEntity] {
-        try await Self.entries(newest: 300).filter { $0.matches(string) }
+        try await Self.entries(matching: string)
     }
 
     func suggestedEntities() async throws -> [LogEntryEntity] { try await Self.entries(newest: 10) }
+
+    /// The store looks through the whole log, the way History does. Only the
+    /// newest are read as well, for what is on a row and nowhere in the store: "4 oz".
+    static func entries(matching string: String, logbook: Logbook = .shared) async throws -> [LogEntryEntity] {
+        let words = HistoryFilter.words(string)
+        guard !words.isEmpty else { return try await entries(newest: 100, logbook: logbook) }
+        let found = try await entries(where: NSCompoundPredicate(andPredicateWithSubpredicates: words), newest: 100, logbook: logbook), known = Set(found.map(\.id))
+        let read = try await entries(newest: 300, logbook: logbook).filter { !known.contains($0.id) && $0.matches(string) }
+        return (found + read).sorted { $0.time > $1.time }
+    }
 
     /// Every child's here, not only those of the one picked: with Ada picked, a
     /// shortcut that held on to Ben's bottle found nothing.

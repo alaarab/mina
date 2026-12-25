@@ -36,16 +36,20 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     static func predicate(baby: Baby, filter: HistoryFilter, query: String) -> NSPredicate {
         var parts = [NSPredicate(format: "baby == %@", baby)]
         if let kinds = filter.kinds { parts.append(NSPredicate(format: "kindRaw IN %@", kinds.map(\.rawValue))) }
-        for term in HistorySearch.terms(query) {
+        return NSCompoundPredicate(andPredicateWithSubpredicates: parts + words(query))
+    }
+
+    /// One for each word, and an entry has to match them all. Shortcuts searches by these too.
+    static func words(_ query: String) -> [NSPredicate] {
+        HistorySearch.terms(query).map { term -> NSPredicate in
             var text = ["note", "label", "loggedBy"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, term.text) }
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
             text += term.medicine.flatMap { name in ["note", "label"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, name) } }
             if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
-            parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
+            return NSCompoundPredicate(orPredicateWithSubpredicates: text)
         }
-        return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
     }
 
     /// One friendly line with the obvious next step. After a search it says where
