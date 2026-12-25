@@ -321,7 +321,11 @@ final class SyncMonitor: ObservableObject {
         let persistence = PersistenceController.shared
         let store = event.storeIdentifier == persistence.sharedStore?.identifier ? SyncTroubles.shared : "Your log"
         let name = "\(store) \(step)"
-        if name == "Your log Import" { OwnLog.imported(until: event.endDate, failed: event.error != nil) }
+        if name == "Your log Import" {
+            let babies = try? persistence.container.viewContext.fetch(Baby.request())
+            let isEmpty = babies.map { AutoBackup.ownLogs($0, isShared: persistence.isShared).isEmpty } ?? false
+            OwnLog.imported(until: event.endDate, failed: event.error != nil, intoEmptyLog: isEmpty)
+        }
         guard let endDate = event.endDate else {
             steps[name] = "running…"
             return

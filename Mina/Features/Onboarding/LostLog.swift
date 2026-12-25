@@ -198,9 +198,10 @@ enum LostLogWords {
     static let anotherCameFirst = "A log arrived by itself first, so the backup wasn't put back. It's still in Settings, under Automatic backups."
 
     /// `log.copy` is the backup that was tapped, not always the newest.
-    static func question(_ log: LostLog, besides shown: String, canAdd: Bool) -> String {
+    static func question(_ log: LostLog, besides shown: String, canAdd: Bool, isArriving: Bool = false) -> String {
         "This backup of \(log.name)'s log has \(Format.count(log.copy.entries, "entry", "entries")). \(log.name) comes back with a log of her own, next to the others here. Do this on one device only. Your others get her from iCloud. \(notInIt(log))"
             + (canAdd ? "\n\nAdd them to \(shown)'s log only if both are the same child: the two can't be separated again." : "")
+            + (isArriving ? "\n\n\(OwnLog.mayComeTwice)" : "")
     }
 
     private static func notInIt(_ log: LostLog) -> String {
