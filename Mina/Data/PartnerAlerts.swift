@@ -234,7 +234,7 @@ final class PartnerAlerts {
     }
 
     /// "2:15 PM", or "8:00 PM yesterday". Just after midnight 11:55 PM is clear enough.
-    private static func time(of entry: LogEntry, now: Date) -> String {
+    static func time(of entry: LogEntry, now: Date) -> String {
         let at = entry.startedAt ?? now
         return Format.time(at) + (isOlder(at, now: now) && at < Calendar.current.startOfDay(for: now) ? " yesterday" : "")
     }

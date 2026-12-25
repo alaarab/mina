@@ -196,6 +196,7 @@ private struct TodayContent: View {
                                 statsRow(day)
                                 concern(day)
                                 if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                                whileOff(day)
                                 logging(day)
                                 YourNameCard(baby: baby, name: $typedName)
                                 longSleep(day)
@@ -215,6 +216,7 @@ private struct TodayContent: View {
                             statsRow(day)
                             concern(day)
                             if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                            whileOff(day)
                             logging(day)
                             YourNameCard(baby: baby, name: $typedName)
                             longSleep(day)
@@ -649,6 +651,10 @@ private struct TodayContent: View {
     private func logging(_ day: Day) -> some View {
         if isViewOnly { viewOnlyLine } else { quickLog(day) }
         if isNewHere { EmergenciesLine(baby: baby, now: now, name: day.facts.children.count > 1 ? baby.displayName : nil) }
+    }
+
+    private func whileOff(_ day: Day) -> some View {
+        WhileYouWereOff(facts: day.facts, entries: Array(entries), questions: Array(day.questions.values), unit: unit) { asked = $0 }
     }
 
     private var viewOnlyLine: some View {

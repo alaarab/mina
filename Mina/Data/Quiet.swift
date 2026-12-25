@@ -6,6 +6,7 @@ import Foundation
 /// parent quiets their own; the Sunday digest is unaffected.
 enum Quiet {
     static let untilKey = "quiet.until"
+    static let pausedAtKey = "quiet.pausedAt"
     static let hoursOnKey = "quiet.hours.on"
     static let hoursStartKey = "quiet.hours.start"
     static let hoursEndKey = "quiet.hours.end"
@@ -37,6 +38,11 @@ enum Quiet {
     static var until: Date? {
         get { Prefs.defaults.object(forKey: untilKey) as? Date }
         set { Prefs.defaults.set(newValue, forKey: untilKey) }
+    }
+    /// When it began.
+    static var pausedAt: Date? {
+        get { Prefs.defaults.object(forKey: pausedAtKey) as? Date }
+        set { Prefs.defaults.set(newValue, forKey: pausedAtKey) }
     }
     static var hoursOn: Bool {
         get { Prefs.defaults.bool(forKey: hoursOnKey) }
@@ -97,6 +103,7 @@ enum Quiet {
     }
 
     static func pause(_ pause: Pause, now: Date = .now) {
+        if until ?? .distantPast <= now { pausedAt = now }
         until = pause.until(from: now)
         // Not a plain cancel: an alarm due after the pause ends still has to ring.
         FeedAlerts.refresh()

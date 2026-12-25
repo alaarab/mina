@@ -213,11 +213,14 @@ enum FeedAlerts {
         let isHere = await MainActor.run { OwnLog.isHere() }
         guard var babies = await context.perform({ () -> [Outlook]? in
             SharingEnded.check(in: context, isHere: isHere)
-            Prefs.manyPhones = ((try? context.fetch(Baby.request())) ?? []).filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
+            let all = (try? context.fetch(Baby.request())) ?? []
+            WhileOff.look(at: all, isViewOnly: PersistenceController.shared.isViewOnly, now: now)
+            Prefs.manyPhones = all.filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
             return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
         }) else { return }
         let isOpen = await MainActor.run { UIApplication.shared.applicationState == .active }
         if isOpen {
+            WhileOff.opened(at: now)
             for index in babies.indices {
                 babies[index].alarm.isAttended = true
                 babies[index].reminderNeed.isAttended = true
