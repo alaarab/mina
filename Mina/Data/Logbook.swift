@@ -880,6 +880,12 @@ final class Logbook: @unchecked Sendable {
             theirs.note = note
             isChanged = true
         }
+        // A question for the pediatrician, marked or answered since. Asked twice is better than forgotten.
+        if let mark = entry.visitMark, theirs.visitMark == nil || (theirs.visitMark == .open && mark == .answered) {
+            theirs.label = mark.rawValue
+            if let note = entry.note, note.hasPrefix(theirs.note ?? "") { theirs.note = note }
+            isChanged = true
+        }
         if theirs.endedAt == nil, let end = entry.endedAt {
             (theirs.endedAt, theirs.sideRaw, theirs.label) = (end, entry.sideRaw, entry.label)
             isChanged = true

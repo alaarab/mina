@@ -18,11 +18,13 @@ struct CareScheduleView: View {
     }
 
     var body: some View {
+        let next = VisitQuestion.nextVisit(birthDate: baby.birthDate) { CareSchedule.done($0, among: Array(completed)) != nil }
         ScrollViewReader { proxy in
             List {
                 Section {
                     Text("A planning checklist based on the American Academy of Pediatrics' schedule. The CDC's can differ, and not every vaccine is named here. Timing and needed doses vary; confirm every item with her clinician.\n\nTo take to a visit: a page with her last week and her growth is in Trends, behind the page icon at the top right.")
                         .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                    if next == nil { VisitQuestionsLink(baby: baby) }
                 }
                 ForEach(CareSchedule.items) { item in
                     let ticked = CareSchedule.done(item, among: Array(completed))
@@ -57,6 +59,7 @@ struct CareScheduleView: View {
                     .accessibilityHint(done ? "Opens the entry to change or remove it" : "Logs completion with today's date")
                     .accessibilityAddTraits(done ? .isSelected : [])
                     .id(item.id)
+                    if item.id == next?.id { VisitQuestionsLink(baby: baby) }
                 }
             }
             .listStyle(.insetGrouped)
