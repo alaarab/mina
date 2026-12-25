@@ -37,7 +37,7 @@ enum AskDevelopment {
         found.notYet = wonders(asked)
 
         // About the parent, so her age and her bumps don't matter.
-        if matches(parents, in: asked) {
+        if matches(parents, in: asked) || AskQuestions.cantTakeIt.contains(where: { matches($0, in: asked) }) {
             found.asWritten = true
             found.notes = Development.notes.filter { $0.id == "parents" }.map(region.note)
             return found
@@ -220,7 +220,7 @@ enum AskDevelopment {
         Topic(asked: #"\bdevelop|\bmilestone|\blearn|\bbrain|\bstimulat|\bsmart|\bactivit|\bhelp (her|him) grow\b|\b(do|doing) with (her|him|a|my)\b"#, notes: ["play", "talk"], isBroad: true),
     ]
 
-    private static let parents = #"\bpostpartum (depress|anxi|blues|mood|psychosis|rage)|\bppd\b|\bdepress|\bbaby blues\b|\bsuicid|\bkill (myself|her|him)\b|\b(hurt|hurting|harm|harming) myself\b|\b(i|i'll|i'm|i'd|i might|i could|i want to|going to|afraid i'll) (hurt|harm|shake|hurting|shaking) (her|him|the baby|my baby)\b|\bdon't want to (live|be here)\b|\bcan't (cope|do this any ?more|go on)\b|\b(i'm|i am|i feel|feeling)( \w+){0,2} (hopeless|worthless|numb)\b"#
+    private static let parents = #"\bpostpartum (depress|anxi|blues|mood|psychosis|rage)|\bppd\b|\bdepress|\bbaby blues\b|\bsuicid|\bkill (myself|her|him)\b|\b(hurt|hurting|harm|harming) myself\b|\b(i|i'll|i'm|i'd|i might|i could|i want to|going to|afraid i'll) (hurt|harm|shake|hurting|shaking) (her|him|the baby|my baby)\b|\bdon't want to (live|be here)\b|\bcan't (cope|do this any ?more|go on)\b|\b(i'm|i am|i feel|feeling)( \w+){0,2} (hopeless|worthless|numb)\b|\b(i'm|i am|i feel|i've been|i have been)( (so|very|really|always|just|constantly|feeling|still|often|too))* (sad|down|empty|miserable|overwhelmed|anxious|low|lonely)\b|\bi( just)? (cry|sob|worry|panic) (all|every|constantly|a lot|so (much|often)|for no)|\bi (can't|cannot|don't) (stop (crying|worrying)|enjoy (anything|her|him)|feel (anything|close|connected|bonded))\b|\b(not|don't|can't) bond\w* with (her|him|the baby|my baby)\b"#
 
     /// A fall, something swallowed, a reaction, a fever: she may be hurt or ill.
     private static let unwell = #"\bf(ell|all(s|en|ing)?)\b(?! ((back|right|fast|straight|sound) )?(asleep|to sleep|behind)\b)|\bhit(s|ting)? (her|his) head\b|\bbump(ed|s|ing)? (her|his) (?!(bottle|cup|toys?|spoon)\b)|\bbumped\b|\ba (\w+ )?bump\b|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\b(button|coin) (batter|cell)|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|(?<!\bdiaper |\bnappy )\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath(?!able)|\bwheez|\bgasp|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b(?! of\b)|\bill\b|\bjaundice"#
