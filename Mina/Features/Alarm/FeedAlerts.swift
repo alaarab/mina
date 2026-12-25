@@ -183,5 +183,6 @@ enum FeedAlerts {
         // After the alarm: a reminder backs up only where no alarm does.
         Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
         FeedAlarmSlot.remember(babies, logOpened: logOpened)
+        await NextAlarms.look(at: babies)
     }
 }

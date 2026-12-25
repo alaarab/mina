@@ -30,6 +30,18 @@ enum Reminders {
         for baby in babies { if let request = feedRequest(for: baby, now: now) { center.add(request) } }
     }
 
+    /// The notifications iOS is going to show.
+    static func pending() async -> Set<String> {
+        Set(await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier))
+    }
+
+    /// The one last set for this baby, if it is still among them.
+    static func scheduled(for babyID: String, among pending: Set<String>, now: Date = .now) -> (date: Date, turn: FeedAlarmPlan.Turn?)? {
+        let last = last(for: babyID, now: now)
+        guard last.isScheduled, let date = last.ringsAt, pending.contains("\(feedIdentifier).\(babyID)") else { return nil }
+        return (date, last.turn)
+    }
+
     // MARK: What was last set
 
     private static let lastKey = "feedReminder"

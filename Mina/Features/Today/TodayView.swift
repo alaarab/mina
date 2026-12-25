@@ -332,6 +332,7 @@ private struct TodayContent: View {
                             .font(.mina(.subheadline))
                             .foregroundStyle(MinaTheme.textSecondary)
                             .accessibilityLabel(Spoken.sentence([lastFeed.title(unit: unit, now: now), "at \(Format.time(at))"]))
+                        NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
                     } else {
                         Text(TodayLog.noFeedTitle(for: baby, now: now, in: context))
                             .font(.mina(.headline))

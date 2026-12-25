@@ -151,6 +151,33 @@ private struct OtherBabyAlarmPrompt: View {
     }
 }
 
+/// Under the last feed on Today: when this phone rings for the next one, or why not.
+struct NextAlarmLine: View {
+    @ObservedObject var baby: Baby
+    let now: Date
+    let isAlone: Bool
+    @ObservedObject private var alarms = NextAlarms.shared
+
+    /// "Nobody's on" above says that it's off, and how to turn it on. Alone, only
+    /// a parent who has had it on needs to hear.
+    private var needsNoOff: Bool {
+        isAlone ? Prefs.defaults.object(forKey: FeedAlarm.onKey) == nil : Shifts.onDutyName(for: baby, at: now) == nil
+    }
+
+    var body: some View {
+        if let next = baby.id.flatMap({ alarms.found[$0.uuidString] }), !(next.isOff && needsNoOff) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: next.symbol).accessibilityHidden(true)
+                Text(next.text)
+            }
+            .font(.mina(.footnote, weight: .semibold))
+            .foregroundStyle(MinaTheme.textSecondary)
+            // It has gone off, and may have been stopped since.
+            .onChange(of: now) { _, now in if next.isOver(now) { FeedAlerts.refresh() } }
+        }
+    }
+}
+
 /// On Today, under "You're on" when that shows, until it is fixed or waved away.
 struct ShiftAlarmNotice: View {
     @ObservedObject var baby: Baby
