@@ -233,6 +233,8 @@ private struct WidgetGallery: View {
 
     private typealias Example = (name: String, snapshot: MinaSnapshot)
     private let longName = "Alexandra-Rose"
+    /// As `Logbook.shortNameToShow` has it.
+    private let shortName = "Alexa"
 
     private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
     private func entry(_ state: Example) -> MinaEntry { MinaEntry(date: now, snapshot: state.snapshot) }
@@ -265,7 +267,7 @@ private struct WidgetGallery: View {
         metric.goalLine = "12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h"
 
         var twins = metric
-        (twins.babyName, twins.name) = (longName, longName)
+        (twins.babyName, twins.name) = (longName, shortName)
         (twins.lastFeedAt, twins.lastFeedTitle) = (ago(0.76), "Nursed · right · 1h 14m")
 
         var old = afternoon
@@ -292,7 +294,7 @@ private struct WidgetGallery: View {
         (busy.nursingSince, busy.nursingSide, busy.sleepingSince) = (ago(0.2), .left, ago(0.75))
 
         var twins = busy
-        (twins.name, twins.unit, twins.lastBottleML) = (longName, .milliliters, 180)
+        (twins.name, twins.unit, twins.lastBottleML) = (shortName, .milliliters, 180)
 
         var notSaved = awake
         notSaved.problem = WidgetTap.words(for: LogbookError.viewOnly)

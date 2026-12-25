@@ -9,7 +9,7 @@ struct ControlState: Equatable {
     var hasBaby = false
     /// "Not saved…", right after a tap that wasn't.
     var problem: String?
-    /// Her name when there is more than one baby on this phone, else nil.
+    /// Her name, or what there is room for, when there is more than one baby on this phone.
     var name: String?
     /// See `babyToCarry`.
     var tapBaby: String?
@@ -40,7 +40,7 @@ struct ControlState: Equatable {
             context.refreshAllObjects()
             guard let baby = logbook.currentBaby(in: context), logbook.knowsWhichBaby(in: context) else { return }
             state.hasBaby = true
-            state.name = logbook.nameToShow(for: baby, in: context)
+            state.name = logbook.shortNameToShow(for: baby, in: context)
             state.tapBaby = logbook.babyToCarry(baby, in: context)
             state.lastBottleML = logbook.bottleML(for: baby, now: now, in: context)
             state.viewOnly = ViewOnlyLog.isShown(baby)
@@ -141,6 +141,16 @@ extension Logbook {
     func nameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
         let names = Set(((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() })
         return names.count > 1 ? baby.displayName : nil
+    }
+
+    /// The same for where there is little room: "Alexa" for Alexandra-Rose. In full if another
+    /// child's name begins like that: with Alexandra and Alexander nobody could tell whose it was.
+    func shortNameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
+        let full = nameToShow(for: baby, in: context)
+        guard let name = full, name.count > 6 else { return full }
+        let short = name.prefix(5).trimmingCharacters(in: .whitespaces.union(.punctuationCharacters))
+        let others = ((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() }.filter { $0 != name.lowercased() }
+        return others.contains { $0.hasPrefix(short.lowercased()) } ? name : short
     }
 
     /// False with more than one baby, when the settings that say which one was

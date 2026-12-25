@@ -50,7 +50,7 @@ struct MinaSnapshot {
                 snapshot.notice = WidgetTimeline.notice(logOpened: PersistenceController.shared.loadError == nil && knowsWhichBaby)
                 return [MinaEntry(date: first, snapshot: snapshot)]
             }
-            let name = Logbook.shared.nameToShow(for: baby, in: context)
+            let name = Logbook.shared.shortNameToShow(for: baby, in: context)
             let tapBaby = Logbook.shared.babyToCarry(baby, in: context)
             let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
@@ -168,7 +168,7 @@ private extension MinaSnapshot {
     var shortHeadline: Text {
         if let notice { return Text(notice.prefix { $0 != "." }) }
         guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
-        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
+        return Text(name.map { "\($0) · " } ?? "") + Text(at, style: .relative)
     }
 
     /// `feedLine`, and whose it is.
@@ -252,7 +252,7 @@ struct StatusWidgetView: View {
                 VStack(spacing: 0) {
                     // The other widgets have her name. With twins this was a time, and nothing to say whose.
                     if let name = snap.name {
-                        Text(name.prefix(5)).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(name)
+                        Text(name).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(snap.babyName)
                     }
                     // On the icon, not the whole widget: a label isn't hidden with
                     // the time while the phone is locked.
@@ -331,8 +331,9 @@ struct QuickLogWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    snap.headline.font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
-                    if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
+                    snap.headline(nil).font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
+                    // Before the time, her name made it the smallest line there is.
+                    if let feed = snap.namedFeedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
                 Spacer()
                 if let notSince = snap.notSince {
