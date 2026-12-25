@@ -800,6 +800,8 @@ struct EntryEditor: View {
                     dismiss()
                     Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
                 }
+            } message: {
+                Text(BeforeTheTap.deleteEntry(hasPhoto: entry.photoThumb != nil))
             }
             .sensoryFeedback(.success, trigger: saved)
             .errorAlert($error)
