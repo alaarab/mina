@@ -54,6 +54,21 @@ enum Medicines {
         return name.joined(separator: " ")
     }
 
+    /// Whether a label is a vitamin by its name and nothing else: "Vitamin D3 · 400 IU".
+    ///
+    /// It is given every day and logged twice all the time, and whom to call about
+    /// too much of a medicine, shown over that, is soon not read any more. The line
+    /// is drawn at what the words say, so one word more and it counts as a medicine:
+    /// "Vitamin D and Tylenol", "Vitamin D with iron", and "Multivitamin", which may
+    /// have iron in it without saying so. So does any name Mina doesn't know.
+    static func isPlainlyAVitamin(_ label: String) -> Bool {
+        let words = words(in: label)
+        return words.contains { ["vitamin", "vitamins", "vit", "d3"].contains($0) } && words.allSatisfy { word in
+            forWhom.contains(word) || ["vitamin", "vitamins", "vit"].contains(word)
+                || word.range(of: #"^([abcdek]\d{0,2}|\d*(iu|mcg|ug|µg|μg|mg|ml|drops?|units?)?)$"#, options: .regularExpression) != nil
+        }
+    }
+
     /// Lowercased, with "Infants’" and "Infant's" as one word, and "Tylenol®," as Tylenol.
     private static func words(in text: String) -> [String] {
         text.lowercased().filter { !"'’‘®™".contains($0) }.split { !$0.isLetter && !$0.isNumber }.map(String.init)

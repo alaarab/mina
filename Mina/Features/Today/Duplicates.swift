@@ -25,6 +25,12 @@ struct DuplicateQuestion: Identifiable {
             + "“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again."
     }
 
+    /// Whom to call if she had a medicine twice. Mina knows it before anybody else does.
+    func help(in region: HelpRegion = .current) -> Emergencies.Topic? {
+        guard pair.first.kind == .medicine, ![pair.first, pair.second].allSatisfy({ Medicines.isPlainlyAVitamin($0.label ?? "") }) else { return nil }
+        return Emergencies.twice(in: region)
+    }
+
     /// The questions for Today's entries. Only this phone's own entry can turn
     /// out to be the extra one: with both phones asking, each parent could
     /// delete theirs, and the feed would be gone.
@@ -153,7 +159,12 @@ struct DuplicateSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var first: DuplicateSide
     @State private var second: DuplicateSide
+    @State private var help: Emergencies.Topic?
     @State private var answered = false
+    /// "Both happened" was tapped, and whom to call stays until the parent closes it.
+    @State private var bothKept = false
+    /// Where VoiceOver goes then: the button it was on is gone.
+    @AccessibilityFocusState private var heading: String?
     @State private var error: String?
 
     init(question: DuplicateQuestion, unit: VolumeUnit, now: Date, onSame: @escaping () throws -> Void, onBoth: @escaping () -> Void) {
@@ -163,57 +174,87 @@ struct DuplicateSheet: View {
         // As they were when this opened. One of them is deleted while it closes.
         _first = State(initialValue: DuplicateSide(question.pair.first, by: question.pair.first.loggedBy ?? "Your partner", unit: unit, now: now))
         _second = State(initialValue: DuplicateSide(question.pair.second, by: "You", unit: unit, now: now))
+        _help = State(initialValue: question.help())
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        DuplicateCard(side: first)
-                        DuplicateCard(side: second)
-                    } else {
-                        HStack(alignment: .top, spacing: 12) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if dynamicTypeSize.isAccessibilitySize {
                             DuplicateCard(side: first)
                             DuplicateCard(side: second)
+                        } else {
+                            HStack(alignment: .top, spacing: 12) {
+                                DuplicateCard(side: first)
+                                DuplicateCard(side: second)
+                            }
+                        }
+                        // Before the answers: a parent who knows that she had both needs this, not them.
+                        if let help {
+                            VStack(alignment: .leading, spacing: 8) {
+                                EmergencyLines(topic: help, numbers: HelpRegion.current.numbers(poison: true), focus: $heading)
+                                Text("From the Guide, under Emergencies. Source: American Academy of Pediatrics.")
+                                    .font(.mina(.caption)).foregroundStyle(MinaTheme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .minaCard()
+                            .id(help.id)
+                        }
+                        if bothKept {
+                            Text("Both stay in the log, and Mina won't ask about these two again.")
+                                .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            answers(proxy)
                         }
                     }
-                    Text(question.explanation)
-                        .font(.mina(.subheadline))
-                        .foregroundStyle(MinaTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        guard !answered else { return }
-                        do {
-                            try onSame()
-                            answered = true
-                            dismiss()
-                        } catch { self.error = error.localizedDescription }
-                    } label: {
-                        Text("Same one").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.bordered).tint(MinaTheme.accentText)
-                    .accessibilityHint("Deletes your entry")
-                    Button {
-                        onBoth()
-                        dismiss()
-                    } label: {
-                        Text("Both happened").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.bordered).tint(MinaTheme.accentText)
-                    .accessibilityHint("Keeps both")
+                    .padding(16)
+                    .readableWidth()
                 }
-                .padding(16)
-                .readableWidth()
             }
             .minaCanvas()
             .navigationTitle("Did you both log this?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(bothKept ? "Close" : "Cancel") { dismiss() } }
             }
             .errorAlert($error, title: "Nothing was deleted")
         }
+    }
+
+    @ViewBuilder
+    private func answers(_ proxy: ScrollViewProxy) -> some View {
+        Text(question.explanation)
+            .font(.mina(.subheadline))
+            .foregroundStyle(MinaTheme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+        Button {
+            guard !answered else { return }
+            do {
+                try onSame()
+                answered = true
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+        } label: {
+            Text("Same one").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.bordered).tint(MinaTheme.accentText)
+        .accessibilityHint("Deletes your entry")
+        Button {
+            guard !answered else { return }
+            answered = true
+            onBoth()
+            guard let help else { return dismiss() }
+            bothKept = true
+            proxy.scrollTo(help.id, anchor: .top)
+            heading = help.id
+        } label: {
+            Text("Both happened").font(.mina(.headline)).frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.bordered).tint(MinaTheme.accentText)
+        .accessibilityHint("Keeps both")
     }
 }
 

@@ -142,6 +142,13 @@ enum Emergencies {
         return isFirstMonth(ageDays: ageDays) ? topics.filter { $0.id == "newborn" } + topics.filter { $0.id != "newborn" } : topics
     }
 
+    /// For a medicine she may have been given twice: what is below about too much of
+    /// one, and about not being sure. Whether twice is too much is not for Mina to say.
+    static func twice(in region: HelpRegion) -> Topic {
+        let lines = topics.first { $0.id == "poison" }?.showing(keeping911: true) { !Set($0.sources).isDisjoint(with: [.medicineAmount, .harmless]) }
+        return Topic(id: "twice", title: "If she had it twice", groups: lines?.groups ?? []).written(for: region)
+    }
+
     static let topics: [Topic] = [
         Topic(id: "breathing", title: "Trouble breathing, or blue or gray lips", groups: [
             Group(step: .call911, lines: [

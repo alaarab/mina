@@ -95,8 +95,8 @@ milliliters). A new install starts in US units in the United States and metric
 elsewhere, or in the units of the log it joins. Updating never changes them.
 
 When both parents seem to have logged the same thing, the phone that logged it
-second asks "Did you both log this?". Nothing is deleted without an answer, and
-medicine is never asked about.
+second asks "Did you both log this?". Nothing is deleted without an answer. For a
+medicine it also says whom to call if she had it twice, unless it's a vitamin.
 
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
