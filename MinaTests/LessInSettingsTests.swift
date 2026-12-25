@@ -42,4 +42,14 @@ final class LessInSettingsTests: XCTestCase {
             }
         }
     }
+
+    /// Xcode gave up on this text while it was put together inside the view.
+    func testUnderTheScheduleWhatIsOnlySometimesThereComesFirst() {
+        let always = SettingsNotes.schedule(name: "Mina", hasOthers: false, hasManyPhones: false, first: [nil, nil])
+        XCTAssertTrue(always.hasPrefix("A shift can cross midnight."), always)
+        XCTAssertTrue(always.hasSuffix("goes to both phones."), always)
+        let all = SettingsNotes.schedule(name: "Mina", hasOthers: true, hasManyPhones: true, first: ["Sharing ended.", "It is 9:00 PM there."])
+        XCTAssertTrue(all.hasPrefix("Sharing ended.\n\nIt is 9:00 PM there.\n\nThese are Mina's shifts, on every phone. "), all)
+        XCTAssertTrue(all.hasSuffix("goes to every phone."), all)
+    }
 }

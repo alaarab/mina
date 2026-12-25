@@ -662,9 +662,8 @@ struct ShiftsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text((SharingEnded.clearedAt(baby).map { SharingEnded.notice($0) + "\n\n" } ?? "") + (TimesHere.shiftsLine(for: baby, now: .now).map { $0 + "\n\n" } ?? "")
-                     + (hasOthers ? "These are \(baby.displayName)'s shifts, on \(baby.hasManyPhones ? "every phone" : "both phones"). Each baby has her own, so set them up there as well. " : "")
-                     + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to \(baby.hasManyPhones ? "every phone" : "both phones").")
+                Text(SettingsNotes.schedule(name: baby.displayName, hasOthers: hasOthers, hasManyPhones: baby.hasManyPhones,
+                                            first: [SharingEnded.clearedAt(baby).map(SharingEnded.notice), TimesHere.shiftsLine(for: baby, now: .now)]))
             }
             .disabled(isViewOnly)
             if blocks.isEmpty, let fromBackup { backup(fromBackup) }

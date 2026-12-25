@@ -22,6 +22,14 @@ enum SettingsNotes {
             : "Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here. \(trip)\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged, or that were during its own shift or came due shortly before it, and can't tell when your phone is off or its battery is empty. Charge the one that's on."
     }
 
+    /// Under the shifts themselves. `first` is what is only there after a share has ended or on a trip.
+    static func schedule(name: String, hasOthers: Bool, hasManyPhones: Bool, first: [String?]) -> String {
+        let phones = hasManyPhones ? "every phone" : "both phones"
+        let whose = hasOthers ? "These are \(name)'s shifts, on \(phones). Each baby has her own, so set them up there as well. " : ""
+        let always = "\(whose)A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to \(phones)."
+        return (first.compactMap { $0 } + [always]).joined(separator: "\n\n")
+    }
+
     private static let trip = "The schedule goes by the clock where she is: that of the phone that last logged a feed, a diaper or a sleep."
 
     static let quiet = "This phone then gets no feed alarm, no reminder and no alert. Every phone has quiet hours of its own."
