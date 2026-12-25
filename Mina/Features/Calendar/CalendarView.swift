@@ -82,6 +82,9 @@ struct CalendarView: View {
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The arrow just tapped, by the months it moves. A new month is a new section,
+    /// and VoiceOver lost its place in the old one.
+    @AccessibilityFocusState private var arrow: Int?
 
     private var calendar: Calendar { .current }
     private var selected: Date { shown.start(in: calendar) }
@@ -131,6 +134,7 @@ struct CalendarView: View {
                 Image(systemName: "chevron.left").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Previous month")
+            .accessibilityFocused($arrow, equals: -1)
             Spacer()
             Menu {
                 ForEach(recentMonths(now: now), id: \.self) { candidate in
@@ -157,6 +161,7 @@ struct CalendarView: View {
                 Image(systemName: "chevron.right").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Next month")
+            .accessibilityFocused($arrow, equals: 1)
             .disabled(calendar.compare(month, to: now, toGranularity: .month) != .orderedAscending)
         }
         .padding(.top, 4)
@@ -173,16 +178,22 @@ struct CalendarView: View {
     private func shift(_ months: Int) {
         guard let next = calendar.date(byAdding: .month, value: months, to: month) else { return }
         withAnimation(reduceMotion ? nil : .snappy) { show(next) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Announce.afterATap))
+            arrow = months
+        }
     }
 
     /// Lands on today in the month that has it, and on the first in any other.
     private func show(_ next: Date) {
         let isThisMonth = calendar.isDate(next, equalTo: .now, toGranularity: .month)
         shown = MonthGrid.Day(isThisMonth ? .now : calendar.dateInterval(of: .month, for: next)?.start ?? next)
+        Announce.say(next.formatted(.dateTime.month(.wide).year()), after: Announce.afterASheet)
     }
 
     private func jumpToToday() {
         withAnimation(reduceMotion ? nil : .snappy) { shown = MonthGrid.Day(.now) }
+        Announce.say(Date.now.formatted(.dateTime.month(.wide).day().year()), after: Announce.afterATap)
     }
 }
 

@@ -43,7 +43,8 @@ struct UndoableDeletes<Content: View>: View {
         guard offer?.id == tapped.id else { return }
         let failure = tapped.run()
         show(failure?.again)
-        if let failure { fail("Couldn't undo", failure.reason) }
+        if let failure { return fail("Couldn't undo", failure.reason) }
+        Announce.say("Undone", after: Announce.afterATap)
     }
 
     private func show(_ next: UndoOffer?) {

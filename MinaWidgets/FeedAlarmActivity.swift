@@ -10,7 +10,7 @@ struct FeedAlarmActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<FeedAlarmMetadata>.self) { context in
             HStack(spacing: 12) {
-                Image(systemName: "waterbottle.fill").font(.title2).foregroundStyle(MinaTheme.bottle)
+                Image(systemName: "waterbottle.fill").font(.title2).foregroundStyle(MinaTheme.bottle).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(context.attributes.metadata)).font(.headline)
                     if case .countdown(let countdown) = context.state.mode {
@@ -25,7 +25,7 @@ struct FeedAlarmActivity: Widget {
             .activityBackgroundTint(MinaTheme.card)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle) }
+                DynamicIslandExpandedRegion(.leading) { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true) }
                 DynamicIslandExpandedRegion(.center) { Text(title(context.attributes.metadata)) }
                 DynamicIslandExpandedRegion(.trailing) {
                     if case .countdown(let countdown) = context.state.mode {
@@ -33,13 +33,13 @@ struct FeedAlarmActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle)
+                Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityLabel(title(context.attributes.metadata))
             } compactTrailing: {
                 if case .countdown(let countdown) = context.state.mode {
                     Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).monospacedDigit().frame(width: 44)
                 }
             } minimal: {
-                Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle)
+                Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityLabel(title(context.attributes.metadata))
             }
         }
     }
