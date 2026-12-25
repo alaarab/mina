@@ -121,7 +121,9 @@ final class PartnerAlerts {
             let now = Date.now
             let recent = Self.news(in: inserted.compactMap { try? context.existingObject(with: $0) as? LogEntry }, shown: Logbook.shared.currentBaby(in: context), now: now)
             guard !recent.isEmpty else { return }
-            // Never more than one notification per sync, and never more than a few per hour.
+            // Never more than one notification per sync, and never more than a few per hour,
+            // except for a dose or a fever: a sick night has many entries.
+            let mustTell = recent.contains(where: Self.mustBeTold)
             let message: Message
             if recent.count == 1 {
                 message = Self.message(for: recent[0], unit: Prefs.unit, now: now)
@@ -133,7 +135,7 @@ final class PartnerAlerts {
                     // Only alerts that go out count: entries watched arriving on
                     // screen must not use up the hour before the phone is locked.
                     guard UIApplication.shared.applicationState != .active,
-                          Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
+                          mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
                     Self.recordAlertPosted(now: now)
                     Self.post(message)
                 }
@@ -188,13 +190,20 @@ final class PartnerAlerts {
         Prefs.defaults.set(stamps, forKey: postedKey)
     }
 
+    /// What the other parent may act on wrongly without knowing: a medicine she has
+    /// had, unless it's plainly a vitamin, and a fever.
+    static func mustBeTold(_ entry: LogEntry) -> Bool {
+        entry.kind == .medicine && !Medicines.isPlainlyAVitamin(entry.label ?? "") || entry.kind == .temperature && EntryInput.isFever(entry.temperatureC, imperial: false)
+    }
+
     /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> Message {
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let who = list(sorted.compactMap(\.loggedBy)) ?? unnamed(sorted.first?.baby)
         let babies = Set(entries.compactMap(\.baby))
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
-        let items = sorted.prefix(3).map { entry in
+        // Three are named, and the Tylenol was in "and 2 more".
+        let items = (sorted.filter(mustBeTold) + sorted.filter { !mustBeTold($0) }).prefix(3).map { entry in
             let title = entry.surfaceTitle(unit: unit, now: now).lowercased()
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }

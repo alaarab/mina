@@ -88,15 +88,15 @@ Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
 more menu: growth (weight, length, head), medicine (starts with the
-last one's name, never a dose), tummy time, bath, temperature (with a fever warning under
-3 months). Weight, length and temperature have their own unit setting (pounds and
+last one's name, never a dose, and shows when it was last logged), tummy time, bath,
+temperature (with what the Guide says about a fever at her age). Weight, length and temperature have their own unit setting (pounds and
 ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
 milliliters). A new install starts in US units in the United States and metric
 elsewhere, or in the units of the log it joins. Updating never changes them.
 
 When both parents seem to have logged the same thing, the phone that logged it
-second asks "Did you both log this?". Nothing is deleted without an answer, and
-medicine is never asked about.
+second asks "Did you both log this?". Nothing is deleted without an answer. For a
+medicine it also says whom to call if she had it twice, unless it's a vitamin.
 
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.

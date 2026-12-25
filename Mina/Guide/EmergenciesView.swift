@@ -89,6 +89,8 @@ struct EmergenciesView: View {
 /// itself, so VoiceOver can stop at one, and both titles are headings to skip between.
 struct EmergencyLines: View {
     let topic: Emergencies.Topic
+    /// To tap, right under the title, where nothing above it has them.
+    var numbers: HelpRegion.Numbers? = nil
     var focus: AccessibilityFocusState<String?>.Binding? = nil
 
     var body: some View {
@@ -98,6 +100,7 @@ struct EmergencyLines: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .heading(topic.id, focus: focus)
+            if let numbers { EmergencyCalls(numbers: numbers) }
             if let summary = topic.summary { text(summary) }
             ForEach(topic.groups, id: \.step) { group in
                 Text(group.title)
