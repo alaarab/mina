@@ -46,13 +46,24 @@ final class PartnerAlerts {
     /// record with no batching, so a catch-up sync became a hundred alerts.
     /// This removes it once; alerts now come only through the batched local
     /// path below.
-    func removeCloudSubscriptionIfPresent() {
-        guard Prefs.defaults.bool(forKey: Self.subscriptionKey) else { return }
-        Task {
+    func removeCloudSubscriptionIfPresent() async {
+        await Self.removeCloudSubscription(defaults: Prefs.defaults) {
             let container = CKContainer(identifier: PersistenceController.cloudContainerIdentifier)
-            _ = try? await container.privateCloudDatabase.deleteSubscription(withID: "partner-entries-v1")
-            Prefs.defaults.set(false, forKey: Self.subscriptionKey)
+            _ = try await container.privateCloudDatabase.deleteSubscription(withID: "partner-entries-v1")
         }
+    }
+
+    /// Offline it stays noted, and the next launch tries again.
+    static func removeCloudSubscription(defaults: UserDefaults, delete: () async throws -> Void) async {
+        guard defaults.bool(forKey: subscriptionKey) else { return }
+        do {
+            try await delete()
+        } catch let error as CKError where error.code == .unknownItem {
+            // Gone already.
+        } catch {
+            return
+        }
+        defaults.set(false, forKey: subscriptionKey)
     }
 
     // MARK: History
