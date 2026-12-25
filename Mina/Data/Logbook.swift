@@ -210,7 +210,7 @@ final class Logbook: @unchecked Sendable {
     /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
-        givePhonesGoals(in: context)   // to a child who is here already, before a new one is picked
+        givePhonesGoals(in: context, logOpened: persistence.loadError == nil)   // to a child who is here already, before a new one is picked
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
