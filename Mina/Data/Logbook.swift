@@ -660,6 +660,19 @@ final class Logbook: @unchecked Sendable {
         return ((try? context.count(for: request)) ?? 1) > 0
     }
 
+    /// Whether more than half of her milk feeds of the last three days, today included, were
+    /// nursing. False with none logged. How many days, and half, are Mina's own choice.
+    static func mostlyNurses(_ entries: [LogEntry], now: Date = .now, calendar: Calendar = .current) -> Bool {
+        let today = calendar.startOfDay(for: now), from = calendar.date(byAdding: .day, value: -2, to: today) ?? today
+        let feeds = entries.filter { $0.kind.isFeed && ($0.startedAt ?? .distantPast) >= from }
+        return feeds.filter { $0.kind == .nursing }.count * 2 > feeds.count
+    }
+
+    func mostlyNurses(_ baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Bool {
+        let from = Calendar.current.date(byAdding: .day, value: -3, to: now) ?? now
+        return Self.mostlyNurses(entries(for: baby, from: from, in: context), now: now)
+    }
+
     /// How much sleep was logged on each of the seven days before today, oldest
     /// first. Nil when the log can't be read.
     func sleepBefore(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> [TimeInterval]? {
@@ -884,6 +897,12 @@ final class Logbook: @unchecked Sendable {
         }
         if theirs.note == nil, let note = entry.note {
             theirs.note = note
+            isChanged = true
+        }
+        // A question for the pediatrician, marked or answered since. Asked twice is better than forgotten.
+        if let mark = entry.visitMark, theirs.visitMark == nil || (theirs.visitMark == .open && mark == .answered) {
+            theirs.label = mark.rawValue
+            if let note = entry.note, note.hasPrefix(theirs.note ?? "") { theirs.note = note }
             isChanged = true
         }
         if theirs.endedAt == nil, let end = entry.endedAt {

@@ -428,6 +428,11 @@ extension LogEntry {
             if !allergens.isEmpty { return "Allergens: " + allergens.joined(separator: ", ") }
         }
         if kind != .note, let note, !note.trimmingCharacters(in: .whitespaces).isEmpty { return note }
+        if let visitMark { return [visitMark.rawValue, byline].compactMap { $0 }.joined(separator: " · ") }
+        return byline
+    }
+
+    var byline: String? {
         if let loggedBy, !loggedBy.isEmpty { return "by \(loggedBy)" }
         if isFromPartner { return "by \(baby?.unnamedOther ?? "your partner")" }
         return nil
@@ -445,6 +450,22 @@ extension LogEntry {
 
 // `id` is the UUID attribute, set on every insert, which is all Identifiable needs.
 extension LogEntry: Identifiable {}
+/// The mark that makes a note a question for the pediatrician (`VisitQuestion`).
+///
+/// It is in `label`, which notes never used. A partner may still have 1.1.1: it shows
+/// such a note as a note, puts the mark back as it was when it saves an edit, and has it
+/// in its backups. These words are in logs, files and spreadsheets from now on, so they
+/// can't be changed.
+enum VisitMark: String {
+    case open = "For the next visit"
+    case answered = "Answered"
+}
+
+extension LogEntry {
+    /// By the stored kind: one from a newer version reads as a note, and its label is something else.
+    var visitMark: VisitMark? { kindRaw == EntryKind.note.rawValue ? label.flatMap(VisitMark.init(rawValue:)) : nil }
+}
+
 extension Baby: Identifiable {}
 
 // MARK: Measurements

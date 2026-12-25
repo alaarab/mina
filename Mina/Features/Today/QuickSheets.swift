@@ -296,6 +296,8 @@ struct NursingSheet: View {
 
 struct NoteSheet: View {
     let onSave: (EntryDraft) throws -> Void
+    /// Switched on when it is opened to ask the pediatrician something.
+    @State var mark = ""
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -315,6 +317,7 @@ struct NoteSheet: View {
                     .font(.mina(.body))
                     .minaCard()
                 StoolLines(note: text, date: when)
+                ForTheVisitToggle(mark: $mark).minaCard()
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
                 PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.noteText)
                     .minaCard()
@@ -350,6 +353,7 @@ struct NoteSheet: View {
         guard !saved else { return }
         var draft = EntryDraft(kind: .note, startedAt: when)
         draft.note = text
+        draft.label = mark
         draft.photo = photo
         do {
             try onSave(draft)
@@ -757,6 +761,7 @@ struct EntryEditor: View {
                     TextField(draft.kind == .note ? "Note" : "Note (optional)", text: $draft.note, axis: .vertical).lineLimit(1...6)
                     StoolLines(note: draft.note, diaper: draft.kind == .diaper ? draft.diaper : nil, baby: entry.baby, date: start)
                 }
+                if entry.kindRaw == EntryKind.note.rawValue { ForTheVisitToggle(mark: $draft.label) }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
                         PhotoAttachment(photo: $draft.photo, preparing: $preparingPhoto, tint: draft.kind == .milestone ? MinaTheme.warningText : MinaTheme.noteText)
@@ -854,7 +859,7 @@ struct EntryEditor: View {
         if preparingPhoto || draft.note != opened.note || draft.hasNewPhoto(since: opened) { return true }
         switch draft.kind {
         case .solid: return solidFood != SolidMetadata.decode(opened.label).food
-        case .medicine, .milestone, .vaccine, .checkup: return draft.label != opened.label
+        case .medicine, .milestone, .vaccine, .checkup, .note: return draft.label != opened.label
         default: return false
         }
     }

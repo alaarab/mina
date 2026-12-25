@@ -28,7 +28,14 @@ struct LogEntryEntity: AppEntity, Identifiable {
 
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(summary)", subtitle: "\(subtitle)") }
 
-    var subtitle: String { (babyName.map { "\($0), " } ?? "") + time.formatted(date: .abbreviated, time: .shortened) }
+    /// What stands for an entry that isn't here (any more).
+    init(notFound id: UUID) {
+        (self.id, thumbnail) = (id, nil)
+        (kind, summary, time, milliliters) = ("", "An entry no longer in Mina", .distantPast, 0)
+        (ended, loggedBy) = (nil, nil)
+    }
+
+    var subtitle: String { time == .distantPast ? "" : (babyName.map { "\($0), " } ?? "") + time.formatted(date: .abbreviated, time: .shortened) }
 
     init(entry: LogEntry, unit: VolumeUnit) {
         id = entry.id ?? UUID()
@@ -83,7 +90,15 @@ struct LogEntryEntity: AppEntity, Identifiable {
 
 struct LogEntryQuery: EntityQuery, EntityStringQuery {
     func entities(for identifiers: [UUID]) async throws -> [LogEntryEntity] {
-        try await Self.entries(where: NSPredicate(format: "id IN %@", identifiers))
+        await Self.entities(for: identifiers)
+    }
+
+    /// iOS asks for the entry behind a result before it runs `OpenEntryIntent`, and
+    /// without an answer has nothing to run it with. So one that was deleted a moment ago,
+    /// or whose log can't be read yet, is answered for too, and Mina says what became of it.
+    static func entities(for identifiers: [UUID], logbook: Logbook = .shared) async -> [LogEntryEntity] {
+        let found = (try? await entries(where: NSPredicate(format: "id IN %@", identifiers), logbook: logbook)) ?? []
+        return identifiers.map { id in found.first { $0.id == id } ?? LogEntryEntity(notFound: id) }
     }
 
     func entities(matching string: String) async throws -> [LogEntryEntity] {
@@ -214,7 +229,9 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             // The day after too: a timer nobody stopped ends where the next one starts.
             let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
             let entries = logbook.entries(for: baby, from: from, to: to, in: context)
-            return DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            var entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            entity.spoken += LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? start, now: now)
+            return entity
         }
     }
 }
@@ -287,6 +304,23 @@ struct RecentEntriesIntent: AppIntent {
             return try context.fetch(request).map { LogEntryEntity(entry: $0, unit: unit) }
         }
         return .result(value: entries)
+    }
+}
+
+/// What a tap on a result in Spotlight runs, with Mina already on its way to the
+/// screen. Without it the tap only opened Mina.
+struct OpenEntryIntent: OpenIntent {
+    static var title: LocalizedStringResource = "Open an entry"
+    static var description = IntentDescription("Shows one entry of the log in Mina, to read or correct it.")
+    static var openAppWhenRun = true
+
+    @Parameter(title: "Entry")
+    var target: LogEntryEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        EntryToOpen.shared.open(target.id)
+        return .result()
     }
 }
 

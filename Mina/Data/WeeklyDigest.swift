@@ -27,6 +27,8 @@ enum WeeklyDigest {
         var nights = 0
         var sleepSeconds = 0.0
         var sleepNights = 0
+        /// The longest sleep in it that she can't well have slept, from `LongSleep`.
+        var longSleep = 0.0
 
         var bottleMLPerDay: Double { nights > 0 ? bottleML / Double(nights) : 0 }
         var sleepPerDay: Double { sleepNights > 0 ? sleepSeconds / Double(sleepNights) : 0 }
@@ -63,7 +65,9 @@ enum WeeklyDigest {
         let isTimed = this.sleepNights >= min(comparableNights, this.nights) || (parts.isEmpty && this.longestSleep == 0)
         let sleepPerDay = isTimed ? this.sleepPerDay : 0
         if sleepPerDay > 0 { parts.append("\(Format.duration(sleepPerDay)) of sleep a day") }
-        if this.longestSleep > 0 { parts.append("longest stretch \(Format.duration(this.longestSleep))") }
+        // It is in the sleep a day as well, so it is said right after that.
+        if this.longSleep > 0 { parts.append("one sleep of \(Format.duration(this.longSleep)), where a timer may have run on") }
+        else if this.longestSleep > 0 { parts.append("longest stretch \(Format.duration(this.longestSleep))") }
         var text = "\(babyName) this week: " + parts.joined(separator: ", ") + "."
         if (1..<7).contains(this.nights), this.bottleMLPerDay > 0 || sleepPerDay > 0 {
             text += " Daily numbers are from \(Format.count(this.nights, "full day")) of logging."
@@ -74,7 +78,8 @@ enum WeeklyDigest {
             if abs(mlDelta) >= 15 { deltas.append("\(mlDelta > 0 ? "up" : "down") \(unit.format(ml: abs(mlDelta))) a day by bottle") }
             let sleepDelta = this.sleepPerDay - last.sleepPerDay
             // The longest of a week needs those nights as much as the average does.
-            let isComparable = min(this.sleepNights, last.sleepNights) >= comparableNights
+            // And one timer that ran on is no change in how she sleeps.
+            let isComparable = min(this.sleepNights, last.sleepNights) >= comparableNights && max(this.longSleep, last.longSleep) == 0
             if isComparable, abs(sleepDelta) >= 30 * 60 { deltas.append("\(sleepDelta > 0 ? "up" : "down") \(Format.duration(abs(sleepDelta))) of sleep a day") }
             let stretchDelta = this.longestSleep - last.longestSleep
             if isComparable, min(this.longestSleep, last.longestSleep) > 0, abs(stretchDelta) >= 30 * 60 { deltas.append("longest stretch \(stretchDelta > 0 ? "up" : "down") \(Format.duration(abs(stretchDelta)))") }
@@ -132,10 +137,11 @@ enum WeeklyDigest {
         if week.feeds > 0 { parts.append(Format.count(week.feeds, "feed")) }
         if week.foods > 0 { parts.append(Format.count(week.foods, "food entry", "food entries")) }
         if week.nights >= comparableNights, week.bottleML > 0 { parts.append("\(unit.format(ml: week.bottleMLPerDay)) a day") }
-        if week.sleepNights >= comparableNights { parts.append("\(Format.duration(week.sleepPerDay)) sleep a day") }
+        let toCheck = week.longSleep > 0 ? "one sleep of \(Format.duration(week.longSleep)) to check" : nil
+        if week.sleepNights >= comparableNights { parts.append(toCheck ?? "\(Format.duration(week.sleepPerDay)) sleep a day") }
         let diapers = [(week.wet, "wet"), (week.dirty, "dirty")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         if !diapers.isEmpty { parts.append(diapers.joined(separator: ", ")) }
-        if parts.isEmpty { parts.append("longest sleep \(Format.duration(max(week.longestSleep, week.sleepPerDay)))") }
+        if parts.isEmpty { parts.append(toCheck ?? "longest sleep \(Format.duration(max(week.longestSleep, week.sleepPerDay)))") }
         return parts
     }
 
@@ -157,11 +163,16 @@ enum WeeklyDigest {
         let babies = (try? context.fetch(Baby.request())) ?? []
         guard let shown = logbook.persistence.preferredBaby(from: babies) else { return [] }
         let children = FeedAlerts.oneLogEach(babies, shown: shown, isShared: isShared ?? logbook.persistence.isShared)
+        let answered = Prefs.defaults.string(forKey: LongSleep.answeredKey) ?? ""
         return babies.filter(children.contains).map { baby in
             let entries = logbook.entries(for: baby, from: from, in: context)
-            return Week(name: baby.displayName,
-                        this: summary(entries: entries, from: weekStart, days: 7, now: now, calendar: calendar),
-                        last: summary(entries: entries, from: lastStart, days: 7, now: now, calendar: calendar))
+            func week(from start: Date) -> Summary {
+                var week = summary(entries: entries, from: start, days: 7, now: now, calendar: calendar)
+                let end = calendar.date(byAdding: .day, value: 7, to: start) ?? start
+                week.longSleep = LongSleep.find(in: entries, birthDate: baby.birthDate, from: start, answered: answered, now: now, calendar: calendar).first { $0.start < end }?.length ?? 0
+                return week
+            }
+            return Week(name: baby.displayName, this: week(from: weekStart), last: week(from: lastStart))
         }
     }
 

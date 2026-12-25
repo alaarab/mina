@@ -113,6 +113,7 @@ private struct TodayContent: View {
         var shownGoals: [Goal] = []
         /// Whom to call and why, under the goals.
         var concern: String?
+        var visitLine: String?
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
         var longSleep: LongSleep?
@@ -145,6 +146,7 @@ private struct TodayContent: View {
             goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, newborn: newborn, custom: custom)
             shownGoals = TodayLog.shown(goals, for: summary, custom: custom)
             concern = facts.concern(goals, summary: summary, newborn: newborn)
+            visitLine = facts.visitLine(among: all)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: facts.isViewOnly, now: now) {
@@ -184,6 +186,7 @@ private struct TodayContent: View {
                                 statsRow(day)
                                 longSleep(day)
                                 concern(day)
+                                if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
                                 goalsCard(day)
                                 idea(day)
@@ -202,6 +205,7 @@ private struct TodayContent: View {
                             statsRow(day)
                             longSleep(day)
                             concern(day)
+                            if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
                             goalsCard(day)
                             idea(day)

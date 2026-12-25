@@ -46,9 +46,7 @@ final class RemindersSetAgainTests: XCTestCase {
     }
 
     func testEveryVaccineIsStillThereAfterTenEntries() async throws {
-        let probe = UNNotificationRequest(identifier: "probe", content: UNMutableNotificationContent(), trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
-        do { try await center.add(probe) } catch { throw XCTSkip("no notifications here: \(error)") }
-        center.removePendingNotificationRequests(withIdentifiers: ["probe"])
+        try await allowNotifications()
 
         for hours in 1...10 {
             try logbook.add(EntryDraft(kind: .bottle, startedAt: Date.now.addingTimeInterval(-Double(hours) * 3600)), to: baby, in: context)

@@ -17,14 +17,16 @@ struct ReportContent: Equatable {
     let rows: [[String]]
     let average: [String]?
     let footnote: String?
+    /// What the parents came to ask, before everything else.
+    let questions: Section?
     let sections: [Section]
     let fileName: String
 
     /// `stats` are the table's days, oldest first and ending today. `entries`
-    /// fill the lists; `growth` and `milestones` are every one so far. All are
-    /// newest first.
+    /// fill the lists; `growth`, `milestones` and `questions` still to ask are
+    /// every one so far. All are newest first.
     init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], milestones: [LogEntry], unit: VolumeUnit,
-         longSleepsAnswered: String = "", now: Date = .now, calendar: Calendar = .current) {
+         questions: [LogEntry] = [], longSleepsAnswered: String = "", now: Date = .now, calendar: Calendar = .current) {
         // The first visit is at three to five days: no blank days from before she was
         // born. One with something logged stays, or nobody sees that the birthday is wrong.
         let birth = birthDate.map { calendar.startOfDay(for: $0) } ?? .distantPast
@@ -98,7 +100,7 @@ struct ReportContent: Equatable {
             : Self.development(birthDate: birthDate, stats: stats, milestones: milestones, calendar: calendar)
         // The milestones on her checklist have their dates there.
         let ticked = development?.ticked ?? []
-        let notes = entries.filter { $0.kind == .note || ($0.kind == .milestone && !ticked.contains($0.label ?? "")) }
+        let notes = entries.filter { ($0.kind == .note && !questions.contains($0)) || ($0.kind == .milestone && !ticked.contains($0.label ?? "")) }
         // On a diaper, say: the table has only how many. A note on pumping is
         // about whoever pumped, not about her, so it stays in Mina.
         let elsewhere: Set<EntryKind> = [.note, .solid, .medicine, .temperature, .growth, .checkup, .vaccine, .pumping, .stash]
@@ -135,6 +137,7 @@ struct ReportContent: Equatable {
         let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         let birthWeight = BirthWeight.find(in: growth, birthDate: birthDate, calendar: calendar)
+        self.questions = VisitQuestion.reportSection(questions)
         sections = [
             section("Growth", growth.filter { sameDay[$0] != nil }, limit: 10, footnote: GrowthStandards.aboutOnPaper) { entry in
                 let percentiles = GrowthStandards.results(for: entry, birthDate: birthDate, calendar: calendar).map(\.label)

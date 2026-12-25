@@ -278,7 +278,8 @@ struct EndSleepIntent: AppIntent {
         if Logbook.isForgotten(started, at: now) {
             return "\(baby.displayName) is up. Nobody ended the sleep from \(started.formatted(.dateTime.weekday(.wide))) at \(Format.time(started)), so I can't say how long it was. You can set the end in Mina."
         }
-        return "\(baby.displayName) is up. She slept \(Format.spokenDuration(sleep.duration() ?? 0))."
+        let slept = sleep.duration() ?? 0, isLong = slept > LongSleep.limit(birthDate: baby.birthDate, on: started)
+        return "\(baby.displayName) is up. She slept \(Format.spokenDuration(slept))." + (isLong ? " That is very long for one sleep. If she woke sooner, you can set when in Mina." : "")
     }
 }
 
@@ -400,7 +401,7 @@ struct FeedStatusIntent: AppIntent {
             let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
             let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
             let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
-                                       custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
+                                       nurses: Logbook.shared.mostlyNurses(baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
             return (baby.displayName, last, lastPoop, summary, goals)
         }
         let unit = Prefs.unit

@@ -66,7 +66,7 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region, foods: development == nil) }
-        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), custom: custom, unit: unit, now: now)
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), nurses: Logbook.mostlyNurses(log, now: now), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         let weight = weight(log, birthDate: birthDate, now: now)
         lines += weight
@@ -194,8 +194,8 @@ enum AskContext {
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, birth: BirthWeight?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, birth: birth, custom: custom, now: now)
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, birth: BirthWeight?, nurses: Bool, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, birth: birth, nurses: nurses, custom: custom, now: now)
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String
