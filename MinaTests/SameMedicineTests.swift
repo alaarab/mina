@@ -191,17 +191,20 @@ final class SameMedicineTests: XCTestCase {
         let olivia = try logbook.createBaby(name: "Olivia", birthDate: evening, in: context)
         try log("Tylenol · 2.5 ml", minutes: -600)
         let last = try log("Paracetamol 2.5 ml", minutes: -40, by: "Dad"), vitamin = try log("Vitamin D · 400 IU", minutes: -30)
-        XCTAssertEqual(MedicineName.last("infant tylenol", for: baby, in: context), last)
-        XCTAssertEqual(MedicineName.last(" vitamin d ", for: baby, in: context), vitamin)
+        func newest(_ name: String, for baby: Baby?) -> LogEntry? { MedicineName.entries(of: name, for: baby, in: context).first }
+        XCTAssertEqual(newest("infant tylenol", for: baby), last)
+        XCTAssertEqual(newest(" vitamin d ", for: baby), vitamin)
         // Not the dose from ten hours ago, for a newer one with more words around it.
         let teething = try log("Gave tylenol for teething", minutes: -20)
-        XCTAssertEqual(MedicineName.last("acetaminophen", for: baby, in: context), teething)
-        for name in ["", "Motrin", "tyl", "2.5"] { XCTAssertNil(MedicineName.last(name, for: baby, in: context), name) }
-        XCTAssertNil(MedicineName.last("Tylenol", for: olivia, in: context))
-        XCTAssertNil(MedicineName.last("Tylenol", for: nil, in: context))
-        XCTAssertEqual(MedicineName.lastLogged(last, now: evening), "Last logged: Paracetamol 2.5 ml, today at \(Format.time(last.startedAt!)).")
+        XCTAssertEqual(newest("acetaminophen", for: baby), teething)
+        for name in ["", "Motrin", "tyl", "2.5"] { XCTAssertNil(newest(name, for: baby), name) }
+        XCTAssertNil(newest("Tylenol", for: olivia))
+        XCTAssertNil(newest("Tylenol", for: nil))
+        try logbook.delete(teething, in: context)
+        let tomorrow = evening.addingTimeInterval(86_400)
+        XCTAssertEqual(MedicineName.notice("Tylenol", at: tomorrow, for: baby, in: context, now: tomorrow)?.text, "Last logged 1 day ago: Paracetamol 2.5 ml, yesterday at \(Format.time(last.startedAt!)).")
         last.loggedBy = "Dad"
-        XCTAssertEqual(MedicineName.lastLogged(last, now: evening.addingTimeInterval(86_400)), "Last logged: Paracetamol 2.5 ml, yesterday at \(Format.time(last.startedAt!)) by Dad.")
+        XCTAssertEqual(MedicineName.notice("Tylenol", at: tomorrow, for: baby, in: context, now: tomorrow)?.text, "Last logged 1 day ago: Paracetamol 2.5 ml, yesterday at \(Format.time(last.startedAt!)) by Dad.")
     }
 
     // MARK: The table

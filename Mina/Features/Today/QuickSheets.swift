@@ -660,7 +660,7 @@ struct EntryEditor: View {
                 case .growth:
                     GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
                 case .temperature:
-                    TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature)
+                    TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:
                     Section("Milestone") {
                         if opened.isTick { Text(opened.label) } else { TextField("What she did", text: $draft.label) }

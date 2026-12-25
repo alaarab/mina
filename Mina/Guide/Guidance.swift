@@ -117,10 +117,13 @@ enum Guidance {
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."
 
+    /// Said where a temperature or a medicine for a fever is typed as well.
+    // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
+    static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
+
     /// The words above each line are the pages' own, for what it says and whom to call.
     static let callTheDoctor: [String] = [
-        // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
-        "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen.",
+        feverUnderThreeMonths,
         // "Dehydration suspected. No urine in more than 8 hours, dark urine, very dry mouth and no tears."; "for infants, fewer than six wet diapers per day"; "Sunken soft spot of the head"
         // "Significant dehydration with signs and symptoms like sunken eyes, not making tears or urinating, lethargy"
         // Both counts start after day 5: until then the lists above expect one wet diaper a day, then two.
