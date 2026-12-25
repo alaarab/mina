@@ -101,6 +101,9 @@ the schema deployed to Production in the CloudKit Console first.
   the last feed or how long she's been asleep. On a locked phone iOS shows it too, unless
   Lock Screen widgets are turned off in iOS Settings → Face ID & Passcode → Allow Access
   When Locked.
+- **Idea of the day** (small, medium): the idea from Learning & play that Today has that
+  day. Where it is too long for small, a shorter one for her age. A tap opens Learning &
+  play. Nothing in it comes from the log except, with more than one baby, her name.
 - **Controls** (iOS 18 and later): the last bottle amount, a wet diaper, nursing and
   sleep, for Control Center and the Lock Screen. They work without unlocking.
 - **Timers on the Lock Screen**: nursing and sleep as they run, with buttons to switch

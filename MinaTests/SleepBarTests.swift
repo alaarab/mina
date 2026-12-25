@@ -1,9 +1,9 @@
 import XCTest
 @testable import Mina
 
-/// The sleep chart in Trends. Today's bar was a pale color made paler again, 1.2:1 on
-/// its card in light, so the bar that is still growing couldn't be seen. 3:1 is WCAG's
-/// least for a shape that says something.
+/// The bars in Trends. Today's was a pale color made paler again, 1.2 to 1.6:1 on its
+/// card in light, so the bar that is still growing couldn't be seen. 3:1 is WCAG's least
+/// for a shape that says something.
 final class SleepBarTests: XCTestCase {
     private func contrast(_ a: UInt32, _ b: UInt32, dimmed: Double = 0) -> Double {
         func luminance(_ hex: UInt32) -> Double {
@@ -26,6 +26,18 @@ final class SleepBarTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(contrast(one, other, dimmed: dimmed), 3, "\(name), \(look)")
             }
             XCTAssertLessThan(contrast(today, card, dimmed: dimmed), contrast(bar, card, dimmed: dimmed) / 1.3, "today's is the paler one, \(look)")
+        }
+    }
+
+    func testTodaysBarCanBeSeenInTheOtherChartsToo() {
+        XCTAssertEqual(contrast(0xF8D4AE, 0xFFFFFF), 1.41, accuracy: 0.02, "today's bottles as they were")
+        let card = TextShade.card
+        for (chart, bar, today) in [("bottle", TextShade.bottleBar, TextShade.bottleBarToday), ("nursing", TextShade.nursingBar, TextShade.nursingBarToday), ("wet, tummy time", TextShade.diaperBar, TextShade.diaperBarToday), ("dirty, food", TextShade.dirtyBar, TextShade.dirtyBarToday)] {
+            for (look, bar, today, card, dimmed) in [("light", bar.light, today.light, card.light, 0.0), ("dark", bar.dark, today.dark, card.dark, 0), ("night", bar.dark, today.dark, card.dark, 0.025)] {
+                XCTAssertGreaterThanOrEqual(contrast(bar, card, dimmed: dimmed), 3, "\(chart), \(look)")
+                XCTAssertGreaterThanOrEqual(contrast(today, card, dimmed: dimmed), 3, "\(chart) today, \(look)")
+                XCTAssertLessThan(contrast(today, card, dimmed: dimmed), contrast(bar, card, dimmed: dimmed) / 1.3, "today's is the paler one: \(chart), \(look)")
+            }
         }
     }
 }

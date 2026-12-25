@@ -212,13 +212,14 @@ struct SettingsView: View {
                 }
             }
             YourNameField(baby: baby, name: $yourName, onChanged: { YourName.changed(from: $0, in: context) })
-            LabeledContent("iCloud", value: sync.statusText)
-                .font(.mina(.subheadline))
-            if !sync.stepsText.isEmpty {
-                DisclosureGroup("Sync details") {
+            if sync.stepsText.isEmpty {
+                LabeledContent("iCloud", value: sync.statusText).font(.mina(.subheadline))
+            } else {
+                DisclosureGroup {
                     Text(sync.stepsText).font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+                } label: {
+                    LabeledContent("iCloud", value: sync.statusText).font(.mina(.subheadline))
                 }
-                .font(.mina(.caption))
             }
             ForEach(sync.details.keys.sorted(), id: \.self) { key in
                 if let detail = sync.details[key] {
@@ -269,8 +270,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text((FeedAlarm.isSupported ? "The feed alarm rings through silent mode and Focus, and moves each time a feed is logged. Stopping it logs nothing; Today asks whether she ate. " : "The feed alarm, which rings through silent mode, needs iOS 26. ")
-                 + "The reminder is a normal notification at her predicted next feed, so silent mode or a Focus keeps it quiet. Partner alerts come while Mina is in the background: “Mom fed Mina: \(Prefs.unit == .ounces ? "4 oz" : "120 ml") bottle at \(Format.time(hour: 14, minute: 15))”. The digest sums up the week next to the one before.")
+            Text(SettingsNotes.notifications(hasAlarm: FeedAlarm.isSupported))
         }
     }
 
@@ -282,11 +282,9 @@ struct SettingsView: View {
         } header: {
             Text("Who's on")
         } footer: {
-            Text(baby.hasManyPhones ? Self.whoIsOnOfMany : "For two phones with the same log. The one that's on rings the feed alarm and gets partner alerts; with nobody on, both do. Take over with “I'm on”, which Today shows once there is a second phone, or set a nightly schedule here.\n\nIf a feed is 30 minutes overdue and nothing is logged, the other phone may ring too: a backup alarm, in case the first one wasn't heard. If it shouldn't, turn its feed alarm and reminder off. It backs up only feeds it logged or that were during its own shift, and can't tell when your phone is off or its battery is empty. Charge the one that's on.")
+            Text(SettingsNotes.whoIsOn(hasManyPhones: baby.hasManyPhones))
         }
     }
-
-    private static let whoIsOnOfMany = "One person is on at a time. Their phone rings the feed alarm and is told what the others log; with nobody on, every phone is. Take over with “I'm on” on Today, or set a schedule here. It is the same every day: a sitter who comes on some evenings taps “I'm on” then, and “Hand off” on leaving.\n\nIf a feed is 30 minutes overdue and nothing is logged, other phones may ring too: a backup alarm, in case the first one wasn't heard. If one shouldn't, turn its feed alarm and reminder off. A phone backs up only feeds it logged or that were during its own shift, or while nobody was on, and can't tell when another is off or its battery is empty. Charge the one that's on."
 
     private var quietSection: some View {
         Section {
@@ -304,20 +302,16 @@ struct SettingsView: View {
         } header: {
             Text("Quiet")
         } footer: {
-            Text("During quiet hours this phone gets no feed alarm, feed reminders or partner alerts. \(baby.hasManyPhones ? "Every phone" : "Your partner's phone") has its own.")
+            Text(SettingsNotes.quiet(hasManyPhones: baby.hasManyPhones))
         }
     }
 
     private var todaySection: some View {
-        Section {
+        Section("Today") {
             NavigationLink { GoalsSettingsView(baby: baby, hasOthers: babies.count > 1) } label: {
                 LabeledContent("Daily goals", value: Logbook.shared.goals(setFor: baby, in: context).isEmpty ? "From her age" : "Custom")
             }
             Toggle("Idea of the day", isOn: $dailyIdea)
-        } header: {
-            Text("Today")
-        } footer: {
-            Text("What Today shows besides the log. The goals follow her age until you set your own. The ideas are from Learning & play in the Guide.")
         }
     }
 
@@ -329,7 +323,7 @@ struct SettingsView: View {
         } header: {
             Text("Display")
         } footer: {
-            Text("Dim mode uses Mina's dark colors from \(NightMode.hours); the screen's brightness stays as it is.\n\nThe timers have buttons to switch sides and to end them. They show for the selected baby when started on this phone, for up to 8 hours, and in the Dynamic Island on iPhones that have one.")
+            Text(SettingsNotes.display(hours: NightMode.hours, hasOthers: babies.count > 1))
         }
     }
 
@@ -365,13 +359,8 @@ struct SettingsView: View {
         } header: {
             Text("Siri")
         } footer: {
-            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(VolumeUnit(rawValue: unitRaw) ?? .ounces)).” No setup needed.\(Self.controlsHint)")
+            Text(SettingsNotes.siri(example: SiriExamples.bottle(VolumeUnit(rawValue: unitRaw) ?? .ounces), hasControls: SiriPhrasesView.hasControls))
         }
-    }
-
-    private static var controlsHint: String {
-        guard #available(iOS 18.0, *) else { return "" }
-        return "\n\nMina's buttons in Control Center work without unlocking the phone too. Open Control Center, tap +, then Add a Control, and pick Mina's Sleep, Nursing, Wet diaper or Log bottle."
     }
 
     private var nanitSection: some View {
@@ -419,7 +408,7 @@ struct SettingsView: View {
         } header: {
             Text("Backups of the log")
         } footer: {
-            Text("Deleted something by mistake? The automatic backups can put it back. They are only on this phone, so export the log to a file now and then and keep that somewhere else.\(babies.count > 1 ? " A file holds one baby's log. For the others, pick each one under “Showing” at the top of Settings, and export again." : "")\n\nImporting adds only entries that aren't in the log yet, so the same file twice, or one from another phone, is safe.")
+            Text(SettingsNotes.backups(hasOthers: babies.count > 1))
         }
     }
 
@@ -653,6 +642,9 @@ struct ShiftsView: View {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
             } footer: {
                 Text("Today says so when it's your turn, or soon will be, and nothing would ring on this phone.")
+            }
+            Section("How it works") {
+                Text(SettingsNotes.shifts(hasManyPhones: baby.hasManyPhones)).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
             if !blocks.isEmpty {
                 Section {
