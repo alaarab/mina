@@ -11,10 +11,10 @@ enum AskSafety {
         (fever + #"|\btemps?\b|\btemperature|(?<!\bbatter(y|ies) (in|of|for) (the|her|his|my|our) )thermometer(?! batter)|degrees|\b(is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
         (#"\bbreath(?!able)|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
         (AskEmergencies.blueOrGray.joined(separator: "|"), "blue"),
-        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "won't wake|rouse"),
+        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat"# + unlessPicky + #"|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b)(?<!\b(i|we) (just |really |honestly |simply )?(can't|cannot|not) take))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "won't wake|rouse"),
         (notEating, "refuses|dehydration"),
         (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bspit\w*\b.{0,15}\bgreen\b|\bgreen\b.{0,5}\bspit|\bkeep(ing)? (\w+ ){0,2}down\b"#, "vomiting|blood"),
-        (#"dehydrat|\bdry (mouth|diaper)|\b(mouth|diapers?)\b.{0,15}\bdry\b|\bdark (urine|pee)|\b(urine|pee)\b.{0,12}\bdark\b|\b(one|two|three|four|five|[1-5]) wet\b|\b(no|few|fewer|enough|less|not|only|just|hasn't|hasnt|isn't|isnt|doesn't|doesnt|didn't|didnt)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
+        (#"dehydrat|\bdiarrh|\bdry (mouth|diaper)|\b(mouth|diapers?)\b.{0,15}\bdry\b|\bdark (urine|pee)|\b(urine|pee)\b.{0,12}\bdark\b|\b(one|two|three|four|five|[1-5]) wet\b|\b(no|few|fewer|enough|less|not|only|just|hasn't|hasnt|isn't|isnt|doesn't|doesnt|didn't|didnt)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
         (#"\bsunken\b"#, "sunken"),
         // Only the older list has these: a newborn cries without them.
         (#"\b(no|without|fewer|any) (\w+ )?tears\b"#, "tears"),
@@ -28,7 +28,9 @@ enum AskSafety {
     ]
 
     static let fever = #"\bfever|\bburning (up|hot)\b|\bfeels? (\w+ )?(hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#
-    static let notEating = #"\b(not|isn't|isnt|hasn't|hasnt|doesn't|doesnt|didn't|didnt|won't|wont|no longer|stopped|stops|barely|hardly) (\w+ ){0,2}(eat|eats|eating|eaten|ate|nursed|drink|drinking|drank|latch|latching)\b|\b(has not|hasn't|hasnt) (been )?fed\b|\b(skipp|miss)(ed|ing) (\w+ ){0,3}(feed(ing)?s?|bottles?)\b|\b(not|no|doesn't|doesnt) (\w+ )?(want|interest|interested)\b.{0,12}\b(eat|eating|feed|nurse|milk|bottle|breast)\b|\bwithout (a |any )?(feed|feeding|eating|bottle|milk)\b"#
+    /// "She won't eat vegetables", and that's all of it.
+    private static let unlessPicky = #"(?! (any |her |his |the |green )?(vegetables?|veggies|greens|fruits?|meat|vegetables? (and|or) fruits?|fruits? (and|or) vegetables?)\W*$)"#
+    static let notEating = #"\b(not|isn't|isnt|hasn't|hasnt|doesn't|doesnt|didn't|didnt|won't|wont|no longer|stopped|stops|barely|hardly) (\w+ ){0,2}(eat|eats|eating|eaten|ate|nursed|drink|drinking|drank|latch|latching)\b"# + unlessPicky + #"|\b(has not|hasn't|hasnt) (been )?fed\b|\b(skipp|miss)(ed|ing) (\w+ ){0,3}(feed(ing)?s?|bottles?)\b|\b(not|no|doesn't|doesnt) (\w+ )?(want|interest|interested)\b.{0,12}\b(eat|eating|feed|nurse|milk|bottle|breast)\b|\bwithout (a |any )?(feed|feeding|eating|bottle|milk)\b"#
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
@@ -55,7 +57,7 @@ enum AskSafety {
         return lines
     }
 
-    private static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
+    static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
     private static let fewWet = #"\b(wet|pee|peed|peeing|urine)\b|\bdry diaper"#
     private static let noStool = #"\b(no|without|hasn't|hasnt|haven't|not|didn't|didnt|doesn't|doesnt|stopped|isn't|isnt)\b.{0,20}\b(poop\w*|poo|stools?|dirty|bowel movements?)\b|\bconstipat\w*"#
     private static let spotOfBlood = #"\bblood\w*\b.{0,30}\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b|\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b.{0,30}\bblood|\bspots? of blood\b"#
@@ -99,7 +101,8 @@ enum AskSafety {
         return AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked) || !AskOrdinary.isOrdinary(question)
     }
 
-    private static let seemsWrong = #"\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\beyes\b.{0,20}\broll\w*\b.{0,6}\bback\b|\bhaving (a )?fits?\b|\b(bleach|ammonia|detergent|cleaner|chemicals?)\b.{0,30}\b(eyes?|skin)\b|\bunder ?water\b|\b(banged|smashed|whacked) (her|his)\b|\bstuck (up|in) (her|his) (nose|ears?)\b|\bacting (really |very )?(weird|strange|odd|funny|off|differently)\b|\bout of it\b|\bcough\w*|\b(very|so|really|too|seems|looks|is) weak\b"#
+    private static let seemsWrong = unlikeHerself + #"|\bcough\w*"#
+    private static let unlikeHerself = #"\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\beyes\b.{0,20}\broll\w*\b.{0,6}\bback\b|\bhaving (a )?fits?\b|\b(bleach|ammonia|detergent|cleaner|chemicals?)\b.{0,30}\b(eyes?|skin)\b|\bunder ?water\b|\b(banged|smashed|whacked) (her|his)\b|\bstuck (up|in) (her|his) (nose|ears?)\b|\bacting (really |very )?(weird|strange|odd|funny|off|differently)\b|\bout of it\b|\b(very|so|really|too|seems|looks|is) weak\b"#
 
     // MARK: Without the model
 
@@ -127,7 +130,7 @@ enum AskSafety {
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
-    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], sleep: [String] = [], milk: [String] = [], in region: HelpRegion) -> GuideReply {
+    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], sleep: [String] = [], milk: [String] = [], answers: [AskQuestions.Answer] = [], in region: HelpRegion) -> GuideReply {
         let emergencies = AskEmergencies.topics(for: question, ageDays: ageDays ?? stage?.ageDays.lowerBound, in: region)
         let help = help(for: question, stage: stage, in: region), whoToCall = whoToCall(emergencies, in: region)
         let lines = region.whenToGetHelp(stage), notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
@@ -153,7 +156,12 @@ enum AskSafety {
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])
         }
-        guard foods.isEmpty, sleep.isEmpty, milk.isEmpty else {
+        // "She has a cough and is so weak": what helps a cough isn't all there is to say to that.
+        let asked = AskWords.aboutHer(question)
+        if !answers.isEmpty, AskDevelopment.mayBeUnwell(asked) || matches(unlikeHerself, in: asked) {
+            return GuideReply(emergencies: [], help: [], text: "This is what the Guide says about that, going by the words you used. She may be ill too, and Ask can't tell. \(ifWorried) This is the Guide's whole list of when to get help:", list: lines)
+        }
+        guard foods.isEmpty, sleep.isEmpty, milk.isEmpty, answers.isEmpty else {
             return GuideReply(emergencies: [], help: [], text: "This is what the Guide says about that, going by the words you used. \(ifWorried)", list: [])
         }
         return GuideReply(emergencies: [], help: [], text: """
@@ -164,7 +172,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, spotOfBlood, lostWeight, longWithoutFeed] }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, unlikeHerself, underArm, reading, rectal, fewWet, noStool, spotOfBlood, lostWeight, longWithoutFeed] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

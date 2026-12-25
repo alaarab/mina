@@ -21,9 +21,22 @@ struct Goal: Identifiable, Equatable {
     /// She nursed as well, which has no amount. What was in bottles can't be held
     /// against a goal for all of her milk: "0 of 24 ounces" was a day of eight feeds.
     var nursedToo = false
+    /// Nobody writes her diapers down. Today says "none logged yet"; where there is
+    /// room for the two numbers alone, "0 of 6 wet" would be about her.
+    var noneLogged = false
 
     var id: String { kind.rawValue }
     var progress: Double { target > 0 ? min(1, value / target) : 0 }
+}
+
+extension DaySummary {
+    /// Under the number of feeds on Today. A bottle she refused is a feed of 0 oz: "1 · nothing yet" was both at once.
+    func feedDetail(unit: VolumeUnit) -> String {
+        var parts: [String] = []
+        if bottleML > 0 || feeds > nursingCount && nursingCount == 0 { parts.append(unit.format(ml: bottleML)) }
+        if nursingCount > 0 { parts.append("\(nursingCount) nursed") }
+        return parts.isEmpty ? "nothing yet" : parts.joined(separator: " · ")
+    }
 }
 
 enum Goals {
@@ -226,7 +239,7 @@ enum Goals {
             var since = ""
             if let lastWet, let ageDays, (5..<28).contains(ageDays), now.timeIntervalSince(lastWet) > 8 * 3600 { since = " · last one logged \(Format.ago(from: lastWet, to: now))" }
             goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))\(since)",
-                              guideShortOf: guide[.wet].flatMap { !noDiapers && status(v, $0) == .short ? $0 : nil }))
+                              guideShortOf: guide[.wet].flatMap { !noDiapers && status(v, $0) == .short ? $0 : nil }, noneLogged: noDiapers))
         }
         if let target = t[.dirty] {
             let v = Double(summary.dirty)
@@ -236,7 +249,7 @@ enum Goals {
             let s = noDiapers ? .onTrack : mayBeFormula ? (v >= 1 ? .onTrack : status(v, 1)) : status(v, target)
             let detail = noDiapers ? "none logged yet · goal of \(Int(target))"
                 : mayBeFormula && s == .onTrack ? "\(Int(v)) today · 1 or more on formula, \(Int(target)) or more on breast milk" : "\(Int(v)) of \(Int(target)) · \(word(s))"
-            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: detail))
+            goals.append(Goal(kind: .dirty, title: "Dirty diapers", value: v, target: target, unit: "dirty", status: s, detail: detail, noneLogged: noDiapers))
         }
         if let target = t[.sleep] {
             let v = summary.sleepSeconds / 3600
@@ -312,7 +325,7 @@ enum Goals {
 
     /// "4 of 6 wet diapers, 5 of 8 feeds, 9 hours of 15 of sleep" for Siri.
     static func spoken(_ goals: [Goal]) -> String {
-        let parts = goals.filter { $0.kind != .feedGap && !$0.nursedToo }.map { g -> String in
+        let parts = goals.filter { $0.kind != .feedGap && !$0.nursedToo && !$0.noneLogged }.map { g -> String in
             switch g.kind {
             case .sleep where g.value == 0: return "no sleep logged"
             case .sleep: return "\(Format.spokenDuration(g.value * 3600)) of \(VolumeUnit.trim(g.target)) hours of sleep"

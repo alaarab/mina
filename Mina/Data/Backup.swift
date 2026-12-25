@@ -243,11 +243,18 @@ enum Backup {
         rows += file.entries.map { entry in
             [typed(file.babyName), file.birthDate.map { day.string(from: $0) } ?? "", entry.id.uuidString, entry.kind,
              formatter.string(from: entry.startedAt), entry.endedAt.map { formatter.string(from: $0) } ?? "", number(entry.amountML),
-             entry.side ?? "", entry.diaper ?? "", typed(label(of: entry)), typed(entry.note ?? ""), typed(entry.loggedBy ?? ""),
+             entry.side ?? "", diaper(of: entry), typed(label(of: entry)), typed(entry.note ?? ""), typed(entry.loggedBy ?? ""),
              number(entry.weightGrams), number(entry.lengthCM), number(entry.headCM), number(entry.temperatureC), entry.photo == nil ? "false" : "true"]
         }
         let text = rows.map { $0.map(csvCell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
         return Data(text.utf8)
+    }
+
+    /// One that doesn't say, from a shortcut or an older phone, is wet in History and in every count. Only the
+    /// spreadsheet says so too: the backup keeps what was written.
+    private static func diaper(of entry: Entry) -> String {
+        guard entry.kind == EntryKind.diaper.rawValue else { return entry.diaper ?? "" }
+        return (entry.diaper.flatMap(DiaperKind.init(rawValue:)) ?? .wet).rawValue
     }
 
     /// Solids keep food and allergens in one field, split by a control character.
