@@ -29,6 +29,7 @@ struct DaySummary {
     init(entries: [LogEntry], day: Date, now: Date = .now, calendar: Calendar = .current) {
         let start = calendar.startOfDay(for: day)
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        var intervals: [Range<Date>] = []
         for entry in entries {
             guard let startedAt = entry.startedAt else { continue }
             let inDay = startedAt >= start && startedAt < end
@@ -57,8 +58,7 @@ struct DaySummary {
                 let overlapStart = max(startedAt, start)
                 let overlapEnd = min(sleepEnd, end)
                 if overlapEnd > overlapStart {
-                    sleepSeconds += overlapEnd.timeIntervalSince(overlapStart)
-                    sleeps += 1
+                    intervals.append(overlapStart..<overlapEnd)
                 }
             case .note:
                 guard inDay else { continue }
@@ -72,6 +72,16 @@ struct DaySummary {
             // counts them, so a day's totals don't carry them.
             case .tummyTime, .growth, .medicine, .bath, .temperature, .milestone, .stash, .vaccine, .checkup:
                 continue
+            }
+        }
+
+        var coveredUntil = start
+        for interval in intervals.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if interval.lowerBound >= coveredUntil { sleeps += 1 }
+            let uncovered = max(coveredUntil, interval.lowerBound)
+            if interval.upperBound > uncovered {
+                sleepSeconds += interval.upperBound.timeIntervalSince(uncovered)
+                coveredUntil = interval.upperBound
             }
         }
     }

@@ -290,22 +290,30 @@ final class Logbook: @unchecked Sendable {
         (try? context.fetch(LogEntry.request(for: baby, from: start, to: end))) ?? []
     }
 
-    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    private func openSleeps(for baby: Baby) -> NSFetchRequest<LogEntry> {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND endedAt == nil", baby, EntryKind.sleep.rawValue)
+        return request
+    }
+
+    func ongoingSleep(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+        let request = openSleeps(for: baby)
         request.fetchLimit = 1
         return try? context.fetch(request).first
     }
 
     @discardableResult
     func endSleep(for baby: Baby, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry? {
-        guard let sleep = ongoingSleep(for: baby, in: context) else { return nil }
-        let timer = TimerSnapshot(sleep)
-        sleep.endedAt = max(date, sleep.startedAt ?? date)
+        // Two offline caregivers can start the same sleep. Keep both records
+        // and their notes, and wake every open timer in one save.
+        let sleeps = try context.fetch(openSleeps(for: baby))
+        guard let newest = sleeps.first else { return nil }
+        let timers = sleeps.compactMap(TimerSnapshot.init)
+        for sleep in sleeps { sleep.endedAt = max(date, sleep.startedAt ?? date) }
         try context.save()
         Self.widgetsChanged()
-        if let timer { Self.timerChanged?(timer, true) }
-        return sleep
+        for timer in timers { Self.timerChanged?(timer, true) }
+        return newest
     }
 
     // MARK: Nursing timer

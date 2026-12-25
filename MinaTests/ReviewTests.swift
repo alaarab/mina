@@ -4,6 +4,23 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testWakeClosesCompetingSleepsAndCountsTheirUnionOnce() throws {
+        let start = Calendar.current.startOfDay(for: .now)
+        let first = try book.add(EntryDraft(kind: .sleep, startedAt: start.addingTimeInterval(-600)), to: baby, in: context)
+        let second = try book.add(EntryDraft(kind: .sleep, startedAt: start.addingTimeInterval(600)), to: baby, in: context)
+        let wake = start.addingTimeInterval(3600)
+        XCTAssertEqual(try book.endSleep(for: baby, at: wake, in: context), second)
+        XCTAssertNil(book.ongoingSleep(for: baby, in: context))
+        XCTAssertEqual(first.endedAt, wake)
+        XCTAssertEqual(second.endedAt, wake)
+        var extra = EntryDraft(kind: .sleep, startedAt: start.addingTimeInterval(3000))
+        extra.endedAt = start.addingTimeInterval(4200)
+        let third = try book.add(extra, to: baby, in: context)
+        let day = DaySummary(entries: [third, second, first], day: start)
+        XCTAssertEqual(day.sleeps, 1)
+        XCTAssertEqual(day.sleepSeconds, 4200)
+    }
+
     func testFirstWeekGoalsMatchTheIndividualDaysInTheGuide() {
         let previous = Goals.custom()
         defer { Goals.setCustom(previous) }
