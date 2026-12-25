@@ -158,7 +158,7 @@ struct TrendsView: View {
         }
     }
 
-    /// Today's bar is still growing. Paler, it doesn't read as a day she ate or slept less.
+    /// Today's bar is still growing. Fainter, it doesn't read as a day she ate or slept less.
     private func bar(_ full: TextShade.Shade, today: TextShade.Shade, _ stat: DayStat) -> Color {
         Color.adaptive(Calendar.current.isDateInToday(stat.day) ? today : full)
     }

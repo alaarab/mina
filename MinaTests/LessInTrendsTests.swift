@@ -16,14 +16,14 @@ final class LessInTrendsTests: XCTestCase {
         XCTAssertEqual(TrendWords.nothingYet([day(), day()]), "Trends fill in as you log. Come back after a few days.")
         XCTAssertNil(TrendWords.nothingYet([day(), full]))
         XCTAssertNil(TrendWords.averages(DayAverages([])), "the tiles say \"no full day yet\"")
-        XCTAssertEqual(TrendWords.averages(DayAverages([full, full])), "Averaged over 2 full days of logging. Today, the paler bar, counts once it's over.")
-        XCTAssertEqual(TrendWords.averages(DayAverages(Array(repeating: full, count: 7))), "Today, the paler bar, counts once it's over.", "\"Last 7 days\" is the heading")
+        XCTAssertEqual(TrendWords.averages(DayAverages([full, full])), "Averaged over 2 full days of logging. Today, the last bar, counts once it's over.")
+        XCTAssertEqual(TrendWords.averages(DayAverages(Array(repeating: full, count: 7))), "Today, the last bar, counts once it's over.", "\"Last 7 days\" is the heading")
     }
 
     func testAnAverageOverFewerDaysIsStillSaid() {
         let full = day(feeds: 8, bottleML: 700, diapers: 7, sleep: 50_000), noSleep = day(feeds: 8, bottleML: 700, diapers: 7)
         let average = DayAverages(Array(repeating: full, count: 5) + [noSleep, noSleep])
-        XCTAssertEqual(TrendWords.averages(average), "\(try! XCTUnwrap(average.sleepNote)) Today, the paler bar, counts once it's over.")
+        XCTAssertEqual(TrendWords.averages(average), "\(try! XCTUnwrap(average.sleepNote)) Today, the last bar, counts once it's over.")
     }
 
     /// A family that writes down no sleep had an empty chart of it every day.

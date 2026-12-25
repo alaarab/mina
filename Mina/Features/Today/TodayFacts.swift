@@ -29,7 +29,11 @@ final class TodayFacts {
     private(set) lazy var nextFeed = TodayLog.nextFeed(for: baby, now: now, logbook: logbook, in: context)
     private(set) lazy var bottleML = logbook.bottleML(for: baby, now: now, in: context)
     private(set) lazy var stashML = logbook.stashBalance(for: baby, in: context)
-    private(set) lazy var noFeedTitle = TodayLog.noFeedTitle(for: baby, now: now, logbook: logbook, in: context)
+    private(set) lazy var layout = TodayLayout(months: baby.guideStage(on: now)?.startMonth) {
+        let from = Calendar.current.date(byAdding: .day, value: -TodayLayout.days, to: now) ?? now
+        return Set(logbook.entries(for: baby, from: from, in: context).map(\.kind))
+    }
+    private(set) lazy var noFeedTitle = TodayLog.noFeedTitle(for: baby, now: now, layout: layout, logbook: logbook, in: context)
     private(set) lazy var isNew = TodayLog.isNew(baby, in: context)
     private(set) lazy var isViewOnly = logbook.persistence.isViewOnly(baby)
     /// Each child here once, for `FeedAlerts.wants`.
