@@ -34,6 +34,9 @@ enum FeedAlarmPlan {
         var hasPartner = false
         /// What to do about a feed that comes due in somebody else's shift.
         var backup = Backup.none
+        /// When this phone is on next, if by the longest "Ring after" she would be due
+        /// by then. The other phone can be set to that, and it leaves her to this one.
+        var nextTurn: Date?
         /// Whose shift that is; empty when their phone has no name.
         var partner: String?
         /// Somebody has this phone in hand: they logged the feed on it just now,
@@ -142,10 +145,16 @@ enum FeedAlarmPlan {
         // Not for a parent who was woken for it and stopped that: they know of it.
         let tookOn = sameFeed && armed.turn == .partners && !turn.isBackup && !armed.isDismissed
 
-        let backsUp = turn == .handedOff
+        var backsUp = turn == .handedOff
             || turn == .partners && (need.backup == .wanted || need.backup == .ifArmed && sameFeed && (armed.isScheduled || gaveUp && !need.isPartnersByHand))
-        let rings = backsUp || !turn.isBackup
         var time = backsUp ? due.addingTimeInterval(backupDelay) : due
+        // Due before its shift by this phone and in it by the other, she is left to
+        // each other by both. No phone knows what the other is set to, so the one
+        // that is on next asks half an hour into its shift.
+        if turn == .partners, need.backup == .ifArmed, let asks = need.nextTurn?.addingTimeInterval(backupDelay), !backsUp || armed.ringsAt.map({ $0 >= asks }) ?? false {
+            (backsUp, time) = (true, asks)
+        }
+        let rings = backsUp || !turn.isBackup
         // Handed over later than that, the partner's phone gets its half hour still.
         if backsUp, gaveUp, !(armed.isScheduled && armed.isBackup), time <= soon, now.timeIntervalSince(due) <= latestRing {
             time = now.addingTimeInterval(backupDelay)

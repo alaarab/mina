@@ -68,30 +68,42 @@ final class PartnerAlerts {
         }
     }
 
+    /// What has changed since `place`. A place the store no longer knows (history
+    /// pruned, store rebuilt) would fail on every change from here on, so it starts
+    /// again from now rather than with the whole log. Something did change, all the
+    /// same, and it can be the feed that moves the alarm: that is `isLost`.
+    static func read<Place, Change>(after place: Place?, newest: () -> Place?, place next: (Change) -> Place?, fetch: (Place?) throws -> [Change]) -> (changes: [Change], place: Place?, isLost: Bool) {
+        do {
+            let changes = try fetch(place)
+            return (changes, changes.last.flatMap(next) ?? place, false)
+        } catch {
+            NSLog("partner alerts: history unreadable, restarting from now: \(error)")
+            return ([], newest(), true)
+        }
+    }
+
     private func processHistory() {
         let context = persistence.newBackgroundContext()
         context.performAndWait {
-            let request = NSPersistentHistoryChangeRequest.fetchHistory(after: lastToken)
-            let result: NSPersistentHistoryResult?
-            do {
-                result = try context.execute(request) as? NSPersistentHistoryResult
-            } catch {
-                // A token the store no longer recognises (history pruned, store
-                // rebuilt) would fail on every change from here on. Start again
-                // from now rather than re-reading the whole log.
-                NSLog("partner alerts: history unreadable, restarting from now: \(error)")
-                lastToken = persistence.container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
-                return
+            let coordinator = persistence.container.persistentStoreCoordinator
+            let read = Self.read(after: lastToken, newest: { coordinator.currentPersistentHistoryToken(fromStores: nil) }, place: { $0.token }) { token -> [NSPersistentHistoryTransaction] in
+                let result = try context.execute(NSPersistentHistoryChangeRequest.fetchHistory(after: token)) as? NSPersistentHistoryResult
+                return result?.result as? [NSPersistentHistoryTransaction] ?? []
             }
-            guard let transactions = result?.result as? [NSPersistentHistoryTransaction], !transactions.isEmpty else { return }
-            lastToken = transactions.last?.token
+            guard read.isLost || !read.changes.isEmpty else { return }
+            lastToken = read.place
+            let changes: [NSPersistentHistoryChange] = read.changes.flatMap { $0.changes ?? [] }
+            let deleted: [NSManagedObjectID] = changes.filter { $0.changeType == .delete }.map { $0.changedObjectID }.filter { $0.entity.name == "LogEntry" }
+            if !deleted.isEmpty { DispatchQueue.main.async { Self.takeBack(deleted) } }
 
-            let foreign = transactions.filter { $0.author != PersistenceController.appAuthor }
-            guard !foreign.isEmpty else { return }
+            let foreign = read.changes.filter { $0.author != PersistenceController.appAuthor }
+            guard read.isLost || !foreign.isEmpty else { return }
             awake.begin()
 
             let viewContext = persistence.container.viewContext
             viewContext.perform {
+                // Which entries changed isn't known then, so all of them are read again.
+                if read.isLost { viewContext.refreshAllObjects() }
                 for transaction in foreign {
                     viewContext.mergeChanges(fromContextDidSave: transaction.objectIDNotification())
                 }
@@ -130,6 +142,7 @@ final class PartnerAlerts {
             } else {
                 message = Self.summary(for: recent, unit: Prefs.unit, now: now)
             }
+            let name = Self.name(for: recent.map(\.objectID))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // Only alerts that go out count: entries watched arriving on
@@ -137,7 +150,7 @@ final class PartnerAlerts {
                     guard UIApplication.shared.applicationState != .active,
                           mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
                     Self.recordAlertPosted(now: now)
-                    Self.post(message)
+                    Self.post(message, name: name)
                 }
             }
         }
@@ -168,13 +181,17 @@ final class PartnerAlerts {
 
     /// Entries older than this never alert, however they arrived.
     static let alertWindow: TimeInterval = 90 * 60
+    /// Except what must be told. A dose can be logged hours after it was given, or
+    /// be slow to get here, and is still in her when the other parent looks for the
+    /// bottle. A day back, as far as Ask counts doses.
+    static let mustBeToldWindow: TimeInterval = 86_400
     static let maxAlertsPerHour = 6
 
     /// A nap typed in afterwards is news when it ended, not when it began: one
     /// from 1 to 3 PM, logged at 3:05, still alerts.
     static func isRecent(_ entry: LogEntry, now: Date) -> Bool {
         guard let at = entry.endedAt ?? entry.startedAt else { return false }
-        return now.timeIntervalSince(at) < alertWindow && at <= now.addingTimeInterval(5 * 60)
+        return now.timeIntervalSince(at) < (mustBeTold(entry) ? mustBeToldWindow : alertWindow) && at <= now.addingTimeInterval(5 * 60)
     }
 
     private static let postedKey = "partnerAlerts.posted"
@@ -204,7 +221,9 @@ final class PartnerAlerts {
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         // Three are named, and the Tylenol was in "and 2 more".
         let items = (sorted.filter(mustBeTold) + sorted.filter { !mustBeTold($0) }).prefix(3).map { entry in
-            let title = entry.surfaceTitle(unit: unit, now: now).lowercased()
+            // No times here, for all of it is recent, but an older dose isn't.
+            let needsTime = mustBeTold(entry) && isOlder(entry.startedAt ?? now, now: now)
+            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (needsTime ? " at \(time(of: entry, now: now))" : "")
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }
             return "\(name) \(title)"
@@ -213,6 +232,14 @@ final class PartnerAlerts {
         if sorted.count > 3 { body += " and \(sorted.count - 3) more" }
         return Message(title: "\(who) logged \(Format.count(sorted.count, "thing")) for \(baby)", body: clip(body), relevance: 0.8)
     }
+
+    /// "2:15 PM", or "8:00 PM yesterday". Just after midnight 11:55 PM is clear enough.
+    private static func time(of entry: LogEntry, now: Date) -> String {
+        let at = entry.startedAt ?? now
+        return Format.time(at) + (isOlder(at, now: now) && at < Calendar.current.startOfDay(for: now) ? " yesterday" : "")
+    }
+
+    private static func isOlder(_ at: Date, now: Date) -> Bool { now.timeIntervalSince(at) >= alertWindow }
 
     private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
 
@@ -248,7 +275,7 @@ final class PartnerAlerts {
     static func message(for entry: LogEntry, unit: VolumeUnit, now: Date = .now) -> Message {
         let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed(entry.baby)
         let baby = entry.baby?.displayName ?? "the baby"
-        let at = Format.time(entry.startedAt ?? now)
+        let at = time(of: entry, now: now)
         // The kinds below that name nobody: 38.6 °C is another matter at four days than at two years.
         let whose = entry.baby.flatMap { baby in entry.managedObjectContext.flatMap { Logbook.shared.nameToShow(for: baby, in: $0) } }.map { " for \($0)" } ?? ""
         switch entry.kind {
@@ -286,7 +313,18 @@ final class PartnerAlerts {
         }
     }
 
-    private static func post(_ message: Message) {
+    /// One about a single entry goes by it, so that it can be taken back.
+    static func name(for entries: [NSManagedObjectID]) -> String {
+        entries.count == 1 ? "partner.\(entries[0].uriRepresentation().absoluteString)" : UUID().uuidString
+    }
+
+    /// "Kim fed Mina" stays on the Lock Screen until somebody looks. When Kim has
+    /// tapped Undo since, she wasn't fed.
+    private static func takeBack(_ deleted: [NSManagedObjectID]) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: deleted.map { name(for: [$0]) })
+    }
+
+    private static func post(_ message: Message, name: String) {
         let content = UNMutableNotificationContent()
         content.title = message.title
         content.body = clip(message.body)
@@ -296,7 +334,7 @@ final class PartnerAlerts {
         // through a Focus or a silenced phone the way .timeSensitive would.
         content.interruptionLevel = .active
         content.relevanceScore = message.relevance
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: name, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 }

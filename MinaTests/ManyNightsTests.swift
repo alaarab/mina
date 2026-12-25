@@ -28,9 +28,15 @@ final class ManyNightsTests: XCTestCase {
         phones = []
     }
 
-    func testEveryDueFeedRingsSomewhereAndNowhereTwice() async throws {
+    func testEveryDueFeedRingsSomewhereAndNowhereTwice() async throws { try await check(nights) }
+
+    /// The nights above start out from numbers so close together that many of them
+    /// are alike. These have nothing to do with each other.
+    func testSoDoesItOnNightsThatHaveNothingInCommon() async throws { try await check(Array(0..<300), apart: true) }
+
+    private func check(_ nights: [UInt64], apart: Bool = false) async throws {
         for number in nights {
-            let night = Night(number)
+            let night = Night(number, apart: apart)
             try await play(night)
             for problem in [silence(night), ringsAgain(night, 0), ringsAgain(night, 1)].compactMap({ $0 }) {
                 XCTFail("Night \(number): \(problem)\n\(night.diary.map { $0() }.joined(separator: "\n"))")
@@ -67,8 +73,14 @@ final class ManyNightsTests: XCTestCase {
         var lastHandOff: Int?
         var fedAgain: Int?
 
-        init(_ number: UInt64) {
+        init(_ number: UInt64, apart: Bool) {
             random = number &* 0x9E37_79B9_7F4A_7C15
+            if apart {
+                random = (number &+ 1) &* 0xD134_2543_DE82_EF95
+                random ^= random >> 29
+                _ = Self.next(&random)
+                random = Self.next(&random)
+            }
             func pick<T>(_ from: [T], _ random: inout UInt64) -> T { from[Int(Self.next(&random) % UInt64(from.count))] }
             scheduled = pick([true, true, false], &random)
             kinds = [pick([.alarm, .alarm, .reminder], &random), pick([.alarm, .alarm, .reminder], &random)]
