@@ -3,6 +3,21 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testOversizedBackupIsRejectedBeforeAnyInsertAndOldValuesStillDisplay() throws {
+        let source = try book.createBaby(name: "Source", birthDate: .now, in: context)
+        var bottle = EntryDraft(kind: .bottle, startedAt: Date(timeIntervalSince1970: 1234567890))
+        bottle.amountML = 1e30
+        try book.add(bottle, to: source, in: context)
+        try book.add(EntryDraft(kind: .note), to: source, in: context)
+        let data = try Backup.exportData(baby: source, in: context)
+        XCTAssertThrowsError(try Backup.importData(data, into: baby, in: context))
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertTrue(book.entries(for: baby, from: .distantPast, in: context).isEmpty)
+        XCTAssertEqual(VolumeUnit.milliliters.format(ml: 1e30), "— ml")
+        XCTAssertEqual(VolumeUnit.ounces.format(ml: 1e30), "— oz")
+        XCTAssertNil(Measure.weight(grams: 1e30, unit: .imperial))
+    }
+
     func testEditingANotePreservesRemoteWakeAndRejectsConflictingNotes() throws {
         let sleep = try book.add(EntryDraft(kind: .sleep), to: baby, in: context)
         let original = EntryDraft(entry: sleep)

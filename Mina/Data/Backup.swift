@@ -92,6 +92,15 @@ enum Backup {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let file = try decoder.decode(File.self, from: data)
+        // Check the entire batch before inserting. Stash withdrawals are signed.
+        for item in file.entries {
+            let measurements = [item.weightGrams, item.lengthCM, item.headCM, item.temperatureC]
+            guard measurements.allSatisfy({ $0 >= 0 && Int(exactly: $0.rounded()) != nil }),
+                  item.amountML >= 0 || item.kind == EntryKind.stash.rawValue,
+                  Int(exactly: item.amountML.rounded()) != nil else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
         let ids = file.entries.map(\.id)
         let existing = LogEntry.request()
         existing.predicate = NSPredicate(format: "baby == %@ AND id IN %@", baby, ids)

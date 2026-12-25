@@ -29,12 +29,13 @@ enum VolumeUnit: String, CaseIterable, Identifiable {
         let value = display(ml: ml)
         switch self {
         case .ounces: return "\(Self.trim((value * 4).rounded() / 4)) oz"
-        case .milliliters: return "\(Int(value.rounded())) ml"
+        case .milliliters: return "\(Self.trim(value.rounded())) ml"
         }
     }
 
     static func trim(_ value: Double) -> String {
-        if value == value.rounded() { return String(Int(value)) }
+        guard Int(exactly: value.rounded()) != nil else { return "—" }
+        if let integer = Int(exactly: value) { return String(integer) }
         var text = String(format: "%.2f", value)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }

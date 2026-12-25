@@ -418,7 +418,7 @@ enum Measure {
         guard grams > 0 else { return nil }
         if unit.isImperial {
             let totalOunces = grams / gramsPerOunce
-            let pounds = Int(totalOunces / 16)
+            guard let pounds = Int(exactly: (totalOunces / 16).rounded(.down)) else { return nil }
             let ounces = totalOunces - Double(pounds) * 16
             return "\(pounds) lb \(VolumeUnit.trim((ounces * 10).rounded() / 10)) oz"
         }
