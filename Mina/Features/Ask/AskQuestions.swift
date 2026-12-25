@@ -64,7 +64,7 @@ enum AskQuestions {
             #"\bgripe water\b|\bgas (drops|pains?|relief)\b|\bsimethicone\b|\bmylicon\b|\bgassy\b|\b(has|with|have|help|relieve|lots of|trapped|from|her|his) gas\b"#,
         ],
         "sun-heat-water": [
-            #"\bsun ?(screen|burn\w*|block|hat|light|shine|tan\w*)\b|\bspf\b|\b(in|into) (the )?(direct )?sun\b|\b(at|to) the beach\b"#,
+            #"\bsun ?(screen|burn\w*|block|hat|light|shine|tan\w*)\b(?!.{0,25}\bin(to)? (her|his) eyes?\b)|\bspf\b|\b(in|into) (the )?(direct )?sun\b|\b(at|to) the beach\b"#,
             #"\b(hot|heat|humid) (days?|weather|waves?|summer|outside|car)\b|\bheat ?(stroke|exhaustion)\b|\b(in|from|this|the) (summer |extreme )?heat\b(?! rash)|\b(too|so|really|how) hot\b.{0,20}\b(outside|out|for (a|her|his|my) (baby|walk))\b|\boverheat\w*\b.{0,20}\b(outside|car|stroller|walk)\b"#,
             #"\bparked car\b|\b(leave|leaving|left) "# + her + #"( (alone|unattended|asleep|sleeping|by (herself|himself)|for \w+( \w+)?))* (in|near|by) (the |a )?(car|bath|bathtub|tub|sink|water|pool)\b|\b(alone|unattended) (in|near|by) (the |a )?(car|bath|bathtub|tub|sink|water|pool)\b|\b(bath|bathtub|tub|pool|car)\b.{0,25}\b(alone|unattended|unsupervised|by (herself|himself)|for a (minute|second|moment|sec))\b|\bbath ?(time)? safe\w*|\b(water|pool|sun|heat) safety\b|\b(prevent|avoid|risk of) drowning\b"#,
         ],
