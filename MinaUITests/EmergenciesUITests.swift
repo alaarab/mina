@@ -84,9 +84,15 @@ final class EmergenciesUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(row.frame.height, 44)
         keep(app.screenshot(), "Emergencies, the list, \(name)")
         XCTAssertGreaterThan(texts.count, 1, "in the list, and over its lines")
-        let heading = texts.element(boundBy: texts.count - 1), bar = app.navigationBars["Emergencies"]
-        // By where it is: iOS 26 lays its fade over the top 170 points, and calls what is under it covered.
-        tap(row, in: app) { heading.exists && heading.frame.minY >= bar.frame.maxY && heading.frame.minY < app.frame.midY }
+        let top = app.navigationBars["Emergencies"].frame.maxY, middle = app.frame.midY
+        // By where they are: iOS 26 lays its fade over the top 170 points, and calls what is under it
+        // covered. And by both texts: the last of them, asked for by its number, was never found up here.
+        tap(row, in: app) {
+            let places = texts.allElementsBoundByIndex.map(\.frame)
+            let isThere = places.contains { $0.maxY < 0 } && places.contains { $0.minY >= top && $0.minY < middle }
+            if !isThere { print("\(title) is at \(places), and the screen begins at \(top)") }
+            return isThere
+        }
         keep(app.screenshot(), "Emergencies, \(title), \(name)")
     }
 

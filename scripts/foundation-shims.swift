@@ -224,7 +224,7 @@ final class UNMutableNotificationContent: UNNotificationContent {}
 struct UNNotificationRequest { let identifier: String; let content: UNNotificationContent; let trigger: UNNotificationTrigger? }
 struct UNAuthorizationOptions: OptionSet {
     let rawValue: Int
-    static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4)
+    static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4), provisional = Self(rawValue: 64)
 }
 enum UNAuthorizationStatus { case notDetermined, denied, authorized, provisional, ephemeral }
 struct UNNotificationSettings { var authorizationStatus = UNAuthorizationStatus.authorized }
@@ -243,6 +243,7 @@ final class UNUserNotificationCenter {
     func removeDeliveredNotifications(withIdentifiers: [String]) {}
     func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void) { completionHandler(lock.withLock { pending }) }
     func requestAuthorization(options: UNAuthorizationOptions, completionHandler: @escaping (Bool, Error?) -> Void) { completionHandler(true, nil) }
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { true }
     func notificationSettings() async -> UNNotificationSettings { UNNotificationSettings() }
 }
 

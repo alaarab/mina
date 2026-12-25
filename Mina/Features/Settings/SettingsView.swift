@@ -779,7 +779,8 @@ private struct ShiftBlockRow: View {
 
     private var myPhone: some View {
         Button { block.deviceID = Prefs.deviceID; block.name = Prefs.yourName.isEmpty ? block.name : Prefs.yourName } label: {
-            Image(systemName: isMine ? "iphone.badge.checkmark" : "iphone").frame(minWidth: 30, minHeight: 30)
+            // The one with a badge is newer than iOS 17, and left an empty button there.
+            Image(systemName: isMine ? "iphone.circle.fill" : "iphone").frame(minWidth: 30, minHeight: 30)
         }
         .buttonStyle(.bordered)
         .accessibilityLabel("This is my phone")
