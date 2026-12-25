@@ -36,6 +36,7 @@ private struct WidgetGallery: View {
 
         static let light = Look(name: "light"), dark = Look(name: "dark", scheme: .dark)
         static let large = Look(name: "largest ordinary text", text: .xxxLarge)
+        static let largeInDark = Look(name: "largest ordinary text", scheme: .dark, text: .xxxLarge)
         static let largest = Look(name: "largest accessibility text", scheme: .dark, text: .accessibility5)
     }
 
@@ -48,7 +49,7 @@ private struct WidgetGallery: View {
         var looks: [Look] {
             switch self {
             // On a dark background whatever the phone is set to.
-            case .lockScreen, .island: return [.dark, .large, .largest]
+            case .lockScreen, .island: return [.dark, .largeInDark, .largest]
             case .controls: return [.light, .dark]
             case .tooLong: return [.light]
             default: return [.light, .dark, .large, .largest]
@@ -181,9 +182,13 @@ private struct WidgetGallery: View {
                     }
                 }
             }
-            VStack(spacing: 1) {
-                ForEach(states, id: \.name) { state in
-                    Tile(name: state.name, width: 234, height: 22, margin: 0, radius: 4, fill: .black) { StatusWidgetView(entry: entry(state), size: .accessoryInline).lineLimit(1) }
+            // Above the clock. Apple doesn't say whether this line grows with the parent's text,
+            // and nobody can tell from here, so only the size it has by default is looked at.
+            if Self.pictures[number].look.text == .large {
+                VStack(spacing: 1) {
+                    ForEach(states, id: \.name) { state in
+                        Tile(name: state.name, width: 234, height: 22, margin: 0, radius: 4, fill: .black) { StatusWidgetView(entry: entry(state), size: .accessoryInline).lineLimit(1) }
+                    }
                 }
             }
         }

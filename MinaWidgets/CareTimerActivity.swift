@@ -78,7 +78,8 @@ extension View {
 
     // MARK: Dynamic Island
 
-    var leading: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true) }
+    // Its places stay as they are however large the text is: without a limit the symbols lost their edges.
+    var leading: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
     var center: some View { Text(title).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
@@ -95,20 +96,23 @@ extension View {
     }
 
     /// Beside the camera, and all there is while another app has the island.
-    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title) }
+    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
-    @ViewBuilder var compactTrailing: some View {
-        if state.logged != nil {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-        } else if isStale {
-            // The other half of the island says what it is about.
-            Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
-        } else {
-            Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
-                .font(.system(size: 12, weight: .medium)).monospacedDigit()
-                // Apple gives this side 52 points on most iPhones.
-                .fitted(to: 0.7).frame(width: 50)
+    var compactTrailing: some View {
+        Group {
+            if state.logged != nil {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            } else if isStale {
+                // The other half of the island says what it is about.
+                Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
+            } else {
+                Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
+                    .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    // Apple gives this side 52 points on most iPhones.
+                    .fitted(to: 0.7).frame(width: 50)
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     // MARK: Words
