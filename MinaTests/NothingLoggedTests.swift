@@ -41,4 +41,16 @@ final class NothingLoggedTests: XCTestCase {
         try log(.bottle, at(24, 10), ml: 3 * VolumeUnit.millilitersPerOunce)
         XCTAssertEqual(today.feedDetail(unit: .ounces), "3 oz · 1 nursed")
     }
+
+    /// History said "Wet" and the spreadsheet nothing, so her pediatrician counted one less.
+    func testADiaperThatDoesNotSayIsWetInTheSpreadsheetToo() throws {
+        try log(.diaper, at(24, 8)).diaperRaw = nil
+        try log(.diaper, at(24, 9)).diaperRaw = "soaked"
+        try log(.diaper, at(24, 10)).diaperRaw = "both"
+        try log(.bottle, at(24, 11), ml: 60)
+        let lines = String(decoding: try Backup.csvData(baby: baby, in: context), as: UTF8.self).components(separatedBy: "\r\n").filter { !$0.isEmpty }
+        let column = try XCTUnwrap(lines.first?.components(separatedBy: ",").firstIndex(of: "diaper"))
+        XCTAssertEqual(lines.dropFirst().map { $0.components(separatedBy: ",")[column] }.sorted(), ["", "both", "wet", "wet"])
+        XCTAssertEqual(today.wet, 3)
+    }
 }
