@@ -366,12 +366,12 @@ private struct TodayContent: View {
                     if isViewOnly {
                         EmptyView()
                     } else if Shifts.tookOver(baby) {
-                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } }
+                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", SaveTrouble.words(for: error)) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to \(baby.hasManyPhones ? "every phone" : "both phones")")
                     } else {
                         // On by schedule, the same tap keeps this phone on past the end of it.
-                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
+                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", SaveTrouble.words(for: error)) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
@@ -796,7 +796,7 @@ private struct TodayContent: View {
         do {
             try work()
             tapped &+= 1
-        } catch { fail("Couldn't save", error.localizedDescription) }
+        } catch { fail("Couldn't save", SaveTrouble.words(for: error)) }
     }
 
     private func fail(_ title: String, _ reason: String) {

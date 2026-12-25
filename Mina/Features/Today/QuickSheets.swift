@@ -128,7 +128,7 @@ struct BottleSheet: View {
             saved = true
             Prefs.rememberBottle(ml: draft.amountML)
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -283,7 +283,7 @@ struct NursingSheet: View {
             try work()
             saved = true
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -348,7 +348,7 @@ struct NoteSheet: View {
             try onSave(draft)
             saved = true
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -773,7 +773,7 @@ struct EntryEditor: View {
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = error.localizedDescription; return }
+                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = SaveTrouble.words(for: error); return }
                     dismiss()
                     Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
                 }
@@ -864,7 +864,7 @@ struct EntryEditor: View {
             saved &+= 1
             dismiss()
             Announce.say("Saved", after: Announce.afterASheet)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 
     /// The draft with everything on screen in it.

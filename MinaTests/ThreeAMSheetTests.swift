@@ -26,4 +26,23 @@ final class ThreeAMSheetTests: XCTestCase {
         }
         XCTAssertEqual(Quantity.milk(.ounces).nudged(from: 0, to: 0.5), 0.5)
     }
+
+    // MARK: Errors
+
+    /// "The operation couldn't be completed. (Cocoa error 134030.)", with a baby on the arm.
+    func testAnErrorSaysWhatToDo() {
+        let full = NSError(domain: NSCocoaErrorDomain, code: 256, userInfo: ["NSSQLiteErrorDomain": 13])
+        XCTAssertEqual(SaveTrouble.words(for: full), "This phone is out of storage. Free up some space, then try again.")
+        let odd = SaveTrouble.words(for: NSError(domain: NSCocoaErrorDomain, code: 134_030))
+        XCTAssertTrue(odd.hasPrefix("Mina couldn't write to the log on this phone. Try again."), odd)
+        XCTAssertTrue(odd.contains("134030"), "for whoever is asked for help")
+        XCTAssertTrue(SaveTrouble.words(for: LogbookError.entryGone).hasPrefix("This entry was deleted on another phone."))
+        XCTAssertTrue(SaveTrouble.words(for: LogbookError.entryGone).hasSuffix("log it again."))
+    }
+
+    /// Those that say it already stay as they are.
+    func testMinasOwnWordsStay() {
+        for error in [LogbookError.viewOnly, .notSetUp] { XCTAssertEqual(SaveTrouble.words(for: error), error.errorDescription) }
+        XCTAssertEqual(SaveTrouble.words(for: UndoRefusal.changedSince), UndoRefusal.changedSince.errorDescription)
+    }
 }

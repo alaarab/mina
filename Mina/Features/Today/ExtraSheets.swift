@@ -208,7 +208,7 @@ struct ExtraSheet: View {
             dismiss()
         } catch {
             saved = false
-            self.error = error.localizedDescription
+            self.error = SaveTrouble.words(for: error)
         }
     }
 }
