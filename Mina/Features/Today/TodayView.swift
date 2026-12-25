@@ -613,7 +613,7 @@ private struct TodayContent: View {
                     }
                 }
             } label: {
-                Label("Food, milk stash, growth and more", systemImage: "plus.circle").pillLabel()
+                Label("Medicine, temperature, food and more", systemImage: "plus.circle").pillLabel()
             }
             .accessibilityIdentifier("quick-log-more")
         }

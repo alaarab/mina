@@ -27,6 +27,22 @@ final class ThreeAMSheetTests: XCTestCase {
         XCTAssertEqual(Quantity.milk(.ounces).nudged(from: 0, to: 0.5), 0.5)
     }
 
+    // MARK: The stash
+
+    /// Its sheet said neither what is in it nor that pumped milk is counted.
+    func testTheStashSaysWhatIsInIt() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now.addingTimeInterval(-40 * 86_400), in: context)
+        func line() -> String { EntryInput.stash(ml: logbook.stashBalance(for: baby, in: context), unit: .milliliters) }
+        XCTAssertTrue(line().hasPrefix("The stash is empty. "), line())
+        for (kind, ml) in [(EntryKind.pumping, 90.0), (.bottle, 60), (.stash, -30)] {
+            var draft = EntryDraft(kind: kind)
+            draft.amountML = ml
+            try logbook.add(draft, to: baby, in: context)
+        }
+        XCTAssertTrue(line().hasPrefix("In the stash now: 60 ml. What you log under Pump goes in by itself. Bottles don't take any out"), line())
+    }
+
     // MARK: Errors
 
     /// "The operation couldn't be completed. (Cocoa error 134030.)", with a baby on the arm.

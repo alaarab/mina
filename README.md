@@ -273,7 +273,7 @@ AAP and AASM sources. Visits & vaccines includes the 30-month and 3-year visits.
 Correcting her birthday updates the stage and care reminder dates without changing
 entries, milestone dates or sharing.
 
-Food is available under Today → Food, milk stash, growth and more. Log meals,
+Food is available under Today → Medicine, temperature, food and more. Log meals,
 snacks and common allergens; food entries have their own Today total, Trends chart,
 weekly digest count and report rows. Milk feeds stay separate. Use notes for toilet
 learning, routines and questions for visits.

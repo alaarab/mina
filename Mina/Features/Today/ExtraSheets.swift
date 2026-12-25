@@ -63,17 +63,25 @@ struct ExtraSheet: View {
                             .pickerStyle(.segmented)
                     }
                 case .stash:
-                    Section("Adjustment") {
+                    Section {
                         Picker("Action", selection: $stashAdding) {
                             Text("Add").tag(true)
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
                         MeasureRow(title: "Amount", quantity: .stash(unit), value: $amount)
+                    } header: {
+                        Text("Adjustment")
+                    } footer: {
+                        if let shownBaby {
+                            let line = EntryInput.stash(ml: Logbook.shared.stashBalance(for: shownBaby, in: context), unit: unit)
+                            Text(line).accessibilityLabel(Spoken.text(line))
+                        }
                     }
                 case .solid:
                     Section("Food") {
                         TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
+                        LimitNotice(text: allergens.isEmpty || canSave ? nil : "Type the food as well, to save it.")
                         FoodLines(notices: FoodAdvice.notices(for: food, names: names, birthDate: birthDate, on: start))
                     }
                     Section("Common allergens") {
@@ -103,6 +111,7 @@ struct ExtraSheet: View {
                         if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: medicine, names: names, birthDate: birthDate, on: start)].compactMap { $0 })
                         TextField("Dose", text: $dose).autocorrectionDisabled()
+                        LimitNotice(text: dose.isEmpty || canSave ? nil : "Which medicine? Its name is needed to save it.")
                     }
                     if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
