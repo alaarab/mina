@@ -50,8 +50,8 @@ enum AskContext {
 
     /// `entries` is what `entries(for:in:now:)` gives, in any order. A question
     /// about her development gets its notes from the guide; medicine and the days
-    /// behind the averages make room.
-    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
+    /// behind the averages make room. `custom` is what her parents set as goals.
+    static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
         let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
@@ -61,7 +61,7 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
-        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, unit: unit, now: now)
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
@@ -145,9 +145,15 @@ enum AskContext {
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
     private static func help(_ stage: GuideStage?, in region: HelpRegion) -> String {
-        let lines = stage?.startMonth == nil ? inBrief.map(region.text) : region.whenToGetHelp(stage)
+        let lines = stage?.startMonth == nil ? inBrief(stage).map(region.text) : region.whenToGetHelp(stage)
         return [("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency"), ("emergency services", "emergency")]
             .reduce(lines.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    /// `Guidance.whenToGetHelp` before six months, line by line.
+    static func inBrief(_ stage: GuideStage?) -> [String] {
+        guard let stage, !stage.isUnderThreeMonths else { return inBrief }
+        return ["Rectal 100.4°F (38°C) or higher: pediatrician within 24 hours. Higher than 104°F (40°C): pediatrician now."] + inBrief.dropFirst()
     }
 
     /// `Guidance.callTheDoctor`, line by line. The model's window has no room for it in full.
@@ -164,8 +170,8 @@ enum AskContext {
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, unit: VolumeUnit, now: Date) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, now: now), custom = Goals.custom()
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, custom: custom, now: now)
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String

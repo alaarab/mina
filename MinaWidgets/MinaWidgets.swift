@@ -52,9 +52,11 @@ struct MinaSnapshot {
             }
             let name = Logbook.shared.nameToShow(for: baby, in: context)
             let tapBaby = Logbook.shared.babyToCarry(baby, in: context)
+            let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let weight = Logbook.shared.latestWeight(for: baby, in: context)
+            let custom = Logbook.shared.goals(setFor: baby, in: context)
             let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first
             let entries = Logbook.shared.entries(for: baby, from: start, in: context)
             return dates.map { date in
@@ -63,6 +65,7 @@ struct MinaSnapshot {
                 snapshot.babyName = baby.displayName
                 snapshot.name = name
                 snapshot.tapBaby = tapBaby
+                snapshot.lastBottleML = bottle
                 snapshot.viewOnly = ViewOnlyLog.isShown(baby)
                 snapshot.notSince = WidgetTimeline.notSince(first, at: date)
                 snapshot.notice = WidgetTap.problem(at: date)?.text
@@ -76,7 +79,7 @@ struct MinaSnapshot {
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
                 snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
-                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, now: date)
+                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, custom: custom, now: date)
                 snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
                     switch g.kind {
                     case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"

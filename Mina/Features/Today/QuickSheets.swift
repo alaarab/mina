@@ -40,11 +40,12 @@ struct BottleSheet: View {
     @State private var saved = false
     @State private var error: String?
 
-    init(unit: VolumeUnit, birthDate: Date?, onSave: @escaping (EntryDraft) throws -> Void) {
+    /// `lastML` is hers, from `Logbook.bottleML`.
+    init(unit: VolumeUnit, birthDate: Date?, lastML: Double, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        let last = unit.display(ml: Prefs.lastBottleML)
+        let last = unit.display(ml: lastML)
         // 600 ml is a little over 20 oz, once the units were changed.
         let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
         _amount = State(initialValue: amount)
@@ -107,8 +108,7 @@ struct BottleSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Bottle")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Bottle")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .errorAlert($error)
@@ -212,7 +212,7 @@ struct NursingSheet: View {
                         Text("Which side is she starting on?")
                             .font(.mina(.title3, weight: .semibold))
                         if let last = Prefs.lastNursingSide {
-                            Text("She finished on the \(last.title.lowercased()) last time.")
+                            Text("The last feed ended on the \(last.title.lowercased()).")
                                 .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
                         }
                     }
@@ -256,8 +256,7 @@ struct NursingSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .minaCanvas()
-            .navigationTitle("Nursing")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Nursing")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
@@ -327,8 +326,7 @@ struct NoteSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Note")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Note")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
@@ -702,8 +700,7 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .navigationTitle("Edit \(draft.kind.title.lowercased())")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

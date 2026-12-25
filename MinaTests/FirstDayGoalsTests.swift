@@ -8,7 +8,6 @@ final class FirstDayGoalsTests: XCTestCase {
     private var context: NSManagedObjectContext!
     private var baby: Baby!
     private var persistence: PersistenceController!
-    private var savedTargets: [Goal.Kind: Double] = [:]
     private let stage = Guidance.stage(forAgeDays: 10)
     private var calendar: Calendar {
         var result = Calendar(identifier: .gregorian)
@@ -21,11 +20,7 @@ final class FirstDayGoalsTests: XCTestCase {
         logbook = Logbook(persistence: persistence)
         context = persistence.container.viewContext
         baby = try logbook.createBaby(name: "Test", birthDate: Date(timeIntervalSince1970: 1_750_000_000), in: context)
-        savedTargets = Goals.custom()
-        Goals.setCustom([:])
     }
-
-    override func tearDown() { Goals.setCustom(savedTargets) }
 
     private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date {
         try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: day, hour: hour, minute: minute)))

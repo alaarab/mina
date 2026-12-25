@@ -8,17 +8,14 @@ final class OldWeightGoalTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
     private var baby: Baby!
-    private var saved: [Goal.Kind: Double] = [:]
     private let calendar = Calendar.current
     private var now: Date { at(0, 15) }
 
     override func setUpWithError() throws {
-        saved = Goals.custom()
-        Goals.setCustom([:])
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: at(-300, 0), in: context)
     }
-    override func tearDown() { Goals.setCustom(saved); baby = nil; logbook = nil }
+    override func tearDown() { baby = nil; logbook = nil }
 
     private func at(_ day: Int, _ hour: Int) -> Date {
         calendar.date(bySettingHour: hour, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: day, to: Date(timeIntervalSince1970: 1_780_000_000))!)!

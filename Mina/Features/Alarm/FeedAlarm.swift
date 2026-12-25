@@ -123,6 +123,32 @@ struct FeedAlarmBlockedNotice: View {
     }
 }
 
+/// Under the switches for the feed alarm and the reminder, with several children on
+/// this phone: which of them they are for.
+struct FeedAlertChildren: View {
+    let babies: [Baby]
+    @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarmOn = false
+    @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
+    /// Read here so that a tap redraws the switches.
+    @State private var choices = Prefs.feedAlertChoices
+
+    var body: some View {
+        if babies.count > 1, alarmOn || remindersOn {
+            ForEach(babies, id: \.objectID) { baby in
+                Toggle("For \(baby.displayName)'s feeds", isOn: Binding(
+                    get: { choices[baby.id?.uuidString ?? ""] ?? FeedAlerts.wants(baby, among: babies) },
+                    set: { isOn in
+                        guard let id = baby.id?.uuidString else { return }
+                        Prefs.feedAlertChoices[id] = isOn
+                        choices = Prefs.feedAlertChoices
+                        FeedAlerts.refresh()
+                    }))
+                    .padding(.leading, 16)
+            }
+        }
+    }
+}
+
 /// The alarm's Stop button only dismisses the alarm. Stopping an alarm means
 /// someone is up, not that the baby ate; the app asks to log the feed instead.
 struct DismissFeedAlarmIntent: LiveActivityIntent {

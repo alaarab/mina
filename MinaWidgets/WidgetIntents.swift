@@ -28,7 +28,7 @@ struct WidgetLogBottleIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         var draft = EntryDraft(kind: .bottle)
-        draft.amountML = milliliters ?? Prefs.lastBottleML
+        draft.amountML = milliliters ?? 0
         logFromWidget(draft, baby: baby)
         await FeedAlerts.settle()
         return .result()

@@ -118,14 +118,22 @@ enum Prefs {
     static var yourName: String {
         (defaults.string(forKey: nameKey) ?? "").trimmingCharacters(in: .whitespaces)
     }
+    /// For a phone with one child. `Logbook.bottleML(for:in:)` is right with more.
     static var lastBottleML: Double {
         let stored = defaults.double(forKey: lastBottleKey)
-        // A round number until there is one: 3 oz reads as "89 ml".
-        return stored > 0 ? stored : unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90
+        return stored > 0 ? stored : anyBottleML
     }
+    /// A round number until there is one: 3 oz reads as "89 ml".
+    static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
     static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
         if defaults.object(forKey: guessedBottleKey) != nil { defaults.removeObject(forKey: guessedBottleKey) }
+    }
+    /// Whom this phone rings and reminds for, where a parent has said: [baby id: yes or no].
+    static let feedAlertChoicesKey = "feedAlarmChildren"
+    static var feedAlertChoices: [String: Bool] {
+        get { defaults.dictionary(forKey: feedAlertChoicesKey) as? [String: Bool] ?? [:] }
+        set { defaults.set(newValue, forKey: feedAlertChoicesKey) }
     }
     /// The side she finished on last time, so the next feed can start on the other.
     static var lastNursingSide: NursingSide? {

@@ -40,6 +40,7 @@ struct ControlState: Equatable {
             state.hasBaby = true
             state.name = logbook.nameToShow(for: baby, in: context)
             state.tapBaby = logbook.babyToCarry(baby, in: context)
+            state.lastBottleML = logbook.bottleML(for: baby, now: now, in: context)
             state.viewOnly = ViewOnlyLog.isShown(baby)
             if let nursing = logbook.currentNursing(for: baby, at: now, in: context) {
                 state.nursingSince = nursing.startedAt
@@ -262,12 +263,15 @@ func setSleepFromWidget(_ asleep: Bool?, baby carried: String? = nil, logbook: L
     }
 }
 
-/// The widget's and Control Center's bottle, pee and poop buttons.
+/// The widget's and Control Center's bottle, pee and poop buttons. A bottle without
+/// an amount is from a button drawn by 1.1.1, and gets the one it showed.
 func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Logbook = .shared) {
     let context = logbook.persistence.container.viewContext
     context.performAndWait {
         WidgetTap.save {
             let baby = try logbook.babyForTap(on: carried, in: context)
+            var draft = draft
+            if draft.kind == .bottle, draft.amountML <= 0 { draft.amountML = logbook.bottleML(for: baby, in: context) }
             // Nothing moves on the widget until Mina has started, so the button is
             // easily tapped twice. The sheets and the watch hold theirs meanwhile.
             let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), in: context).contains {

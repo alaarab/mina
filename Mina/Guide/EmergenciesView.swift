@@ -7,10 +7,12 @@ struct EmergenciesView: View {
     /// None before there is a birthday.
     let stage: GuideStage?
     let ageDays: Int?
+    /// Whose age that is, when there is another child: "call about a fever" at two, "right away, day or night" for a newborn.
+    var name: String?
 
     /// Where VoiceOver goes when a title in the list is tapped: scrolling alone would leave it on the list.
     @AccessibilityFocusState private var heading: String?
-    private static let atHerAge = "When to get help at her age"
+    private var atHerAge: String { "When to get help at \(name.map { "\($0)'s" } ?? "her") age" }
 
     var body: some View {
         let region = HelpRegion.current, numbers = region.numbers(poison: true), topics = Emergencies.topics(ageDays: ageDays, in: region)
@@ -25,7 +27,7 @@ struct EmergenciesView: View {
                             .font(.mina(.headline)).foregroundStyle(MinaTheme.text)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(topics, id: \.title) { topic in jump(to: topic.id, title: topic.title, hint: topic.hint, proxy) }
-                        jump(to: Self.atHerAge, title: Self.atHerAge, hint: nil, proxy)
+                        jump(to: atHerAge, title: atHerAge, hint: nil, proxy)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minaCard()
@@ -38,9 +40,9 @@ struct EmergenciesView: View {
                         .minaCard()
                         .id(topic.id)
                     }
-                    GuideSectionContent(title: Self.atHerAge, symbol: "phone.fill", color: MinaTheme.danger, items: region.whenToGetHelp(stage), focus: $heading)
+                    GuideSectionContent(title: atHerAge, symbol: "phone.fill", color: MinaTheme.danger, items: region.whenToGetHelp(stage), focus: $heading)
                         .minaCard()
-                        .id(Self.atHerAge)
+                        .id(atHerAge)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                         SourceLinks(sources: Emergencies.Source.allCases.map { (title: $0.title, url: $0.url) })

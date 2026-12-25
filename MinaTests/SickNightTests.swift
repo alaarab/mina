@@ -31,7 +31,8 @@ final class SickNightTests: XCTestCase {
     /// 103 °F at five months read: "under 3 months old is a call to the doctor". So hers isn't?
     func testAFeverLaterOnIsNotToldAboutSomebodyYounger() {
         for days in [95, 150, 200, 400, 900] {
-            XCTAssertEqual(advice(103, days: days), "Call her pediatrician about a fever.", "\(days) days")
+            XCTAssertEqual(advice(103, days: days)?.lowercased().contains("call her pediatrician"), true, "\(days) days")
+            XCTAssertEqual(advice(103, days: days)?.contains("under 3 months"), false, "\(days) days")
             XCTAssertNil(advice(99.5, days: days))
             XCTAssertNil(advice(96, days: days))
         }

@@ -44,7 +44,7 @@ enum HelpRegion: CaseIterable {
 
     /// The Guide's "When to get help" lines for her age.
     func whenToGetHelp(_ stage: GuideStage?) -> [String] {
-        (stage?.startMonth == nil ? Guidance.callTheDoctor : Guidance.olderCallTheDoctor).map(text)
+        Guidance.whenToGetHelp(stage).map(text)
     }
 
     // MARK: Numbers

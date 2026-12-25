@@ -48,11 +48,12 @@ enum ShiftAlarmGap: Equatable {
     }
 
     /// Under "Nobody's on". The feed alarm and the reminder are off until a
-    /// parent turns them on, so "both phones ring" can be true of neither.
-    static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, hasManyPhones: Bool = false) -> String {
+    /// parent turns them on, so "both phones ring" can be true of neither. `isForHer`
+    /// is `FeedAlerts.wants`: they can be on for her sister only.
+    static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool = true, hasManyPhones: Bool = false) -> String {
         let all = hasManyPhones ? "every phone" : "both phones"
-        if isSupported, isOn, !isBlocked { return "Alarms and alerts go to \(all)" }
-        if remindersOn, !isRefused { return "Reminders and alerts go to \(all)" }
+        if isForHer, isSupported, isOn, !isBlocked { return "Alarms and alerts go to \(all)" }
+        if isForHer, remindersOn, !isRefused { return "Reminders and alerts go to \(all)" }
         return "Alerts go to \(all), but nothing on this one says when a feed is due. You can turn that on in Settings, under Notifications."
     }
 
@@ -75,10 +76,10 @@ enum ShiftAlarmGap: Equatable {
 
     /// An alarm that is on but that iOS doesn't let ring is said without a turn
     /// coming up as well: with no shifts, everybody's phone is to ring.
-    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, hasManyPhones: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused, isQuiet: (Date) -> Bool,
-                        dismissed: Bool, blockedDismissed: Bool) -> Notice? {
+    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, hasManyPhones: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused,
+                        isForHer: Bool = true, isQuiet: (Date) -> Bool, dismissed: Bool, blockedDismissed: Bool) -> Notice? {
         if !dismissed, let turn, turn.timeIntervalSince(now) < notice,
-           let gap = find(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isQuiet: isQuiet(turn)) {
+           let gap = find(isSupported: isSupported, isOn: isOn && isForHer, isBlocked: isBlocked, remindersOn: remindersOn && isForHer, isRefused: isRefused, isQuiet: isQuiet(turn)) {
             return Notice(gap: gap, turn: turn, hasOtherPhone: hasOtherPhone, hasManyPhones: hasManyPhones)
         }
         return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
@@ -86,6 +87,7 @@ enum ShiftAlarmGap: Equatable {
 }
 
 struct NobodyIsOn: View {
+    let isForHer: Bool
     let hasManyPhones: Bool
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
@@ -94,7 +96,7 @@ struct NobodyIsOn: View {
 
     var body: some View {
         Text("Nobody's on").font(.mina(.headline))
-        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, hasManyPhones: hasManyPhones))
+        Text(ShiftAlarmGap.nobodyOn(isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer, hasManyPhones: hasManyPhones))
             .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
     }
 }
@@ -201,13 +203,17 @@ struct ShiftAlarmNotice: View {
     /// A parent who doesn't want an alarm is told once, not every night.
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
+    @Environment(\.managedObjectContext) private var context
+    /// Goes up when it is turned on for her here: nothing else draws this again.
+    @State private var choiceTick = 0
 
     var body: some View {
         OtherBabyAlarmPrompt(shown: baby, now: now)
         let turn = Shifts.nextTurn(for: baby, from: now)
         if let notice = ShiftAlarmGap.onToday(turn: turn, now: now, hasOtherPhone: turn.map { Shifts.isOnOtherPhone(for: baby, at: $0) } ?? false,
                                               hasManyPhones: baby.hasManyPhones, isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
-                                              remindersOn: remindersOn, isRefused: isRefused, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
+                                              remindersOn: remindersOn, isRefused: isRefused, isForHer: choiceTick >= 0 && FeedAlerts.wants(baby, in: context, now: now),
+                                              isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notice.title(now: now)).font(.mina(.headline))
@@ -230,18 +236,25 @@ struct ShiftAlarmNotice: View {
     @ViewBuilder private func fix(_ gap: ShiftAlarmGap) -> some View {
         switch gap {
         case .off:
-            button("Turn on") { isOn = true; FeedAlerts.refresh(settingsChanged: true) }
+            button("Turn on") { isOn = true; turnOnForHer(); FeedAlerts.refresh(settingsChanged: true) }
                 .accessibilityLabel("Turn on the feed alarm")
         case .blocked, .refused:
             button("Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
         case .unsupported:
-            button("Remind me") { remindersOn = true; FeedAlerts.refresh() }
+            button("Remind me") { remindersOn = true; turnOnForHer(); FeedAlerts.refresh() }
                 .accessibilityLabel("Remind me when a feed is due")
         case .quiet:
             EmptyView()
         }
+    }
+
+    /// The switch can be on for the others and off for her.
+    private func turnOnForHer() {
+        guard let id = baby.id?.uuidString, !FeedAlerts.wants(baby, in: context, now: now) else { return }
+        Prefs.feedAlertChoices[id] = true
+        choiceTick += 1
     }
 
     private func button(_ title: String, action: @escaping () -> Void) -> some View {

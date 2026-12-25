@@ -128,7 +128,7 @@ final class AskDevelopmentTests: XCTestCase {
         }
         let arm = reply("she isn't moving her arm since she fell")
         XCTAssertEqual(arm.notYet, [Development.ifNotYet])
-        XCTAssertEqual(arm.list, Guidance.callTheDoctor)
+        XCTAssertEqual(arm.list, Guidance.whenToGetHelp(Guidance.stage(forAgeDays: 160)))
         XCTAssertEqual(arm.emergencies.map(\.id), ["head"])
         XCTAssertTrue(arm.text.contains(Emergencies.ifInDanger))
         XCTAssertTrue(arm.notes.isEmpty)
