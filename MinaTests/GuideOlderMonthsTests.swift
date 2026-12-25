@@ -87,4 +87,31 @@ final class GuideOlderMonthsTests: XCTestCase {
     func testTripledByHerFirstBirthday() throws {
         XCTAssertTrue(try text(\.growth, "months-9-11").contains("tripled her birth weight"))
     }
+
+    // MARK: From her first birthday
+
+    /// It said to discuss milk, without what the AAP says about it.
+    func testWhichMilkAndHowMuch() throws {
+        for id in ["months-12-17", "months-18-23"] {
+            let feeding = try text(\.feeding, id)
+            XCTAssertTrue(feeding.localizedCaseInsensitiveContains("whole"), id)
+            XCTAssertTrue(feeding.contains("16 oz (480 ml) a day") && feeding.contains("no more than 24 oz (720 ml)"), id)
+        }
+        XCTAssertTrue(try text(\.feeding, "months-24-29").contains("low-fat (1%) or skim milk, 16–24 oz (480–720 ml) a day"))
+    }
+
+    func testBottlesEndByEighteenMonths() throws {
+        XCTAssertTrue(try text(\.feeding, "months-12-17").contains("done with bottles by 18 months"))
+    }
+
+    /// 400 IU is for the first year.
+    func testVitaminDAfterHerFirstBirthday() throws {
+        XCTAssertTrue(try text(\.feeding, "months-12-17").contains("Vitamin D: 600 IU a day"))
+        for stage in Guidance.stages where (stage.startMonth ?? 0) >= 12 { XCTAssertFalse(stage.feeding.contains { $0.contains("400 IU") }, stage.id) }
+    }
+
+    func testGrowthSlowsDown() throws {
+        XCTAssertTrue(try text(\.growth, "months-12-17").contains("3–5 lb (1.4–2.3 kg)"))
+        for id in ["months-24-29", "months-30-35"] { XCTAssertTrue(try text(\.growth, id).contains("about 4 lb (2 kg) a year"), id) }
+    }
 }

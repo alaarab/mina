@@ -112,6 +112,7 @@ enum Guidance {
         ("AAP: fluoride", "https://www.healthychildren.org/English/healthy-living/oral-health/Pages/FAQ-Fluoride-and-Children.aspx"),
         ("CDC: starting solid foods", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/when-what-and-how-to-introduce-solid-foods.html"),
         ("AAP: vitamin D and iron", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx"),
+        ("AAP: what to drink before 5", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/Recommended-Drinks-for-Young-Children-Ages-0-5.aspx"),
         ("AAP: iron and anemia", "https://www.healthychildren.org/English/health-issues/conditions/chronic/Pages/Anemia-and-Your-Child.aspx"),
         ("AAP: honey and infant botulism", "https://www.healthychildren.org/English/health-issues/conditions/infections/Pages/Botulism.aspx"),
         ("AAP: a baby who has eaten honey", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Swallowed+Harmless+Substance"),
@@ -607,10 +608,26 @@ enum Guidance {
             id: "months-12-17", title: "Months 12–17", ageDays: 365...547,
             headline: "The first birthday changes the routine, not the family log.",
             expectation: Expectation(sleepHours: 11...14),
-            feeding: ["Regular meals and snacks help build a routine. Food logs can capture what she tried and common allergens.", "From 12 months, discuss milk and other drinks with her clinician. Nursing can stay in the log; Mina sets no automatic milk-feed quota."],
+            feeding: [
+                // "three meals and two snacks per day"; "the eating habits of toddlers are erratic and unpredictable from one day to the next"
+                // https://www.healthychildren.org/English/ages-stages/toddler/nutrition/Pages/Feeding-and-Nutrition-Your-One-Year-Old.aspx
+                "Three meals and two snacks a day. How much she eats can change a lot from one day to the next. Food logs can capture what she tried and common allergens.",
+                // The table for 12 to 24 months has 16 oz a day, 2 cups. "Children ages 12-24 months are advised to drink whole milk" (AAP: what to drink before 5)
+                // "limit your child to no more than 24 ounces of milk a day. Milk is low in iron and can make children feel full" (AAP: iron and anemia)
+                "Whole cow's milk can take the place of formula: about 16 oz (480 ml) a day, and no more than 24 oz (720 ml). It's low in iron and fills her up, so more leaves less room for foods with iron. You can go on nursing for as long as you both like; Mina sets no milk target.",
+                // "completing the transition sometime between 12 and 18 months"
+                // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Discontinuing-the-Bottle.aspx
+                "Go from bottles to cups, and be done with bottles by 18 months.",
+                // "with 600 IU (15 mcg) per day for children over one year" (AAP: vitamin D and iron)
+                // "continue to give vitamin D drops (600 IU per day after age one) if taking less than 32 ounces of milk per day"
+                // https://www.healthychildren.org/English/ages-stages/toddler/nutrition/Pages/Dietary-Supplements-for-Toddlers.aspx
+                "Vitamin D: 600 IU a day from now on. That much milk doesn't give her all of it, so ask her pediatrician about drops.",
+            ],
             diapers: ["Keep diaper logging when useful; record toilet learning in notes without a daily diaper target."],
             sleep: ["The AASM range for ages 1–2 is 11–14 hours per 24 hours, including naps."],
-            growth: ["Keep growth measurements and review them with her clinician. Mina's WHO girls' percentile tables end at 24 months."],
+            // "during the entire second year, they'll probably add 3 to 5 pounds (1.4–2.3 kg)"
+            // https://www.healthychildren.org/English/ages-stages/toddler/Pages/Physical-Appearance-and-Growth-Your-1-Year-Old.aspx
+            growth: ["She grows more slowly now: 3–5 lb (1.4–2.3 kg) in the whole second year.", "Keep growth measurements and review them with her clinician. Mina's WHO girls' percentile tables end at 24 months."],
             milestones: ["By 1 year: waves goodbye.", "By 1 year: pulls herself up to stand.", "By 1 year: walks while holding furniture."],
             checkups: ["12- and 15-month visits; use Visits & vaccines to record completed care."],
             watchFor: olderWatchFor, startMonth: 12
@@ -619,7 +636,11 @@ enum Guidance {
             id: "months-18-23", title: "Months 18–23", ageDays: 548...729,
             headline: "Keep track of meals, sleep and the moments you want to remember.",
             expectation: Expectation(sleepHours: 11...14),
-            feeding: ["Offer meals and snacks at regular times, with textures appropriate for her. Record foods and questions rather than judging the day by bottle totals."],
+            feeding: [
+                "Offer meals and snacks at regular times, with textures appropriate for her. Record foods and questions rather than judging the day by bottle totals.",
+                // As from her first birthday.
+                "Whole milk until she's 2: about 16 oz (480 ml) a day, and no more than 24 oz (720 ml), from a cup.",
+            ],
             diapers: ["Diapers remain available. Notes can record toilet routines or changes to discuss at a visit."],
             sleep: ["11–14 hours per 24 hours, including naps, is the AASM range for ages 1–2."],
             growth: ["Review her measurements over time with her clinician rather than treating a percentile as a diagnosis."],
@@ -631,10 +652,18 @@ enum Guidance {
             id: "months-24-29", title: "Months 24–29", ageDays: 730...912,
             headline: "Two years of history, with room for today's routines.",
             expectation: Expectation(sleepHours: 11...14),
-            feeding: ["Keep meals and snacks in Food, allergens attached to the entry, and any feeding concerns in notes."],
+            feeding: [
+                // "A 2-year-old should have three meals a day, with one to two snacks in between."
+                // https://www.healthychildren.org/English/ages-stages/Your-Childs-Checkups/Pages/Your-Checkup-Checklist-24-Months-2-Years-Old.aspx
+                "Three meals and one or two snacks a day. Keep them in Food, allergens attached to the entry, and any feeding concerns in notes.",
+                // For 2 to 5 years: "16-24 oz/day", "children 2 and older nonfat (skim) or low-fat (1%) milk" (AAP: what to drink before 5)
+                "From 2 on, low-fat (1%) or skim milk, 16–24 oz (480–720 ml) a day.",
+            ],
             diapers: ["Use diapers or notes as useful during toilet learning; Mina has no diaper quota for toddlers."],
             sleep: ["11–14 hours per 24 hours, including naps, is the AASM range for two-year-olds."],
-            growth: ["Growth logging continues. Mina does not calculate percentiles beyond its 24-month tables; take measurements to her clinician."],
+            // "grow an average of 2 1⁄2 inches (6 cm) annually and gain about 4 pounds (2 kg) each year"
+            // https://www.healthychildren.org/English/ages-stages/toddler/Pages/Physical-Appearance-and-Growth-Your-2-Year-Od.aspx
+            growth: ["She grows about 2.5 inches (6 cm) and gains about 4 lb (2 kg) a year now.", "Growth logging continues. Mina does not calculate percentiles beyond its 24-month tables; take measurements to her clinician."],
             milestones: ["By 2 years: combines at least two words.", "By 2 years: kicks a ball.", "By 2 years: eats using a spoon."],
             checkups: ["2-year visit and autism screening; 30-month developmental screening is next."],
             watchFor: olderWatchFor, startMonth: 24
@@ -646,7 +675,7 @@ enum Guidance {
             feeding: ["Use Food for meals and snacks. Use notes to share routines and questions between caregivers."],
             diapers: ["Record toilet learning in notes, with diapers still available whenever needed."],
             sleep: ["11–14 hours per 24 hours, including naps, is the AASM range until the third birthday."],
-            growth: ["Save measurements for visits; percentiles are outside Mina's current table range."],
+            growth: ["She grows about 2.5 inches (6 cm) and gains about 4 lb (2 kg) a year now.", "Save measurements for visits; percentiles are outside Mina's current table range."],
             milestones: ["By 30 months: follows an instruction with two steps.", "By 30 months: uses objects for pretend play.", "By 30 months: jumps with both feet leaving the ground."],
             checkups: ["30-month developmental screening, then the 3-year well-child visit."],
             watchFor: olderWatchFor, startMonth: 30
