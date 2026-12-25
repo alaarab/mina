@@ -613,6 +613,7 @@ struct ShiftsView: View {
     @State private var blocks: [ShiftBlock] = []
     /// The schedule as this screen last saved it.
     @State private var saved: String?
+    @State private var fromBackup: ShiftsFromBackup.Offer?
     @State private var error: String?
     /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
@@ -637,6 +638,7 @@ struct ShiftsView: View {
                      + (hasOthers ? "These are \(baby.displayName)'s shifts, on \(baby.hasManyPhones ? "every phone" : "both phones"). Each baby has her own, so set them up there as well. " : "")
                      + "A shift can cross midnight. Tap the phone icon on your own shift so it follows your phone even if you change your name. Anything outside a shift goes to \(baby.hasManyPhones ? "every phone" : "both phones").")
             }
+            if blocks.isEmpty, let fromBackup { backup(fromBackup) }
             Section {
                 Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
             } footer: {
@@ -660,6 +662,7 @@ struct ShiftsView: View {
             // opened. This writes only when that changes whose block it is.
             try? Shifts.repairOwners(for: baby, in: context)
             blocks = Shifts.blocks(for: baby)
+            fromBackup = ShiftsFromBackup.offer(for: baby, in: context)
         }
         .onChange(of: blocks) { _, value in
             // Showing the schedule isn't changing it; a save here would sync to the other phone.
@@ -667,6 +670,7 @@ struct ShiftsView: View {
             do {
                 try Shifts.save(value, to: baby, in: context)
                 saved = baby.shiftsJSON
+                fromBackup = nil
             } catch {
                 self.error = error.localizedDescription
                 // Back to the plan both phones have, or this one shows shifts nobody else sees.
@@ -681,6 +685,25 @@ struct ShiftsView: View {
             blocks = Shifts.blocks(for: baby)
         }
         .errorAlert($error)
+    }
+
+    @ViewBuilder
+    private func backup(_ offer: ShiftsFromBackup.Offer) -> some View {
+        switch offer {
+        case .ready(let old):
+            Section {
+                ForEach(old) { Text(ShiftsFromBackup.line($0, for: baby)) }
+                Button("Use these shifts again") { blocks = old }
+            } header: {
+                Text("From the backup")
+            }
+        case .waiting(let names):
+            Section {
+                Text(ShiftsFromBackup.waiting(for: names, baby: baby)).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            } header: {
+                Text("From the backup")
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@ struct LostLog: Identifiable, Equatable {
     let birthDate: Date?
     /// The newest that can be read.
     let copy: AutoBackup.Copy
+    var hasShifts = false
 
     @MainActor static func find() async -> [LostLog] {
         // `-fresh-install` starts beside what the simulator already holds.
@@ -73,7 +74,7 @@ extension AutoBackup {
         for copy in copies(notOf: babyIDs) {
             guard let id = UUID(uuidString: copy.url.deletingLastPathComponent().lastPathComponent), !found.contains(where: { $0.id == id }),
                   let data = try? Data(contentsOf: copy.url), let file = try? Backup.decode(data) else { continue }
-            found.append(LostLog(id: id, name: file.babyName, birthDate: file.birthDate, copy: copy))
+            found.append(LostLog(id: id, name: file.babyName, birthDate: file.birthDate, copy: copy, hasShifts: file.shifts?.isEmpty == false))
         }
         return found
     }
@@ -146,11 +147,14 @@ enum LostLogWords {
         "\(Format.count(log.copy.entries, "entry", "entries")), as of \(log.copy.date.formatted(date: .abbreviated, time: .shortened))"
     }
 
-    static func explanation(_ step: LostLog.Step) -> String {
+    static func explanation(_ step: LostLog.Step, hasShifts: Bool) -> String {
         switch step {
         case .checking: return "Looking in iCloud first, in case the log is still there…"
         case .signIn: return "This phone isn't signed in to iCloud. Sign in first, at the top of the phone's own Settings app: the log may come back by itself, and with the backup you'd have it twice."
-        case .ready: return "Do this on one device only. Your others get the log from iCloud. Shifts and sharing aren't in the backup, so set those up again in Settings afterwards."
+        case .ready:
+            return "Do this on one device only. Your others get the log from iCloud. " + (hasShifts
+                ? "Sharing isn't in the backup, so invite whoever had the log again, in Settings. Your old shifts are offered there, under Shifts, once everyone in them has logged something."
+                : "Shifts and sharing aren't in the backup, so set those up again in Settings afterwards.")
         case .unanswered: return "iCloud hasn't answered. If the log is still there, it comes back by itself once this phone is online, and with the backup you'd have it twice. If you know it's gone, put the backup back now."
         }
     }
