@@ -27,6 +27,15 @@ enum GrowthStandards {
         let s: Double
     }
 
+    /// Under the percentiles in Trends. On what one number is worth, the AAP tells
+    /// parents: "It is the rate and trend in your child's growth that is important,
+    /// rather than the specific number."
+    /// https://www.healthychildren.org/English/health-issues/conditions/Glands-Growth-Disorders/Pages/Growth-Charts-By-the-Numbers.aspx
+    static let about = "WHO girls' standards, by her age from her birthday. How she grows over time matters, not one number (AAP). Percentiles are a screening reference, not a diagnosis."
+
+    /// For her doctor, who may count otherwise for a baby born early.
+    static let aboutOnPaper = "Percentiles use WHO girls' standards, by her age from her birthday, and are not a diagnosis."
+
     static func results(for entry: LogEntry, birthDate: Date?, calendar: Calendar = .current) -> [Result] {
         guard let measuredAt = entry.startedAt, let (days, months) = age(birthDate: birthDate, on: measuredAt, calendar: calendar) else { return [] }
         var output: [Result] = []
