@@ -205,7 +205,7 @@ struct RootView: View {
             } else if let error = persistence.loadError {
                 LogUnavailable(error: error)
             } else {
-                OnboardingView()
+                OnboardingView().onAppear { DebugLaunch.setupIsThere() }
             }
         }
         .onChange(of: babies.count, initial: true) { before, count in

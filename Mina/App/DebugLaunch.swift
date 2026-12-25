@@ -56,11 +56,23 @@ enum DebugLaunch {
     }
 
     /// Says how long that took, from the first line of Mina's own.
-    static func todayIsThere() {
+    static func todayIsThere() { isThere("Today") }
+    /// A family's first launch ends here. Counted until Today is there, it took ten
+    /// seconds: a name was typed meanwhile.
+    static func setupIsThere() { isThere("the setup") }
+
+    private static func isThere(_ screen: String) {
         #if DEBUG
         guard let since = began else { return }
         began = nil
-        NSLog("launch: Today is there after \(Int(Date.now.timeIntervalSince(since) * 1000)) ms")
+        func milliseconds() -> Int { Int(Date.now.timeIntervalSince(since) * 1000) }
+        NSLog("launch: \(screen) is there after \(milliseconds()) ms")
+        // Nothing of it is drawn yet. Last in line before the main thread rests, this
+        // comes after UIKit has handed the screen over, when a tap is answered at once.
+        let rest = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
+            NSLog("launch: at rest after \(milliseconds()) ms")
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), rest, CFRunLoopMode.commonModes)
         #endif
     }
 
