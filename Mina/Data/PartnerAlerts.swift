@@ -150,7 +150,7 @@ final class PartnerAlerts {
         WeeklyDigest.schedule(in: context)
         VisitReminders.refresh(in: context)
         Logbook.widgetsChanged()
-        Task { @MainActor in WatchBridge.shared.refresh(in: context) }
+        Task { @MainActor in WatchBridge.shared.refresh() }
     }
 
     /// What this phone is told of. Only entries that happened recently, not ones

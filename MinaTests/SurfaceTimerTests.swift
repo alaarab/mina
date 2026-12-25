@@ -132,6 +132,32 @@ final class SurfaceTimerTests: XCTestCase {
         XCTAssertEqual(entry.surfaceTitle(unit: .ounces, now: now), "Nursing · both · 30m")
         XCTAssertEqual(entry.surfaceTitle(unit: .ounces, now: now, timed: false), "Nursing · both", "the watch would go on showing 30m")
     }
+
+    /// A widget's timeline has twelve dates, and looks a feed's title up for only one or two.
+    func testATimelineHasTheTitleOfEachOfItsDates() throws {
+        let dates = WidgetTimeline.dates(from: now, also: now.addingTimeInterval(1000))
+        let nursing = try logbook.startNursing(side: .left, for: baby, at: ago(22.21), in: context)
+        try logbook.switchNursingSide(nursing, at: ago(22), in: context)
+        func check(_ entry: LogEntry, _ expected: Set<String>, line: UInt = #line) {
+            let titles = entry.surfaceTitles(unit: .ounces, at: dates)
+            XCTAssertEqual(titles, dates.map { entry.surfaceTitle(unit: .ounces, now: $0, timed: false) }, line: line)
+            XCTAssertEqual(Set(titles), expected, line: line)
+        }
+        check(nursing, ["Nursing · both", "Nursed · both · 12m"])
+        var draft = EntryDraft(kind: .nursing, startedAt: ago(0.5))
+        draft.side = .left
+        draft.label = "left:\(ago(0.5).timeIntervalSince1970)"
+        let partners = try logbook.add(draft, to: baby, in: context)
+        partners.endedAt = nil
+        try context.save()
+        check(partners, ["Nursing · left"])
+        check(nursing, ["Nursed · both · 12m"])
+        try logbook.endNursing(partners, at: now, in: context)
+        check(partners, ["Nursed · left · 30m"])
+        var bottle = EntryDraft(kind: .bottle, startedAt: ago(0.1))
+        bottle.amountML = 120
+        check(try logbook.add(bottle, to: baby, in: context), [VolumeUnit.ounces.format(ml: 120)].reduce(into: []) { $0.insert("Bottle · \($1)") })
+    }
 }
 
 @MainActor

@@ -34,9 +34,12 @@ enum CareTimerActivities {
     }
 
     private static func reconcile() async {
-        let context = PersistenceController.shared.container.viewContext
-        let policy = CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
-        let running = policy.running(for: Logbook.shared.currentBaby(in: context), in: context)
+        // Off the screen's thread: it looks through all of her entries, after every save.
+        let context = PersistenceController.shared.newBackgroundContext()
+        let running = await context.perform {
+            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
+                .running(for: Logbook.shared.currentBaby(in: context), in: context)
+        }
         let ids = Set(running.map(\.id))
         var shown = (Self.shown ?? Set(Activity<CareTimerAttributes>.activities.map(\.attributes.entryID))).intersection(ids)
         defer { Self.shown = shown }

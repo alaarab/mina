@@ -37,7 +37,7 @@ struct MinaApp: App {
             FirstBottle.match(baby, in: context)
             WeeklyDigest.schedule(in: context)
             VisitReminders.entryLogged()
-            Task { @MainActor in WatchBridge.shared.refresh(in: context) }
+            Task { @MainActor in WatchBridge.shared.refresh() }
         }
         Logbook.feedLogged = { _, _ in FeedAlerts.refresh() }
         Logbook.timerChanged = { _, _ in
@@ -184,7 +184,7 @@ struct RootView: View {
                 MainTabs(baby: baby).id(baby.objectID)
                     .onChange(of: baby.id, initial: true) { _, _ in Logbook.shared.rememberShown(baby, logOpened: persistence.loadError == nil) }
                     .task { LogUnits.match(baby, in: context); FirstBottle.match(baby, in: context) }
-                    .task { WatchBridge.shared.refresh(for: baby, in: context) }
+                    .task { WatchBridge.shared.refresh(for: baby) }
                     .task { WeeklyDigest.schedule(in: context) }
                     .task { CareTimerActivities.refresh() }
                     .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
