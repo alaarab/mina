@@ -26,11 +26,13 @@ It is also why the store is not inside the app's own sandbox directory.
 ## Who can read it
 
 - **Both parents**, through CloudKit sharing. The owner creates a `CKShare` on
-  the baby record; the share sheet offers read-write and private-only
-  (`availablePermissions = [.allowReadWrite, .allowPrivate]`), so there is no
-  public "anyone with the link" mode and the invitee must be a specific Apple
-  Account. Either parent can see the other's entries, names and notes. That is
-  the point of the app.
+  the baby record; the share sheet is private-only (`.allowPrivate` is in every
+  `availablePermissions`, and the share's `publicPermission` is never set), so
+  there is no public "anyone with the link" mode and the invitee must be a
+  specific Apple Account. Either parent can see the other's entries, names and
+  notes. That is the point of the app.
+- **Whoever else a parent invites**, a grandparent or a sitter: to make changes,
+  as the other parent, or to view only. Who can only view sees all of it too.
 - **Apple**, to the extent that iCloud holds the records. Mina uses the private
   and shared CloudKit databases, not the public one.
 - **Nanit**, for the account the user connects: the sign-in, and requests for the

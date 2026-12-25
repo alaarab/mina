@@ -19,6 +19,7 @@ final class ShareManager: ObservableObject {
     struct Item: Identifiable {
         let id = UUID()
         let share: CKShare
+        let access: ShareAccess
     }
 
     @Published var item: Item?
@@ -34,10 +35,10 @@ final class ShareManager: ObservableObject {
     /// Opens the system sharing sheet, creating the share on first use.
     /// Share creation talks to iCloud, so it checks the account first and
     /// gives up after 30 seconds instead of spinning forever.
-    func present(for baby: Baby) async {
+    func present(for baby: Baby, inviting access: ShareAccess) async {
         do {
             if let share = existingShare(for: baby) {
-                item = Item(share: share)
+                item = Item(share: share, access: access)
                 return
             }
             let status = try await cloudContainer.accountStatus()
@@ -49,7 +50,7 @@ final class ShareManager: ObservableObject {
                 try await container.share([baby], to: nil).1
             }
             share[CKShare.SystemFieldKey.title] = "\(baby.displayName)'s log" as CKRecordValue
-            item = Item(share: share)
+            item = Item(share: share, access: access)
         } catch {
             self.error = (error as? ShareError)?.errorDescription ?? SyncTrouble(error).whySharingFailed
         }
@@ -112,22 +113,26 @@ final class ShareManager: ObservableObject {
         guard let share else { return [] }
         let formatter = PersonNameComponentsFormatter()
         formatter.style = .short
-        return share.participants.map { participant in
+        return zip(share.participants, Self.ids(on: share)).map { participant, id in
             let identity = participant.userIdentity
             let name = identity.nameComponents.map { formatter.string(from: $0) }
-                ?? identity.lookupInfo?.emailAddress ?? identity.lookupInfo?.phoneNumber ?? "Invited person"
-            return Participant(id: identity.userRecordID?.recordName ?? name, name: name.isEmpty ? "Invited person" : name,
+                ?? identity.lookupInfo?.emailAddress ?? identity.lookupInfo?.phoneNumber ?? ""
+            return Participant(id: id, name: name.isEmpty ? Participant.unnamed : name,
                                isOwner: participant.role == .owner, canWrite: participant.permission == .readWrite,
                                accepted: participant.acceptanceStatus == .accepted)
         }.sorted { $0.isOwner && !$1.isOwner }
     }
 
-    /// Gives every invited person edit access and saves the share to iCloud.
-    func grantWriteToEveryone(for baby: Baby) async {
-        guard !persistence.isShared(baby) else { error = "Only the person who shared the log can change this. Ask them to tap it on their phone."; return }
-        guard let share = existingShare(for: baby) else { error = "There's no share on this log yet."; return }
-        let before = share.participants.map { ($0, $0.permission) }
-        for participant in share.participants where participant.role != .owner { participant.permission = .readWrite }
+    private static func ids(on share: CKShare) -> [String] {
+        Participant.ids(share.participants.map { $0.userIdentity.userRecordID?.recordName ?? $0.userIdentity.lookupInfo?.emailAddress ?? $0.userIdentity.lookupInfo?.phoneNumber })
+    }
+
+    /// Lets one person who could only view the log change it, and saves the share to iCloud.
+    func allowChanges(by person: Participant, to baby: Baby) async {
+        guard !persistence.isShared(baby) else { error = "Only the person who shared the log can change this. Ask them to do it on their phone."; return }
+        guard let share = existingShare(for: baby), let place = Self.ids(on: share).firstIndex(of: person.id) else { error = "\(person.name) isn't on this log any more."; return }
+        let participant = share.participants[place], before = participant.permission
+        participant.permission = .readWrite
         do {
             let database = cloudContainer.privateCloudDatabase
             let results = try await database.modifyRecords(saving: [share], deleting: [], savePolicy: .changedKeys)
@@ -142,7 +147,7 @@ final class ShareManager: ObservableObject {
                 Task { @MainActor in self.objectWillChange.send() }
             }
         } catch {
-            for (participant, permission) in before { participant.permission = permission }
+            participant.permission = before
             self.error = "Couldn't update the share: \(error.localizedDescription)"
         }
     }
@@ -172,6 +177,41 @@ final class ShareManager: ObservableObject {
         if others.isEmpty { return share.participants.count > 1 ? "Invite sent, waiting for your partner" : "Nobody invited yet" }
         return "Shared with \(others.joined(separator: ", "))"
     }
+}
+
+/// What the people invited from the sharing sheet can do.
+///
+/// Apple doesn't say which of the two its sheet starts with where it offers both. With only
+/// one of them, an invite "defaults to the included" one, so the first one offers only that:
+/// nobody invites a partner who then can't log, or a sitter who can delete.
+/// https://developer.apple.com/documentation/uikit/uicloudsharingcontroller/availablepermissions
+/// It must not be set on the share itself: that lets in everybody who has the link.
+/// https://developer.apple.com/documentation/cloudkit/ckshare/publicpermission
+enum ShareAccess: CaseIterable {
+    case change, view
+    /// Who is on the log already may be either, and stays that.
+    case either
+
+    static func offered(isOwner: Bool, hasOthers: Bool) -> [ShareAccess] { isOwner && !hasOthers ? [.change, .view] : [.either] }
+
+    var allowsChange: Bool { self != .view }
+    var allowsView: Bool { self != .change }
+}
+
+extension ShareManager.Participant {
+    static let unnamed = "Invited person"
+
+    /// Somebody iCloud knows nothing of yet goes by their place: two of them are two people.
+    static func ids(_ known: [String?]) -> [String] { known.enumerated().map { place, id in id ?? "person \(place)" } }
+
+    /// Under Settings → Sharing, next to the name.
+    var rights: String {
+        isOwner ? "owner" : (accepted ? "" : "invited, ") + (canWrite ? "can make changes" : "view only")
+    }
+
+    /// One at a time and by name: one button for everybody would also let a grandparent make
+    /// changes who was invited to view the log on purpose.
+    var allowTitle: String { "Let \(name == Self.unnamed ? "this person" : name) make changes" }
 }
 
 /// Waits for iCloud, but not forever. A task group can't: before it throws it
@@ -239,6 +279,7 @@ extension SharingEnded {
 
 struct CloudSharingView: UIViewControllerRepresentable {
     let share: CKShare
+    let access: ShareAccess
     let container: CKContainer
     let title: String
     let log: NSManagedObjectID
@@ -247,7 +288,10 @@ struct CloudSharingView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UICloudSharingController {
         let controller = UICloudSharingController(share: share, container: container)
-        controller.availablePermissions = [.allowReadWrite, .allowPrivate]
+        // Only by invite, never for whoever has the link.
+        controller.availablePermissions = [.allowPrivate]
+        if access.allowsChange { controller.availablePermissions.insert(.allowReadWrite) }
+        if access.allowsView { controller.availablePermissions.insert(.allowReadOnly) }
         controller.delegate = context.coordinator
         return controller
     }

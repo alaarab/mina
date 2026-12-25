@@ -28,6 +28,7 @@ struct SettingsView: View {
     @FocusState private var isNaming: Bool
     @State private var birthDate: Date
     @State private var preparingShare = false
+    @State private var inviting = ShareAccess.change
     @State private var askingName = false
     @AppStorage(Prefs.partnerAlertsKey, store: Prefs.defaults) private var partnerAlerts = true
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var feedReminders = false
@@ -104,7 +105,7 @@ struct SettingsView: View {
                 Text(question.text)
             }
             .sheet(item: $sharing.item) { item in
-                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log", log: baby.objectID)
+                CloudSharingView(share: item.share, access: item.access, container: sharing.cloudContainer, title: "\(baby.displayName)'s log", log: baby.objectID)
                     .ignoresSafeArea()
             }
             .errorAlert($saveError)
@@ -165,7 +166,7 @@ struct SettingsView: View {
                     if let value, value != birthDate { birthDate = value }
                 }
             if isViewOnly {
-                Text("You can only view this log. To add to it, ask the parent who shared it to open Settings in Mina on their phone and, under Sharing, tap “Let everyone make changes”.")
+                Text("You can only view this log. To add to it, ask the parent who shared it to let you make changes, in Mina's Settings on their phone, under Sharing.")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
             if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared) {
@@ -186,29 +187,27 @@ struct SettingsView: View {
                 Text("To leave this log, tap “Manage sharing” and then “Remove Me”. The log and all you logged stay with the parent who shared it.")
                     .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
-            Button {
-                if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
-            } label: {
-                HStack {
-                    Text(share == nil ? "Share with your partner" : "Manage sharing")
-                    if preparingShare { Spacer(); ProgressView() }
+            ForEach(ShareAccess.offered(isOwner: !persistence.isShared(baby), hasOthers: people.contains { !$0.isOwner }), id: \.self) { access in
+                Button {
+                    inviting = access
+                    if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
+                } label: {
+                    HStack {
+                        Text(access == .change ? "Share with your partner" : access == .view ? "Share with someone who can only view it" : "Manage sharing")
+                        if preparingShare, inviting == access { Spacer(); ProgressView() }
+                    }
                 }
+                .disabled(preparingShare || persistence.isShared(baby) && share == nil)
             }
-            .disabled(preparingShare || persistence.isShared(baby) && share == nil)
             ForEach(people) { person in
                 LabeledContent {
-                    Text(person.isOwner ? "owner" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
-                        .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.dangerText)
+                    Text(person.rights).foregroundStyle(MinaTheme.textMuted)
                 } label: {
                     Text(person.name)
                 }
                 .font(.mina(.subheadline))
-            }
-            if people.contains(where: { !$0.isOwner && !$0.canWrite }) {
-                Button {
-                    Task { await sharing.grantWriteToEveryone(for: baby) }
-                } label: {
-                    Label("Let everyone make changes", systemImage: "pencil")
+                if !persistence.isShared(baby), !person.isOwner, !person.canWrite {
+                    AllowChangesButton(person: person) { Task { await sharing.allowChanges(by: person, to: baby) } }
                 }
             }
             YourNameField(baby: baby, name: $yourName, onChanged: { YourName.changed(from: $0, in: context) })
@@ -233,7 +232,7 @@ struct SettingsView: View {
             Text("Sharing")
         } footer: {
             if persistence.isShared(baby) || people.contains(where: { !$0.isOwner && $0.accepted }) {
-                Text("Others see your name on what you log, in alerts and in shifts.")
+                Text("Others see your name on what you log, in alerts and in shifts." + (persistence.isShared(baby) ? "" : " In “Manage sharing” you can also invite somebody who can only view the log."))
             } else {
                 Text("Install Mina on the other phone first; both need to be signed in to iCloud. Then send the invite by Messages. Once it is opened there, this log appears, and what either of you logs shows up on both. A grandparent or a sitter joins the same way.")
             }
@@ -476,7 +475,7 @@ struct SettingsView: View {
 
     private func presentShare() {
         preparingShare = true
-        Task { await sharing.present(for: baby); preparingShare = false }
+        Task { await sharing.present(for: baby, inviting: inviting); preparingShare = false }
     }
 
     private func export() {
@@ -554,6 +553,24 @@ struct SettingsView: View {
 
     private var siriPhrases: [String] {
         SiriExamples.phrases(bottles: VolumeUnit(rawValue: unitRaw) ?? .ounces, body: BodyUnit(rawValue: bodyUnitRaw) ?? .imperial)
+    }
+}
+
+/// Under somebody who can only view the log. It asks first: they may have been invited
+/// that way on purpose, and one tap on the wrong row would undo it.
+private struct AllowChangesButton: View {
+    let person: ShareManager.Participant
+    let allow: () -> Void
+    @State private var asks = false
+
+    var body: some View {
+        Button { asks = true } label: { Label(person.allowTitle, systemImage: "pencil") }
+            .alert("\(person.allowTitle)?", isPresented: $asks) {
+                Button("Let them make changes", action: allow)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("They could then add, change and delete entries, on every phone that has the log. In “Manage sharing” you can set them back to view only.")
+            }
     }
 }
 
