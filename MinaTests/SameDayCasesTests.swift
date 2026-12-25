@@ -147,4 +147,15 @@ final class SameDayCasesTests: XCTestCase {
         try log(.bottle, at(24, 8), ml: 100)
         XCTAssertTrue(Goals.spoken(goals()).contains(Prefs.unit == .ounces ? " ounces" : " milliliters"), Goals.spoken(goals()))
     }
+
+    /// A family that writes down no diapers had "0 wet · 0 dirty" in Calendar, on the same day
+    /// that has "no diapers logged" in Trends and Ask, and a dash in the report.
+    func testCalendarSaysWhatNobodyLogged() throws {
+        XCTAssertEqual("\(MonthGrid.words(DaySummary(), unit: .ounces))", #"(feeds: "no feeds logged", diapers: "no diapers logged", sleep: "no sleep logged")"#)
+        var summary = DaySummary()
+        (summary.feeds, summary.diapers, summary.wet, summary.sleepSeconds) = (3, 1, 1, 5400)
+        XCTAssertEqual("\(MonthGrid.words(summary, unit: .ounces))", #"(feeds: "3 feeds", diapers: "1 wet · 0 dirty", sleep: "1h 30m")"#)
+        summary.bottleML = 4 * VolumeUnit.millilitersPerOunce
+        XCTAssertEqual(MonthGrid.words(summary, unit: .ounces).feeds, "3 feeds · 4 oz")
+    }
 }
