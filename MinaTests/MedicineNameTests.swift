@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// A new medicine entry starts with the last medicine's name, and no dose.
+/// A new medicine entry starts with the medicine she gets, if it is only one, and no dose.
 final class MedicineNameTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
@@ -26,13 +26,15 @@ final class MedicineNameTests: XCTestCase {
         XCTAssertEqual(MedicineName.suggested(for: mina, in: context), "Vitamin D")
     }
 
-    func testStartsWithTheLastMedicineOfThisBaby() throws {
+    /// With a second medicine there is no telling which: see `GivenLatelyTests`.
+    func testStartsWithTheMedicineOfThisBaby() throws {
         let mina = try baby("Mina"), leo = try baby("Leo")
         try log("Tylenol · 2.5 ml", hoursAgo: 2, to: mina)
-        try log("Vitamin D · 400 IU", hoursAgo: 26, to: mina)   // written down later, given earlier
         try log("Gas drops · 0.3 ml", hoursAgo: 1, to: leo)
         XCTAssertEqual(MedicineName.suggested(for: mina, in: context), "Tylenol")
         XCTAssertEqual(MedicineName.suggested(for: leo, in: context), "Gas drops")
+        try log("Vitamin D · 400 IU", hoursAgo: 26, to: mina)   // written down later, given earlier
+        XCTAssertEqual(MedicineName.suggested(for: mina, in: context), "")
     }
 
     /// The editor has one field for name and dose.
@@ -43,6 +45,13 @@ final class MedicineNameTests: XCTestCase {
         }
         XCTAssertEqual(MedicineName.name(in: "2.5 ml Tylenol"), "", "nothing rather than a dose")
         XCTAssertEqual(MedicineName.name(in: ""), "")
+    }
+
+    /// Nor one in words.
+    func testADoseInWordsIsNoPartOfTheName() {
+        for label in ["Tylenol half a syringe", "Tylenol one dropper", "Tylenol, Two drops"] { XCTAssertEqual(MedicineName.name(in: label), "Tylenol", label) }
+        XCTAssertEqual(MedicineName.dose(in: "Vitamin D one drop"), "one drop")
+        XCTAssertEqual(MedicineName.name(in: "One A Day Kids"), "One A Day Kids")
     }
 
     func testANumberInsideTheNameStays() {

@@ -12,11 +12,14 @@ import UIKit
 
 enum QuickSheet: Identifiable {
     case bottle, nursing, note
+    /// Nursing that is over, which is what is left to log once "Did she eat?" is asked.
+    case nursed
     case extra(EntryKind)
     var id: String {
         switch self {
         case .bottle: return "bottle"
         case .nursing: return "nursing"
+        case .nursed: return "nursed"
         case .note: return "note"
         case .extra(let kind): return "extra-\(kind.rawValue)"
         }
@@ -125,7 +128,7 @@ struct BottleSheet: View {
             saved = true
             Prefs.rememberBottle(ml: draft.amountML)
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -139,7 +142,7 @@ struct NursingSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var bigNumber = 72.0
-    @State private var manual = false
+    @State private var manual: Bool
     @State private var side: NursingSide = Prefs.suggestedNursingSide
     @State private var minutes = 15
     @State private var opened = Date.now
@@ -148,6 +151,12 @@ struct NursingSheet: View {
     @State private var note = ""
     @State private var saved = false
     @State private var error: String?
+
+    init(alreadyDone: Bool = false, onStart: @escaping (NursingSide) throws -> Void, onSave: @escaping (EntryDraft) throws -> Void) {
+        self.onStart = onStart
+        self.onSave = onSave
+        _manual = State(initialValue: alreadyDone)
+    }
 
     private var length: TimeInterval { Double(minutes) * 60 }
     private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
@@ -274,7 +283,7 @@ struct NursingSheet: View {
             try work()
             saved = true
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -339,7 +348,7 @@ struct NoteSheet: View {
             try onSave(draft)
             saved = true
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 }
 
@@ -718,7 +727,7 @@ struct EntryEditor: View {
                     Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
                     Section("Medicine") {
-                        TextField("Name and dose", text: $draft.label)
+                        TextField("Name and dose", text: $draft.label).autocorrectionDisabled()
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
                     }
                 case .growth:
@@ -764,7 +773,7 @@ struct EntryEditor: View {
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = error.localizedDescription; return }
+                    do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = SaveTrouble.words(for: error); return }
                     dismiss()
                     Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
                 }
@@ -855,7 +864,7 @@ struct EntryEditor: View {
             saved &+= 1
             dismiss()
             Announce.say("Saved", after: Announce.afterASheet)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = SaveTrouble.words(for: error) }
     }
 
     /// The draft with everything on screen in it.

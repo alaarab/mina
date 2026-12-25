@@ -1,7 +1,7 @@
 import XCTest
 
 /// What a parent with a baby on the other arm needs is where the thumb is, and
-/// nothing is behind it. Two launches, to save the Mac's time.
+/// nothing is behind it. Few launches, to save the Mac's time.
 final class OneHandUITests: XCTestCase {
     /// 20 days old, when a fever has a line under it that says whom to call.
     private let advice = NSPredicate(format: "label CONTAINS %@", "call right away, day or night")
@@ -64,7 +64,36 @@ final class OneHandUITests: XCTestCase {
         tap(save, in: app) { !save.exists }
     }
 
+    /// The vitamin D the day after a fever, when the last medicine was Tylenol.
+    func testVitaminDAfterTylenol() {
+        let app = launch(size: "UICTContentSizeCategoryL")
+        let name = app.textFields["Name"], save = app.buttons["Save medicine"]
+        open("Medicine", in: app) { name.exists }
+        XCTAssertEqual(name.value as? String, "Vitamin D", "the only one she gets")
+        tap(name, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
+        replace(name, with: "Tylenol")
+        tap(save, in: app) { !save.exists }
+
+        open("Medicine", in: app) { name.exists }
+        let given = { (name: String) in app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), logged")).firstMatch }
+        let vitamin = given("Vitamin D")
+        XCTAssertTrue(vitamin.waitForExistence(timeout: 10) && given("Tylenol").exists)
+        XCTAssertFalse(save.isEnabled, "no name is filled in")
+        keep(app.screenshot(), "Which medicine?")
+        tap(vitamin, in: app) { save.isEnabled }
+        XCTAssertEqual(name.value as? String, "Vitamin D")
+        keep(app.screenshot(), "Which medicine? Vitamin D")
+        tap(save, in: app) { !save.exists }
+    }
+
     // MARK: Steps
+
+    private func open(_ kind: String, in app: XCUIApplication, until isDone: () -> Bool) {
+        let more = app.buttons["quick-log-more"], item = app.buttons[kind]
+        scroll(to: more, in: app)
+        tap(more, in: app) { item.exists }
+        tap(item, in: app, until: isDone)
+    }
 
     private func launch(size: String) -> XCUIApplication {
         continueAfterFailure = false
@@ -77,11 +106,9 @@ final class OneHandUITests: XCTestCase {
 
     /// 100.6°F in a new temperature. Save is there before the keyboard, and on top of it after.
     private func typeAFever(in app: XCUIApplication) -> XCUIElement {
-        let more = app.buttons["quick-log-more"], item = app.buttons["Temperature"]
-        scroll(to: more, in: app)
-        tap(more, in: app) { item.exists }
         let save = app.buttons["Save temperature"], field = app.textFields["Reading in degrees Fahrenheit"]
-        tap(item, in: app) { field.exists }
+        open("Temperature", in: app) { field.exists }
+        XCTAssertFalse(save.isEnabled, "nothing measured yet")
         wait("Save is at the bottom from the start") { save.isHittable && save.frame.minY > app.frame.height * 0.7 }
         tap(field, in: app) { app.buttons["Done"].exists || app.keyboards.firstMatch.exists }
         replace(field, with: "100.6")
