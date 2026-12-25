@@ -95,7 +95,8 @@ final class PersistenceController: ObservableObject {
             if let error { errors.append(error) }
         }
         let coordinator = container.persistentStoreCoordinator
-        privateStore = coordinator.persistentStore(for: files[0])
+        // Without a file there is one store, and nothing else to know it by.
+        privateStore = inMemory ? coordinator.persistentStores.first : coordinator.persistentStore(for: files[0])
         if files.count > 1 { sharedStore = coordinator.persistentStore(for: files[1]) }
         loadError = errors.first
     }
