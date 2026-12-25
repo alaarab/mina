@@ -205,17 +205,20 @@ private struct WidgetGallery: View {
         }
     }
 
+    /// As measured in a picture of iOS's own: the first two beside the camera, the rest below it.
     private func opened(_ name: String, _ face: CareTimerFace) -> some View {
         Card(name: name, fill: .black, radius: 40) {
-            VStack(spacing: 4) {
-                HStack(alignment: .top) {
-                    face.leading.frame(height: 37)
-                    face.center.frame(maxWidth: .infinity).padding(.top, 30)
-                    face.trailing.frame(maxWidth: 80, minHeight: 37)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    face.leading.frame(width: 102, alignment: .leading)
+                    Spacer(minLength: 0)
+                    face.trailing.frame(width: 102, alignment: .trailing)
                 }
+                .frame(height: 37)
+                face.center
                 face.bottom
             }
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .padding(.horizontal, 18).padding(.bottom, 24)
         }
     }
 

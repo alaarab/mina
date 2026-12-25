@@ -41,18 +41,23 @@ final class WidgetPicturesUITests: XCTestCase {
                 RunLoop.current.run(until: .now.addingTimeInterval(seconds))
                 keep(XCUIScreen.main.screenshot(), "By iOS, \(name)")
             }
-            XCUIDevice.shared.press(.home)
             // Notification Center has the card the Lock Screen has.
-            point(0.15, 0.001).press(forDuration: 0.1, thenDragTo: point(0.15, 0.9))
+            func openNotificationCenter() {
+                XCUIDevice.shared.press(.home)
+                point(0.15, 0.001).press(forDuration: 0.1, thenDragTo: point(0.15, 0.9))
+            }
+            openNotificationCenter()
             picture("Lock Screen card")
             // Asked under the first one. Before anyone had answered, the island was an empty black shape.
             let allow = phone.buttons["Allow"]
-            if allow.waitForExistence(timeout: 5) { allow.tap() }
-            picture("Lock Screen card, allowed")
+            if allow.waitForExistence(timeout: 15) { allow.tap() }
             XCUIDevice.shared.press(.home)
             picture("Dynamic Island", after: 5)
             point(0.5, 0.035).press(forDuration: 1.2)
             picture("Dynamic Island, opened", after: 3)
+            // Only now: for some seconds after "Allow" there was no card, and an empty island.
+            openNotificationCenter()
+            picture("Lock Screen card, allowed")
             XCUIDevice.shared.press(.home)
         }
     }

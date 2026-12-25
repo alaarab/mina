@@ -58,9 +58,9 @@ struct FeedAlarmActivity: Widget {
 
     var leading: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
     var center: some View { Text(title).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-    var trailing: some View { countdown?.monospacedDigit().fitted().dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+    var trailing: some View { countdown?.monospacedDigit().fitted().multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
     var symbolAlone: some View { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
-    var compactTrailing: some View { countdown?.monospacedDigit().fitted().frame(width: 44).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+    var compactTrailing: some View { countdown?.monospacedDigit().fitted().multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
     /// Redrawn just after the snooze ran out, the fire date is in the past, and
     /// a range that runs backwards stops the widget process.
