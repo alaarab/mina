@@ -92,6 +92,9 @@ final class PartnerAlerts {
             }
             guard read.isLost || !read.changes.isEmpty else { return }
             lastToken = read.place
+            let changes: [NSPersistentHistoryChange] = read.changes.flatMap { $0.changes ?? [] }
+            let deleted: [NSManagedObjectID] = changes.filter { $0.changeType == .delete }.map { $0.changedObjectID }.filter { $0.entity.name == "LogEntry" }
+            if !deleted.isEmpty { DispatchQueue.main.async { Self.takeBack(deleted) } }
 
             let foreign = read.changes.filter { $0.author != PersistenceController.appAuthor }
             guard read.isLost || !foreign.isEmpty else { return }
@@ -139,6 +142,7 @@ final class PartnerAlerts {
             } else {
                 message = Self.summary(for: recent, unit: Prefs.unit, now: now)
             }
+            let name = Self.name(for: recent.map(\.objectID))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // Only alerts that go out count: entries watched arriving on
@@ -146,7 +150,7 @@ final class PartnerAlerts {
                     guard UIApplication.shared.applicationState != .active,
                           mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
                     Self.recordAlertPosted(now: now)
-                    Self.post(message)
+                    Self.post(message, name: name)
                 }
             }
         }
@@ -309,7 +313,18 @@ final class PartnerAlerts {
         }
     }
 
-    private static func post(_ message: Message) {
+    /// One about a single entry goes by it, so that it can be taken back.
+    static func name(for entries: [NSManagedObjectID]) -> String {
+        entries.count == 1 ? "partner.\(entries[0].uriRepresentation().absoluteString)" : UUID().uuidString
+    }
+
+    /// "Kim fed Mina" stays on the Lock Screen until somebody looks. When Kim has
+    /// tapped Undo since, she wasn't fed.
+    private static func takeBack(_ deleted: [NSManagedObjectID]) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: deleted.map { name(for: [$0]) })
+    }
+
+    private static func post(_ message: Message, name: String) {
         let content = UNMutableNotificationContent()
         content.title = message.title
         content.body = clip(message.body)
@@ -319,7 +334,7 @@ final class PartnerAlerts {
         // through a Focus or a silenced phone the way .timeSensitive would.
         content.interruptionLevel = .active
         content.relevanceScore = message.relevance
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: name, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 }

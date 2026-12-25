@@ -69,7 +69,11 @@ final class NSPersistentStoreCoordinator { let persistentStores = [NSPersistentS
 public final class NSManagedObjectID: NSObject {
     fileprivate(set) var persistentStore: NSPersistentStore?
     let entity: NSEntityDescription
+    private let number = UUID()
     init(_ entity: NSEntityDescription) { self.entity = entity }
+    /// Until its first save, and then it goes by another name.
+    var isTemporaryID: Bool { persistentStore == nil }
+    func uriRepresentation() -> URL { URL(string: "x-coredata://\(isTemporaryID ? "" : "store")/\(entity.name)/\(isTemporaryID ? "t" : "p")\(number)")! }
 }
 
 open class NSManagedObject: NSObject {
