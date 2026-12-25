@@ -40,15 +40,16 @@ enum BabyChoice {
         let persistence = PersistenceController.shared
         if persistence.loadError != nil { await MainActor.run { persistence.openMissingStores() } }
         let babies = (try? await BabyQuery().suggestedEntities()) ?? []
-        return try pick(chosen?.id, from: babies.map(\.id), selected: Prefs.selectedBabyID, logOpened: persistence.loadError == nil)
+        return try pick(chosen?.id, from: babies.map(\.id), selected: Prefs.selectedBabyID, shown: Prefs.shownBabyID, logOpened: persistence.loadError == nil)
     }
 
     /// Nil leaves it to `Logbook.perform`: there is one baby, or none. A log that
     /// isn't open yet looks like no baby at all, or like only the wrong one.
-    static func pick(_ chosen: UUID?, from babies: [UUID], selected: UUID?, logOpened: Bool) throws -> UUID? {
+    /// `shown` is the one last on screen, for when none was picked.
+    static func pick(_ chosen: UUID?, from babies: [UUID], selected: UUID?, shown: UUID? = nil, logOpened: Bool) throws -> UUID? {
         let named = chosen ?? selected
         if let named, babies.contains(named) { return named }
-        if !logOpened, named != nil || babies.isEmpty { throw LogNotOpenError() }
+        if !logOpened, named != nil || babies.isEmpty || shown.map({ !babies.contains($0) }) ?? false { throw LogNotOpenError() }
         if let chosen { return chosen }
         if babies.count <= 1 { return nil }
         throw LogbookError.ambiguous

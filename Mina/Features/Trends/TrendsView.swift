@@ -19,6 +19,7 @@ struct TrendsView: View {
     /// Every milestone so far, for the report: many on her list were ticked
     /// before the charts' two weeks.
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var reportURL: URL?
     @State private var shownReport: URL?
     @State private var asking = false
@@ -84,7 +85,7 @@ struct TrendsView: View {
                 .readableWidth(900)
             }
             .minaCanvas()
-            .navigationTitle("Trends")
+            .navigationTitle(baby.title("Trends", of: babies.count))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { asking = true } label: { Label("Ask", systemImage: "sparkles") }
@@ -116,8 +117,10 @@ struct TrendsView: View {
         let recent = stats.suffix(8)
         let longest = recent.map(\.longestSleep).max() ?? 0
         let showsFood = recent.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6
-        let sleepNote = average.sleepNote.map { $0 + " " } ?? ""
+        let notes = [average.sleepNote, average.diaperNote].compactMap { $0.map { $0 + " " } }.joined()
         func value(_ number: Double) -> String { average.days > 0 ? String(format: "%.1f", number) : "–" }
+        /// "0.0 wet" for a family that writes down no diapers is none of hers.
+        func logged(_ number: Double) -> String { number > 0 ? value(number) : "–" }
         func detail(_ text: String) -> String { average.days > 0 ? text : "no full day yet" }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Last 7 days, per day").font(.mina(.headline))
@@ -128,17 +131,17 @@ struct TrendsView: View {
                     }
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Feeds", value: value(average.feeds), color: MinaTheme.bottleText, detail: detail(average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
+                    StatTile(title: "Feeds", value: logged(average.feeds), color: MinaTheme.bottleText, detail: detail(average.feeds == 0 ? "none logged" : average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                    StatTile(title: "Diapers", value: value(average.diapers), color: MinaTheme.diaperText, detail: detail(String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
+                    StatTile(title: "Diapers", value: logged(average.diapers), color: MinaTheme.diaperText, detail: detail(average.diapers == 0 ? "none logged" : String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)), expect: nil)
                 }
                 NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
                     StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged", expect: nil)
                 }
             }
             Text(average.days == 0 ? "Averages start after the first full day of logging."
-                 : "Averaged over \(Format.count(average.days, "full day")) of logging. \(sleepNote)Today, the paler bar, counts once it's over.")
+                 : "Averaged over \(Format.count(average.days, "full day")) of logging. \(notes)Today, the paler bar, counts once it's over.")
                 .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
         }
     }
@@ -321,7 +324,7 @@ struct TrendsView: View {
                             }
                         }
                     }
-                    Text("WHO girls' standards; percentiles are a screening reference, not a diagnosis.")
+                    Text(GrowthStandards.about)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
                 }
                 .minaCard()

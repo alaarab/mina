@@ -72,9 +72,13 @@ struct DayAverages {
     let foods: Double
     let bottleML: Double
     let nursingSeconds: Double
+    /// Over the days that have any, as sleep is: on a day without, whoever was
+    /// on wrote none down. Where that is only ever the dirty ones, there are
+    /// days without one, and those count.
     let diapers: Double
     let wet: Double
     let dirty: Double
+    let diaperDays: Int
     /// Over the days that have any sleep: a day without is one nobody timed.
     let sleepSeconds: Double
     let sleepDays: Int
@@ -86,9 +90,11 @@ struct DayAverages {
         foods = TrendMath.average(full.map { Double($0.foods) })
         bottleML = TrendMath.average(full.map(\.bottleML))
         nursingSeconds = TrendMath.average(full.map(\.nursingSeconds))
-        diapers = TrendMath.average(full.map { Double($0.diapers) })
-        wet = TrendMath.average(full.map { Double($0.wet) })
-        dirty = TrendMath.average(full.map { Double($0.dirty) })
+        let changed = full.contains { $0.wet > 0 } ? full.filter { $0.diapers > 0 } : full
+        diapers = TrendMath.average(changed.map { Double($0.diapers) })
+        wet = TrendMath.average(changed.map { Double($0.wet) })
+        dirty = TrendMath.average(changed.map { Double($0.dirty) })
+        diaperDays = changed.count
         let slept = full.map(\.sleepSeconds).filter { $0 > 0 }
         sleepSeconds = TrendMath.average(slept)
         sleepDays = slept.count
@@ -97,5 +103,9 @@ struct DayAverages {
     /// For a page that says how many days its averages are over, when that isn't true of sleep.
     var sleepNote: String? {
         sleepDays > 0 && sleepDays < days ? "Sleep is averaged over the \(Format.count(sleepDays, "day")) with any logged." : nil
+    }
+
+    var diaperNote: String? {
+        diaperDays < days ? "Diapers are averaged over the \(Format.count(diaperDays, "day")) with any logged." : nil
     }
 }

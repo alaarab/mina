@@ -295,11 +295,12 @@ enum AskContext {
             let text = String(format: "%.1f", value)
             return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         }
-        var parts = ["\(number(typical.feeds)) milk feeds"]
+        var parts = [typical.feeds > 0 ? "\(number(typical.feeds)) milk feeds" : "no milk feeds logged"]
         if typical.bottleML > 0 { parts.append("\(unit.format(ml: typical.bottleML)) by bottle") }
         if typical.nursingSeconds >= 60 { parts.append("nursed \(Format.duration(typical.nursingSeconds))") }
         if typical.foods > 0 { parts.append("\(number(typical.foods)) food entries") }
-        parts.append("\(number(typical.diapers)) diapers (\(number(typical.wet)) wet, \(number(typical.dirty)) dirty)")
+        parts.append(typical.diapers > 0 ? "\(number(typical.diapers)) diapers (\(number(typical.wet)) wet, \(number(typical.dirty)) dirty)"
+            + (typical.diaperDays < typical.days ? " over the \(Format.count(typical.diaperDays, "day")) with diapers logged" : "") : "no diapers logged")
         if typical.sleepSeconds > 0 {
             let slept = stats.filter { $0.isFull && $0.summary.sleepSeconds > 0 }.count
             parts.append("\(Format.duration(typical.sleepSeconds)) of sleep" + (slept < typical.days ? " over the \(Format.count(slept, "day")) with sleep logged" : ""))

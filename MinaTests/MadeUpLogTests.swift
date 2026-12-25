@@ -118,11 +118,11 @@ final class MadeUpLogTests: XCTestCase {
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: "", stats: Array(stats.suffix(8)), entries: fetched,
                                    growth: [], milestones: [], unit: .milliliters, calendar: calendar)
         let row = try XCTUnwrap(report.rows.last)
-        if tiles.feeds + tiles.foods + tiles.diapers > 0 || tiles.sleepSeconds > 0 {
-            XCTAssertEqual([row[1], row[2], row[5], row[6]], ["\(tiles.feeds)", "\(tiles.foods)", "\(tiles.wet)", "\(tiles.dirty)"], name)
-            XCTAssertEqual(row[7], tiles.sleepSeconds > 0 ? Format.duration(tiles.sleepSeconds) : "–", name)
+        for (cell, number) in [(row[1], tiles.feeds), (row[2], tiles.foods), (row[5], tiles.wet), (row[6], tiles.dirty)] {
+            XCTAssertTrue(cell == "\(number)" || (number == 0 && cell == "–"), "\(row), \(name)")
         }
-        XCTAssertEqual(report.average?[1], average.days > 0 ? String(format: "%.1f", average.feeds) : nil, name)
+        XCTAssertEqual(row[7], tiles.sleepSeconds > 0 ? Format.duration(tiles.sleepSeconds) : "–", name)
+        XCTAssertEqual(report.average?[1], average.days > 0 ? average.feeds > 0 ? String(format: "%.1f", average.feeds) : "–" : nil, name)
 
         // Ask has no calendar to pass, so only where the phone is.
         guard calendar.timeZone == Calendar.current.timeZone else { return }
