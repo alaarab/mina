@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check Python syntax, exercise dependency-backed tools without credentials, and
-keep Today from asking the store on every redraw."""
+"""Check Python syntax, exercise dependency-backed tools without credentials, keep
+Today from asking the store on every redraw, and every goal on all of her weights."""
 import ast
 from pathlib import Path
 import re
@@ -58,3 +58,11 @@ asks = [f"{number}: {line.strip()}" for number, line in enumerate(today, 1)
         if re.search(r"in: context|context\.(fetch|count)", line) and not any(allowed in line for allowed in may_ask)]
 assert any("lookups.facts(" in line for line in today) and not asks, "TodayView.swift asks the store while it draws; see TodayFacts:\n" + "\n".join(asks)
 print("Today: draws from facts it keeps, not from the store")
+
+# The widgets' and Siri's goals are in code no test runs, and it compiles without
+# the birth weight: a newborn who lost some would get less milk, and sleep longer.
+goals = [(path, line.strip()) for folder in ("Mina", "MinaWidgets") for path in (repo / folder).rglob("*.swift")
+         for line in path.read_text().splitlines() if "weighedAt: weight?.at" in line]
+without = [f"{path.name}: {line}" for path, line in goals if "birth: weight?.birth" not in line]
+assert len(goals) >= 4 and not without, "goals that leave out what she was born with:\n" + "\n".join(without)
+print(f"Goals: all {len(goals)} go by her birth weight, too")

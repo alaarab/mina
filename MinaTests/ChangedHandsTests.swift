@@ -4,7 +4,7 @@ import XCTest
 @testable import Mina
 
 /// "I'm on" and "Hand off" move a feed from one parent's phone to the other's,
-/// also after it was due. Ala is on from 9 PM to 2 AM and Kiley until 7, and she
+/// also after it was due. Sam is on from 9 PM to 2 AM and Kim until 7, and she
 /// was fed at 12:30, for 3:30.
 @MainActor
 final class ChangedHandsTests: XCTestCase {
@@ -39,13 +39,13 @@ final class ChangedHandsTests: XCTestCase {
 
     // MARK: One phone
 
-    private enum Phone { case alas, kileys }
+    private enum Phone { case sams, kims }
 
     private func tonight(on phone: Phone) throws {
-        Prefs.defaults.set(phone == .alas ? "Ala" : "Kiley", forKey: Prefs.nameKey)
+        Prefs.defaults.set(phone == .sams ? "Sam" : "Kim", forKey: Prefs.nameKey)
         baby.shiftsJSON = String(data: try JSONEncoder().encode([
-            ShiftBlock(name: "Ala", deviceID: phone == .alas ? Prefs.deviceID : "alas-phone", startMinute: 21 * 60, endMinute: 2 * 60),
-            ShiftBlock(name: "Kiley", deviceID: phone == .kileys ? Prefs.deviceID : "kileys-phone", startMinute: 2 * 60, endMinute: 7 * 60),
+            ShiftBlock(name: "Sam", deviceID: phone == .sams ? Prefs.deviceID : "sams-phone", startMinute: 21 * 60, endMinute: 2 * 60),
+            ShiftBlock(name: "Kim", deviceID: phone == .kims ? Prefs.deviceID : "kims-phone", startMinute: 2 * 60, endMinute: 7 * 60),
         ]), encoding: .utf8)
         try context.save()
     }
@@ -85,18 +85,18 @@ final class ChangedHandsTests: XCTestCase {
     // MARK: Whether the partner's phone knew
 
     func testATapOnImOnCoversWhatWasLoggedByThen() async throws {
-        try tonight(on: .alas)
+        try tonight(on: .sams)
         try bottle(at(0, 30))
-        try imOn("Kiley", on: "kileys-phone", since: at(1, 0))
+        try imOn("Kim", on: "kims-phone", since: at(1, 0))
         let known = try await refresh(at(1, 1))
-        XCTAssertEqual(known, [], "Kiley had the phone in hand")
+        XCTAssertEqual(known, [], "Kim had the phone in hand")
 
         // Given before the tap, written down after it.
         try bottle(at(0, 50), logged: at(1, 10))
         let later = try await refresh(at(1, 11))
         XCTAssertEqual(later, [at(4, 20)])
 
-        try bottle(at(1, 20), on: "kileys-phone")
+        try bottle(at(1, 20), on: "kims-phone")
         let hers = try await refresh(at(1, 21))
         XCTAssertEqual(hers, [], "her phone knows of what was logged on it")
     }
@@ -104,9 +104,9 @@ final class ChangedHandsTests: XCTestCase {
     // MARK: Handed over after it rang
 
     func testAHandedOverFeedRingsOnceAndNotForAParentWhoIsUp() async throws {
-        try tonight(on: .kileys)
-        try bottle(at(0, 30), on: "alas-phone")
-        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        try tonight(on: .kims)
+        try bottle(at(0, 30), on: "sams-phone")
+        try imOn("Sam", on: "sams-phone", since: at(0, 0))
         let before = try await refresh(at(0, 41))
         XCTAssertEqual(before, [])
         try imOn(nil)
@@ -121,8 +121,8 @@ final class ChangedHandsTests: XCTestCase {
         }
 
         // With Mina open, Today says it.
-        try bottle(at(0, 35), on: "alas-phone")
-        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+        try bottle(at(0, 35), on: "sams-phone")
+        try imOn("Sam", on: "sams-phone", since: at(0, 0))
         try await refresh(at(3, 38))
         try imOn(nil)
         let open = try await refresh(at(3, 39), onScreen: true)
@@ -131,21 +131,21 @@ final class ChangedHandsTests: XCTestCase {
         XCTAssertEqual(closed, [], "nor once it's closed again")
     }
 
-    func testAFeedKileyLoggedHoursAgoDoesNotMeanSheIsUpNow() async throws {
-        try tonight(on: .kileys)
-        try imOn("Ala", on: "alas-phone", since: at(0, 0))
+    func testAFeedKimLoggedHoursAgoDoesNotMeanSheIsUpNow() async throws {
+        try tonight(on: .kims)
+        try imOn("Sam", on: "sams-phone", since: at(0, 0))
         try bottle(at(0, 30))
         let backup = try await refresh(at(0, 31))
-        XCTAssertEqual(backup, [at(4, 0)], "Ala's phone may not have heard of it")
+        XCTAssertEqual(backup, [at(4, 0)], "Sam's phone may not have heard of it")
         try imOn(nil)
         let handed = try await refresh(at(3, 33))
         XCTAssertEqual(handed, [at(3, 35)], "sooner than the backup")
     }
 
-    /// Ala stopped it and handed over, and Kiley's phone never hears.
+    /// Sam stopped it and handed over, and Kim's phone never hears.
     func testHandingOverAStoppedAlarmLeavesABackupHere() async throws {
-        try tonight(on: .alas)
-        try imOn("Ala", on: Prefs.deviceID, since: at(0, 0))
+        try tonight(on: .sams)
+        try imOn("Sam", on: Prefs.deviceID, since: at(0, 0))
         try bottle(at(0, 30))
         let mine = try await refresh(at(0, 31))
         XCTAssertEqual(mine, [at(3, 30)])
@@ -165,11 +165,11 @@ final class ChangedHandsTests: XCTestCase {
     }
 
     func testAShiftHandedBackUnfedRingsAgain() async throws {
-        try tonight(on: .kileys)
-        try bottle(at(0, 30), on: "alas-phone")
+        try tonight(on: .kims)
+        try bottle(at(0, 30), on: "sams-phone")
         try await refresh(at(0, 41))
         slot.stop(with: system, now: at(3, 31))
-        try imOn("Ala", on: "alas-phone", since: at(3, 35))
+        try imOn("Sam", on: "sams-phone", since: at(3, 35))
         let hers = try await refresh(at(3, 36))
         XCTAssertEqual(hers, [])
         try imOn(nil)
@@ -178,13 +178,13 @@ final class ChangedHandsTests: XCTestCase {
     }
 
     func testABackupSurvivesAPauseThatIsEndedEarly() async throws {
-        Prefs.defaults.set("Ala", forKey: Prefs.nameKey)
+        Prefs.defaults.set("Sam", forKey: Prefs.nameKey)
         defer { Quiet.until = nil }
         for scheduled in [true, false] {
-            if scheduled { try tonight(on: .alas) } else { baby.shiftsJSON = nil }
-            try bottle(at(21, 30).addingTimeInterval(-86_400), on: "kileys-phone")
+            if scheduled { try tonight(on: .sams) } else { baby.shiftsJSON = nil }
+            try bottle(at(21, 30).addingTimeInterval(-86_400), on: "kims-phone")
             try bottle(at(0, 30))
-            try imOn("Ala", on: Prefs.deviceID, since: at(0, 0))
+            try imOn("Sam", on: Prefs.deviceID, since: at(0, 0))
             try await refresh(at(0, 31))
             slot.stop(with: system, now: at(3, 31))
             try imOn(nil)
@@ -204,22 +204,22 @@ final class ChangedHandsTests: XCTestCase {
 
     /// Heard of as the phone wakes up at 7: it was due while this phone was quiet.
     func testTheEndOfQuietRingsForNothingThatWasDueInIt() async throws {
-        try tonight(on: .kileys)
+        try tonight(on: .kims)
         defer { for key in [Quiet.hoursOnKey, Quiet.hoursStartKey, Quiet.hoursEndKey] { Prefs.defaults.removeObject(forKey: key) } }
         Quiet.hoursOn = true
         Quiet.hoursStart = 22 * 60
         Quiet.hoursEnd = 6 * 60
-        try bottle(at(2, 30), on: "alas-phone")
+        try bottle(at(2, 30), on: "sams-phone")
         let heard = try await refresh(at(6, 5))
         XCTAssertEqual(heard, [])
-        try bottle(at(3, 2), on: "alas-phone")
+        try bottle(at(3, 2), on: "sams-phone")
         let later = try await refresh(at(6, 6))
         XCTAssertEqual(later, [at(6, 8)], "due at 6:02")
     }
 
     func testAnAlarmIOSTurnsDownIsTriedAgain() async throws {
-        try tonight(on: .kileys)
-        try bottle(at(0, 30), on: "alas-phone")
+        try tonight(on: .kims)
+        try bottle(at(0, 30), on: "sams-phone")
         let babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: at(3, 33)))
         var refusing = system
         refusing.schedule = { _, _, _ in false }
@@ -243,19 +243,19 @@ final class ChangedHandsTests: XCTestCase {
     // MARK: One parent, two phones
 
     func testImOnCountsOnEveryPhoneOfThatParentUntilItIsHandedOff() throws {
-        try tonight(on: .kileys)
-        try imOn("Kiley ", on: "kileys-old-phone", since: at(0, 0))
-        try bottle(at(0, 30), on: "alas-phone")
+        try tonight(on: .kims)
+        try imOn("Kim ", on: "kims-old-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "sams-phone")
         let need = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(0, 41))).alarm
-        XCTAssertEqual(FeedAlarmPlan.step(for: need, armed: .init(), now: at(0, 41)), .arm(at(3, 30)), "on time, not Ala's backup")
+        XCTAssertEqual(FeedAlarmPlan.step(for: need, armed: .init(), now: at(0, 41)), .arm(at(3, 30)), "on time, not Sam's backup")
         XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(0, 41)), at(0, 41))
         XCTAssertTrue(Shifts.tookOver(baby), "Today offers Hand off, not I'm on")
 
         try Shifts.handOff(baby, in: context, checking: { _ in })
-        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(1, 0)), "handed off on this one: Ala's block")
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(1, 0)), "handed off on this one: Sam's block")
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
 
-        try imOn("Ala", on: "alas-phone", since: at(2, 30))
+        try imOn("Sam", on: "sams-phone", since: at(2, 30))
         XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
         // A phone without a name can only go by its own id.
         Prefs.defaults.removeObject(forKey: Prefs.nameKey)
@@ -328,12 +328,12 @@ final class ChangedHandsTests: XCTestCase {
     }
 
     /// A steady three hours, up to 9:30 PM.
-    private func rhythm() throws { for hours in [12.0, 9, 6, 3] { try bottle(at(0, 30).addingTimeInterval(-hours * 3600), on: "alas-phone") } }
+    private func rhythm() throws { for hours in [12.0, 9, 6, 3] { try bottle(at(0, 30).addingTimeInterval(-hours * 3600), on: "sams-phone") } }
 
     func testTheReminderBacksUpWhatWasLoggedHereInThePartnersShift() throws {
-        try tonight(on: .alas)
+        try tonight(on: .sams)
         try rhythm()
-        try bottle(at(2, 30), on: "kileys-phone")
+        try bottle(at(2, 30), on: "kims-phone")
         XCTAssertNil(try reminder(at(2, 31)), "her phone knows of it")
         try bottle(at(2, 35), logged: at(2, 45))
         let due = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(2, 45))?.reminder?.expectedAt)
@@ -342,20 +342,20 @@ final class ChangedHandsTests: XCTestCase {
     }
 
     func testTheReminderBacksUpAFeedLoggedSinceThePartnerSaidImOn() throws {
-        try tonight(on: .alas)
+        try tonight(on: .sams)
         try rhythm()
-        try imOn("Kiley", on: "kileys-phone", since: at(0, 0))
+        try imOn("Kim", on: "kims-phone", since: at(0, 0))
         try bottle(at(0, 30), logged: at(0, 40))
         XCTAssertEqual(try reminder(at(0, 41)), at(4, 0))
-        try imOn("Kiley", on: "kileys-phone", since: at(1, 0))
+        try imOn("Kim", on: "kims-phone", since: at(1, 0))
         XCTAssertNil(try reminder(at(1, 1)), "tapped again, phone in hand")
     }
 
     func testTheReminderComesOnceWhenAFeedAlreadyDueIsHandedOver() throws {
-        try tonight(on: .kileys)
+        try tonight(on: .kims)
         try rhythm()
-        try imOn("Ala", on: "alas-phone", since: at(0, 0))
-        try bottle(at(0, 30), on: "alas-phone")
+        try imOn("Sam", on: "sams-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "sams-phone")
         XCTAssertNil(try reminder(at(0, 41)))
         try imOn(nil)
         let content = try XCTUnwrap(request(at(3, 33))).content
@@ -367,10 +367,10 @@ final class ChangedHandsTests: XCTestCase {
     }
 
     func testTheReminderFollowsAParentToANewPhone() throws {
-        try tonight(on: .kileys)
+        try tonight(on: .kims)
         try rhythm()
-        try imOn("Kiley", on: "kileys-old-phone", since: at(0, 0))
-        try bottle(at(0, 30), on: "alas-phone")
+        try imOn("Kim", on: "kims-old-phone", since: at(0, 0))
+        try bottle(at(0, 30), on: "sams-phone")
         XCTAssertEqual(try reminder(at(0, 41)), at(3, 30))
     }
 }

@@ -79,7 +79,7 @@ final class UnloggedDiapersTests: XCTestCase {
 
     /// A twin whose diapers are logged doesn't answer for the other one.
     func testItIsAskedOfOneBaby() throws {
-        let twin = try logbook.createBaby(name: "Kiley", birthDate: at(-90, 0), in: context)
+        let twin = try logbook.createBaby(name: "Kim", birthDate: at(-90, 0), in: context)
         var draft = EntryDraft(kind: .diaper, startedAt: at(-1, 9))
         draft.diaper = .wet
         try logbook.add(draft, to: twin, in: context, save: false)

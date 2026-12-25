@@ -32,6 +32,13 @@ final class TodayFacts {
     /// Each child here once, for `FeedAlerts.wants`.
     private(set) lazy var children = FeedAlerts.children(shown: baby, logbook: logbook, in: context)
 
+    /// Asked here, not in the view, where no test would notice that the weight she
+    /// was born with, say, was left out.
+    func goals(for summary: DaySummary, lastFeed: Date?, custom: [Goal.Kind: Double]) -> [Goal] {
+        Goals.evaluate(summary: summary, lastFeed: lastFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
+                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+    }
+
     /// An open timer looks up what came after it to say how long it ran.
     func title(of entry: LogEntry, unit: VolumeUnit) -> String {
         guard entry.endedAt == nil, let id = entry.id?.uuidString else { return entry.title(unit: unit, now: now) }

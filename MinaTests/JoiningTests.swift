@@ -29,6 +29,6 @@ final class JoiningTests: XCTestCase {
         let offer = MergeOffer(local: try baby("Baby"), shared: try baby("Mina"))
         let words = offer.question(entries: 12, partnerIsOnMine: false)
         XCTAssertTrue(words.contains("a log for Baby with 12 entries"), words)
-        XCTAssertTrue(words.contains("the log your partner shared for Mina?"), words)
+        XCTAssertTrue(words.contains("the log that was shared with you for Mina?"), words)
     }
 }

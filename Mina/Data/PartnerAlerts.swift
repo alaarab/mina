@@ -196,7 +196,7 @@ final class PartnerAlerts {
         entry.kind == .medicine && !Medicines.isPlainlyAVitamin(entry.label ?? "") || entry.kind == .temperature && EntryInput.isFever(entry.temperatureC, imperial: false)
     }
 
-    /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
+    /// One line for a batch: "Kim logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> Message {
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let who = list(sorted.compactMap(\.loggedBy)) ?? unnamed(sorted.first?.baby)
@@ -216,7 +216,7 @@ final class PartnerAlerts {
 
     private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
 
-    /// "Kiley", "Kiley and Grandma": each name once, or nil when there are none.
+    /// "Kim", "Kim and Grandma": each name once, or nil when there are none.
     private static func list(_ names: [String]) -> String? {
         var unique: [String] = []
         for name in names where !name.isEmpty && !unique.contains(name) { unique.append(name) }

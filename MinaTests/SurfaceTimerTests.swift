@@ -43,7 +43,7 @@ final class SurfaceTimerTests: XCTestCase {
     private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
 
     @discardableResult
-    private func sleep(from start: Date, to end: Date? = nil, by name: String = "Kiley") throws -> LogEntry {
+    private func sleep(from start: Date, to end: Date? = nil, by name: String = "Kim") throws -> LogEntry {
         var draft = EntryDraft(kind: .sleep, startedAt: start)
         draft.endedAt = end
         draft.loggedBy = name
@@ -110,12 +110,12 @@ final class SurfaceTimerTests: XCTestCase {
     func testNursingWithNoEndFromAnOlderPhoneIsAFeedNotATimer() throws {
         var draft = EntryDraft(kind: .nursing, startedAt: ago(1))
         draft.side = .left
-        draft.loggedBy = "Kiley"
+        draft.loggedBy = "Kim"
         let entry = try logbook.add(draft, to: baby, in: context)
         entry.endedAt = nil
         try context.save()
         let alert = PartnerAlerts.message(for: entry, unit: .ounces, now: now)
-        XCTAssertEqual(alert.title, "Kiley fed Mina")
+        XCTAssertEqual(alert.title, "Kim fed Mina")
         XCTAssertEqual(alert.body, "Nursed on the left at \(Format.time(ago(1)))")
         XCTAssertEqual(entry.surfaceTitle(unit: .ounces, now: now), "Nursed · left", "the widget's last feed")
         XCTAssertFalse(ControlState.load(logbook: logbook, context: context, now: now).isNursing)

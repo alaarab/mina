@@ -69,6 +69,12 @@ struct EntryRow: View {
                 .font(.mina(.body, weight: .medium))
                 .foregroundStyle(MinaTheme.text)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+            if let weight = WeightAdvice.line(for: entry, now: now) {
+                Text(weight.text)
+                    .font(.mina(.caption))
+                    .foregroundStyle(weight.isCall ? MinaTheme.dangerText : MinaTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let subtitle = entry.subtitle {
                 Text(subtitle)
                     .font(.mina(.caption))

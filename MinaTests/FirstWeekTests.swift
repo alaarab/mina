@@ -9,8 +9,11 @@ final class FirstWeekTests: XCTestCase {
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
     private let keys = [Prefs.lastBottleKey, Prefs.guessedBottleKey, Prefs.unitKey]
     private let now = Date.now
+    /// The app's own, which would match the amount in the middle of a test: these say when.
+    private let hook = Logbook.anyEntryLogged
 
     override func setUpWithError() throws {
+        Logbook.anyEntryLogged = nil
         keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: now, in: context)
@@ -19,6 +22,7 @@ final class FirstWeekTests: XCTestCase {
     override func tearDown() {
         keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
         (baby, logbook) = (nil, nil)
+        Logbook.anyEntryLogged = hook
     }
 
     @discardableResult
@@ -33,17 +37,17 @@ final class FirstWeekTests: XCTestCase {
 
     private var start: String { Prefs.unit.format(ml: Prefs.lastBottleML) }
 
-    /// Kiley joined at the hospital. Her widget's button gave a one-day-old 3 oz,
+    /// Kim joined at the hospital. Her widget's button gave a one-day-old 3 oz,
     /// and Today called that the last bottle.
     func testThePhoneThatJoinsStartsAtHerLastBottle() throws {
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(start, "1.5 oz", "nothing logged yet: the guide's, as on the phone that started the log")
-        try bottle(0.5, minutesAgo: 200, on: "alas-phone")
-        try bottle(1, minutesAgo: 20, on: "alas-phone")
+        try bottle(0.5, minutesAgo: 200, on: "sams-phone")
+        try bottle(1, minutesAgo: 20, on: "sams-phone")
         Prefs.defaults.removeObject(forKey: Prefs.lastBottleKey)
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(start, "1 oz")
-        try bottle(2, minutesAgo: 5, on: "alas-phone")
+        try bottle(2, minutesAgo: 5, on: "sams-phone")
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(start, "2 oz")
     }
@@ -52,12 +56,12 @@ final class FirstWeekTests: XCTestCase {
         FirstBottle.match(baby, in: context, now: now)
         Prefs.rememberBottle(ml: 1.5 * VolumeUnit.millilitersPerOunce)
         try bottle(1.5, minutesAgo: 60, on: Prefs.deviceID)
-        try bottle(3, minutesAgo: 5, on: "alas-phone")
+        try bottle(3, minutesAgo: 5, on: "sams-phone")
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(start, "1.5 oz")
     }
 
-    /// Kiley typed 8 oz for 1, and Ala put it right. One tap on Kiley's widget
+    /// Kim typed 8 oz for 1, and Sam put it right. One tap on Kim's widget
     /// logged 8 oz again.
     func testAWrongAmountPutRightIsNotTheNextOne() throws {
         let wrong = try bottle(8, minutesAgo: 60, on: Prefs.deviceID)
@@ -75,7 +79,7 @@ final class FirstWeekTests: XCTestCase {
 
     func testAnAmountFromBeforeStaysWhileNoBottleOfThisPhoneIsHere() throws {
         Prefs.defaults.set(120.0, forKey: Prefs.lastBottleKey)
-        try bottle(1, minutesAgo: 5, on: "alas-phone")
+        try bottle(1, minutesAgo: 5, on: "sams-phone")
         FirstBottle.match(baby, in: context, now: now)
         XCTAssertEqual(Prefs.lastBottleML, 120)
     }
@@ -109,8 +113,9 @@ final class FirstWeekTests: XCTestCase {
         XCTAssertEqual(says(true, on: true), "Alarms and alerts go to both phones")
         XCTAssertEqual(says(true, reminders: true), "Reminders and alerts go to both phones")
         XCTAssertEqual(says(false, reminders: true), "Reminders and alerts go to both phones")
+        // That nothing rings here is said once, by the row about this phone's alarm.
         for silent in [says(true), says(false), says(true, on: true, blocked: true), says(false, reminders: true, refused: true), says(false, on: true)] {
-            XCTAssertTrue(silent.contains("nothing on this one says when a feed is due"), silent)
+            XCTAssertEqual(silent, "Alerts go to both phones")
         }
     }
 }

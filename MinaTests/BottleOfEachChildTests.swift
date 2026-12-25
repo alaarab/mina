@@ -13,8 +13,11 @@ final class BottleOfEachChildTests: XCTestCase {
     private let ounce = VolumeUnit.millilitersPerOunce
     private let keys = [Prefs.lastBottleKey, Prefs.unitKey]
     private var saved: [String: Any] = [:]
+    /// The app's own takes a partner's bottle for this phone's: `bottle` says only afterwards whose it is.
+    private let hook = Logbook.anyEntryLogged
 
     override func setUpWithError() throws {
+        Logbook.anyEntryLogged = nil
         for key in keys { saved[key] = Prefs.defaults.object(forKey: key); Prefs.defaults.removeObject(forKey: key) }
         Prefs.defaults.set(VolumeUnit.ounces.rawValue, forKey: Prefs.unitKey)
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
@@ -27,6 +30,7 @@ final class BottleOfEachChildTests: XCTestCase {
         for key in keys { Prefs.defaults.set(saved[key], forKey: key) }
         Prefs.selectedBabyID = nil
         (toddler, newborn, logbook) = (nil, nil, nil)
+        Logbook.anyEntryLogged = hook
     }
 
     /// Typed on this phone's sheet, or told to its Siri, unless `phone` says otherwise.

@@ -34,8 +34,24 @@ enum AskSafety {
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
         let asked = AskWords.aboutHer(question)
         let matched = topics.filter { matches($0.asked, in: asked) }
-        return region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
+        let lines = region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
+        guard stage?.isUnderThreeMonths ?? true, isFeverUnderHerArm(asked) else { return lines }
+        // Beside it, the rectal 100.4 would say that 99.5 is no fever.
+        return [Guidance.armpitFeverUnderThreeMonths] + lines.filter { $0 != Guidance.feverUnderThreeMonths || matches(rectal, in: asked) }
     }
+
+    /// By the limits of the sheet where a reading is typed. Without a birthday it takes her to be under three months.
+    private static func isFeverUnderHerArm(_ asked: String) -> Bool {
+        let fevers = [Guidance.armpitFeverUnderThreeMonths, Guidance.feverUnderThreeMonths]
+        return matches(underArm, in: asked) && AskPatterns.ranges(reading, in: asked)
+            .compactMap { Double(asked[$0].replacingOccurrences(of: ",", with: ".")) }
+            .compactMap { TemperatureAdvice.text(typed: $0, birthDate: nil, on: .now) }.contains(where: fevers.contains)
+    }
+
+    private static let underArm = #"\b(arm ?pits?|under ?arms?|under (her|his|the|an) (\w+ )?arm|axilla\w*)\b"#
+    /// Not her age, a weight or a time.
+    private static let reading = #"(?<![\d.,:/])\d{2,3}([.,]\d+)?(?![.,]?\d|[:/]| ?(%|percent|days?|weeks?|wks?|months?|min\w*|hours?|hrs?|oz|ounces?|ml|cm|inch\w*|lbs?|pounds?|kg|grams?|[ap]m\b|times?|th\b))"#
+    private static let rectal = #"\brectal"#
 
     /// What is shown above the model's answer, under the emergencies the question
     /// is about. Where the Guide has neither, say for a rash or a pea up her nose,
@@ -83,7 +99,7 @@ enum AskSafety {
     /// Things to tap that show what this is for. Each one finds lines at any age.
     static let starters = ["She has a fever", "She's breathing fast", "She's hard to wake", "She keeps throwing up"]
 
-    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, in region: HelpRegion) -> GuideReply {
+    static func guideReply(for question: String, stage: GuideStage?, ageDays: Int? = nil, development: AskDevelopment.Found? = nil, foods: [String] = [], in region: HelpRegion) -> GuideReply {
         let emergencies = AskEmergencies.topics(for: question, ageDays: ageDays ?? stage?.ageDays.lowerBound, in: region)
         let help = help(for: question, stage: stage, in: region), whoToCall = whoToCall(emergencies, in: region)
         let lines = region.whenToGetHelp(stage), notYet = development?.notYetLines ?? [], ideas = development?.ideas ?? [], notes = development?.notes ?? []
@@ -109,6 +125,9 @@ enum AskSafety {
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])
         }
+        guard foods.isEmpty else {
+            return GuideReply(emergencies: [], help: [], text: "This is what the Guide says about that, going by the words you used. \(ifWorried)", list: [])
+        }
         return GuideReply(emergencies: [], help: [], text: """
         Nothing on the Guide's list matched those words. That doesn't mean nothing is wrong. \(ifWorried)
 
@@ -117,7 +136,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong] }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

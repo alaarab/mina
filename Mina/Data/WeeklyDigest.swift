@@ -169,12 +169,14 @@ enum WeeklyDigest {
     /// notification for Sunday evening. Called whenever the log changes, so the
     /// numbers are as fresh as the last entry before it fires.
     static func schedule(in context: NSManagedObjectContext, now: Date = .now) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        guard isOn else { return }
+        UNUserNotificationCenter.current().set([request(in: context, now: now)].compactMap { $0 }, outOf: [identifier])
+    }
+
+    private static func request(in context: NSManagedObjectContext, now: Date) -> UNNotificationRequest? {
+        guard isOn else { return nil }
         let calendar = Calendar.current
         let fire = nextFireDate(after: now, calendar: calendar)
-        guard let digest = message(for: weeks(until: fire, in: context, now: now, calendar: calendar), unit: Prefs.unit) else { return }
+        guard let digest = message(for: weeks(until: fire, in: context, now: now, calendar: calendar), unit: Prefs.unit) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = digest.title
         content.body = digest.body
@@ -182,6 +184,6 @@ enum WeeklyDigest {
         content.threadIdentifier = "digest"
         content.interruptionLevel = .passive
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
+        return UNNotificationRequest(identifier: identifier, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
     }
 }

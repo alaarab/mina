@@ -10,7 +10,7 @@ final class PartnerAlertTextTests: XCTestCase {
     override func setUp() { logbook = Logbook(persistence: PersistenceController(inMemory: true)) }
     override func tearDown() { logbook = nil; Prefs.lastNursingSide = nil }
 
-    private func entry(_ kind: EntryKind, for baby: Baby, at start: Date, by name: String = "Kiley", _ change: (inout EntryDraft) -> Void = { _ in }) throws -> LogEntry {
+    private func entry(_ kind: EntryKind, for baby: Baby, at start: Date, by name: String = "Kim", _ change: (inout EntryDraft) -> Void = { _ in }) throws -> LogEntry {
         var draft = EntryDraft(kind: kind, startedAt: start)
         draft.loggedBy = name
         change(&draft)
@@ -20,9 +20,9 @@ final class PartnerAlertTextTests: XCTestCase {
     func testARunningNursingTimerIsNotReportedAsDone() throws {
         let baby = try logbook.createBaby(name: "Mina", birthDate: now, in: context)
         let running = try logbook.startNursing(side: .left, for: baby, at: now.addingTimeInterval(-120), in: context)
-        running.loggedBy = "Kiley"
+        running.loggedBy = "Kim"
         let started = PartnerAlerts.message(for: running, unit: .ounces, now: now)
-        XCTAssertEqual(started.title, "Kiley is feeding Mina")
+        XCTAssertEqual(started.title, "Kim is feeding Mina")
         XCTAssertEqual(started.body, "Started nursing on the left at \(Format.time(now.addingTimeInterval(-120)))")
 
         let done = try entry(.nursing, for: baby, at: now.addingTimeInterval(-840)) { $0.side = .both; $0.endedAt = self.now }
@@ -37,9 +37,9 @@ final class PartnerAlertTextTests: XCTestCase {
             try entry(.bottle, for: olivia, at: now, by: "Grandma") { $0.amountML = 90 },
         ]
         let summary = PartnerAlerts.summary(for: entries, unit: .milliliters)
-        XCTAssertEqual(summary.title, "Grandma and Kiley logged 2 things for Olivia and Mina")
+        XCTAssertEqual(summary.title, "Grandma and Kim logged 2 things for Olivia and Mina")
         XCTAssertEqual(summary.body, "Olivia bottle · 90 ml, Mina bottle · 120 ml")
-        XCTAssertEqual(PartnerAlerts.summary(for: [entries[0], entries[0]], unit: .milliliters).title, "Kiley logged 2 things for Mina")
+        XCTAssertEqual(PartnerAlerts.summary(for: [entries[0], entries[0]], unit: .milliliters).title, "Kim logged 2 things for Mina")
     }
 
     func testALongNapLoggedAfterwardsIsNews() throws {

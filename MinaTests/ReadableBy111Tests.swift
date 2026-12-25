@@ -133,10 +133,10 @@ final class ReadableBy111Tests: XCTestCase {
 
     /// Unreadable shifts are no shifts to 1.1.1, and then every phone rings.
     func testItCanReadShiftsSavedHere() throws {
-        try Shifts.save([ShiftBlock(name: "Ala", deviceID: nil, startMinute: 1260, endMinute: 120), ShiftBlock(name: "Kiley", deviceID: "KILEY", startMinute: 120, endMinute: 420)], to: baby, in: context)
+        try Shifts.save([ShiftBlock(name: "Sam", deviceID: nil, startMinute: 1260, endMinute: 120), ShiftBlock(name: "Kim", deviceID: "KIM", startMinute: 120, endMinute: 420)], to: baby, in: context)
         let blocks = try JSONDecoder().decode([Block111].self, from: Data(XCTUnwrap(baby.shiftsJSON).utf8))
-        XCTAssertEqual(blocks.map(\.name), ["Ala", "Kiley"])
-        XCTAssertEqual(blocks.map(\.deviceID), [nil, "KILEY"])
+        XCTAssertEqual(blocks.map(\.name), ["Sam", "Kim"])
+        XCTAssertEqual(blocks.map(\.deviceID), [nil, "KIM"])
         XCTAssertEqual(blocks.map { [$0.startMinute, $0.endMinute] }, [[1260, 120], [120, 420]])
         try Shifts.takeOver(baby, in: context)
         XCTAssertEqual(baby.onDutyDeviceID, Prefs.deviceID, "1.1.1 goes by the phone, never by the name")

@@ -27,7 +27,7 @@ final class TodayFactsTests: XCTestCase {
 
     /// Everything Today shows from the facts, in words.
     private func words(_ facts: TodayFacts) -> [String] {
-        ["\(facts.weight?.grams ?? 0) g at \(facts.weight?.at ?? .distantPast)", "diapers \(facts.logsDiapers)", "sleep \(facts.sleepBefore ?? [])",
+        ["\(facts.weight?.grams ?? 0) g at \(facts.weight?.at ?? .distantPast), born with \(facts.weight?.birth?.grams ?? 0)", "diapers \(facts.logsDiapers)", "sleep \(facts.sleepBefore ?? [])",
          "next \(facts.nextFeed?.expectedAt ?? .distantPast)", "bottle \(facts.bottleML)", "stash \(facts.stashML)", facts.noFeedTitle, "new \(facts.isNew)",
          "view only \(facts.isViewOnly)", "children \(facts.children.map(\.displayName))"]
     }
@@ -69,6 +69,7 @@ final class TodayFactsTests: XCTestCase {
         try changes("its amount put right") { var edited = EntryDraft(entry: fed); edited.amountML = 150; try logbook.update(fed, to: edited, in: context) }
         try changes("a rhythm") { for hours in stride(from: 57.0, through: 3, by: -3) { try logbook.add(draft(.bottle, hours: hours) { $0.amountML = 120 }, to: baby, in: context) } }
         try changes("a weight") { weighed = try logbook.add(draft(.growth, hours: 400) { $0.weightGrams = 7000 }, to: baby, in: context) }
+        try changes("what she was born with") { try logbook.add(draft(.growth, hours: 200 * 24) { $0.weightGrams = 3500 }, to: baby, in: context) }
         try changes("the weight taken back") { try logbook.delete(weighed, in: context) }
         try changes("a night two days ago") { try logbook.add(draft(.sleep, hours: 50) { $0.endedAt = $0.startedAt.addingTimeInterval(8 * 3600) }, to: baby, in: context) }
         try changes("pumped milk") { try logbook.add(draft(.pumping, hours: 100) { $0.amountML = 60 }, to: baby, in: context) }
@@ -110,6 +111,25 @@ final class TodayFactsTests: XCTestCase {
         let next = lookups.facts(for: baby, now: midnight, logbook: logbook, in: context)
         XCTAssertFalse(next.logsDiapers)
         XCTAssertEqual(next.sleepBefore?.last, 3600, "today's nap is yesterday's now")
+    }
+
+    /// At sixteen days Leo is still 200 g under what he was born with: his milk goal
+    /// goes by that weight, and he is woken after four hours, not five.
+    func testTheGoalsKnowWhatSheWasBornWith() throws {
+        let leo = try logbook.createBaby(name: "Leo", birthDate: now.addingTimeInterval(-16 * 86_400), in: context)
+        func goals() throws -> [Goal.Kind: Double] {
+            let entries = logbook.entries(for: leo, from: now.addingTimeInterval(-86_400), in: context)
+            let goals = lookups.facts(for: leo, now: now, logbook: logbook, in: context).goals(for: DaySummary(entries: entries, day: now, now: now), lastFeed: now.addingTimeInterval(-4.2 * 3600), custom: [:])
+            return Dictionary(uniqueKeysWithValues: goals.map { ($0.kind, $0.target) })
+        }
+        try logbook.add(draft(.bottle, hours: 4.2) { $0.amountML = 60 }, to: leo, in: context)
+        try logbook.add(draft(.growth, hours: 2) { $0.weightGrams = 3300 }, to: leo, in: context)
+        let without = try goals()
+        XCTAssertEqual(without[.feedGap], 5)
+        try logbook.add(draft(.growth, hours: 16 * 24) { $0.weightGrams = 3500 }, to: leo, in: context)
+        let with = try goals()
+        XCTAssertEqual(with[.feedGap], 4)
+        XCTAssertGreaterThan(try XCTUnwrap(with[.volume]), try XCTUnwrap(without[.volume]))
     }
 
     /// While she nurses, her row said its length by reading every feed since.

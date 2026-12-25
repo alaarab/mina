@@ -133,7 +133,7 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = facts.nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: facts.weight?.grams, weighedAt: facts.weight?.at, logsDiapers: facts.logsDiapers, sleepBefore: facts.sleepBefore, custom: custom, now: now)
+            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, custom: custom)
             sections = TodayLog.days(all, now: now)
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: facts.isViewOnly, now: now) {
                 questions[question.pair.second.objectID] = question
@@ -267,7 +267,39 @@ private struct TodayContent: View {
 
     private func statusCard(_ day: Day) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
+            VStack(alignment: .leading, spacing: 8) {
+                StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
+                            Text("Fed \(Format.ago(from: at, to: now))")
+                                .font(.mina(.headline))
+                                .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
+                            let title = day.facts.title(of: lastFeed, unit: unit)
+                            Text("\(title) at \(Format.time(at)) · tap to edit")
+                                .font(.mina(.subheadline))
+                                .foregroundStyle(MinaTheme.textSecondary)
+                                .accessibilityLabel(Spoken.sentence([title, "at \(Format.time(at))"]))
+                        } else {
+                            Text(day.facts.noFeedTitle)
+                                .font(.mina(.headline))
+                            Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
+                                .font(.mina(.subheadline))
+                                .foregroundStyle(MinaTheme.textSecondary)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
+                .accessibilityElement(children: .combine)
+                .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
+                .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
+                .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
+                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
+            }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
+                Divider()
                 StatusRow(symbol: "bell.slash.fill", color: MinaTheme.textMuted) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(quiet).font(.mina(.headline))
@@ -280,20 +312,20 @@ private struct TodayContent: View {
                             .accessibilityLabel("Resume alerts")
                     }
                 }
-                Divider()
             }
             if dismissedPromptTick >= 0, let dismissed = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) {
+                Divider()
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
-                        Text("Nothing logged since. Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        Text("Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Nothing logged since. Did she eat?")
+                    .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Did she eat?")
                 } trailing: {
                     if !isViewOnly {
                         Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel("Log a bottle")
+                            .accessibilityLabel("Log a bottle").accessibilityInputLabels(["Log it", "Log a bottle"])
                     }
                     Button {
                         once {
@@ -308,18 +340,18 @@ private struct TodayContent: View {
                 // A warning tap when the "did she eat?" prompt comes up.
                 .onAppear { promptShown &+= 1 }
                 .sensoryFeedback(.warning, trigger: promptShown)
-                Divider()
             }
-            let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
             if showsWhoIsOn {
-                StatusRow(symbol: Shifts.thisPhoneIsOn(for: baby, at: now) ? "person.fill.checkmark" : "person.fill",
-                          color: Shifts.thisPhoneIsOn(for: baby, at: now) ? MinaTheme.diaper : MinaTheme.textMuted) {
+                let who = Shifts.onDutyLabel(for: baby, at: now)
+                let isOn = Shifts.thisPhoneIsOn(for: baby, at: now)
+                Divider()
+                StatusRow(symbol: isOn ? "person.fill.checkmark" : "person.fill", color: isOn ? MinaTheme.diaper : MinaTheme.textMuted) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let who = Shifts.onDutyLabel(for: baby, at: now) {
-                            Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
-                            Text(baby.onDutyDeviceID != nil ? Shifts.since(baby.onDutySince ?? now, now: now) : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        if let who {
+                            Text(isOn ? "You're on" : "\(who) is on").font(.mina(.headline))
+                            Text(Shifts.howLong(for: baby, now: now)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now), hasManyPhones: baby.hasManyPhones)
+                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -327,11 +359,12 @@ private struct TodayContent: View {
                     if isViewOnly {
                         EmptyView()
                     } else if Shifts.tookOver(baby) {
-                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } }
+                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to \(baby.hasManyPhones ? "every phone" : "both phones")")
                     } else {
-                        Button { once { do { try Shifts.takeOver(baby, in: context) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text("I'm on").fillLabel() }
+                        // On by schedule, the same tap keeps this phone on past the end of it.
+                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
@@ -341,37 +374,9 @@ private struct TodayContent: View {
             ShiftAlarmNotice(baby: baby, now: now, children: day.facts.children)
             if showsWhoIsOn {
                 if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
-                Divider()
             } else {
                 FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             }
-            StatusRow(symbol: "clock.fill", color: MinaTheme.accent) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let lastFeed = day.lastFeed, let at = lastFeed.startedAt {
-                        Text("Fed \(Format.ago(from: at, to: now))")
-                            .font(.mina(.headline))
-                            .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
-                        let title = day.facts.title(of: lastFeed, unit: unit)
-                        Text("\(title) at \(Format.time(at)) · tap to edit")
-                            .font(.mina(.subheadline))
-                            .foregroundStyle(MinaTheme.textSecondary)
-                            .accessibilityLabel(Spoken.sentence([title, "at \(Format.time(at))"]))
-                        NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
-                    } else {
-                        Text(day.facts.noFeedTitle)
-                            .font(.mina(.headline))
-                        Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
-                            .font(.mina(.subheadline))
-                            .foregroundStyle(MinaTheme.textSecondary)
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { if let lastFeed = day.lastFeed { editing = lastFeed } }
-            .accessibilityElement(children: .combine)
-            .accessibilityAction { if let lastFeed = day.lastFeed { editing = lastFeed } }
-            .accessibilityAddTraits(day.lastFeed == nil ? [] : .isButton)
-            .accessibilityHint(day.lastFeed == nil ? "" : "Opens the feed to edit")
             if let nursing = day.nursing, let since = nursing.startedAt {
                 Divider()
                 StatusRow(symbol: "heart.fill", color: MinaTheme.nursing) {
@@ -543,6 +548,7 @@ private struct TodayContent: View {
                 } label: {
                     QuickButtonLabel(title: "Diaper", subtitle: "Wet or dirty", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper)
                 }
+                .accessibilityInputLabels(["Diaper"])
                 .accessibilityIdentifier("quick-log-diaper")
                 if let sleeping = day.sleeping, let since = sleeping.startedAt {
                     QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
@@ -893,6 +899,8 @@ struct QuickButton: View {
             QuickButtonLabel(title: title, subtitle: subtitle, symbol: symbol, color: color)
         }
         .buttonStyle(.plain)
+        // "Tap Bottle" to Voice Control, which would have it with "Last 4 ounces" after it.
+        .accessibilityInputLabels([title])
         .accessibilityIdentifier("quick-log-" + title.lowercased().replacingOccurrences(of: " ", with: "-"))
     }
 }

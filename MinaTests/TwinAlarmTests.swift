@@ -111,16 +111,16 @@ final class TwinAlarmTests: XCTestCase {
     }
 
     func testEachBabysOwnShiftsApply() async throws {
-        olivia.onDutyDeviceID = "kileys-phone"
-        olivia.onDutyName = "Kiley"
+        olivia.onDutyDeviceID = "kims-phone"
+        olivia.onDutyName = "Kim"
         try bottle(mina, at(0, 30))
         try bottle(olivia, at(0, 0))
         try await refresh(at(0, 31))
         XCTAssertEqual(clock.next, [rings("Mina", 3, 30)])
         olivia.onDutyDeviceID = nil
-        olivia.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Kiley", deviceID: "kileys-phone", startMinute: 120, endMinute: 420)]), encoding: .utf8)
+        olivia.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Kim", deviceID: "kims-phone", startMinute: 120, endMinute: 420)]), encoding: .utf8)
         try await refresh(at(0, 32))
-        XCTAssertEqual(clock.next, ["Backup for Kiley's shift · Olivia's feed \(Format.time(at(3, 30)))", rings("Mina", 3, 30)], "both at 3:30")
+        XCTAssertEqual(clock.next, ["Backup for Kim's shift · Olivia's feed \(Format.time(at(3, 30)))", rings("Mina", 3, 30)], "both at 3:30")
     }
 
     func testABabyWhoseLogIsGoneRingsNoMore() async throws {
@@ -211,7 +211,7 @@ final class TwinAlarmTests: XCTestCase {
         }
         XCTAssertEqual(try reminders(at(9, 31)), ["Mina is probably getting hungry \(Format.time(at(12, 30)))",
                                                   "Olivia is probably getting hungry \(Format.time(at(12, 0)))"])
-        olivia.onDutyDeviceID = "kileys-phone"
+        olivia.onDutyDeviceID = "kims-phone"
         XCTAssertEqual(try reminders(at(9, 32)), ["Mina is probably getting hungry \(Format.time(at(12, 30)))"], "each has her own shifts")
         olivia.onDutyDeviceID = nil
         XCTAssertEqual(try reminders(at(12, 5)), ["Mina is probably getting hungry \(Format.time(at(12, 30)))"], "Olivia's has been")

@@ -128,10 +128,9 @@ final class GoalsForEachChildTests: XCTestCase {
     /// Part of the log can't be opened: the one shown may not be the one from before.
     func testNothingIsGivenAwayWhileALogIsClosed() {
         update(from111: nil)
-        logbook.persistence.loadError = LogbookError.notSetUp
-        XCTAssertEqual(goals(toddler), [:])
-        XCTAssertEqual(goals(newborn), [:])
-        logbook.persistence.loadError = nil
+        logbook.givePhonesGoals(in: context, logOpened: false)
+        XCTAssertEqual(Goals.custom(for: toddler.id), [:])
+        XCTAssertEqual(Goals.custom(for: newborn.id), [:])
         XCTAssertEqual([goals(toddler), goals(newborn)].filter { $0 == plan }.count, 1)
     }
 

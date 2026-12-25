@@ -66,6 +66,7 @@ struct DailyIdeaLine: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Idea for today: \(idea)")
+                .accessibilityInputLabels([idea, "Idea for today"])
                 .accessibilityHint("Opens Learning & play")
                 .accessibilityIdentifier("daily-idea")
                 Button {

@@ -241,6 +241,7 @@ struct NursingSheet: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(candidate == suggested ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
+                            .accessibilityInputLabels([candidate.title])
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 14) { sides }
@@ -328,6 +329,7 @@ struct NoteSheet: View {
             .minaCanvas()
             .sheetTitle("Note")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .keyboardDoneButton()
             .errorAlert($error)
         }
         // Reaching for the top of the screen shouldn't throw a written note away.
@@ -488,6 +490,7 @@ struct StepButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "minus" ? "Less" : "More")
+        .accessibilityInputLabels(symbol == "minus" ? ["Minus", "Less"] : ["Plus", "More"])
         .accessibilityValue(value)
     }
 }
@@ -585,6 +588,7 @@ struct EntryEditor: View {
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                            .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
                             .accessibilityValue(Format.time(start))
                         }
                     }
@@ -659,7 +663,10 @@ struct EntryEditor: View {
                         MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                     }
                 case .solid:
-                    Section("Food") { TextField("Food", text: $solidFood) }
+                    Section("Food") {
+                        TextField("Food", text: $solidFood)
+                        FoodLines(notices: FoodAdvice.notices(for: solidFood, names: names, birthDate: entry.baby?.birthDate, on: start))
+                    }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
                             Toggle(allergen, isOn: Binding(get: { solidAllergens.contains(allergen) }, set: { on in
@@ -670,9 +677,12 @@ struct EntryEditor: View {
                 case .tummyTime:
                     Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
-                    Section("Medicine") { TextField("Name and dose", text: $draft.label) }
+                    Section("Medicine") {
+                        TextField("Name and dose", text: $draft.label)
+                        FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
+                    }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, birth: entry.baby.flatMap { Logbook.shared.birthWeight(for: $0, apartFrom: entry, in: context) }, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:
@@ -721,6 +731,8 @@ struct EntryEditor: View {
         }
         .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
     }
+
+    private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
 
     // MARK: Times
 

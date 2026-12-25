@@ -45,6 +45,11 @@ enum AskContext {
         weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
         weighed.fetchLimit = 1
         entries += try context.fetch(weighed).filter { !entries.contains($0) }
+        // And what it is held against, which can be the fourth weight back.
+        if let birthDate = baby.birthDate {
+            let atBirth = LogEntry.request(for: baby, from: birthDate.addingTimeInterval(-2 * 86_400), to: birthDate.addingTimeInterval(4 * 86_400))
+            entries += try context.fetch(atBirth).filter { $0.kind == .growth && $0.weightGrams > 0 && !entries.contains($0) }
+        }
         return entries
     }
 
@@ -60,9 +65,11 @@ enum AskContext {
         var lines = ["It is now \(stamp(now)).", "Baby: \(babyName), \(ChildAge.description(birthDate: birthDate, on: now))."]
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
-        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
-        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, custom: custom, unit: unit, now: now)
+        if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region, foods: development == nil) }
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
+        let weight = weight(log, birthDate: birthDate, now: now)
+        lines += weight
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
         lines += tummyTime(log, now: now)
@@ -77,7 +84,8 @@ enum AskContext {
         // Apart, or a sick day's readings push out the last visit, and a daily vitamin D last week's fever.
         lines.append(fever(log, now: now))
         section("Temperatures", [.temperature], limit: 3, length: 50)
-        section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: 5, length: 50)
+        // The line on her weight takes the room of two of these.
+        section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: weight.isEmpty ? 5 : 3, length: 50)
         if development == nil {
             let doses = log.filter { $0.kind == .medicine }, recent = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }
             if doses.isEmpty { lines.append("No medicine is logged. That isn't proof that none was given.") }
@@ -100,9 +108,9 @@ enum AskContext {
     }
 
     static let instructions = """
-    You are a calm, practical helper inside a family infant and toddler tracking app, answering a parent's questions about their own baby's log. \
-    Use only the data provided and the stage notes. Be concrete: cite the numbers and days you used. Keep answers under 120 words. \
-    Quote the averages and times given; do not work out your own. Today is not over, so never judge today's totals against a whole day. \
+    You are a calm, practical helper in a family's baby and toddler log, answering a parent's questions about it. \
+    Use only the data and the stage notes. Cite the numbers and days you used. Keep answers under 120 words. \
+    Quote the averages and times given; do not work out your own. Today is not over: never judge its totals against a whole day. \
     A day with nothing logged means nobody wrote it down, not that nothing happened; one marked partly logged can't be compared either. \
     Use concerns from the provided age-specific stage notes. Do not apply newborn feeding or diaper thresholds to toddlers. If something looks concerning, say to contact the pediatrician. \
     If the question touches anything under "When to get help", say that first. \
@@ -112,11 +120,14 @@ enum AskContext {
     /// The Guide's lines on whom to call are above the answer, so it must not talk her parent out of it.
     static let emergencyRules = "The parent may be describing an emergency, and the app already shows whom to call above your answer. Never say that she is fine, that it can wait or how to treat her. Answer only what they ask about the log, in a sentence or two."
 
+    /// So are its lines on a food she was asked about.
+    static let foodRules = "The app already shows above your answer what the Guide keeps from her at this age, of the foods and drinks asked about. Never say that she can have any of them yet, or that some won't hurt."
+
     /// The whole of what the model is given with a question.
-    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false) -> String {
-        // One turn fewer makes room for the rules.
-        let history = history(Array(turns.suffix(emergency ? 2 : 3)))
-        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + "\n\nDATA:\n" + data
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false, food: Bool = false) -> String {
+        // One turn fewer makes room for the rules, of either kind.
+        let history = history(Array(turns.suffix(3 - (emergency ? 1 : 0) - (food ? 1 : 0))))
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + (food ? "\n" + foodRules : "") + "\n\nDATA:\n" + data
             // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
             + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }
@@ -131,16 +142,26 @@ enum AskContext {
 
     // MARK: Sections
 
-    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit, region: HelpRegion) -> [String] {
+    private static func guide(_ stage: GuideStage, ageDays: Int?, unit: VolumeUnit, region: HelpRegion, foods: Bool) -> [String] {
         // Today's number, as Today and the goals have it: in the first week it climbs daily.
         let wet = stage.wetDiapers(ageDays: ageDays).map { "\($0)+ wet" } ?? stage.expectation.wetText()
-        return [
+        var lines = [
             "Stage: \(stage.title). Milk feeds: \(stage.expectation.feedsText()); bottle amount: \(stage.expectation.perFeedText(unit: unit)); wet diapers: \(wet); sleep: \(stage.expectation.sleepText()).",
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
-            "When to get help: " + help(stage, in: region),
         ]
+        if foods { lines += notYet(stage) }
+        lines.append("When to get help: " + help(stage, in: region))
+        return lines
+    }
+
+    /// `Guidance.notYet` in fewer characters, or "what can I give her for breakfast?" is answered with honey.
+    static func notYet(_ stage: GuideStage) -> [String] {
+        let lines = Guidance.notYet(stage)
+        guard lines.contains(Guidance.chokingFoods) else { return [] }
+        let toFirstBirthday = lines.contains(Guidance.honey) ? "honey, juice or cow's milk to drink before 12 months; " : ""
+        return ["Not yet: \(toFirstBirthday)whole grapes, hot dogs, nuts, seeds, popcorn, hard or sticky candy or raw vegetables before 4 years."]
     }
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
@@ -166,12 +187,12 @@ enum AskContext {
         "Forceful vomiting or blood in stool: pediatrician now. Green vomit: ER now. Vomiting blood, or lots in stool: 911.",
         "Yellow skin deepening or spreading, yellow eyes, or any yellow in her first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
         "White, gray, red or black stool after meconium: pediatrician now.",
-        "Crying nonstop over 2 hours, or an odd cry: pediatrician now. Odd cry in month one: ER now.",
+        "Crying nonstop over 2 hours, when touched, moved or held, or an odd cry: pediatrician now. Odd cry in month one, or crying when touched or moved from 3 months: ER now.",
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, custom: custom, now: now)
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, birth: BirthWeight?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, birth: birth, custom: custom, now: now)
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String
@@ -207,6 +228,14 @@ enum AskContext {
             lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
         }
         return lines
+    }
+
+    /// "Is she gaining enough?" is no sum for a small model either. As the growth
+    /// sheet says it, and only while her newest weight is still what she weighs.
+    private static func weight(_ log: [LogEntry], birthDate: Date?, now: Date) -> [String] {
+        guard let newest = log.first(where: { $0.kind == .growth && $0.weightGrams > 0 }), let at = newest.startedAt, ChildAge.days(birthDate: at, on: now) <= Goals.daysAWeightHolds,
+              let advice = WeightAdvice(grams: newest.weightGrams, on: at, birth: BirthWeight.find(in: log, birthDate: birthDate), birthDate: birthDate) else { return [] }
+        return ["Last weight, \(day(at)): \(advice.brief), \(advice.birth)." + (advice.advice.isEmpty ? "" : " " + advice.advice)]
     }
 
     /// "When did she last have a fever?" is not for a small model to pick out of
