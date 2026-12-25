@@ -29,6 +29,18 @@ final class ParentQuestionsTests: XCTestCase {
         ("tantrums", 20, ["how do I handle tantrums", "she hits other kids", "how do i stop her bitting"]),
         ("picky-eating", 24, ["she won't eat vegetables", "how do I deal with a picky eater", "she wont eat any vegtables"]),
         ("potty", 26, ["when should I start potty training", "she started having accidents again", "how do i start poty traning"]),
+        ("diarrhea", 14, ["what do I do about diarrhea", "she has diarrhea, what can she eat", "what helps with diarhea"]),
+        ("temperature", 2, ["how do I take her temperature", "should I use a rectal thermometer", "how do i check her temprature"]),
+        ("pacifier", 1, ["is a pacifier ok", "is it bad that she sucks her thumb", "when can she have a pacifer"]),
+        ("eyes", 1, ["her eye is goopy", "why is her eye red", "she has yellow discharge from her eye and its swolen"]),
+        ("thrush", 2, ["does she have thrush", "what are the white patches in her mouth", "she has white pathces on her tongue"]),
+        ("flat-head", 3, ["her head is flat on one side", "is her soft spot normal", "how do i fix a flat heda"]),
+        ("separation", 10, ["she cries when I leave", "how do I help with separation anxiety", "how long does seperation anxiety last"]),
+        ("visitors", 0, ["can people visit her in the first weeks", "should visitors wear a mask", "do visiters need a flu shot"]),
+        ("night-terrors", 26, ["she screams in the middle of the night but she's still asleep", "she wakes up screaming and doesn't know who I am", "does she have night terrers"]),
+        ("toothbrushing", 20, ["she won't let me brush her teeth", "she screams bloody murder when we brush her teeth", "how do i get her to brush her teath"]),
+        ("daycare-cold", 20, ["can she go to daycare with a runny nose", "should I send her to daycare if she has a cough", "can she go to daycre with a cold"]),
+        ("drinks", 18, ["how much juice can she have", "how much water should she drink", "is apple jucie ok"]),
     ]
 
     func testEachIsFoundByThreePlainWaysOfAsking() {
@@ -70,16 +82,16 @@ final class ParentQuestionsTests: XCTestCase {
             }
             XCTAssertTrue(question.written.allSatisfy { !$0.months.clamped(to: question.months).isEmpty }, "a line of \(question.id) is never shown")
             XCTAssertFalse(question.sources.isEmpty)
-            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") || $0.url.hasPrefix("https://pmc.ncbi.nlm.nih.gov/") })
+            XCTAssertTrue(question.sources.allSatisfy { $0.url.hasPrefix("https://www.healthychildren.org/") || $0.url.hasPrefix("https://www.cdc.gov/") || $0.url.hasPrefix("https://pmc.ncbi.nlm.nih.gov/") || $0.url.hasPrefix("https://safetosleep.nichd.nih.gov/") || $0.url.hasPrefix("https://www.aap.org/") })
         }
     }
 
     /// What a parent does who can't take any more is on top at every age.
     func testTheScreenIsInOrder() {
         for months in 0..<72 { XCTAssertEqual(ParentQuestions.at(months: months).first?.id, "too-much") }
-        XCTAssertEqual(ParentQuestions.at(months: 1).map(\.id), ["too-much", "calming", "cradle-cap", "diaper-rash", "sun-heat-water", "after-shots", "cold", "constipation"])
-        XCTAssertEqual(ParentQuestions.at(months: 20).map(\.id), ["too-much", "teething", "diaper-rash", "tantrums", "potty", "picky-eating", "sun-heat-water", "after-shots", "cold", "constipation"])
-        XCTAssertEqual(ParentQuestions.detail(months: 1), "Crying, cradle cap, diaper rash and more")
+        XCTAssertEqual(ParentQuestions.at(months: 1).map(\.id), ["too-much", "calming", "visitors", "cradle-cap", "flat-head", "diaper-rash", "pacifier", "daycare-cold", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
+        XCTAssertEqual(ParentQuestions.at(months: 20).map(\.id), ["too-much", "teething", "diaper-rash", "tantrums", "potty", "separation", "picky-eating", "night-terrors", "pacifier", "toothbrushing", "drinks", "daycare-cold", "sun-heat-water", "after-shots", "cold", "constipation", "diarrhea", "temperature", "eyes", "thrush"])
+        XCTAssertEqual(ParentQuestions.detail(months: 1), "Crying, visitors, cradle cap and more")
         XCTAssertEqual(ParentQuestions.detail(months: 20), "Teething, diaper rash, tantrums and more")
     }
 
@@ -161,12 +173,13 @@ final class ParentQuestionsTests: XCTestCase {
     func testOtherQuestionsStayWithTheLog() {
         let others: [(String, Int)] = [
             ("how much did she eat today", 2), ("how many times did she spit up", 2), ("when were her last shots", 5), ("when are her next shots", 5), ("how long was her longest stretch this week", 2),
-            ("how is her sleep trending", 3), ("I can't take her temperature", 2), ("I can't take the medicine while nursing", 2), ("she's shaking her rattle", 5), ("she is shaking her head", 10),
+            ("how is her sleep trending", 3), ("I can't take the medicine while nursing", 2), ("she's shaking her rattle", 5), ("she is shaking her head", 10),
             ("is the cold bottle ok for her", 3), ("her hands are cold", 1), ("is she cold at night", 2), ("she hit her head", 20), ("did she hit her milk goal", 20), ("she hits every milestone", 20), ("cut her nails", 14),
             ("how do I log a cold bath", 4), ("I have a cold, can I breastfeed", 2), ("can I leave a water bottle in the car", 5), ("he hit 32 ounces today", 14), ("what milestones has she hit so far", 14), ("how much did Mina cough last night", 8), ("when does she need her next bath", 4), ("which car seat is best", 8), ("she loves her bath", 8), ("how much does she weigh", 8), ("the nose of her toy", 5),
             ("how often should she poop", 90), ("she had 4 oz at 3", 2), ("is she eating enough for her age", 2), ("when is her next feed", 2), ("she wants to be held", 2), ("does she need vitamin D", 2),
             ("she fell asleep in the car", 4), ("is the room too hot for her to sleep", 4), ("she only wakes at night", 16), ("she pooped twice today", 5), ("she took a few bites of banana", 14),
         ]
         for (question, months) in others { XCTAssertEqual(ids(question, months), [], question) }
+        XCTAssertEqual(ids("I can't take her temperature", 2), ["temperature"], "not a parent who can't take any more")
     }
 }
