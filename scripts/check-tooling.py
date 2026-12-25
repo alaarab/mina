@@ -52,6 +52,15 @@ assert claims["exp"] - claims["iat"] == 1100
 assert jwt.get_unverified_header(encoded)["kid"] == "ephemeral"
 print("ASC token: actual ES256 signing, verification and claims pass")
 
+# The Debug app compiles the widgets' views for `-open widgets`. The release app leaves
+# out each of those files, and no file of its own by the same name.
+target = re.search(r"^  Mina:\n(.*?)^  \w", (repo / "project.yml").read_text(), re.M | re.S).group(1)
+shown = set(re.findall(r"path: MinaWidgets/(\S+\.swift)", target)) - {"WidgetIntents.swift"}
+excluded = re.search(r"^        Release:\n          EXCLUDED_SOURCE_FILE_NAMES: \[(.*)\]$", target, re.M)
+assert excluded and set(excluded.group(1).split(", ")) == shown, f"project.yml: the release app has to leave out exactly {sorted(shown)}"
+assert not shown & {path.name for path in (repo / "Mina").rglob("*.swift")}, "the release app would lose a file of its own"
+print(f"Release app: {len(shown)} widget files left out")
+
 # What ends the simulator tests when the simulator has died, and only then.
 def watched(seconds, code):
     run = subprocess.run([sys.executable, str(repo / "scripts/watch-output.py"), seconds, sys.executable, "-uc", code], capture_output=True, text=True, timeout=60)

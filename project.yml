@@ -33,6 +33,13 @@ targets:
       # Widget and Control Center intents are LiveActivityIntents, performed in
       # the app's process, so the app target compiles them too.
       - path: MinaWidgets/WidgetIntents.swift
+      # What the widgets draw, for `-open widgets`. Not in the release app: each
+      # of these is under EXCLUDED_SOURCE_FILE_NAMES below.
+      - path: MinaWidgets/MinaWidgets.swift
+      - path: MinaWidgets/IdeaWidget.swift
+      - path: MinaWidgets/CareTimerActivity.swift
+      - path: MinaWidgets/FeedAlarmActivity.swift
+      - path: MinaWidgets/Controls.swift
       - path: CHANGELOG.md
         buildPhase: resources
     info:
@@ -76,6 +83,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.alaarab.mina
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: [MinaWidgets.swift, IdeaWidget.swift, CareTimerActivity.swift, FeedAlarmActivity.swift, Controls.swift]
     dependencies:
       - target: MinaWidgets
       - target: MinaWatch
