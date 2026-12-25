@@ -13,8 +13,9 @@ import UIKit
 /// search, for the newest bottle or for an entry deleted since. `-fresh-install` starts with the setup, on an empty log
 /// that lasts until Mina quits, and in the units of the phone's region; with
 /// `-seed-demo` it is that one that gets filled, and with `-update-from-1.1.1` it is
-/// a phone that had 1.1.1 until now: see `Phone111`. Used for screenshots, UI tests
-/// and quick manual checks in the simulator.
+/// a phone that had 1.1.1 until now: see `Phone111`; `-seed-days 310` then gives it a
+/// log of 5,000 entries. Used for screenshots, UI tests and quick manual checks in the
+/// simulator.
 enum DebugLaunch {
     /// Screenshot runs skip the notification prompt so it doesn't cover the UI.
     static var isDemo: Bool {
@@ -47,7 +48,7 @@ enum DebugLaunch {
         _ = began
         guard Phone111.isWanted, let folder = Prefs.freshInstall else { return }
         do {
-            try UpdateFrom111.put(Phone111(), in: folder, defaults: Prefs.defaults, current: Changelog.current, photo: demoPhoto(seed: 2).map { ($0.full, $0.thumb) })
+            try UpdateFrom111.put(Phone111(days: argument("-seed-days").flatMap(Int.init) ?? 6), in: folder, defaults: Prefs.defaults, current: Changelog.current, photo: demoPhoto(seed: 2).map { ($0.full, $0.thumb) })
             UpdateFrom111.watch(Prefs.defaults, suite: folder.lastPathComponent)
             NSLog("update: in place, and Mina's own start begins")
         } catch { NSLog("update: \(error)") }
