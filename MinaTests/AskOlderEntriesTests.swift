@@ -116,6 +116,13 @@ final class AskOlderEntriesTests: XCTestCase {
     /// Everything filled in at once. Past about this size the model refuses to
     /// answer at all, so whatever is added has to come off something else.
     func testAFullLogStillFitsTheModel() {
+        // Tylenol and Motrin each take a line of their own.
+        checkAFullLogFits(medicines: ["Vitamin D · 400 IU"])
+        checkAFullLogFits(medicines: ["Vitamin D · 400 IU", "Infants' Tylenol · 160 mg / 5 ml"])
+        checkAFullLogFits(medicines: ["Vitamin D · 400 IU", "Infants' Tylenol · 160 mg / 5 ml", "Children's Motrin · 100 mg / 5 ml"])
+    }
+
+    private func checkAFullLogFits(medicines: [String], line: UInt = #line) {
         let essay = String(repeating: "She was fussy after the bottle and again at bath time. ", count: 200)
         let evening = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 24, hour: 23, minute: 58))!
         var entries: [LogEntry] = []
@@ -126,7 +133,7 @@ final class AskOlderEntriesTests: XCTestCase {
             entries.append(looseEntry(.sleep, at: at.addingTimeInterval(-3000), until: at.addingTimeInterval(-1200)))
             for kind in [EntryKind.note, .milestone, .medicine, .temperature, .vaccine, .checkup, .growth, .tummyTime, .solid] {
                 entries.append(looseEntry(kind, at: at.addingTimeInterval(-60), until: kind == .tummyTime ? at.addingTimeInterval(600) : nil) {
-                    ($0.note, $0.label, $0.temperatureC, $0.weightGrams) = (essay, "Vitamin D · 400 IU", 38.4, 4000)
+                    ($0.note, $0.label, $0.temperatureC, $0.weightGrams) = (essay, medicines[hour % medicines.count], 38.4, 4000)
                 })
             }
         }
@@ -134,7 +141,7 @@ final class AskOlderEntriesTests: XCTestCase {
             let birth = Calendar.current.date(byAdding: .day, value: -stage.ageDays.lowerBound, to: evening)!
             for region in HelpRegion.allCases {
                 let data = AskContext.build(babyName: "Mina", birthDate: birth, entries: entries, unit: .milliliters, now: evening, in: region)
-                XCTAssertLessThan(AskContext.prompt(data: data, after: [(essay, essay), (essay, essay), (essay, essay)], emergency: true).count, 10_700, "\(stage.id), \(region)")
+                XCTAssertLessThan(AskContext.prompt(data: data, after: [(essay, essay), (essay, essay), (essay, essay)], emergency: true).count, 10_700, "\(stage.id), \(region)", line: line)
             }
         }
     }

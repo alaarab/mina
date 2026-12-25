@@ -12,19 +12,26 @@ enum HistorySearch {
         let sides: [NursingSide]
         /// Any entry with a picture. A note that is only that says "Photo".
         var photo = false
+        /// A medicine's names, when this is one of them.
+        var medicine: [String] = []
+
+        var isMedicine: Bool { !medicine.isEmpty || kinds.contains(.medicine) }
     }
 
     static func terms(_ query: String) -> [Term] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         // "Wet & dirty", "by Mom" and "Added to stash" are how rows read; the joining words match nothing.
-        let telling = words.filter { !["&", "and", "by", "to", "from", "·"].contains($0) }
+        // Nor does "children's" beside a medicine: it may have been logged as only "Tylenol".
+        let medicine = !Medicines.named(in: query).isEmpty
+        let telling = words.filter { !["&", "and", "by", "to", "from", "·"].contains($0) && !(medicine && Medicines.isForWhom($0)) }
         return (telling.isEmpty ? words : telling).map { word in
             Term(text: word,
                  kinds: EntryKind.allCases.filter { names(word, vocabulary[$0] ?? []) },
                  // A diaper that was both is a wet one and a dirty one.
                  diapers: DiaperKind.allCases.filter { ($0 != .dirty && names(word, ["wet", "pee"])) || ($0 != .wet && names(word, ["dirty", "poop"])) },
                  sides: NursingSide.allCases.filter { names(word, [$0.rawValue]) },
-                 photo: names(word, ["photo", "picture"]))
+                 photo: names(word, ["photo", "picture"]),
+                 medicine: Medicines.named(in: word).flatMap(\.names))
         }
     }
 

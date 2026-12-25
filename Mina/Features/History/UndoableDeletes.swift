@@ -9,7 +9,8 @@ import SwiftUI
 /// or month, so none of those take the offer away.
 struct UndoableDeletes<Content: View>: View {
     let baby: Baby
-    @ViewBuilder let content: (_ delete: @escaping (LogEntry) -> Void) -> Content
+    /// Nil for a parent who may only view the log: a delete offered there never works.
+    @ViewBuilder let content: (_ delete: ((LogEntry) -> Void)?) -> Content
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,7 +19,7 @@ struct UndoableDeletes<Content: View>: View {
     @State private var errorTitle = ""
 
     var body: some View {
-        content(delete)
+        content(PersistenceController.shared.isViewOnly(baby) ? nil : delete)
             .safeAreaInset(edge: .bottom) {
                 if let offer {
                     UndoBar(offer: offer, onUndo: { undo(offer) }, onExpire: { show(nil) })

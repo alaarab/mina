@@ -30,6 +30,16 @@ enum AskContext {
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        // "When did she last have Tylenol?" can be behind weeks of vitamin D, and be called Panadol there.
+        for medicine in Medicines.all {
+            let request = LogEntry.request()
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue),
+                NSCompoundPredicate(orPredicateWithSubpredicates: medicine.names.map { NSPredicate(format: "label CONTAINS[cd] %@", $0) }),
+            ])
+            request.fetchLimit = 1
+            entries += try context.fetch(request).filter { !entries.contains($0) }
+        }
         // Her last weight, which the milk target goes by: the three above can all be of her head.
         let weighed = LogEntry.request()
         weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
@@ -69,10 +79,17 @@ enum AskContext {
         section("Temperatures", [.temperature], limit: 3, length: 50)
         section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: 5, length: 50)
         if development == nil {
-            let doses = log.filter { $0.kind == .medicine }
-            let lately = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }.count
-            if doses.isEmpty { lines.append("No medicine is logged.") }
-            section("Medicine" + (lately > 0 ? ", \(Format.count(lately, "entry", "entries")) in the last 24 hours" : ""), [.medicine], limit: min(max(4, lately), 9), length: 44)
+            let doses = log.filter { $0.kind == .medicine }, recent = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }
+            if doses.isEmpty { lines.append("No medicine is logged. That isn't proof that none was given.") }
+            // One parent's Tylenol is the other's acetaminophen, and a small model can't be left to know or count that.
+            let known = Medicines.all.compactMap { medicine -> String? in
+                func isIt(_ entry: LogEntry) -> Bool { Medicines.named(in: entry.label ?? "").contains(medicine) }
+                guard let last = doses.first(where: isIt), let at = last.startedAt else { return nil }
+                return "\(medicine.names.joined(separator: "/")): \(recent.filter(isIt).count) logged in 24 hours, last \(text(last, in: log, unit: unit, now: now, length: 26)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
+            }
+            lines += known
+            // Those lines take the room of a few of these.
+            section("Medicine" + (recent.isEmpty ? "" : ", \(Format.count(recent.count, "entry", "entries")) in the last 24 hours"), [.medicine], limit: min(max(4, recent.count), 9 - known.count * 5 / 2), length: 44)
         } else {
             lines.append("Medicine isn't listed here. If asked about it, say to look in History.")
         }
@@ -122,15 +139,29 @@ enum AskContext {
             "Feeding notes: " + stage.feeding.joined(separator: " "),
             "Sleep notes: " + stage.sleep.joined(separator: " "),
             "Watch for: " + stage.watchFor.joined(separator: " "),
-            "When to get help: " + brief(region.whenToGetHelp(stage)),
+            "When to get help: " + help(stage, in: region),
         ]
     }
 
     /// The Guide's lines in fewer characters. A question about one shows it in full above the answer.
-    private static func brief(_ help: [String]) -> String {
-        [("go to an emergency department", "ER"), ("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency")]
-            .reduce(help.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    private static func help(_ stage: GuideStage?, in region: HelpRegion) -> String {
+        let lines = stage?.startMonth == nil ? inBrief.map(region.text) : region.whenToGetHelp(stage)
+        return [("emergency department", "ER"), ("call her pediatrician", "pediatrician"), ("call 911", "911"), ("call emergency services", "emergency"), ("emergency services", "emergency")]
+            .reduce(lines.joined(separator: " ")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
+
+    /// `Guidance.callTheDoctor`, line by line. The model's window has no room for it in full.
+    static let inBrief = [
+        "Rectal 100.4°F (38°C) or higher under 3 months: call right away, day or night, before any fever medicine.",
+        "After day 5, under 6 wet diapers a day or no urine in over 8 hours; at any age, dark urine, a dry mouth or sunken soft spot: pediatrician now. Sunken eyes or lethargy too: 911.",
+        "Won't wake for feeds, or refuses two in a row: pediatrician now. Hard to wake: ER now. Can't be woken: 911.",
+        "Breathing fast: pediatrician now. Trouble breathing, grunting, flaring nostrils or ribs pulling in: 911.",
+        "Blue or grey lips, tongue or face: 911.",
+        "Forceful vomiting or blood in the stool: pediatrician now. Green vomit: ER now. Vomiting blood, or a lot in the stool: 911.",
+        "Yellow skin that deepens or spreads, yellow eyes, or any yellow in the first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
+        "White, light gray, red or black stool after meconium: pediatrician now.",
+        "Nonstop crying for over 2 hours, or an unusual cry: pediatrician now. Weak or strange cry in the first month: ER now.",
+    ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
     private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, unit: VolumeUnit, now: Date) -> [String] {

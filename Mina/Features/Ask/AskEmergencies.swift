@@ -9,8 +9,7 @@ enum AskEmergencies {
     /// The signs of illness in a newborn are only for her first month: "she sleeps
     /// a lot today" is one then, and later just a nice day.
     static func topics(for question: String, ageDays: Int?, in region: HelpRegion) -> [Emergencies.Topic] {
-        // Dictation and the keyboard both type a curly apostrophe.
-        let asked = question.replacingOccurrences(of: "\u{2019}", with: "'"), isNewborn = Emergencies.isFirstMonth(ageDays: ageDays)
+        let asked = AskWords.aboutHer(question), isNewborn = Emergencies.isFirstMonth(ageDays: ageDays)
         return Emergencies.topics.compactMap { topic -> Emergencies.Topic? in
             guard let signs = byLine[topic.id] else {
                 let patterns = (byTopic[topic.id] ?? []) + (isNewborn ? [] : afterTheFirstMonth[topic.id] ?? [])

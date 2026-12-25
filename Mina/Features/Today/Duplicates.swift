@@ -19,6 +19,12 @@ struct DuplicateQuestion: Identifiable {
         id = [one.uuidString, other.uuidString].sorted().joined(separator: "+")
     }
 
+    /// What each answer does. A dose that is deleted by mistake reads as one she never had.
+    var explanation: String {
+        (pair.first.kind == .medicine ? "If you each gave her a dose, or aren't sure, choose “Both happened”.\n\n" : "")
+            + "“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again."
+    }
+
     /// The questions for Today's entries. Only this phone's own entry can turn
     /// out to be the extra one: with both phones asking, each parent could
     /// delete theirs, and the feed would be gone.
@@ -93,6 +99,9 @@ extension Logbook {
         if entry.sideRaw == nil { draft.side = other.side }
         if entry.diaperRaw == nil { draft.diaper = other.diaper }
         if draft.note.isEmpty { draft.note = other.note }
+        if entry.kind == .medicine, MedicineName.dose(in: draft.label).isEmpty, !MedicineName.dose(in: other.label).isEmpty {
+            draft.label = "\(draft.label) · \(MedicineName.dose(in: other.label))"
+        }
         if draft.photo == nil { draft.photo = other.photo }
         // Logged without a length, it ends when it starts, or never did.
         if draft.endedAt ?? draft.startedAt <= draft.startedAt, let otherEnd = other.endedAt, otherEnd > other.startedAt {
@@ -175,7 +184,7 @@ struct DuplicateSheet: View {
                             DuplicateCard(side: second)
                         }
                     }
-                    Text("“Same one” deletes yours, and adds anything only yours says to the other. “Both happened” changes nothing, and Mina won't ask about these two again.")
+                    Text(question.explanation)
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

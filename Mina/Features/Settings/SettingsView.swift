@@ -693,6 +693,7 @@ private struct ShiftBlockRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) && !hasManyPhones ? "Your partner" : "Who"))
+                .accessibilityLabel("Who")
             // Two times and a button don't fit side by side once text is large,
             // nor at any size on the narrowest phones.
             if dynamicTypeSize.isAccessibilitySize {

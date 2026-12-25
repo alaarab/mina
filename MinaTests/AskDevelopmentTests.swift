@@ -114,7 +114,7 @@ final class AskDevelopmentTests: XCTestCase {
         for question in ["She isn't responding", "she stopped responding to me", "she's not moving"] {
             XCTAssertTrue(reply(question).help.contains { $0.hasPrefix("Won't wake") }, question)
         }
-        for question in ["she doesn't respond to her name", "she won't take a few steps yet"] { XCTAssertTrue(reply(question).help.isEmpty, question) }
+        for question in ["she doesn't respond to her name", "she won't take a few steps yet"] { XCTAssertEqual(reply(question).help, [AskSafety.ifWorried], question) }
     }
 
     /// The Guide has no line for a fall or a swallowed bead, and "Follow her

@@ -23,6 +23,8 @@ struct ExtraSheet: View {
     @State private var medicine = ""
     /// The name filled in when the sheet opened.
     @State private var suggestedMedicine: String?
+    /// "Last logged: …" for the name typed, in words, or a delete on the other phone would take it away underneath.
+    @State private var lastMedicine: String?
     @State private var dose = ""
     @State private var stashAdding = true
     @State private var food = ""
@@ -77,9 +79,14 @@ struct ExtraSheet: View {
                 case .growth:
                     GrowthFields(growth: $growth, birthDate: birthDate, date: start)
                 case .medicine:
-                    Section("Medicine") {
+                    Section {
                         TextField("Name", text: $medicine)
                         TextField("Dose", text: $dose)
+                    } header: {
+                        Text("Medicine")
+                    } footer: {
+                        // "acetaminophen" typed here, and the other parent's "Tylenol" is an hour old.
+                        if let lastMedicine { Text(lastMedicine) }
                     }
                 case .tummyTime:
                     Section("Tummy time") {
@@ -109,14 +116,16 @@ struct ExtraSheet: View {
             .errorAlert($error)
         }
         .onAppear(perform: suggestMedicine)
+        .onChange(of: medicine) { if kind == .medicine { lastMedicine = MedicineName.last(medicine, for: shownBaby, in: context).map { MedicineName.lastLogged($0) } } }
         .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
     }
 
+    /// The baby on Today, chosen the way RootView chooses it.
+    private var shownBaby: Baby? { PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? []) }
+
     private func suggestMedicine() {
         guard kind == .medicine, suggestedMedicine == nil else { return }
-        // The baby on Today, chosen the way RootView chooses it.
-        let baby = PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? [])
-        let name = MedicineName.suggested(for: baby, in: context)
+        let name = MedicineName.suggested(for: shownBaby, in: context)
         suggestedMedicine = name
         medicine = name
     }
@@ -189,12 +198,35 @@ enum MedicineName {
     /// The name in "Vitamin D · 400 IU". The editor has one field for name and
     /// dose, so "Tylenol 2.5 ml" is in the log too: the name stops at the first
     /// word that starts with a number.
-    static func name(in label: String) -> String {
-        (label.components(separatedBy: " · ").first ?? "")
-            .split(whereSeparator: \.isWhitespace)
-            .prefix { word in word.first { $0.isLetter || $0.isNumber }?.isNumber != true }
-            .joined(separator: " ")
-            .trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—("))
+    static func name(in label: String) -> String { parts(of: label).name }
+
+    /// The rest: "400 IU". Empty when the label is only a name.
+    static func dose(in label: String) -> String { parts(of: label).dose }
+
+    private static func parts(of label: String) -> (name: String, dose: String) {
+        let words = label.split(whereSeparator: \.isWhitespace)
+        let end = words.firstIndex { word in word == "·" || word.first { $0.isLetter || $0.isNumber }?.isNumber == true } ?? words.endIndex
+        return (words[..<end].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—(")),
+                words[end...].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—")))
+    }
+
+    // MARK: The last time
+
+    /// The newest entry of a medicine, under any name Mina has for it, among the last hundred of any.
+    static func last(_ name: String, for baby: Baby?, in context: NSManagedObjectContext) -> LogEntry? {
+        guard let baby else { return nil }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue)
+        request.fetchLimit = 100
+        return ((try? context.fetch(request)) ?? []).first { Medicines.isAbout(name, in: $0.label ?? "") }
+    }
+
+    /// Only what is in the log. Whether she may have it again is for the bottle and her pediatrician.
+    static func lastLogged(_ entry: LogEntry, now: Date = .now) -> String {
+        guard let at = entry.startedAt else { return "" }
+        let day = Format.dayTitle(at, now: now), when = Calendar.current.isDate(at, inSameDayAs: now) || day == "Yesterday" ? day.lowercased() : day
+        let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : " by \($0)" } ?? ""
+        return "Last logged: \(entry.label ?? ""), \(when) at \(Format.time(at))\(who)."
     }
 }
 

@@ -70,6 +70,15 @@ enum SharingEnded {
         }
     }
 
+    /// Whether two phones log with one Apple Account, by who iCloud says made
+    /// their entries. It names this account's own by a stand-in, `thisAccount`, so
+    /// another name is another account's only next to one of those.
+    static func isOneAccount(_ ours: String?, _ theirs: String?, thisAccount: String) -> Bool? {
+        guard let theirs else { return nil }
+        if theirs == thisAccount || theirs == ours { return true }
+        return ours == thisAccount ? false : nil
+    }
+
     /// The phones that had her log until sharing ended.
     static func phones(without baby: Baby) -> [String] { baby.id.flatMap { gone[$0.uuidString] } ?? [] }
 
