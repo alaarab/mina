@@ -9,7 +9,7 @@ put something made up in your log; step 8 takes it out again. Don't add a made-u
 baby for this: her log isn't on B, so she'd test nothing between the phones, and her
 alarm rings beside the real one. If you have one already, **Remove** in **Settings →
 Baby** takes her out. Don't try out stopping the sharing either: that takes the log
-off B.
+off B. The last part, on another day, is the only one with a made-up log.
 
 ## Before you update (once)
 
@@ -83,3 +83,56 @@ Center, and then **Woke up** on the timer that comes up on the Lock Screen.
 **8. Clean up.** Tap what you made up in 6 and 7, then **Delete entry**: a made-up diaper
 can hide that she has had too few. It must go from the other phone as well. Set **Ring
 after** back on both, and turn the sound on.
+
+## Never with her own log (another day, 15 minutes)
+
+Four things that only real devices and iCloud can show, and that we haven't seen go
+wrong. If they do, the first three can cost real entries, and the fourth doubles them.
+Only the first can be tried on phones that have her log: with a made-up one, and only
+the way it says here. The other three can't, from TestFlight or not. So there are no
+steps for them, only what to keep to until somebody knows.
+
+**1. Logged offline, while the log is removed on the iPad.** ✎ For A and an iPad with
+the same Apple Account, both with the new version, by day. No iPad? Leave it out.
+
+On A, **Export everything to a file** and **Share the file**, and save it outside Mina.
+Then tap **Add another baby** and call it Test. Log a wet diaper for Test, but no feed:
+that would set an alarm. Wait until the iPad has both.
+
+Now make sure that it can't be her. On both, pick her under **Showing** in **Settings →
+Baby**. There must be no **Remove** button, whatever else it says there. If there is one,
+stop: nobody else has her log, and one wrong tap takes it away. Remove Test, and that's all.
+
+Turn on airplane mode on A, pick Test and log a second wet diaper. On the iPad, pick
+Test, tap **Remove Test…**, read that the question says Test, and tap **Remove Test**.
+Turn airplane mode off, and keep Mina open on A for five minutes. Pick her again on both.
+- *Must:* Test is gone from both. Her own log is as it was, with no diaper that she
+  didn't have. What you log for her next on A is on B within a few minutes.
+- *Expect:* the second diaper is gone too, and in no backup. As far as we can tell, a feed
+  would go the same way if its log is merged on one device while it is logged on another
+  that is offline. So remove and merge only with all your devices online. If Test comes
+  back with that diaper instead, tell us: that's better. Then remove Test again.
+- *If not:* a made-up diaper in her own log: delete it, and don't release. Nothing from A
+  gets to B any more: don't release, log on B, and export on A. Don't sign out or delete
+  Mina on A until that is mended: what hasn't been sent is only there.
+
+**2. Signing out of iCloud with something not sent yet.** Can't be tried safely: it takes
+every log off the phone, hers too, so a made-up one protects nothing, and what iCloud
+didn't have yet may be gone. Only a spare phone could show it, with an Apple Account that
+never had her log.
+- *Until then:* before you sign out, change your Apple Account or reset a phone, look
+  whether the other phone has your last feed, and export the log to a file.
+
+**3. Signing in again, and closing Mina while the log is coming back.** Can't be tried
+safely either, for the same reason. Mina shouldn't offer to merge before all of it is
+there. If it did, the rest would arrive for a log that is gone.
+- *Until then:* after signing in, keep Mina open and online until your oldest days are in
+  the Calendar. If it asks **Merge your log?** before that, tap **Keep both**. You can
+  still do it later in **Settings → Baby**.
+
+**4. Importing a file while the shared log is still arriving.** Can't be tried: a made-up
+log is there in seconds, and one as long as hers would have to be a copy of hers, which
+could end up in the real one. Nothing would be lost, but feeds and doses would be there
+twice, and only deleting them one by one takes them out.
+- *Until then:* on a phone that has just joined, tap **Import from a file** only when her
+  oldest day is in the Calendar.
