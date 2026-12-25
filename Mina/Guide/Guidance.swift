@@ -98,6 +98,10 @@ enum Guidance {
         ("AAP: jaundiced newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Jaundiced+Newborn"),
         ("AAP: unusual stool colors", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Unusual+Color"),
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
+        ("AAP: a newborn who gets enough milk", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx"),
+        ("AAP: warning signs in breastfeeding", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Warning-Signs-of-Breastfeeding-Problems.aspx"),
+        ("AAP: weight in the first month", "https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx"),
+        ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
         ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
@@ -214,7 +218,8 @@ enum Guidance {
                 "16–18 hours a day, in 1–3 hour stretches around the clock.",
                 "Always on her back, on a firm flat surface, with nothing loose in the bassinet.",
             ],
-            growth: ["She'll lose up to 7–10% of her birth weight in the first days. That is expected."],
+            // "Lose no more than 8%-10% of their birth weight in the first few days after birth"
+            growth: ["She'll lose up to 8–10% of her birth weight in the first days. That is expected. Any more: call her pediatrician."],
             milestones: [
                 "Rooting and sucking reflexes, tight fists, startles at noise.",
                 "Sees about 8–12 inches, roughly your face while feeding.",
@@ -298,6 +303,7 @@ enum Guidance {
             ],
             checkups: ["1-month visit: weight, length, head size, and the second hepatitis B dose (sometimes at 2 months instead)."],
             watchFor: [
+                "Still under her birth weight.",
                 "Crying that can't be soothed for hours every day: talk to the doctor about colic and reflux.",
                 "Spit-up is normal. Forceful vomiting or green vomit is not.",
             ]
