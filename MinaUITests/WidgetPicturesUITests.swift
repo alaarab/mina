@@ -21,7 +21,7 @@ final class WidgetPicturesUITests: XCTestCase {
             let tooLong = cut.exists ? cut.label : ""
             guard next.exists else {
                 // The last page is there to show that this can find anything at all.
-                XCTAssertEqual(tooLong, "one line: cut off; all lines: cut off; larger than its place: too large; light by day: can't be read")
+                XCTAssertEqual(tooLong, "one line: cut off; small letters: cut off; all lines: cut off; larger than its place: too large; light by day: can't be read")
                 break
             }
             XCTAssertEqual(tooLong, "", "doesn't fit on \(name)")

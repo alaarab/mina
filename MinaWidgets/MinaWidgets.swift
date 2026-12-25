@@ -156,9 +156,9 @@ private extension MinaSnapshot {
         return Text("Fed at ") + Text(at, style: .time)
     }
 
-    var totals: String {
-        if let notSince { return notSince }
-        return goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
+    /// The day so far, what matters most first.
+    var totals: [String] {
+        goalLine.isEmpty ? [Format.count(feeds, "feed"), Format.count(diapers, "diaper"), Format.sleepTotal(sleepSeconds)] : goalLine.components(separatedBy: " · ")
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
@@ -220,13 +220,15 @@ struct CutOff: PreferenceKey {
 
 /// Lays the same words out again, unseen, with all the lines they want at the smallest
 /// they may get. If that is taller than the place they got, iOS put an ellipsis there.
+/// iOS sets small letters further apart: a line that shrinks from 11 points to 7 stays
+/// 6% longer than its size says, one that starts at 17 stays 8% longer.
 private struct CutOffCheck<Words: View>: View {
     let words: Words
     let scale: CGFloat
 
     var body: some View {
         GeometryReader { place in
-            words.frame(width: place.size.width / scale + 2).fixedSize(horizontal: false, vertical: true).hidden()
+            words.frame(width: place.size.width / scale * 0.92).fixedSize(horizontal: false, vertical: true).hidden()
                 .background {
                     GeometryReader { wanted in
                         Color.clear.preference(key: CutOff.self, value: wanted.size.height * scale > place.size.height + 1 ? ["cut off"] : [])
@@ -280,7 +282,7 @@ struct StatusWidgetView: View {
                 snap.headline(nil).font(.headline).fitted(lines: snap.notice == nil ? 1 : 2)
                 if let feed = snap.namedFeedLine { feed.font(.subheadline).fitted() }
                 if snap.hasBaby, snap.notice == nil {
-                    Text(snap.totals).font(.caption2).fitted()
+                    if let notSince = snap.notSince { Text(notSince).font(.caption2).fitted() } else { TotalsThatFit(totals: snap.totals) }
                 }
             }
             .largestTextThatFits()
@@ -322,6 +324,27 @@ struct StatusWidgetView: View {
             .largestTextThatFits()
         }
     }
+}
+
+/// One line under the clock. At 7 points it had room for all of the totals, and nobody
+/// could read them at night. So the last ones go: sleep, then diapers.
+private struct TotalsThatFit: View {
+    let totals: [String]
+    @ScaledMetric(relativeTo: .caption2) private var least: CGFloat = 9
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            first(4).font(.caption2)
+            first(4).font(.system(size: least))
+            first(3).font(.caption2)
+            first(3).font(.system(size: least))
+            first(2).font(.caption2)
+            first(2).font(.system(size: least))
+            first(1).font(.caption2).fitted()
+        }
+    }
+
+    private func first(_ count: Int) -> Text { Text(totals.prefix(count).joined(separator: " · ")) }
 }
 
 struct QuickLogWidgetView: View {

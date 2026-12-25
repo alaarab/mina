@@ -153,6 +153,7 @@ private struct WidgetGallery: View {
             VStack(spacing: 6) {
                 Tile(name: "fits", width: 158, height: 158) { Text("Fed").fitted() }
                 Tile(name: "one line", width: 158, height: 158) { Text("Nobody can read the end of this line on a small widget.").fitted() }
+                Tile(name: "small letters", width: 156, height: 30, margin: 0) { Text("12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h").font(.caption2).fitted() }
                 Tile(name: "all lines", width: 158, height: 158) { Text(longest() + " " + longest()).font(.title3).fitted(lines: nil) }
                 Tile(name: "larger than its place", width: 158, height: 72) { Color.gray.frame(width: 100, height: 100) }
                 Card(name: "light by day", fill: MinaTheme.card) { Text("Nursing Mina").padding() }
