@@ -4,6 +4,36 @@ import XCTest
 @testable import Mina
 
 final class ReviewTests: XCTestCase {
+    func testReportUsesLatestEditsAllergensAndOnlyTheReportingWeek() throws {
+        let now = Date.now
+        let start = Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: now))!
+        let outside = start.addingTimeInterval(-60)
+        for kind in [EntryKind.growth, .note, .solid, .medicine, .milestone] {
+            try book.add(EntryDraft(kind: kind, startedAt: outside), to: baby, in: context)
+        }
+        var sleep = EntryDraft(kind: .sleep, startedAt: outside)
+        sleep.endedAt = start.addingTimeInterval(120)
+        try book.add(sleep, to: baby, in: context)
+        var food = EntryDraft(kind: .solid, startedAt: start)
+        food.label = SolidMetadata.encode(food: "Toast", allergens: ["Wheat"])
+        let entry = try book.add(food, to: baby, in: context)
+        var bottle = EntryDraft(kind: .bottle, startedAt: now)
+        bottle.amountML = 75
+        let feed = try book.add(bottle, to: baby, in: context)
+        let before = try Report.snapshot(for: baby, in: context, now: now)
+        XCTAssertEqual(before.entries.count, 2)
+        XCTAssertEqual(before.stats.first?.summary.sleepSeconds, 120)
+        XCTAssertEqual(before.stats.last?.summary.bottleML, 75)
+        feed.amountML = 90
+        entry.label = SolidMetadata.encode(food: "Toast", allergens: ["Wheat", "Egg"])
+        try context.save()
+        let after = try Report.snapshot(for: baby, in: context, now: now)
+        XCTAssertEqual(after.entries.count, 2)
+        XCTAssertEqual(after.stats.last?.summary.bottleML, 90)
+        let edited = try XCTUnwrap(after.entries.first { $0.kind == .solid })
+        XCTAssertEqual(Report.foodTitle(edited, unit: .ounces), "Toast · Egg, Wheat")
+    }
+
     func testOverlappingBackupsDeduplicateWithinAndAcrossFilesAndAreNotUndoable() throws {
         let source = try book.createBaby(name: "Source", birthDate: .now, in: context)
         var note = EntryDraft(kind: .note)
@@ -278,6 +308,18 @@ final class ReviewTests: XCTestCase {
     private var baby: Baby!
 
     override func setUpWithError() throws {
+        // Fixture writes must not schedule real notifications in the host app.
+        let logged = Logbook.anyEntryLogged
+        let feed = Logbook.feedLogged
+        let timer = Logbook.timerChanged
+        addTeardownBlock {
+            Logbook.anyEntryLogged = logged
+            Logbook.feedLogged = feed
+            Logbook.timerChanged = timer
+        }
+        Logbook.anyEntryLogged = nil
+        Logbook.feedLogged = nil
+        Logbook.timerChanged = nil
         book = Logbook(persistence: PersistenceController(inMemory: true))
         context = book.persistence.container.viewContext
         baby = try book.createBaby(name: "Test", birthDate: .now, in: context)

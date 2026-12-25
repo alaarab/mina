@@ -1,6 +1,7 @@
 import Charts
 import CoreData
 import SwiftUI
+import UIKit
 
 /// Fourteen days of charts, a seven-day average, the growth entries, and the
 /// one-page PDF those all fold into for the pediatrician. `TrendMath` turns the
@@ -42,7 +43,9 @@ struct TrendsView: View {
     @ObservedObject var baby: Baby
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
-    @State private var reportURL: URL?
+    @Environment(\.managedObjectContext) private var context
+    @State private var report: Report.Document?
+    @State private var reportError: String?
     @State private var asking = false
     /// Charts grow with the text so the axis labels keep their room.
     @ScaledMetric(relativeTo: .body) private var chartHeight = 160.0
@@ -90,16 +93,21 @@ struct TrendsView: View {
                     Button { asking = true } label: { Label("Ask", systemImage: "sparkles") }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    if let reportURL {
-                        ShareLink(item: reportURL, subject: Text("\(baby.displayName)'s week")) {
-                            Label("Share report", systemImage: "square.and.arrow.up")
-                        }
-                    } else {
-                        ProgressView()
+                    Button {
+                        do {
+                            let snapshot = try Report.snapshot(for: baby, in: context)
+                            report = try Report.render(baby: baby, snapshot: snapshot, unit: unit)
+                        } catch { reportError = error.localizedDescription }
+                    } label: {
+                        Label("Share report", systemImage: "square.and.arrow.up")
                     }
                 }
             }
-            .task(id: "\(entries.count)-\(baby.birthDate?.timeIntervalSince1970 ?? 0)-\(unit.rawValue)") { reportURL = await Report.render(baby: baby, stats: week, entries: Array(entries), unit: unit) }
+            .errorAlert($reportError)
+            .sheet(item: $report) { document in
+                ReportShare(document: document)
+                    .onDisappear { try? FileManager.default.removeItem(at: document.url) }
+            }
             .sheet(isPresented: $asking) {
                 AskView(baby: baby, stats: stats, recent: entries.prefix(12).map { "\(($0.startedAt ?? .now).formatted(.dateTime.weekday(.abbreviated).hour().minute())): \($0.title(unit: unit))" }, unit: unit)
             }
@@ -251,15 +259,49 @@ struct TrendsView: View {
 
 /// A one-page PDF for the pediatrician, rendered from a SwiftUI view.
 enum Report {
+    struct Document: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+
+    struct Snapshot {
+        let stats: [DayStat]
+        let entries: [LogEntry]
+    }
+
+    /// Fetch at the tap, including sleep that overlaps the start of the week.
+    /// Rendering runs synchronously on the same context before the share sheet opens.
+    static func snapshot(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now,
+                         calendar: Calendar = .current) throws -> Snapshot {
+        let today = calendar.startOfDay(for: now)
+        guard let start = calendar.date(byAdding: .day, value: -6, to: today),
+              let end = calendar.date(byAdding: .day, value: 1, to: today) else { throw CocoaError(.fileReadUnknown) }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(
+            format: "baby == %@ AND startedAt < %@ AND (startedAt >= %@ OR (kindRaw == %@ AND (endedAt == nil OR endedAt > %@)))",
+            baby, end as NSDate, start as NSDate, EntryKind.sleep.rawValue, start as NSDate)
+        let entries = try context.fetch(request)
+        return Snapshot(stats: TrendMath.stats(entries: entries, days: 7, now: now, calendar: calendar),
+                        entries: entries.filter { ($0.startedAt ?? .distantPast) >= start })
+    }
+
+    static func foodTitle(_ entry: LogEntry, unit: VolumeUnit) -> String {
+        let allergens = SolidMetadata.decode(entry.label).allergens
+        let food = entry.title(unit: unit)
+        return allergens.isEmpty ? food : food + " · " + allergens.joined(separator: ", ")
+    }
+
     @MainActor
-    static func render(baby: Baby, stats: [DayStat], entries: [LogEntry], unit: VolumeUnit) async -> URL? {
-        let view = ReportPage(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: stats, entries: entries, unit: unit)
+    static func render(baby: Baby, snapshot: Snapshot, unit: VolumeUnit) throws -> Document {
+        let view = ReportPage(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(),
+                              stats: snapshot.stats, entries: snapshot.entries, unit: unit)
             .frame(width: 612)
         let renderer = ImageRenderer(content: view)
         renderer.proposedSize = .init(width: 612, height: nil)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-week.pdf")
+        let name = baby.displayName.replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-week.pdf")
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
-        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { return nil }
+        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
         renderer.render { size, draw in
             var page = CGRect(x: 0, y: 0, width: 612, height: max(792, size.height + 40))
             context.beginPage(mediaBox: &page)
@@ -268,8 +310,18 @@ enum Report {
             context.endPage()
         }
         context.closePDF()
-        return url
+        return Document(url: url)
     }
+}
+
+private struct ReportShare: UIViewControllerRepresentable {
+    let document: Report.Document
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [document.url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 private struct ReportPage: View {
@@ -318,7 +370,7 @@ private struct ReportPage: View {
             if !foods.isEmpty {
                 Text("Foods and allergens").font(.system(size: 14, weight: .semibold))
                 ForEach(foods.prefix(20)) { entry in
-                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened)): \(entry.title(unit: unit))").font(.system(size: 11))
+                    Text("\((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .shortened)): \(Report.foodTitle(entry, unit: unit))").font(.system(size: 11))
                 }
             }
             let medicine = entries.filter { $0.kind == .medicine || $0.kind == .temperature }
