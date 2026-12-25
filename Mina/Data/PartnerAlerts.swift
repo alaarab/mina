@@ -177,13 +177,17 @@ final class PartnerAlerts {
 
     /// Entries older than this never alert, however they arrived.
     static let alertWindow: TimeInterval = 90 * 60
+    /// Except what must be told. A dose can be logged hours after it was given, or
+    /// be slow to get here, and is still in her when the other parent looks for the
+    /// bottle. A day back, as far as Ask counts doses.
+    static let mustBeToldWindow: TimeInterval = 86_400
     static let maxAlertsPerHour = 6
 
     /// A nap typed in afterwards is news when it ended, not when it began: one
     /// from 1 to 3 PM, logged at 3:05, still alerts.
     static func isRecent(_ entry: LogEntry, now: Date) -> Bool {
         guard let at = entry.endedAt ?? entry.startedAt else { return false }
-        return now.timeIntervalSince(at) < alertWindow && at <= now.addingTimeInterval(5 * 60)
+        return now.timeIntervalSince(at) < (mustBeTold(entry) ? mustBeToldWindow : alertWindow) && at <= now.addingTimeInterval(5 * 60)
     }
 
     private static let postedKey = "partnerAlerts.posted"
@@ -213,7 +217,9 @@ final class PartnerAlerts {
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         // Three are named, and the Tylenol was in "and 2 more".
         let items = (sorted.filter(mustBeTold) + sorted.filter { !mustBeTold($0) }).prefix(3).map { entry in
-            let title = entry.surfaceTitle(unit: unit, now: now).lowercased()
+            // No times here, for all of it is recent, but an older dose isn't.
+            let needsTime = mustBeTold(entry) && isOlder(entry.startedAt ?? now, now: now)
+            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (needsTime ? " at \(time(of: entry, now: now))" : "")
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }
             return "\(name) \(title)"
@@ -222,6 +228,14 @@ final class PartnerAlerts {
         if sorted.count > 3 { body += " and \(sorted.count - 3) more" }
         return Message(title: "\(who) logged \(Format.count(sorted.count, "thing")) for \(baby)", body: clip(body), relevance: 0.8)
     }
+
+    /// "2:15 PM", or "8:00 PM yesterday". Just after midnight 11:55 PM is clear enough.
+    private static func time(of entry: LogEntry, now: Date) -> String {
+        let at = entry.startedAt ?? now
+        return Format.time(at) + (isOlder(at, now: now) && at < Calendar.current.startOfDay(for: now) ? " yesterday" : "")
+    }
+
+    private static func isOlder(_ at: Date, now: Date) -> Bool { now.timeIntervalSince(at) >= alertWindow }
 
     private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
 
@@ -257,7 +271,7 @@ final class PartnerAlerts {
     static func message(for entry: LogEntry, unit: VolumeUnit, now: Date = .now) -> Message {
         let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed(entry.baby)
         let baby = entry.baby?.displayName ?? "the baby"
-        let at = Format.time(entry.startedAt ?? now)
+        let at = time(of: entry, now: now)
         // The kinds below that name nobody: 38.6 °C is another matter at four days than at two years.
         let whose = entry.baby.flatMap { baby in entry.managedObjectContext.flatMap { Logbook.shared.nameToShow(for: baby, in: $0) } }.map { " for \($0)" } ?? ""
         switch entry.kind {

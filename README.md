@@ -75,7 +75,8 @@ the schema deployed to Production in the CloudKit Console first.
 - **Partner alerts**: "Mom fed Mina: 4 oz bottle at 2:15 PM" on the other phone,
   while the app is in the background. Several entries arriving together become
   one summary ("Kim logged 3 things for Mina"), only entries from the last
-  90 minutes alert, and never more than six alerts an hour. Only the phone
+  90 minutes alert, or from the last day for a fever or a medicine that isn't a
+  vitamin, and never more than six alerts an hour besides those. Only the phone
   that's on (see Who's on) gets them. Toggle in Settings.
 
 Widgets read and write the store through the App Group; the app exports widget
