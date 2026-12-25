@@ -40,4 +40,14 @@ final class LessInTrendsTests: XCTestCase {
         XCTAssertEqual(TrendWords.charts([day(feeds: 9), day(feeds: 10)]), [.feeds])
         XCTAssertEqual(TrendWords.charts([day(feeds: 9), day(feeds: 10, bottleML: 60)]), [.bottle], "one bottle, and the ounces are news")
     }
+
+    /// "Feeds –, none logged" stood in the middle of a two-year-old's week.
+    func testAToddlersWeekHasTilesForWhatIsLogged() {
+        let week = [day(sleep: 40_000, foods: 5), day(diapers: 3, sleep: 41_000, foods: 4)]
+        XCTAssertEqual(TrendWords.tiles(week, isToddler: true), [.food, .diapers, .sleep])
+        XCTAssertEqual(TrendWords.tiles(week, isToddler: false), [.food, .feeds, .diapers, .sleep], "under one, no feeds are worth seeing")
+        XCTAssertEqual(TrendWords.tiles([day(feeds: 1, foods: 5)], isToddler: true), [.food, .feeds], "a last bottle at bedtime")
+        XCTAssertEqual(TrendWords.tiles([day(), day()], isToddler: true), [.food, .diapers, .sleep])
+        XCTAssertEqual(TrendWords.tiles([day()], isToddler: false), [.feeds, .diapers, .sleep], "as it was")
+    }
 }
