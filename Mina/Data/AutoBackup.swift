@@ -117,6 +117,9 @@ struct AutoBackup {
     private static let jobs = SerialTasks()
     private static let awake = BackgroundTime("Making or reading an automatic backup")
     static var isBusy: Bool { awake.isHeld }
+    /// While a parent looks at the list, no copy goes: the one they are about to
+    /// put back can be the one too many.
+    static var isOnScreen = false
     @MainActor private static var openings = 0
 
     static func start() {
@@ -224,7 +227,7 @@ struct AutoBackup {
             let new = Copy(url: folder.appendingPathComponent("\(seconds)-\(file.entries.count).json"), date: file.exportedAt, entries: file.entries.count, bytes: data.count)
             try write(data, to: new.url)
             // Never the new one, also when the clock was ahead and the others look newer.
-            for old in Self.surplus([new] + earlier) where old.url != new.url { try? FileManager.default.removeItem(at: old.url) }
+            for old in Self.surplus([new] + earlier) where old.url != new.url && !Self.isOnScreen { try? FileManager.default.removeItem(at: old.url) }
             dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
             copy = new
         }

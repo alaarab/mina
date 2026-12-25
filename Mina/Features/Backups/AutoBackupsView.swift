@@ -85,6 +85,8 @@ struct AutoBackupsView: View {
         .readableWidth()
         .minaCanvas()
         .disabled(working)
+        .onAppear { AutoBackup.isOnScreen = true }
+        .onDisappear { AutoBackup.isOnScreen = false }
         .task { await load() }
         .alert("Put these back?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { found in
             if let log = found.log {
