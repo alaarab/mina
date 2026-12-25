@@ -8,6 +8,9 @@ import Foundation
 /// place that decides. It goes by the region the phone is set to, which isn't where
 /// it is: an American abroad has "US", so nothing here may say where she is. No
 /// other country's numbers are in here, because nobody has read them at their source.
+/// Canada's 911, and 988 by phone and text, are on its government's own pages
+/// (crtc.gc.ca/eng/phone/988.htm). US territories count as elsewhere: Poison Control
+/// says it reaches "many" of them without a list, and their note names both numbers.
 enum HelpRegion: CaseIterable {
     case unitedStates, canada, elsewhere
 

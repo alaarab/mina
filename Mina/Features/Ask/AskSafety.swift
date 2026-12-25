@@ -10,17 +10,18 @@ enum AskSafety {
     private static let topics: [(asked: String, guide: String)] = [
         (fever + #"|\btemps?\b|\btemperature|thermometer|degrees|\b(is|seems?|so|very|really) (hot|warm)\b"#, "temperature|fever"),
         (#"\bbreath|wheez|grunt|\bgasp|\bchok|nostril|\bribs\b|\bpanting\b|\bnose\b.{0,10}\bflar|\bchest\b.{0,15}\b(suck|pull|cav)\w* in\b"#, "breathing"),
-        (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
-        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "wake|rouse"),
+        (#"\b(lips?|face|skin|mouth|tongue)\b.{0,20}\b(blue|bluish|gr[ae]y|purple)\b|\b(blue|bluish|gr[ae]y|purple)\b.{0,12}\b(lips?|face|skin|mouth|tongue)\b|(?<!\b(poop|poo|stools?|diapers?)\b.{0,12})\b(turn\w*|looks?|looking|going|is|she's)( \w+){0,2} (blue|bluish|gr[ae]y|purple)\b"#, "blue"),
+        (#"\b(won't|wont|can't|cant|cannot|not|hard to|trouble|difficult to) (wake|waking|rouse|eat|feed|nurse|take(?! (a |any |her )?(few |first )?(steps?|turns|spoon|cup)\b))|\b(limp|floppy|unresponsive|lethargic|listless)\b|\brefus|(\b(not|stopped|stops|no longer)|n't) (\w+ )?(moving\b(?! (her|his|on|to|up)\b)|respond(s|ing)?\b(?! to (her|his) name))|\b(isn't|isnt|doesn't|doesnt|didn't|didnt|hasn't|hasnt) (\w+ )?(wake|waking|woken)\b(?! (up )?(at|in|during) )|\btoo (sleepy|tired) to\b|\b(very|really|extra|unusually) sleepy\b"#, "won't wake|rouse"),
         (notEating, "refuses|dehydration"),
         (#"vomit|\b(throw(ing|s|n)?|threw) up\b|\bpuk|projectile|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bspit\w*\b.{0,15}\bgreen\b|\bgreen\b.{0,5}\bspit|\bkeep(ing)? (\w+ ){0,2}down\b"#, "vomiting|blood"),
         (#"dehydrat|\bdry (mouth|diaper)|\b(mouth|diapers?)\b.{0,15}\bdry\b|\bdark (urine|pee)|\b(urine|pee)\b.{0,12}\bdark\b|\b(one|two|three|four|five|[1-5]) wet\b|\b(no|few|fewer|enough|less|not|only|just|hasn't|hasnt|isn't|isnt|doesn't|doesnt|didn't|didnt)\b.{0,25}\b(wet|pee|peed|peeing)\b"#, "wet diapers|dehydration"),
         (#"\bsunken\b"#, "sunken"),
         // Only the older list has these: a newborn cries without them.
         (#"\b(no|without|fewer|any) (\w+ )?tears\b"#, "tears"),
-        (#"jaundice|\byellow\w*\b.{0,10}\b(skin|eyes?|face)\b|\b(skin|eyes?|face|she|she's)\b.{0,15}\byellow"#, "yellow"),
-        (#"\b(white|red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|red|black)\b|\b(pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?)\b.{0,20}\b(pale|chalk\w*|clay|tar|tarry)\b"#, "stool"),
-        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
+        (#"jaundice|\bbilirubin\b|\byellow\w*\b.{0,10}\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|whites)\b|\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|she|she's|he|he's)\b.{0,15}\byellow"#, "yellow"),
+        (#"\b(white|gr[ae]y|pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|gr[ae]y|pale|chalk\w*|clay)\b"#, "meconium|about fever"),
+        (#"\b(red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(red|black|tar|tarry)\b"#, "stool"),
+        (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies|ied)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
     ]
 
     static let fever = #"\bfever|burning up|\bfeels? (hot|warm)\b|\bchills\b|\b(3[89]|4[01])([.,]\d+|(?= ?(°|c\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%|week))|\b10[0-6]([.,]\d+|(?= ?(°|f\b)))(?!\d| ?(cm|in\b|inch|lb|pound|kg|kilo|oz|ounce|ml|%))"#
@@ -28,20 +29,27 @@ enum AskSafety {
 
     /// The guide's "when to get help" lines that bear on the question, in its order.
     static func help(for question: String, stage: GuideStage?, in region: HelpRegion) -> [String] {
-        // Dictation and the keyboard both type a curly apostrophe.
-        let asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        let asked = AskWords.aboutHer(question)
         let matched = topics.filter { matches($0.asked, in: asked) }
         return region.whenToGetHelp(stage).filter { line in matched.contains { matches($0.guide, in: line) } }
     }
 
     /// What is shown above the model's answer, under the emergencies the question
     /// is about. Where the Guide has neither, say for a rash or a pea up her nose,
-    /// the answer would stand there by itself. Of "Other reasons to call 911" only the
+    /// or Ask doesn't know what the question is about, the answer would stand there by
+    /// itself. Of "Other reasons to call 911" only the
     /// line that matched is shown, and she may need help without being that ill.
     static func aboveTheAnswer(to question: String, stage: GuideStage?, emergencies: [Emergencies.Topic], in region: HelpRegion) -> [String] {
-        let help = help(for: question, stage: stage, in: region), asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        let help = help(for: question, stage: stage, in: region)
         if help.isEmpty, !emergencies.isEmpty, emergencies.allSatisfy({ $0.id == "other" }) { return [region.text(Emergencies.ifInDanger)] }
-        return help.isEmpty && emergencies.isEmpty && (AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)) ? [ifWorried] : help
+        return help.isEmpty && emergencies.isEmpty && mayNeedHelp(question) ? [ifWorried] : help
+    }
+
+    /// Everything but what is plainly ordinary. No list of signs is ever whole: of 236
+    /// phrases written by somebody who hadn't seen the ones here, 66 matched nothing.
+    private static func mayNeedHelp(_ question: String) -> Bool {
+        let asked = AskWords.aboutHer(question)
+        return AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked) || !AskOrdinary.isOrdinary(question)
     }
 
     private static let seemsWrong = #"\bsoft spot\b|\bfontanel|\bsunken\b|\bpale\b|\bnot (herself|himself)\b|\bsomething('s| is) (really |very )?(wrong|off)\b|\beyes\b.{0,20}\broll\w*\b.{0,6}\bback\b|\bhaving (a )?fits?\b|\b(bleach|ammonia|detergent|cleaner|chemicals?)\b.{0,30}\b(eyes?|skin)\b|\bunder ?water\b|\b(banged|smashed|whacked) (her|his)\b|\bstuck (up|in) (her|his) (nose|ears?)\b|\bacting (really |very )?(weird|strange|odd|funny|off|differently)\b|\bout of it\b|\bcough\w*|\b(very|so|really|too|seems|looks|is) weak\b"#
@@ -52,7 +60,7 @@ enum AskSafety {
     struct GuideReply {
         /// Whom to call for what may have happened.
         let emergencies: [Emergencies.Topic]
-        /// The guide's lines about what was asked.
+        /// The guide's lines about what was asked, or `ifWorried` above what isn't about that.
         let help: [String]
         /// What the lists say, and `Development.ifNotYet`.
         var notYet: [String] = []
@@ -80,13 +88,20 @@ enum AskSafety {
             return GuideReply(emergencies: emergencies, help: help, notYet: notYet, text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [], ideas: ideas, notes: notes)
         }
         if let development, !development.unwell {
+            // About her parent: the note itself says whom to call.
+            if notes.contains(where: { $0.id == "parents" }) {
+                return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: "This is what the Guide says about that, going by the words you used.", list: [], ideas: ideas, notes: notes)
+            }
+            // "She won't look at me" can be a milestone and can be tonight. Ask can't tell which, so whom to call comes first.
+            let comesFirst = development.notYet || mayNeedHelp(question)
             let text = development.notYet
-                ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing, so it leaves that to her clinician."
+                ? "Those are the Guide's own words, going by the ones you used. Ask can't tell how she is developing. Her clinician can."
                 : "This is what the Guide says about that, going by the words you used."
-            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: text, list: [], ideas: ideas, notes: notes)
+            return GuideReply(emergencies: emergencies, help: comesFirst ? [ifWorried] : [], notYet: notYet, text: comesFirst ? text : text + " " + ifWorried, list: [], ideas: ideas, notes: notes)
         }
         guard development == nil else {
-            return GuideReply(emergencies: emergencies, help: [], notYet: notYet, text: "She may be hurt or ill too, and Ask can't tell. \(whoToCall) This is the Guide's whole list of when to get help:", list: lines)
+            return GuideReply(emergencies: emergencies, help: emergencies.isEmpty ? [ifWorried] : [], notYet: notYet,
+                              text: "She may be hurt or ill too, and Ask can't tell. \(emergencies.isEmpty ? "" : whoToCall + " ")This is the Guide's whole list of when to get help:", list: lines)
         }
         guard emergencies.isEmpty else {
             return GuideReply(emergencies: emergencies, help: [], text: "That's what the Guide says, going by the words you used. It can't tell what is wrong. \(whoToCall)", list: [])

@@ -88,7 +88,11 @@ enum Guidance {
         ("AAP: vomiting in the first year", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Vomiting+(0-12+Months)"),
         ("AAP: blood in stool", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Blood+In"),
         ("AAP: jaundice", "https://www.healthychildren.org/English/ages-stages/baby/Pages/Jaundice.aspx"),
+        ("AAP: jaundiced newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Jaundiced+Newborn"),
+        ("AAP: unusual stool colors", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Unusual+Color"),
+        ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
+        ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
     ]
 
     static let olderEveryday = [
@@ -102,22 +106,43 @@ enum Guidance {
     /// Whom to call is what the AAP's pages in `sources` say. Ask finds these by
     /// their words, and so does its model: keep them short.
     static let olderCallTheDoctor = [
+        // "Significant dehydration with signs and symptoms like sunken eyes, not making tears or urinating, lethargy"; "Hard to wake up"
         "Call 911 for trouble breathing, blue or grey lips or face, vomiting blood, a lot of blood in her stool, sunken eyes with no tears or urine, lethargy, or if she won't wake up. Very hard to wake: emergency department now.",
-        "Call her pediatrician about fever, persistent vomiting or blood in stool, and now about dehydration: peeing less, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
+        // "No urine in more than 8 hours, dark urine, very dry mouth and no tears."
+        "Call her pediatrician about fever, persistent vomiting or blood in stool, and now about dehydration: peeing less, no urine in more than 8 hours, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
+        // "Nonstop crying lasts more than 2 hours. Your child can't be consoled"
+        // "Screaming child and can't be consoled"; "Stiff neck (can't move neck normally)"; "Cries when you touch or move your child"
+        "Nonstop crying for more than 2 hours that nothing settles: call her pediatrician now. Screaming that nothing settles, a stiff neck, or crying when she's touched or moved: emergency department now.",
     ]
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."
 
+    /// The words above each line are the pages' own, for what it says and whom to call.
     static let callTheDoctor: [String] = [
-        "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night.",
-        "Fewer than 6 wet diapers a day after day 5, dark urine, a dry mouth or a sunken soft spot: call her pediatrician now. Sunken eyes, no urine or lethargy as well: call 911.",
+        // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
+        "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen.",
+        // "Dehydration suspected. No urine in more than 8 hours, dark urine, very dry mouth and no tears."; "for infants, fewer than six wet diapers per day"; "Sunken soft spot of the head"
+        // "Significant dehydration with signs and symptoms like sunken eyes, not making tears or urinating, lethargy"
+        // Both counts start after day 5: until then the lists above expect one wet diaper a day, then two.
+        "After day 5, fewer than 6 wet diapers a day or no urine in more than 8 hours; at any age, dark urine, a dry mouth or a sunken soft spot: call her pediatrician now. Sunken eyes or lethargy as well: call 911.",
+        // "Signs are having to wake up for feeds or can't finish feeds."; "Hard to wake up"; "Can't wake up"
         "Won't wake for feeds, or refuses two feeds in a row: call her pediatrician now. Hard to wake: emergency department now. Can't be woken: call 911.",
+        // "Breathing is much faster than normal"; "Struggling for each breath or short of breath."; "New moaning or grunting noises with each breath"
+        // "They may widen their nostrils"; "Ribs are pulling in with each breath"
         "Breathing fast: call her pediatrician now. Trouble breathing, with grunting, flaring nostrils, or ribs pulling in at each breath: call 911.",
+        // "Bluish (or gray) lips, tongue or face now"
         "Blue or grey lips, tongue or face: call 911.",
+        // "Vomiting is forceful. It becomes projectile and shoots out."; "Bile (green color) in the vomit."; "Vomiting blood"; "Significant blood in stools"
         "Forceful or green vomiting, or blood in the stool: call her pediatrician now, or if the vomit is green go to an emergency department now. Vomiting blood, or a lot of blood in the stool: call 911.",
-        "Yellow skin or eyes that deepens or spreads down to the belly and legs: call her pediatrician.",
-        "White, red, or black stool after the first meconium days: call her pediatrician.",
-        "Crying that can't be settled for hours, or a cry that sounds unlike her: call her pediatrician now.",
+        // "Your baby's skin turns more yellow."; "Your baby's abdomen, arms, or legs are yellow."; "The whites of your baby's eyes are yellow."; "Jaundice began during the first 24 hours of life"
+        // "Feeding poorly (such as poor suck, does not finish)"; "Hard to wake up"
+        "Yellow skin that deepens or reaches her belly, arms or legs, yellow in the whites of her eyes, or any yellow in her first 24 hours: call her pediatrician now. If she also feeds poorly or is hard to wake: emergency department now.",
+        // "Tarry or black-colored stool (not dark green)"; "Stool is light gray or white and occurs 2 or more times"
+        // White and gray are "during office hours" on the page. "Now" is ours: the same page names liver disease, and it's one line for all of them.
+        "White, light gray, red, or black (not dark green) stool after the first meconium days: call her pediatrician now.",
+        // "Nonstop crying lasts more than 2 hours. Your baby can't be consoled"; "Change in cry, such as weak cry or strange cry"
+        // The second is under "Go to ER Now" on the page for the first month.
+        "Nonstop crying for more than 2 hours that nothing settles, or a cry that sounds unlike her: call her pediatrician now. In her first month, a weak or strange cry: emergency department now.",
     ]
 
     static let everyday: [String] = [

@@ -31,7 +31,7 @@ enum AskDevelopment {
     static let starter = "How can I help her learn?"
 
     static func find(for question: String, birthDate: Date?, on date: Date = .now, calendar: Calendar = .current, in region: HelpRegion) -> Found? {
-        let asked = question.replacingOccurrences(of: "\u{2019}", with: "'")
+        let asked = AskWords.read(question)
         let current = Development.checklist(birthDate: birthDate, on: date, calendar: calendar)
         var found = Found()
         found.notYet = wonders(asked)
@@ -42,7 +42,7 @@ enum AskDevelopment {
             found.notes = Development.notes.filter { $0.id == "parents" }.map(region.note)
             return found
         }
-        if matches(unwell, in: asked) || !AskEmergencies.topics(for: asked, ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date, calendar: calendar) }, in: region).isEmpty {
+        if mayBeUnwell(asked) || !AskEmergencies.topics(for: asked, ageDays: birthDate.map { ChildAge.days(birthDate: $0, on: date, calendar: calendar) }, in: region).isEmpty {
             guard found.notYet else { return nil }
             found.unwell = true
             found.asWritten = true
@@ -225,7 +225,7 @@ enum AskDevelopment {
     /// A fall, something swallowed, a reaction, a fever: she may be hurt or ill.
     private static let unwell = #"\bf(ell|all(s|en|ing)?)\b(?! ((back|right|fast|straight|sound) )?(asleep|to sleep|behind)\b)|\bhit(s|ting)? (her|his) head\b|\bbump|\binjur|\b(she|he|is|be|got|gets|getting|it|her \w+|his \w+|herself|himself)( \w+)? hurt(s|ing)?\b|\bpain(s|ful)?\b|\bbleed|\bblood(?! (tests?|type|sugar|work|draw|sample|pressure|oranges?)\b)|\bbruis|\bbroken?\b|\bswallow|\bchok|\bgag|\bpoison|\bbatter(y|ies)\b|\bmagnets?\b|\bburn(s|ed|t)?\b|\bdrown|\bseiz|\bconvuls|\btwitch|\bjerk|\bshak(es|ing)\b(?! (her|his|a|the|toys?|rattles?)\b)|\bstiff|\bfaint|\bpassed out\b|\bunconscious|\bunresponsive|\blimp\b|\bfloppy|\blethargic|(?<!\bdiaper |\bnappy )\brash|\bhives|\bswell|\bswollen|\breaction|\breacted\b|\bbreath|\bwheez|\bgasp|\bblue\b(?! (toy|ball|block|book|cup))|\bpurple\b|\bfever|\btemperature|\bvomit|\bthrow(s|ing)? up\b|\bthrew up\b|\bdiarrhea|\bsick\b|\bill\b|\bjaundice"#
 
-    static func mayBeUnwell(_ asked: String) -> Bool { matches(unwell, in: asked) }
+    static func mayBeUnwell(_ asked: String) -> Bool { matches(unwell, in: AskWords.aboutHer(asked)) }
 
     /// Every pattern above, to have them ready before the first question.
     static var patterns: [String] {
