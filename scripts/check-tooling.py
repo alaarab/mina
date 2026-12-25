@@ -4,6 +4,8 @@ Today from asking the store on every redraw, and every goal on all of her weight
 import ast
 from pathlib import Path
 import re
+import subprocess
+import sys
 import tempfile
 import time
 
@@ -48,6 +50,15 @@ claims = jwt.decode(encoded, key.public_key(), algorithms=["ES256"], audience="a
 assert claims["exp"] - claims["iat"] == 1100
 assert jwt.get_unverified_header(encoded)["kid"] == "ephemeral"
 print("ASC token: actual ES256 signing, verification and claims pass")
+
+# What ends the simulator tests when the simulator has died, and only then.
+def watched(seconds, code):
+    run = subprocess.run([sys.executable, str(repo / "scripts/watch-output.py"), seconds, sys.executable, "-uc", code], capture_output=True, text=True, timeout=60)
+    return run.returncode, run.stdout.splitlines()[:1]
+assert watched("20", "print('a'); raise SystemExit(65)") == (65, ["a"]), "a test that fails"
+assert watched("3", "import time\nfor _ in range(8): print('a'); time.sleep(0.5)") == (0, ["a"]), "slow, and says so"
+assert watched("3", "import time; print('a'); time.sleep(50)") == (75, ["a"]), "silent"
+print("Watched output: stops what has gone silent, and nothing else")
 
 # A question to the log reads every entry a child has, so what Today draws goes
 # through TodayFacts, which keeps the answers. Only what a tap does, and a sheet
