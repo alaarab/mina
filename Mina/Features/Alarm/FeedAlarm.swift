@@ -13,6 +13,7 @@ enum FeedAlarm {
     static let onKey = "feedAlarmOn"
     static let gapKey = "feedAlarmGapMinutes"    // 0 = use her predicted next feed
     static let blockedKey = "feedAlarmBlocked"            // iOS has alarms turned off for Mina
+    static let unaskedKey = "feedAlarmUnasked"            // iOS hasn't asked on this phone yet: it was set up from another's backup
     static let blockedDismissedKey = "feedAlarmBlockedDismissed"   // and Today needn't say so, until it happens again
 
     /// Set when the alarm of the baby Today shows was dismissed and no feed has
@@ -37,7 +38,10 @@ enum FeedAlarm {
         set { Prefs.defaults.set(newValue, forKey: onKey) }
     }
     /// On, on an iPhone that has alarms, and allowed by iOS.
-    static var canRing: Bool { isSupported && isOn && !Prefs.defaults.bool(forKey: blockedKey) }
+    static var canRing: Bool {
+        canRing(isSupported: isSupported, isOn: isOn, isBlocked: Prefs.defaults.bool(forKey: blockedKey), isUnasked: Prefs.defaults.bool(forKey: unaskedKey))
+    }
+    static func canRing(isSupported: Bool, isOn: Bool, isBlocked: Bool, isUnasked: Bool) -> Bool { isSupported && isOn && !isBlocked && !isUnasked }
     static var gapMinutes: Int {
         get { Prefs.defaults.object(forKey: gapKey) as? Int ?? 180 }
         set { Prefs.defaults.set(newValue, forKey: gapKey) }
@@ -62,16 +66,28 @@ enum FeedAlarm {
         return ([], [])
     }
 
+    enum Permission { case notAsked, denied, allowed }
+
+    /// iOS can show its question only while the parent has Mina open. Asked in the
+    /// background it may not answer until then, and every alarm and reminder after
+    /// it would wait as well.
+    static func permission(isOn: Bool, isOpen: Bool, state: () -> Permission, ask: () async -> Void) async -> Permission {
+        if isOn, isOpen, state() == .notAsked { await ask() }
+        return state()
+    }
+
     /// Makes the system's alarms match what the log asks for. Called only by
     /// `FeedAlerts`, one run at a time: two overlapping runs would each schedule
     /// an alarm, and the loser's would ring with no stored id to cancel it by.
-    static func update(for babies: [FeedAlerts.Outlook], forgetting gone: [String], settingsChanged: Bool, logOpened: Bool, now: Date) async {
+    static func update(for babies: [FeedAlerts.Outlook], forgetting gone: [String], isOpen: Bool, settingsChanged: Bool, logOpened: Bool, now: Date) async {
         #if canImport(AlarmKit)
         guard #available(iOS 26.0, *) else { return }
-        // Ask while the parent is looking at the switch. The first alarm may be
-        // armed hours later from the background, where iOS can't show the question.
-        if settingsChanged, isOn { _ = try? await AlarmManager.shared.requestAuthorization() }
-        let blocked = isOn && AlarmManager.shared.authorizationState == .denied
+        let answer = await permission(isOn: isOn, isOpen: isOpen, state: {
+            let state = AlarmManager.shared.authorizationState
+            return state == .authorized ? .allowed : state == .denied ? .denied : .notAsked
+        }, ask: { _ = try? await AlarmManager.shared.requestAuthorization() })
+        let blocked = isOn && answer == .denied, unasked = isOn && answer == .notAsked
+        if Prefs.defaults.bool(forKey: unaskedKey) != unasked { Prefs.defaults.set(unasked, forKey: unaskedKey) }
         if Prefs.defaults.bool(forKey: blockedKey) != blocked {
             Prefs.defaults.set(blocked, forKey: blockedKey)
             Prefs.defaults.removeObject(forKey: blockedDismissedKey)
@@ -89,7 +105,8 @@ extension AlarmSystem {
         cancel: { try? AlarmManager.shared.cancel(id: $0) },
         schedule: { id, date, baby in
             let manager = AlarmManager.shared
-            guard try await manager.requestAuthorization() == .authorized else { return false }
+            // Asked for in `update`, and never from here: see `permission`.
+            guard manager.authorizationState == .authorized else { return false }
             let title = FeedAlarmPlan.title(babyName: baby.babyName, backupFor: baby.alarm.partner)
             let alert = AlarmPresentation.Alert(
                 title: LocalizedStringResource(stringLiteral: title),

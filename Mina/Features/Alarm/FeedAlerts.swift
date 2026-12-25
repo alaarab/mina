@@ -215,14 +215,15 @@ enum FeedAlerts {
             Prefs.manyPhones = ((try? context.fetch(Baby.request())) ?? []).filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
             return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
         }) else { return }
-        if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
+        let isOpen = await MainActor.run { UIApplication.shared.applicationState == .active }
+        if isOpen {
             for index in babies.indices {
                 babies[index].alarm.isAttended = true
                 babies[index].reminderNeed.isAttended = true
             }
         }
         let gone = FeedAlarmSlot.gone(from: babies, logOpened: logOpened)
-        await FeedAlarm.update(for: babies, forgetting: gone, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
+        await FeedAlarm.update(for: babies, forgetting: gone, isOpen: isOpen, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
         await MissingAlarm.look(at: babies, forgetting: gone, now: now)
         await Reminders.noteWhetherRefused()
         // After the alarm: a reminder backs up only where no alarm does.
