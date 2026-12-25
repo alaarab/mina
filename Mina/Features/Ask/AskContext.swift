@@ -57,7 +57,8 @@ enum AskContext {
     /// about her development gets its notes from the guide; medicine and the days
     /// behind the averages make room. `custom` is what her parents set as goals.
     static func build(babyName: String, birthDate: Date?, entries: [LogEntry], unit: VolumeUnit, now: Date = .now, custom: [Goal.Kind: Double] = [:], development: AskDevelopment.Found? = nil, in region: HelpRegion) -> String {
-        let log = entries.filter { ($0.startedAt ?? .distantFuture) <= now }
+        // Also what is a few minutes ahead: the other phone's clock can be, and everywhere else that feed is in the log.
+        let log = entries.filter { $0.startedAt != nil }
             .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let stage = birthDate.map { Guidance.stage(birthDate: $0, on: now) }
         let ageDays = birthDate.map { ChildAge.days(birthDate: $0, on: now) }
