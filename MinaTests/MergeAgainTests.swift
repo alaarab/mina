@@ -69,7 +69,7 @@ final class MergeAgainTests: XCTestCase {
         XCTAssertTrue(words.contains("Your own log is removed afterwards, and"), words)
         XCTAssertFalse(words.contains("lost"), words)
         let both = offer.question(entries: 2, partnerIsOnMine: true)
-        XCTAssertTrue(both.contains("on your partner's phone too"), both)
+        XCTAssertTrue(both.contains("on every phone that has it"), both)
         // What that phone hasn't sent yet has no log to go to, and 1.1.1 asks there too.
         XCTAssertTrue(both.contains("would be lost"), both)
         XCTAssertTrue(both.contains("Keep both"), both)

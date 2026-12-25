@@ -114,7 +114,7 @@ struct SettingsView: View {
                 let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
-            .errorAlert($partnersTurn, title: "Merge on your partner's phone")
+            .errorAlert($partnersTurn, title: "Merge on the other parent's phone")
             // Off to another tab, or another baby, in the middle of a name.
             .onDisappear { saveName() }
             // Again on the way back from iOS Settings, where both of these get fixed.
