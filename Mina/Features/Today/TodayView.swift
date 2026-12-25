@@ -79,6 +79,7 @@ private struct TodayContent: View {
     @State private var quietTick = 0
     @AppStorage(DuplicateQuestion.answeredKey, store: Prefs.defaults) private var bothHappened = ""
     @State private var asked: DuplicateQuestion?
+    @AppStorage(LongSleep.answeredKey, store: Prefs.defaults) private var longSleepsAnswered = ""
     /// Looked up once a minute: asking for the share reads the store.
     @State private var isShared = false
     /// A grandparent may only be allowed to look. No button for what can't be saved.
@@ -105,8 +106,9 @@ private struct TodayContent: View {
         var goals: [Goal] = []
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
+        var longSleep: LongSleep?
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, nextFeed: FeedPrediction?, answered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, nextFeed: FeedPrediction?, answered: String, longSleepsAnswered: String, now: Date) {
             let all = Array(entries)
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
@@ -130,6 +132,7 @@ private struct TodayContent: View {
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
             goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, now: now)
             sections = TodayLog.days(all, now: now)
+            longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
                 questions[question.pair.second.objectID] = question
             }
@@ -153,7 +156,7 @@ private struct TodayContent: View {
         // her rhythm takes nine feeds. Each is looked up once per body.
         let day = Day(entries: entries, baby: baby, weight: Logbook.shared.latestWeight(for: baby, in: context),
                       logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context),
-                      nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, now: now)
+                      nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, longSleepsAnswered: longSleepsAnswered, now: now)
         NavigationStack {
             ScrollView {
                 Group {
@@ -166,6 +169,7 @@ private struct TodayContent: View {
                                 YourNameCard(baby: baby)
                                 statusCard(day)
                                 statsRow(day)
+                                longSleep(day)
                                 goalsCard(day)
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
                                 idea(day)
@@ -182,6 +186,7 @@ private struct TodayContent: View {
                             YourNameCard(baby: baby)
                             statusCard(day)
                             statsRow(day)
+                            longSleep(day)
                             goalsCard(day)
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
                             idea(day)
@@ -500,6 +505,15 @@ private struct TodayContent: View {
                          detail: Format.count(summary.sleeps, "stretch", "stretches"),
                          expect: stage.flatMap { $0.expectation.sleepHours == nil ? nil : "expect \($0.expectation.sleepText())" })
             }
+        }
+    }
+
+    /// Between the tile and the ring, which both count it. The timeline's
+    /// "Yesterday" does too.
+    @ViewBuilder
+    private func longSleep(_ day: Day) -> some View {
+        if let sleep = day.longSleep {
+            LongSleepNotice(sleep: sleep, now: now, canEdit: !isViewOnly) { editing = sleep.entry }
         }
     }
 

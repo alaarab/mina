@@ -23,7 +23,8 @@ struct ReportContent: Equatable {
     /// `stats` are the table's days, oldest first and ending today. `entries`
     /// fill the lists; `growth` and `milestones` are every one so far. All are
     /// newest first.
-    init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], milestones: [LogEntry], unit: VolumeUnit, calendar: Calendar = .current) {
+    init(babyName: String, birthDate: Date?, age: String, stats: [DayStat], entries: [LogEntry], growth: [LogEntry], milestones: [LogEntry], unit: VolumeUnit,
+         longSleepsAnswered: String = "", now: Date = .now, calendar: Calendar = .current) {
         // The first visit is at three to five days: no blank days from before she was
         // born. One with something logged stays, or nobody sees that the birthday is wrong.
         let birth = birthDate.map { calendar.startOfDay(for: $0) } ?? .distantPast
@@ -60,6 +61,8 @@ struct ReportContent: Equatable {
         } else {
             average = nil
         }
+        let long = LongSleep.find(in: entries, birthDate: birthDate, from: stats.first?.day ?? .distantFuture, answered: longSleepsAnswered, now: now, calendar: calendar)
+            .map { "\(Self.duration($0.length)) on \($0.start.formatted(.dateTime.weekday(.abbreviated).day()))" }
         let remarks = [
             stats.contains { !$0.isFull } ? "* Not a full day of logging, so left out of the average." : nil,
             rows.contains { $0.contains(Self.blank) } ? "\(Self.blank) None logged, which may not mean there was none." : nil,
@@ -67,6 +70,7 @@ struct ReportContent: Equatable {
             typical.diaperNote,
             // A night from 9 PM is three hours of the first day's sleep and nine of its longest.
             stats.contains { $0.longestSleep > $0.summary.sleepSeconds } ? "Sleep is what fell on that day. Longest is a whole stretch, on the day it began, so it can be more." : nil,
+            long.isEmpty ? nil : "Very long for one sleep, so its timer may have run on: \(long.joined(separator: ", ")).",
         ].compactMap { $0 }
         footnote = remarks.isEmpty ? nil : remarks.joined(separator: " ")
 

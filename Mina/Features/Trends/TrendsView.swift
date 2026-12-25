@@ -23,6 +23,8 @@ struct TrendsView: View {
     @State private var reportURL: URL?
     @State private var shownReport: URL?
     @State private var asking = false
+    @State private var editing: LogEntry?
+    @AppStorage(LongSleep.answeredKey, store: Prefs.defaults) private var longSleepsAnswered = ""
     /// Charts grow with the text so the axis labels keep their room.
     @ScaledMetric(relativeTo: .body) private var chartHeight = 160.0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -55,7 +57,7 @@ struct TrendsView: View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
         // The week before today, and today so far.
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),
-                                   entries: Array(entries), growth: Array(growth), milestones: Array(milestones), unit: unit)
+                                   entries: Array(entries), growth: Array(growth), milestones: Array(milestones), unit: unit, longSleepsAnswered: longSleepsAnswered)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -68,6 +70,10 @@ struct TrendsView: View {
                             .minaCard(padding: 12)
                     }
                     weekSummary(stats)
+                    // Under the tile with the average and the longest, and above the chart that draws it.
+                    if let first = stats.first?.day, let sleep = LongSleep.find(in: Array(entries), birthDate: baby.birthDate, from: first, answered: longSleepsAnswered, now: .now).first {
+                        LongSleepNotice(sleep: sleep, now: .now, canEdit: !PersistenceController.shared.isViewOnly(baby)) { editing = sleep.entry }
+                    }
                     if stats.contains(where: { $0.summary.foods > 0 }) || (baby.guideStage()?.startMonth ?? 0) >= 6 {
                         foodChart(stats)
                     }
@@ -105,6 +111,7 @@ struct TrendsView: View {
             .sheet(isPresented: $asking) {
                 AskView(baby: baby)
             }
+            .entryEditor($editing)
         }
     }
 
