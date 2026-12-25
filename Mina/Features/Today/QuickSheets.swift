@@ -96,16 +96,9 @@ struct BottleSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                Button { save() } label: {
-                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(MinaTheme.bottle)
-                .controlSize(.large)
-                .disabled(amount <= 0 || !milk.takes(amount))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-                .background(MinaTheme.canvas)
+                SaveButton(kind: .bottle, action: save)
+                    .disabled(amount <= 0 || !milk.takes(amount))
+                    .background(MinaTheme.canvas)
             }
             .minaCanvas()
             .sheetTitle("Bottle")
@@ -200,13 +193,6 @@ struct NursingSheet: View {
                         TextField("Note (optional)", text: $note).font(.mina(.body))
                     }
                     .minaCard()
-
-                    Button { save() } label: {
-                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(MinaTheme.nursing)
-                    .controlSize(.large)
                 } else {
                     VStack(spacing: 6) {
                         Text("Which side is she starting on?")
@@ -256,6 +242,10 @@ struct NursingSheet: View {
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                // Starting the timer is a tap on her side, with nothing to save.
+                if manual { SaveButton(kind: .nursing, action: save).background(MinaTheme.canvas) }
+            }
             .minaCanvas()
             .sheetTitle("Nursing")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -315,16 +305,9 @@ struct NoteSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                Button { save() } label: {
-                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(MinaTheme.note)
-                .controlSize(.large)
-                .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-                .background(MinaTheme.canvas)
+                SaveButton(kind: .note, title: preparingPhoto ? "Adding photo…" : nil, action: save)
+                    .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
+                    .background(MinaTheme.canvas)
             }
             .minaCanvas()
             .sheetTitle("Note")
@@ -350,6 +333,39 @@ struct NoteSheet: View {
 }
 
 // MARK: Pieces
+
+extension EntryKind {
+    var saveTitle: String { "Save \(title.lowercased())" }
+}
+
+/// The one Save of a sheet, across the bottom of it: within reach of the thumb of
+/// the hand that isn't holding her, and on top of the keyboard while that is up.
+/// Put it in a `safeAreaInset`, so that everything in the sheet scrolls clear of it.
+struct SaveButton: View {
+    let kind: EntryKind
+    /// Instead of "Save bottle".
+    var title: String?
+    let action: () -> Void
+
+    var body: some View {
+        let title = self.title ?? kind.saveTitle
+        // In a stack, for the background it gets: that goes on under the edge of the
+        // screen, and would take the button's own frame along.
+        VStack(spacing: 0) {
+            Button(action: action) {
+                // One line in every text size, or it leaves no room for what is being typed.
+                Text(title).font(.mina(.headline)).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity).fillLabel()
+            }
+            .buttonStyle(.borderedProminent)
+            // Not the red of a temperature: that says Delete, and the dark label is 3.9:1 on it.
+            .tint(kind == .temperature ? MinaTheme.accent : kind.color)
+            .controlSize(.large)
+            .accessibilityInputLabels(Spoken.names(ofSave: title))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+}
 
 /// A number typed on the decimal pad. The value follows every keystroke, so
 /// tapping Save with the pad still up saves what is on screen.
@@ -704,14 +720,16 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(preparingPhoto || !hasValue || isViewOnly)
+            .showsNewLines()
+            .safeAreaInset(edge: .bottom) {
+                if !isViewOnly {
+                    SaveButton(kind: draft.kind, title: preparingPhoto ? "Adding photo…" : "Save changes", action: save)
+                        .disabled(preparingPhoto || !hasValue)
+                        .background(.bar)
                 }
             }
+            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
