@@ -34,11 +34,12 @@ enum DailyIdea {
 struct DailyIdeaLine: View {
     @ObservedObject var baby: Baby
     let now: Date
+    /// See `FeedAlerts.wants`.
+    let children: [Baby]
     /// Called once it is off, to offer it back.
     let onTurnOff: () -> Void
 
     @AppStorage(DailyIdea.onKey, store: Prefs.defaults) private var isOn = true
-    @Environment(\.managedObjectContext) private var context
     // What `ShiftAlarmNotice` above goes by.
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var alarmOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var alarmBlocked = false
@@ -84,6 +85,6 @@ struct DailyIdeaLine: View {
 
     private var isShiftNoticeShowing: Bool {
         ShiftAlarmGap.onToday(turn: Shifts.nextTurn(for: baby, from: now), now: now, isSupported: FeedAlarm.isSupported, isOn: alarmOn, isBlocked: alarmBlocked,
-                              remindersOn: remindersOn, isForHer: FeedAlerts.wants(baby, in: context, now: now), isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: noticeDismissed, blockedDismissed: blockedDismissed) != nil
+                              remindersOn: remindersOn, isForHer: FeedAlerts.wants(baby, among: children, now: now), isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: noticeDismissed, blockedDismissed: blockedDismissed) != nil
     }
 }

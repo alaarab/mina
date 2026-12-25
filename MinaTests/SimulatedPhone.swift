@@ -39,6 +39,20 @@ final class SimulatedPhone {
         baby = try logbook.createBaby(name: "Mina", birthDate: Date(timeIntervalSince1970: 1_779_000_000), in: logbook.persistence.container.viewContext)
     }
 
+    /// A second device of the same parent. The children on it have the same ids,
+    /// so what each has noted down by id is put away while the other is in use.
+    convenience init(_ name: String, onTheAccountOf other: SimulatedPhone) throws {
+        try self.init(name)
+        baby.id = other.baby.id
+        try context.save()
+        (hasTwin, other.hasTwin) = (true, true)
+    }
+
+    private var hasTwin = false
+    private var notes: [String: Any] = [:]
+    /// The child picked in Settings.
+    var picked: UUID?
+
     // MARK: Setting up
 
     /// Both phones know of a steady three hours up to the feed at `evening`. With
@@ -89,9 +103,17 @@ final class SimulatedPhone {
     /// Everything Mina does on this phone happens in here. Each phone's baby has
     /// an id of its own, so only the settings without one have to be changed.
     func use<Result>(_ work: () async throws -> Result) async rethrows -> Result {
+        if hasTwin {
+            for key in Self.records { Prefs.defaults.removeObject(forKey: key) }
+            for (key, note) in notes { Prefs.defaults.set(note, forKey: key) }
+        }
+        defer {
+            if hasTwin { notes = Dictionary(uniqueKeysWithValues: Self.records.compactMap { key in Prefs.defaults.object(forKey: key).map { (key, $0) } }) }
+            picked = Prefs.selectedBabyID
+        }
         Prefs.defaults.set(name, forKey: Prefs.nameKey)
         Prefs.defaults.set(deviceID, forKey: Prefs.deviceIDKey)
-        Prefs.defaults.removeObject(forKey: Prefs.selectedBabyKey)
+        Prefs.selectedBabyID = picked
         FeedAlarm.isOn = kind == .alarm
         FeedAlarm.gapMinutes = 180
         Reminders.feedRemindersOn = kind == .reminder
@@ -148,7 +170,8 @@ final class SimulatedPhone {
                 let trigger = Reminders.feedRequest(for: babies[0], alarmRings: false, now: now)?.trigger as? UNTimeIntervalNotificationTrigger
                 reminder = trigger.map { now.addingTimeInterval($0.timeInterval) }
             } else {
-                await FeedAlarmSlot.sync(babies, forgetting: [], with: system, settingsChanged: false, now: now)
+                let gone = hasTwin ? FeedAlarmSlot.gone(from: babies, logOpened: true) : []
+                await FeedAlarmSlot.sync(babies, forgetting: gone, with: system, settingsChanged: false, now: now)
             }
             FeedAlarmSlot.known = babies.map(\.babyID)
         }

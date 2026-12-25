@@ -50,6 +50,26 @@ final class MergeAnswerTests: XCTestCase {
         XCTAssertEqual(answer.unmerged, [local], "not asked again until the next launch")
     }
 
+    /// Their partner's iCloud is full. The merge would take the only copy out of
+    /// this parent's own iCloud, and what it added would stay on this phone.
+    func testNotWhileNothingGetsIntoTheSharedLog() async throws {
+        let answer = MergeAnswer()
+        var troubles = SyncTroubles()
+        troubles.failed(SyncTroubles.sharedExport, NSError(domain: "CKErrorDomain", code: SyncTrouble.quotaExceeded))
+        answer.merge(offer, in: context, logbook: logbook, backups: backups, troubles: troubles)
+        XCTAssertEqual(Prefs.selectedBabyID, offer.local.id)
+        XCTAssertEqual(logbook.entries(for: offer.shared, from: .distantPast, in: context).count, 0)
+        XCTAssertEqual(next(answer), .notMerged("Nothing was moved. Your partner's iCloud storage is full, so your entries would be on this phone only. Once there is room, merge in Settings, under Baby."))
+
+        // Their own being full, or being offline for a moment, says nothing about the shared one.
+        troubles = SyncTroubles()
+        troubles.failed(SyncTroubles.ownExport, NSError(domain: "CKErrorDomain", code: SyncTrouble.quotaExceeded))
+        troubles.failed(SyncTroubles.sharedExport, NSError(domain: "CKErrorDomain", code: SyncTrouble.networkFailure))
+        answer.error = nil
+        answer.merge(offer, in: context, logbook: logbook, backups: backups, troubles: troubles)
+        XCTAssertEqual(next(answer), .merged("1 entry moved into the shared log."))
+    }
+
     /// On a new phone the question at launch waits for the parent's own log.
     /// Merging from Settings meanwhile doesn't, so it says why not.
     func testOneThatCameTooEarlySaysSo() async throws {

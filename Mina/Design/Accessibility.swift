@@ -98,6 +98,9 @@ enum Spoken {
         text(found.text) + (found.mayBeTwice ? " \(title): whom to call is below." : "")
     }
 
+    /// "Save" is enough for Voice Control, whatever the button says it saves.
+    static func names(ofSave title: String) -> [String] { [title, "Save"] }
+
     /// "14" is on the day in the calendar, so "Tap 14" has to find it.
     static func names(of day: Date, calendar: Calendar = .current) -> [String] {
         ["\(calendar.component(.day, from: day))", day.formatted(.dateTime.month(.wide).day())]

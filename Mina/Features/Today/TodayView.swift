@@ -86,6 +86,7 @@ private struct TodayContent: View {
     @State private var isShared = false
     /// A grandparent may only be allowed to look. No button for what can't be saved.
     @State private var isViewOnly = false
+    @StateObject private var lookups = TodayLookups()
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -109,8 +110,10 @@ private struct TodayContent: View {
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
         var longSleep: LongSleep?
+        let facts: TodayFacts
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: LoggedWeight?, logsDiapers: Bool, sleepBefore: [TimeInterval]?, custom: [Goal.Kind: Double], nextFeed: FeedPrediction?, answered: String, longSleepsAnswered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, facts: TodayFacts, custom: [Goal.Kind: Double], answered: String, longSleepsAnswered: String, now: Date) {
+            self.facts = facts
             let all = Array(entries)
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
@@ -130,12 +133,12 @@ private struct TodayContent: View {
             let ageDays = baby.ageDays(on: now)
             summary = DaySummary(entries: all, day: now, now: now)
             stage = baby.guideStage(on: now)
-            feedPrediction = nextFeed
+            feedPrediction = facts.nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, custom: custom)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
-            for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
+            for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: facts.isViewOnly, now: now) {
                 questions[question.pair.second.objectID] = question
             }
         }
@@ -155,11 +158,9 @@ private struct TodayContent: View {
         // every change, and the old computed properties walked the entries
         // half a dozen times each pass.
         // The fetch covers only two days: her latest weight is mostly older, and
-        // her rhythm takes nine feeds. Each is looked up once per body.
-        let day = Day(entries: entries, baby: baby, weight: Logbook.shared.latestWeight(for: baby, in: context),
-                      logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), sleepBefore: Logbook.shared.sleepBefore(for: baby, now: now, in: context),
-                      custom: Logbook.shared.goals(setFor: baby, in: context),
-                      nextFeed: TodayLog.nextFeed(for: baby, now: now, in: context), answered: bothHappened, longSleepsAnswered: longSleepsAnswered, now: now)
+        // her rhythm takes nine feeds. Those are looked up once per change.
+        let day = Day(entries: entries, baby: baby, facts: lookups.facts(for: baby, now: now, in: context),
+                      custom: Logbook.shared.goals(setFor: baby, in: context), answered: bothHappened, longSleepsAnswered: longSleepsAnswered, now: now)
         NavigationStack {
             ScrollView {
                 Group {
@@ -173,8 +174,9 @@ private struct TodayContent: View {
                                 statusCard(day)
                                 statsRow(day)
                                 longSleep(day)
-                                goalsCard(day)
+                                concern(day)
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                goalsCard(day)
                                 idea(day)
                             }
                             .frame(maxWidth: .infinity)
@@ -190,8 +192,9 @@ private struct TodayContent: View {
                             statusCard(day)
                             statsRow(day)
                             longSleep(day)
-                            goalsCard(day)
+                            concern(day)
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            goalsCard(day)
                             idea(day)
                             timeline(day)
                         }
@@ -203,7 +206,7 @@ private struct TodayContent: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if let offer = undoOffer {
-                    UndoBar(offer: offer, onUndo: { undo(offer) }, onExpire: { show(nil) })
+                    UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onExpire: { show(nil) })
                 }
             }
             .minaCanvas()
@@ -248,7 +251,10 @@ private struct TodayContent: View {
             // A partner's "I'm on" arrives through CloudKit; refresh the baby
             // row when the store changes. A catch-up sync posts dozens of these
             // in a row, so the refresh is coalesced.
-            .onReceive(Self.remoteChangePublisher) { _ in context.refresh(baby, mergeChanges: true) }
+            .onReceive(Self.remoteChangePublisher) { _ in
+                lookups.forget()
+                context.refresh(baby, mergeChanges: true)
+            }
         }
     }
 
@@ -277,12 +283,13 @@ private struct TodayContent: View {
                             Text("Fed \(Format.ago(from: at, to: now))")
                                 .font(.mina(.headline))
                                 .accessibilityLabel(Spoken.text("Fed \(Format.ago(from: at, to: now))"))
-                            Text("\(lastFeed.title(unit: unit, now: now)) at \(Format.time(at)) · tap to edit")
+                            let title = day.facts.title(of: lastFeed, unit: unit)
+                            Text("\(title) at \(Format.time(at)) · tap to edit")
                                 .font(.mina(.subheadline))
                                 .foregroundStyle(MinaTheme.textSecondary)
-                                .accessibilityLabel(Spoken.sentence([lastFeed.title(unit: unit, now: now), "at \(Format.time(at))"]))
+                                .accessibilityLabel(Spoken.sentence([title, "at \(Format.time(at))"]))
                         } else {
-                            Text(TodayLog.noFeedTitle(for: baby, now: now, in: context))
+                            Text(day.facts.noFeedTitle)
                                 .font(.mina(.headline))
                             Text("Tap Bottle or Nurse below, or say “Hey Siri, my baby ate \(SiriExamples.bottle(unit)).”")
                                 .font(.mina(.subheadline))
@@ -351,7 +358,7 @@ private struct TodayContent: View {
                             Text(isOn ? "You're on" : "\(who) is on").font(.mina(.headline))
                             Text(Shifts.howLong(for: baby, now: now)).font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
-                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, in: context, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
+                            NobodyIsOn(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now), hasManyPhones: baby.hasManyPhones, isQuiet: Quiet.isQuiet(at: now), until: Shifts.nextStart(for: baby, after: now))
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -371,11 +378,11 @@ private struct TodayContent: View {
                 }
             }
             // Not only about shifts: it also says when a twin's alarm went off.
-            ShiftAlarmNotice(baby: baby, now: now)
+            ShiftAlarmNotice(baby: baby, now: now, children: day.facts.children)
             if showsWhoIsOn {
                 if isShared { FullICloudNotice(inPartnersLog: PersistenceController.shared.isShared(baby)) }
             } else {
-                FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, in: context, now: now))
+                FeedAlarmOfferRow(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
             }
             if let nursing = day.nursing, let since = nursing.startedAt {
                 Divider()
@@ -483,15 +490,22 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Spoken.goal(goal))
             }
-            if let concern = Goals.concern(goals, ageDays: baby.ageDays(on: now)) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                    Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
-                }
-                .padding(.top, 2)
-            }
         }
         .minaCard()
+    }
+
+    /// Apart from the goals it follows from: they are under the log buttons, or each of
+    /// those would be a swipe away, and this is not to be missed.
+    @ViewBuilder
+    private func concern(_ day: Day) -> some View {
+        if let concern = Goals.concern(day.goals, ageDays: baby.ageDays(on: now)) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
+                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .minaCard(padding: 12)
+        }
     }
 
     private func statsRow(_ day: Day) -> some View {
@@ -538,7 +552,7 @@ private struct TodayContent: View {
     private func quickLog(_ day: Day) -> some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: Logbook.shared.bottleML(for: baby, now: now, in: context)))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+                QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: day.facts.bottleML))" : "How much and when", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                     sheet = .bottle
                 }
                 if let nursing = day.nursing, let since = nursing.startedAt {
@@ -568,7 +582,7 @@ private struct TodayContent: View {
                         once { log(EntryDraft(kind: .sleep), as: "Sleep started") }
                     }
                 }
-                QuickButton(title: "Pump", subtitle: pumpSubtitle(day.summary), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
+                QuickButton(title: "Pump", subtitle: pumpSubtitle(day), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
                     sheet = .extra(.pumping)
                 }
                 QuickButton(title: "Note", subtitle: "Anything worth remembering", symbol: EntryKind.note.symbol, color: MinaTheme.note) {
@@ -592,7 +606,7 @@ private struct TodayContent: View {
         let groups = day.sections
         return VStack(alignment: .leading, spacing: 18) {
             if groups.isEmpty {
-                let isNew = TodayLog.isNew(baby, in: context)
+                let isNew = day.facts.isNew
                 VStack(spacing: 6) {
                     Text(isNew ? "Nothing logged yet" : "Nothing logged today or yesterday")
                         .font(.mina(.headline))
@@ -615,14 +629,14 @@ private struct TodayContent: View {
                         HStack(alignment: .firstTextBaseline) { title; Spacer(); recap.multilineTextAlignment(.trailing) }.padding(.horizontal, 4)
                     }
                     EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 },
-                              onDelete: PersistenceController.shared.isViewOnly(baby) ? nil : delete,
+                              onDelete: day.facts.isViewOnly ? nil : delete,
                               questions: day.questions, onAsk: { asked = $0 })
                 }
             }
         }
     }
 
-    /// One quiet line under the log buttons: below two days of entries nobody
+    /// One quiet line under the goals: below two days of entries nobody
     /// would see it. Not there at all while anything needs her parents.
     @ViewBuilder
     private func idea(_ day: Day) -> some View {
@@ -631,7 +645,7 @@ private struct TodayContent: View {
         // The next feed isn't shown while she sleeps past it.
         if DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
                              goals: day.goals, entries: Array(entries), now: now) {
-            DailyIdeaLine(baby: baby, now: now) {
+            DailyIdeaLine(baby: baby, now: now, children: day.facts.children) {
                 offerUndo("Idea of the day turned off") { Prefs.defaults.set(true, forKey: DailyIdea.onKey) }
             }
         }
@@ -646,9 +660,8 @@ private struct TodayContent: View {
 
     // MARK: Text
 
-    private func pumpSubtitle(_ summary: DaySummary) -> String {
-        let pumped = summary.pumpedML
-        let stash = Logbook.shared.stashBalance(for: baby, in: context)
+    private func pumpSubtitle(_ day: Day) -> String {
+        let pumped = day.summary.pumpedML, stash = day.facts.stashML
         if pumped > 0 { return "\(unit.format(ml: pumped)) today · \(unit.format(ml: stash)) stashed" }
         return stash != 0 ? "\(unit.format(ml: stash)) stashed" : "Amount and side"
     }
@@ -705,8 +718,8 @@ private struct TodayContent: View {
 
     private func log(_ draft: EntryDraft, as message: String) {
         attempt {
-            let logged = LoggedEntry(try Logbook.shared.add(draft, to: baby, in: context))
-            offerUndo(message) { try Logbook.shared.takeBack(logged, in: context) }
+            let entry = try Logbook.shared.add(draft, to: baby, in: context), logged = LoggedEntry(entry)
+            offerUndo(message, entry) { try Logbook.shared.takeBack(logged, in: context) }
         }
     }
 
@@ -729,7 +742,7 @@ private struct TodayContent: View {
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             stopped.noteEnds()
-            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") { [stopped] in
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))", entry) { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
@@ -740,7 +753,7 @@ private struct TodayContent: View {
         attempt {
             let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
             stopped.noteEnds()
-            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") { [stopped] in
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))", sleep) { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
@@ -776,8 +789,9 @@ private struct TodayContent: View {
 
     // MARK: Undo
 
-    private func offerUndo(_ message: String, _ undo: @escaping () throws -> Void) {
-        show(UndoOffer(message: message, undo: undo))
+    /// With the `entry` it logged or stopped, the bar offers to correct it as well.
+    private func offerUndo(_ message: String, _ entry: LogEntry? = nil, _ undo: @escaping () throws -> Void) {
+        show(UndoOffer(message: message, entry: entry, undo: undo))
     }
 
     private func undo(_ tapped: UndoOffer) {

@@ -123,11 +123,14 @@ enum AskContext {
     /// So are its lines on a food she was asked about.
     static let foodRules = "The app already shows above your answer what the Guide keeps from her at this age, of the foods and drinks asked about. Never say that she can have any of them yet, or that some won't hurt."
 
+    /// And those on how she sleeps.
+    static let sleepRules = "The app already shows above your answer what the Guide says about safe sleep, for what was asked. Never say that she can sleep any other way, not for a short while, not if someone watches, and not from some age on."
+
     /// The whole of what the model is given with a question.
-    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false, food: Bool = false) -> String {
-        // One turn fewer makes room for the rules, of either kind.
-        let history = history(Array(turns.suffix(3 - (emergency ? 1 : 0) - (food ? 1 : 0))))
-        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + (food ? "\n" + foodRules : "") + "\n\nDATA:\n" + data
+    static func prompt(data: String, after turns: [(question: String, answer: String)], development: AskDevelopment.Found? = nil, emergency: Bool = false, food: Bool = false, sleep: Bool = false) -> String {
+        // One turn fewer makes room for the rules, of each kind.
+        let history = history(Array(turns.suffix(3 - (emergency ? 1 : 0) - (food ? 1 : 0) - (sleep ? 1 : 0))))
+        return instructions + (development == nil ? "" : "\n" + AskDevelopment.rules) + (emergency ? "\n" + emergencyRules : "") + (food ? "\n" + foodRules : "") + (sleep ? "\n" + sleepRules : "") + "\n\nDATA:\n" + data
             // Ask can be left open for hours: "she ate 20 minutes ago" is still in there.
             + (history.isEmpty ? "" : "\n\nEARLIER IN THIS CHAT (its times and numbers are old, use DATA):\n" + history)
     }

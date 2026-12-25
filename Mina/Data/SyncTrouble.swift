@@ -49,6 +49,9 @@ enum SyncTrouble: Equatable {
 
 /// What is wrong at the moment, by step ("Your log Export").
 struct SyncTroubles: Equatable {
+    /// As `SyncMonitor` last had them, for what isn't a view.
+    static var latest = SyncTroubles()
+
     private var current: [String: SyncTrouble] = [:]
 
     mutating func failed(_ step: String, _ error: Error) { current[step] = SyncTrouble(error) }
@@ -60,6 +63,8 @@ struct SyncTroubles: Equatable {
         current = current.filter { $0.value != .offline }
         Prefs.defaults.removeObject(forKey: Self.dismissedKey(step))
     }
+
+    var isOffline: Bool { current.values.contains(.offline) }
 
     /// For Settings: the one a parent has to do something about comes first.
     var line: String? {

@@ -126,7 +126,8 @@ struct DevelopmentView: View {
                 ForEach(group.items, id: \.self) { item in
                     let label = checklist.label(item)
                     let tick = done[label]
-                    MilestoneRow(title: item.prefix(1).uppercased() + item.dropFirst(), tick: tick) {
+                    MilestoneRow(title: item.prefix(1).uppercased() + item.dropFirst(), tick: tick,
+                                 advice: SwaddleAdvice.line(under: label, isTicked: tick != nil, birthDate: baby.birthDate)) {
                         if let tick { editing = tick.entry; return }
                         do { try Logbook.shared.tickMilestone(label, for: baby, in: context) } catch { self.error = error.localizedDescription }
                     }

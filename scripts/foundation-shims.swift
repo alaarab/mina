@@ -22,7 +22,7 @@ final class PersistenceController {
     private(set) var loadError: Error?
     private(set) var sharedStore: NSPersistentStore?
     var privateStore: NSPersistentStore? { container.persistentStoreCoordinator.persistentStores.first }
-    let inMemory = true
+    let inMemory = true, cloud = false
     init(inMemory: Bool, cloud: Bool = true) {}
     func newBackgroundContext() -> NSManagedObjectContext { container.newBackgroundContext() }
     func openMissingStores() {}
@@ -107,9 +107,13 @@ extension ObservableObject { var objectWillChange: ObservableObjectPublisher { O
 
 // MARK: CloudKit, with nothing shared
 
+enum CKAccountStatus: Int { case couldNotDetermine, available, restricted, noAccount, temporarilyUnavailable }
 final class CKShare {
     enum ParticipantPermission { case unknown, none, readOnly, readWrite }
-    struct Participant { var permission = ParticipantPermission.readWrite }
+    enum ParticipantRole { case unknown, owner, privateUser, publicUser }
+    enum ParticipantAcceptanceStatus { case unknown, pending, accepted, removed }
+    struct Participant { var permission = ParticipantPermission.readWrite, role = ParticipantRole.privateUser, acceptanceStatus = ParticipantAcceptanceStatus.accepted }
+    var participants: [Participant] = []
     var currentUserParticipant: Participant?
 }
 

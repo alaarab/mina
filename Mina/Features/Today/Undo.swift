@@ -4,13 +4,21 @@ import UIKit
 
 /// Taking back the last tap on Today. The big buttons log at once and a long
 /// press deletes at once, so for a few seconds a bar at the bottom of the
-/// screen offers to undo it.
+/// screen offers to undo it. What was logged can be corrected from it too: a
+/// diaper of 40 minutes ago is otherwise somewhere down the list.
 
 struct UndoOffer: Identifiable {
     let id = UUID()
     let made = Date.now
     let message: String
+    /// What the tap logged or stopped. Nil for what it deleted.
+    var entry: LogEntry?
     let undo: () throws -> Void
+
+    /// Nil once the partner has deleted it.
+    var entryToEdit: LogEntry? { entry?.managedObjectContext == nil ? nil : entry }
+
+    var spoken: String { "\(Spoken.text(message)). \(entryToEdit == nil ? "Undo is" : "Edit and Undo are") at the bottom of the screen." }
 
     /// The bar's time goes on while another tab or screen covers it. Counted
     /// from when it came back, "Woke up" was offered for undoing hours later.
@@ -27,7 +35,7 @@ struct UndoOffer: Identifiable {
             try undo()
             return nil
         } catch {
-            return (error.localizedDescription, error is UndoRefusal ? nil : UndoOffer(message: message, undo: undo))
+            return (error.localizedDescription, error is UndoRefusal ? nil : UndoOffer(message: message, entry: entry, undo: undo))
         }
     }
 }
@@ -48,23 +56,25 @@ enum UndoRefusal: LocalizedError {
 struct UndoBar: View {
     let offer: UndoOffer
     let onUndo: () -> Void
+    var onEdit: (LogEntry) -> Void = { _ in }
     let onExpire: () -> Void
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // Three things beside each other leave the words no room once text is large.
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Text(offer.message)
                 .font(.mina(.subheadline, weight: .semibold))
                 .foregroundStyle(MinaTheme.text)
-            Spacer(minLength: 0)
-            Button(action: onUndo) {
-                Text("Undo").font(.mina(.headline)).frame(minWidth: 72, minHeight: 44).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                if let entry = offer.entryToEdit { button("Edit") { onEdit(entry) } }
+                button("Undo", action: onUndo).accessibilityIdentifier("undo")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(MinaTheme.accentText)
-            .accessibilityIdentifier("undo")
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
@@ -80,12 +90,20 @@ struct UndoBar: View {
                 if Date.now.timeIntervalSince(offer.made) < 2 {
                     // After the tapped button has finished speaking its own change.
                     try await Task.sleep(for: .seconds(0.5))
-                    UIAccessibility.post(notification: .announcement, argument: "\(Spoken.text(offer.message)). Undo is at the bottom of the screen.")
+                    UIAccessibility.post(notification: .announcement, argument: offer.spoken)
                 }
                 try await Task.sleep(for: .seconds(offer.secondsLeft(assisted: voiceOver || switchControl)))
                 onExpire()
             } catch {}
         }
+    }
+
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.mina(.headline)).frame(minWidth: 60, minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(MinaTheme.accentText)
     }
 }
 
