@@ -211,6 +211,7 @@ struct RootView: View {
         .onChange(of: babies.map(\.displayName)) { _, _ in MinaShortcuts.updateAppShortcutParameters() }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
+        .onChange(of: mergeOffer, initial: true) { _, offer in TodayVisit.shared.hasLogsToMerge = offer != nil && OwnLog.isHere() }
         // Here, not in Settings: an invite can fail on any screen, and a tab
         // that isn't showing presents nothing.
         .task(id: waiting) { await showWaiting() }
@@ -244,7 +245,12 @@ struct RootView: View {
             // iCloud can take a log away and bring it right back.
             if case .gone = next { try await Task.sleep(for: .seconds(5)) }
             // Said with how many entries there are, and all of them have to move.
-            if case .offer = next { while !OwnLog.isHere() { try await Task.sleep(for: .seconds(1)) } }
+            if case .offer = next {
+                while !OwnLog.isHere() { try await Task.sleep(for: .seconds(1)) }
+                // Not at night, and not on top of what Today asked in this visit.
+                TodayVisit.shared.hasLogsToMerge = true
+                while !TodayVisit.shared.asksToMerge() { try await Task.sleep(for: .seconds(1)) }
+            }
             try await Screen.uncovered()
         } catch { return }
         switch next {

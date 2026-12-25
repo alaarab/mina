@@ -88,6 +88,7 @@ private struct TodayContent: View {
     /// A grandparent may only be allowed to look. No button for what can't be saved.
     @State private var isViewOnly = false
     @StateObject private var lookups = TodayLookups()
+    @ObservedObject private var visit = TodayVisit.shared
 
     init(baby: Baby, now: Date, sheet: Binding<QuickSheet?>, editing: Binding<LogEntry?>) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -252,6 +253,7 @@ private struct TodayContent: View {
             .sheet(item: $asked) { duplicateSheet($0) }
             .sensoryFeedback(.impact(weight: .light), trigger: tapped)
             .errorAlert($error, title: errorTitle)
+            .environment(\.todaysQuestion, question(day))
             .onAppear { FeedAlerts.refresh() }
             .onChange(of: now, initial: true) { _, _ in
                 isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
@@ -265,6 +267,19 @@ private struct TodayContent: View {
                 context.refresh(baby, mergeChanges: true)
             }
         }
+    }
+
+    /// What Today would like to ask. A visit lets one of them through, and at night none.
+    private func question(_ day: Day) -> TodayVisit.Question? {
+        let offersAlarm = !TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
+            && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
+        let timer = isViewOnly ? nil : day.nursing ?? day.sleeping
+        var due: [TodayVisit.Question] = []
+        if day.longSleep != nil { due.append(.longSleep) }
+        if YourNameCard.isDue(for: baby) { due.append(.name) }
+        if offersAlarm { due.append(.alarm) }
+        if let timer, TimerOffer.isDue(for: timer) { due.append(.lockScreenTimer) }
+        return visit.question(among: due)
     }
 
     // MARK: Subviews
@@ -568,7 +583,7 @@ private struct TodayContent: View {
     /// "Yesterday" does too.
     @ViewBuilder
     private func longSleep(_ day: Day) -> some View {
-        if let sleep = day.longSleep {
+        if let sleep = day.longSleep, question(day) == .longSleep {
             LongSleepNotice(sleep: sleep, now: now, canEdit: !isViewOnly) { editing = sleep.entry }
         }
     }

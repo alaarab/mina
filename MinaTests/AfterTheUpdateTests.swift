@@ -1,0 +1,165 @@
+import XCTest
+@testable import Mina
+
+/// The first days on a new version. A phone that updated itself overnight is
+/// opened to log a feed, and Mina had up to four things to say first.
+@MainActor
+final class AfterTheUpdateTests: XCTestCase {
+    private var settings: UserDefaults!
+    private var calendar = Calendar(identifier: .gregorian)
+
+    override func setUp() async throws {
+        settings = UserDefaults(suiteName: "after-the-update")
+        settings.removePersistentDomain(forName: "after-the-update")
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+    }
+
+    override func tearDown() async throws { settings.removePersistentDomain(forName: "after-the-update") }
+
+    private func time(_ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: hour, minute: minute))!
+    }
+
+    private func isCalm(at hour: Int, version: String = "1.2.0") -> Bool {
+        TodayVisit.isCalm(at: time(hour), version: version, in: settings, calendar: calendar)
+    }
+
+    /// Opens Mina, with nothing to ask about notifications.
+    private func open(_ visit: TodayVisit, calm: Bool = false) {
+        visit.ended()
+        visit.began(hasFeeds: false, calm: calm)
+        visit.asksNothing()
+    }
+
+    // MARK: The first visit, and the night
+
+    func testTheFirstVisitAfterAnUpdateAsksNothing() async throws {
+        settings.set("1.1.1", forKey: Changelog.seenKey)
+        XCTAssertTrue(isCalm(at: 9), "just updated")
+        XCTAssertFalse(isCalm(at: 12), "What's new is still unread, but that is no reason")
+        XCTAssertTrue(isCalm(at: 12, version: "1.2.1"))
+        XCTAssertFalse(isCalm(at: 13, version: "1.2.1"))
+    }
+
+    /// Its setup has marked What's new as seen.
+    func testANewInstallIsNoUpdate() async throws {
+        settings.set("1.2.0", forKey: Changelog.seenKey)
+        XCTAssertFalse(isCalm(at: 9), "the phone that joins is asked for a name in its first visit")
+    }
+
+    func testAPhoneThatNeverKeptTrackIsAnUpdate() async throws {
+        XCTAssertTrue(isCalm(at: 9))
+        XCTAssertFalse(isCalm(at: 9))
+    }
+
+    func testAtNightEveryVisitIsCalm() async throws {
+        _ = isCalm(at: 9)
+        for hour in [22, 23, 0, 3, 5] { XCTAssertTrue(isCalm(at: hour), "at \(hour)") }
+        for hour in [6, 14, 21] { XCTAssertFalse(isCalm(at: hour), "at \(hour)") }
+    }
+
+    /// The first launch at 3 AM is the visit that asks nothing. The one at 7 is another.
+    func testAnUpdateOpenedAtNightDoesNotHoldTheMorningBack() async throws {
+        settings.set("1.1.1", forKey: Changelog.seenKey)
+        XCTAssertTrue(isCalm(at: 3))
+        XCTAssertFalse(isCalm(at: 7))
+    }
+
+    func testACalmVisitAsksNothing() async throws {
+        let visit = TodayVisit()
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name)
+        open(visit, calm: true)
+        XCTAssertNil(visit.question(among: [.name, .lockScreenTimer]), "the card of the evening is gone at 3 AM")
+        XCTAssertFalse(visit.asksToMerge())
+        visit.asksNothing()
+        XCTAssertFalse(visit.hasRoom, "Mina is active again, in the same visit")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name, "back in the morning")
+    }
+
+    /// A reminder that can't come up would let them sleep through the feed.
+    func testInACalmVisitOnlyAReminderAsksForNotifications() async throws {
+        let keys = [Reminders.feedKey, CareSchedule.remindersKey, Prefs.partnerAlertsKey, WeeklyDigest.onKey]
+        let before = keys.map { Prefs.defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { Prefs.defaults.set(value, forKey: key) } }
+        keys.forEach { Prefs.defaults.removeObject(forKey: $0) }
+        func reason(isCalm: Bool) -> NotificationAsk.Reason? {
+            NotificationAsk.reason(hasPartner: true, hasWeek: true, isCalm: isCalm, now: time(12), calendar: calendar)
+        }
+        XCTAssertEqual(reason(isCalm: false), .partner)
+        XCTAssertNil(reason(isCalm: true))
+        Prefs.defaults.set(true, forKey: Reminders.feedKey)
+        XCTAssertEqual(reason(isCalm: true), .reminder)
+    }
+
+    // MARK: One question a visit
+
+    /// After the name was given, or waved away, the Lock Screen timer came up in its place.
+    func testAnAnswerDoesNotBringTheNextQuestion() async throws {
+        let visit = TodayVisit()
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.lockScreenTimer, .name]), .name)
+        XCTAssertNil(visit.question(among: [.lockScreenTimer]), "answered")
+        XCTAssertNil(visit.question(among: [.lockScreenTimer, .alarm]))
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.lockScreenTimer]), .lockScreenTimer)
+    }
+
+    /// A name can be half typed when her partner's log brings a sleep of 15 hours.
+    func testWhatIsBeingAnsweredIsNotTakenAway() async throws {
+        let visit = TodayVisit()
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name)
+        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .name)
+        XCTAssertFalse(visit.asksToMerge())
+        visit.ended()
+        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .name, "a look at a message in between")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.longSleep, .name]), .longSleep)
+    }
+
+    func testAQuestionThatComesDueLaterInTheVisitMayStillBeItsOne() async throws {
+        let visit = TodayVisit()
+        open(visit)
+        XCTAssertNil(visit.question(among: []))
+        XCTAssertEqual(visit.question(among: [.lockScreenTimer]), .lockScreenTimer, "she started to nurse")
+    }
+
+    // MARK: Two logs
+
+    /// It comes as an alert, over the card.
+    func testTodayWaitsForTheQuestionAboutTwoLogs() async throws {
+        let visit = TodayVisit()
+        visit.hasLogsToMerge = true
+        XCTAssertFalse(visit.asksToMerge(), "not before Mina is open")
+        open(visit)
+        XCTAssertNil(visit.question(among: [.name]))
+        XCTAssertTrue(visit.asksToMerge())
+        visit.hasLogsToMerge = false
+        XCTAssertNil(visit.question(among: [.name]), "that was this visit's")
+        XCTAssertTrue(visit.asksToMerge(), "the other twin's log belongs to it")
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name)
+    }
+
+    func testTheQuestionAboutTwoLogsWaitsForTheNextVisitOnceTodayHasAsked() async throws {
+        let visit = TodayVisit()
+        open(visit)
+        XCTAssertEqual(visit.question(among: [.name]), .name)
+        visit.hasLogsToMerge = true
+        XCTAssertFalse(visit.asksToMerge())
+        open(visit)
+        XCTAssertNil(visit.question(among: [.name]), "the card made way")
+        XCTAssertTrue(visit.asksToMerge())
+    }
+
+    func testTheQuestionAboutNotificationsIsTheOnlyOne() async throws {
+        let visit = TodayVisit()
+        visit.began(hasFeeds: false)
+        visit.asksAboutNotifications()
+        visit.asksNothing()
+        XCTAssertNil(visit.question(among: [.name]))
+        XCTAssertFalse(visit.asksToMerge())
+    }
+}

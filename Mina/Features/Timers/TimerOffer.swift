@@ -5,16 +5,19 @@ import SwiftUI
 struct TimerOffer: View {
     let timer: LogEntry
     @AppStorage private var isOn: Bool?
-    @ObservedObject private var visit = TodayVisit.shared
-    private var policy: CareTimerPolicy { CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID) }
+    @Environment(\.todaysQuestion) private var question
+    private static var policy: CareTimerPolicy { CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID) }
+    private var policy: CareTimerPolicy { Self.policy }
 
     init(timer: LogEntry) {
         self.timer = timer
         _isOn = AppStorage(CareTimerPolicy.key(for: timer.kind), store: Prefs.defaults)
     }
 
+    static func isDue(for timer: LogEntry) -> Bool { policy.offers(timer) && CareTimerActivities.areAllowed }
+
     var body: some View {
-        if isOn == nil, visit.hasRoom, policy.offers(timer), CareTimerActivities.areAllowed {
+        if question == .lockScreenTimer, isOn == nil, Self.isDue(for: timer) {
             StatusRow(symbol: "lock.iphone", color: MinaTheme.textMuted, small: true) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(timer.kind == .nursing ? "Switch sides from the Lock Screen" : "End her sleep from the Lock Screen")
