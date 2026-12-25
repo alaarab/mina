@@ -1,7 +1,8 @@
 import Foundation
 
 /// WHO Child Growth Standards for girls, birth through 24 months: by week to 13
-/// weeks, then by month, which is how WHO publishes them. Mina's language
+/// weeks, then by month, which is how WHO publishes them, and her weight by day
+/// for the first two weeks. Mina's language
 /// and current audience are girl-specific; the UI names that standard plainly.
 /// LMS source workbooks:
 /// https://www.who.int/tools/child-growth-standards/standards/weight-for-age
@@ -92,6 +93,7 @@ enum GrowthStandards {
         case .head: byWeek = headByWeek; byMonth = head
         }
         guard ageDays >= 0, ageMonths >= 0, ageMonths <= Double(byMonth.count - 1) else { return nil }
+        if kind == .weight, ageDays < weightByDay.count { return weightByDay[ageDays] }
         let lastDay = (byWeek.count - 1) * 7
         if ageDays <= lastDay { return between(byWeek, Double(ageDays) / 7) }
         guard ageMonths < 4 else { return between(byMonth, ageMonths) }
@@ -135,6 +137,21 @@ enum GrowthStandards {
         let suffix = (11...13).contains(tens) ? "th" : value % 10 == 1 ? "st" : value % 10 == 2 ? "nd" : value % 10 == 3 ? "rd" : "th"
         return "\(value)\(suffix)"
     }
+
+    // Weight on each of days 0 to 13, from WHO's day-by-day girls' table. Her median
+    // falls on the first day and is back on the third. A straight line to the end of
+    // the week had it rising, and an average girl at the 45th percentile on day 2.
+    // From day 14 the weeks do, and length and head go straight from week to week.
+    // https://www.who.int/docs/default-source/child-growth/child-growth-standards/indicators/weight-for-age/expanded-tables/wfa-girls-zscore-expanded-tables.xlsx
+    private static let weightByDay: [LMS] = [
+        .init(l: 0.3809, m: 3.2322, s: 0.14171), .init(l: 0.3259, m: 3.1957, s: 0.14578),
+        .init(l: 0.3101, m: 3.2104, s: 0.14637), .init(l: 0.2986, m: 3.2315, s: 0.14657),
+        .init(l: 0.2891, m: 3.2558, s: 0.14658), .init(l: 0.281, m: 3.2821, s: 0.14646),
+        .init(l: 0.2737, m: 3.3099, s: 0.14626), .init(l: 0.2671, m: 3.3388, s: 0.146),
+        .init(l: 0.2609, m: 3.3687, s: 0.14569), .init(l: 0.2551, m: 3.3995, s: 0.14534),
+        .init(l: 0.2497, m: 3.4314, s: 0.14498), .init(l: 0.2446, m: 3.4643, s: 0.14459),
+        .init(l: 0.2397, m: 3.4983, s: 0.1442), .init(l: 0.2349, m: 3.5333, s: 0.1438),
+    ]
 
     // Weekly LMS values, birth through 13 weeks, from WHO's girls' workbooks as
     // PyPI's pygrowup 0.8.2 ships them. All 126 equal WHO's separate day-by-day
