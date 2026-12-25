@@ -716,6 +716,12 @@ final class Logbook: @unchecked Sendable {
     /// either has heard from the other has it all twice, with the same ids. And
     /// a feed both parents logged, each in their own log, stays double if it was
     /// before yesterday, because Today only asks about the last two days.
+    ///
+    /// Until the copies are uploaded, they and the backup are on this phone
+    /// alone. Keeping `local` hidden here until then would leave it on the
+    /// parent's iPad, beside a shared log that has none of it yet and with the
+    /// offer to merge, and that merge doubles every entry for both parents; nor
+    /// does CloudKit say which entries a finished upload had in it.
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext, beforeNextPart: () throws -> Void = {}, beforeRemoval: (Baby) throws -> Void = { _ in }) throws -> Int {
         guard local != target else { return 0 }

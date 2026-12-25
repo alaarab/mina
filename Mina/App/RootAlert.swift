@@ -29,8 +29,9 @@ final class MergeAnswer: ObservableObject {
     /// Logs that couldn't be merged. Asked again at the next launch, not in a loop.
     private(set) var unmerged: Set<NSManagedObjectID> = []
 
-    func merge(_ offer: MergeOffer, in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(), isHere: Bool? = nil) {
+    func merge(_ offer: MergeOffer, in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(), isHere: Bool? = nil, troubles: SyncTroubles = .latest) {
         do {
+            if let full = troubles.notSent(inPartnersLog: true) { throw SharedLogFull(title: full.title) }
             let moved = try offer.merge(in: context, logbook: logbook, backups: backups, isHere: isHere)
             result = "\(Format.count(moved, "entry", "entries")) moved into the shared log."
         } catch {

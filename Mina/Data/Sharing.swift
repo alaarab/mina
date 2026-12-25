@@ -289,7 +289,7 @@ struct CloudSharingView: UIViewControllerRepresentable {
 /// healthy, and why not when it isn't.
 @MainActor
 final class SyncMonitor: ObservableObject {
-    @Published private(set) var troubles = SyncTroubles()
+    @Published private(set) var troubles = SyncTroubles() { didSet { SyncTroubles.latest = troubles } }
     @Published var lastSuccess: Date?
     @Published var accountStatus: CKAccountStatus = .couldNotDetermine
     /// Latest outcome per CloudKit step, so Settings can say which one is stuck.

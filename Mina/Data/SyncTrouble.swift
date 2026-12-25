@@ -49,6 +49,9 @@ enum SyncTrouble: Equatable {
 
 /// What is wrong at the moment, by step ("Your log Export").
 struct SyncTroubles: Equatable {
+    /// As `SyncMonitor` last had them, for what isn't a view.
+    static var latest = SyncTroubles()
+
     private var current: [String: SyncTrouble] = [:]
 
     mutating func failed(_ step: String, _ error: Error) { current[step] = SyncTrouble(error) }
