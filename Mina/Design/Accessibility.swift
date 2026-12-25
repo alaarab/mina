@@ -65,9 +65,42 @@ enum Spoken {
         sentence([goal.title, goal.detail])
     }
 
-    /// "Feeds, 5, 12 ounces, 2 nursed, expect 8 to 12 a day"
+    /// "Feeds, 5, 12 ounces, 2 nursed, expect 8 to 12 a day". Without a number the tile
+    /// has a dash, and the line under it says why.
     static func tile(title: String, value: String, detail: String, expect: String?) -> String {
-        sentence([title, value, detail, expect])
+        sentence([title, value == "–" ? nil : value, detail, expect])
+    }
+
+    /// "Thursday, December 25, today so far": a bar in Trends. Today's is paler, for
+    /// those who see it.
+    static func bar(_ day: Date, isToday: Bool) -> String {
+        day.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (isToday ? ", today so far" : "")
+    }
+
+    /// "14 hours", "24 ounces": the number of a daily goal, where the screen has "14 h".
+    static func target(_ number: Double, _ kind: Goal.Kind, unit: VolumeUnit) -> String {
+        let shown = VolumeUnit.trim(number)
+        switch kind {
+        case .volume: return text("\(shown) \(unit.symbol)")
+        case .sleep, .feedGap: return text("\(shown)h")
+        default: return shown
+        }
+    }
+
+    /// "You're on" or "Kim is on", once "I'm on" or "Hand off" has turned into the other.
+    static func whoIsOn(for baby: Baby, at now: Date = .now) -> String {
+        guard let who = Shifts.onDutyLabel(for: baby, at: now) else { return "Nobody's on" }
+        return Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on"
+    }
+
+    /// A dose found in the log while its name is typed, and that there is more below.
+    static func notice(_ found: MedicineName.Notice, twice title: String) -> String {
+        text(found.text) + (found.mayBeTwice ? " \(title): whom to call is below." : "")
+    }
+
+    /// "14" is on the day in the calendar, so "Tap 14" has to find it.
+    static func names(of day: Date, calendar: Calendar = .current) -> [String] {
+        ["\(calendar.component(.day, from: day))", day.formatted(.dateTime.month(.wide).day())]
     }
 
     /// "Bottle, 4 ounces, by Mom, 10:00 AM"; a finished sleep adds "to 11:20 AM".

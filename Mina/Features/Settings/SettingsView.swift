@@ -114,7 +114,7 @@ struct SettingsView: View {
                 let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
                 Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
             }
-            .errorAlert($partnersTurn, title: "Merge on your partner's phone")
+            .errorAlert($partnersTurn, title: "Merge on the other parent's phone")
             // Off to another tab, or another baby, in the middle of a name.
             .onDisappear { saveName() }
             // Again on the way back from iOS Settings, where both of these get fixed.
@@ -650,6 +650,8 @@ struct ShiftsView: View {
         }
         .navigationTitle("Shifts")
         .navigationBarTitleDisplayMode(.inline)
+        // One shift went only by swiping it away.
+        .toolbar { if !blocks.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } } }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
@@ -864,6 +866,7 @@ struct GoalsSettingsView: View {
         })
         let symbol = kind == .volume ? " \(unit.symbol)" : kind == .sleep || kind == .feedGap ? " h" : ""
         return Stepper("\(label(kind)): \(shown(kind).map { VolumeUnit.trim($0) + symbol } ?? "not set")", value: value, in: range, step: step)
+            .accessibilityLabel(label(kind)).accessibilityValue(shown(kind).map { Spoken.target($0, kind, unit: unit) } ?? "not set")
     }
 
     private func label(_ kind: Goal.Kind) -> String {

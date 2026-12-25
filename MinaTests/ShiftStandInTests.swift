@@ -9,7 +9,7 @@ final class ShiftStandInTests: XCTestCase {
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
 
     override func setUpWithError() throws {
-        Prefs.defaults.set("Ala", forKey: Prefs.nameKey)
+        Prefs.defaults.set("Sam", forKey: Prefs.nameKey)
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
     }
@@ -31,21 +31,21 @@ final class ShiftStandInTests: XCTestCase {
         Shifts.thisPhoneIsOn(for: baby, at: Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!)
     }
 
-    private func kileyLogs() throws {
+    private func kimLogs() throws {
         var draft = EntryDraft(kind: .diaper)
-        draft.loggedBy = "Kiley"
-        try logbook.add(draft, to: baby, in: context).deviceID = "kileys-phone"
+        draft.loggedBy = "Kim"
+        try logbook.add(draft, to: baby, in: context).deviceID = "kims-phone"
         try context.save()
     }
 
     func testABlockForAPartnerNoPhoneKnowsSaysThisPhoneRings() throws {
-        let kileys = block("Kiley")
-        try save(kileys)
-        XCTAssertEqual(Shifts.standIns(for: baby), [kileys.id])
+        let kims = block("Kim")
+        try save(kims)
+        XCTAssertEqual(Shifts.standIns(for: baby), [kims.id])
         XCTAssertTrue(ringsAtThree, "what the notice says")
 
         // What it asks for, and then opening the screen again.
-        try kileyLogs()
+        try kimLogs()
         try Shifts.repairOwners(for: baby, in: context)
         XCTAssertTrue(Shifts.standIns(for: baby).isEmpty)
         XCTAssertTrue(Shifts.tiedToThisPhone(for: baby).isEmpty, "the phone icon says so too")
@@ -53,13 +53,13 @@ final class ShiftStandInTests: XCTestCase {
     }
 
     func testAPartnerWhoHasLoggedNeedsNoNotice() throws {
-        try kileyLogs()
-        try save(block("Kiley"))
+        try kimLogs()
+        try save(block("Kim"))
         XCTAssertTrue(Shifts.standIns(for: baby).isEmpty)
     }
 
     func testMyOwnBlocksNeedNoNotice() throws {
-        try save(block("Ala"), block(" ala "), block(""))
+        try save(block("Sam"), block(" sam "), block(""))
         XCTAssertTrue(Shifts.standIns(for: baby).isEmpty)
         Prefs.defaults.removeObject(forKey: Prefs.nameKey)
         try save(block(Shifts.unnamed))
@@ -67,7 +67,7 @@ final class ShiftStandInTests: XCTestCase {
     }
 
     func testABlockThatRingsOnTheOtherPhoneIsNotThisPhonesToExplain() throws {
-        try save(block("Grandma", on: "kileys-phone"))
+        try save(block("Grandma", on: "kims-phone"))
         XCTAssertFalse(ringsAtThree)
         XCTAssertTrue(Shifts.standIns(for: baby).isEmpty)
     }

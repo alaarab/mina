@@ -22,13 +22,13 @@ final class ShiftListNameTests: XCTestCase {
             XCTAssertTrue(Shifts.isYourPartner(block(name, on: "partners-phone")), name)
             XCTAssertFalse(Shifts.isYourPartner(block(name, on: Prefs.deviceID)), name)
         }
-        XCTAssertFalse(Shifts.isYourPartner(block("Kiley", on: "partners-phone")))
+        XCTAssertFalse(Shifts.isYourPartner(block("Kim", on: "partners-phone")))
         XCTAssertFalse(Shifts.isYourPartner(block("Megan", on: "partners-phone")))
     }
 
     /// The list and "Your partner is on" on Today go by the same rule.
     func testTheListAgreesWithToday() throws {
-        for (name, device) in [("Me", "partners-phone"), ("Me", Prefs.deviceID), ("Kiley", "partners-phone")] {
+        for (name, device) in [("Me", "partners-phone"), ("Me", Prefs.deviceID), ("Kim", "partners-phone")] {
             let one = block(name, on: device)
             baby.shiftsJSON = String(data: try JSONEncoder().encode([one]), encoding: .utf8)
             let atThree = Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: .now)!

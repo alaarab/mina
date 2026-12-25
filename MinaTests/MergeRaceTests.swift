@@ -117,8 +117,8 @@ final class MergeRaceTests: XCTestCase {
 
     /// Gone with the old log, both phones rang all night again.
     func testShiftsComeAlongUnlessTheSharedLogHasSome() throws {
-        let night = [ShiftBlock(name: "Ala", deviceID: "ALA", startMinute: 1260, endMinute: 120), ShiftBlock(name: "Kiley", deviceID: "KILEY", startMinute: 120, endMinute: 420)]
-        let theirs = [ShiftBlock(name: "Kiley", deviceID: "KILEY", startMinute: 0, endMinute: 360)]
+        let night = [ShiftBlock(name: "Sam", deviceID: "SAM", startMinute: 1260, endMinute: 120), ShiftBlock(name: "Kim", deviceID: "KIM", startMinute: 120, endMinute: 420)]
+        let theirs = [ShiftBlock(name: "Kim", deviceID: "KIM", startMinute: 0, endMinute: 360)]
         for (inShared, expected) in [([], night), (theirs, theirs)] {
             local = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
             try Shifts.save(night, to: local, in: context)

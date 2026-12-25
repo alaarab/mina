@@ -19,10 +19,11 @@ extension Color {
 
     static func adaptive(_ shade: TextShade.Shade) -> Color { adaptive(light: shade.light, dark: shade.dark) }
 
-    /// One color for light appearance, another for dark.
-    static func adaptive(light: UInt32, dark: UInt32) -> Color {
+    /// One color for light appearance, another for dark, and `high` for both with Increase Contrast on.
+    static func adaptive(light: UInt32, dark: UInt32, high: TextShade.Shade? = nil) -> Color {
         Color(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            let high = traits.accessibilityContrast == .high ? high : nil
+            let hex = traits.userInterfaceStyle == .dark ? high?.dark ?? dark : high?.light ?? light
             return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
                            green: CGFloat((hex >> 8) & 0xFF) / 255,
                            blue: CGFloat(hex & 0xFF) / 255,
@@ -50,6 +51,11 @@ enum TextShade {
     static let canvas = Shade(light: 0xFFF7F1, dark: 0x171413)
     static let card = Shade(light: 0xFFFFFF, dark: 0x231F1D)
     static let cardTint = Shade(light: 0xFDEDE3, dark: 0x2E2724)
+
+    /// With Increase Contrast on. The edge of a card is 1.2:1 otherwise, and some
+    /// buttons have no other shape.
+    static let highBorder = Shade(light: 0x857871, dark: 0x857A73)
+    static let highQuiet = Shade(light: 0x4F4642, dark: 0xC4B8B1)
 }
 
 /// Warm, quiet palette. Every event kind owns one color so the calendar,
@@ -59,10 +65,10 @@ enum MinaTheme {
     static let card = Color.adaptive(TextShade.card)
     static let cardTint = Color.adaptive(TextShade.cardTint)
     static let text = Color.adaptive(light: 0x2B2321, dark: 0xF4ECE6)
-    static let textSecondary = Color.adaptive(light: 0x6E625D, dark: 0xB8ACA5)
+    static let textSecondary = Color.adaptive(light: 0x6E625D, dark: 0xB8ACA5, high: TextShade.highQuiet)
     /// The quietest text still has to read: 4.6:1 on the canvas in light, 5.3:1 on a card in dark.
-    static let textMuted = Color.adaptive(light: 0x7A706C, dark: 0x9C908A)
-    static let border = Color.adaptive(light: 0xF1E3D9, dark: 0x3A332F)
+    static let textMuted = Color.adaptive(light: 0x7A706C, dark: 0x9C908A, high: TextShade.highQuiet)
+    static let border = Color.adaptive(light: 0xF1E3D9, dark: 0x3A332F, high: TextShade.highBorder)
     /// Text on a solid fill of a color below. Those are the same in light and
     /// dark, so this is too: `text` turns pale in the dark, 1.8:1 on `bottle`.
     static let onFill = Color(hex: 0x2B2321)

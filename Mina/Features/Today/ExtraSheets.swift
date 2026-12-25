@@ -90,6 +90,7 @@ struct ExtraSheet: View {
                                 .font(.mina(.subheadline, weight: logged.isVitamin ? .regular : .semibold))
                                 .foregroundStyle(logged.isVitamin ? MinaTheme.textSecondary : MinaTheme.text)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .saidAloud(Spoken.notice(logged, twice: Emergencies.twice(in: .current).title))
                         }
                         if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
                         FoodLines(notices: [FoodAdvice.honey(inMedicine: medicine, names: names, birthDate: birthDate, on: start)].compactMap { $0 })

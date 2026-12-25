@@ -86,7 +86,7 @@ final class OlderChildAlarmTests: XCTestCase {
         }
         XCTAssertEqual(nobodyOn(newborn), "Alarms and alerts go to both phones")
         XCTAssertEqual(nobodyOn(newborn, on: false, reminders: true), "Reminders and alerts go to both phones")
-        for text in [nobodyOn(toddler), nobodyOn(toddler, on: false, reminders: true)] { XCTAssertTrue(text.contains("nothing on this one says when a feed is due"), text) }
+        for text in [nobodyOn(toddler), nobodyOn(toddler, on: false, reminders: true)] { XCTAssertEqual(text, "Alerts go to both phones") }
     }
 
     /// Nor does a parent with a shift for her find out in the morning.
@@ -99,7 +99,7 @@ final class OlderChildAlarmTests: XCTestCase {
         XCTAssertEqual(notice(toddler)?.gap, .off)
         Prefs.feedAlertChoices = [toddler.id!.uuidString: true, newborn.id!.uuidString: false]
         XCTAssertNil(notice(toddler))
-        XCTAssertEqual(notice(newborn)?.title(now: now), "You're on, and your feed alarm is off")
+        XCTAssertEqual(notice(newborn)?.title(now: now), "Your feed alarm is off")
     }
 
     /// Under her last feed it read "No alarm yet: too few feeds to go by", for a year of them.

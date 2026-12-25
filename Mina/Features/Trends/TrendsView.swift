@@ -26,6 +26,9 @@ struct TrendsView: View {
     /// Charts grow with the text so the axis labels keep their room.
     @ScaledMetric(relativeTo: .body) private var chartHeight = 160.0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    /// Green and brown are equally light, so without their colors a day is one bar.
+    private var dirtyColor: Color { withoutColor ? MinaTheme.text : MinaTheme.diaperDirty }
 
     private static let days = 14
     private static let measurementsShown = 5
@@ -95,7 +98,7 @@ struct TrendsView: View {
                         // Shown first, and shared from there: it has what they wrote in their notes.
                         Button { shownReport = reportURL } label: { Label("Report for the pediatrician", systemImage: "doc.text") }
                     } else {
-                        ProgressView()
+                        ProgressView().accessibilityLabel("Preparing the report")
                     }
                 }
             }
@@ -123,7 +126,7 @@ struct TrendsView: View {
         func logged(_ number: Double) -> String { number > 0 ? value(number) : "–" }
         func detail(_ text: String) -> String { average.days > 0 ? text : "no full day yet" }
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Last 7 days, per day").font(.mina(.headline))
+            Text("Last 7 days, per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             StatTiles(columns: showsFood ? 4 : 3) {
                 if showsFood {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
@@ -153,12 +156,13 @@ struct TrendsView: View {
 
     /// What VoiceOver calls each bar; its value follows, in words.
     private func spokenDay(_ stat: DayStat) -> String {
-        stat.day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        Spoken.bar(stat.day, isToday: Calendar.current.isDateInToday(stat.day))
     }
 
     private func feedChart(_ stats: [DayStat]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Bottle \(unit.symbol) per day").font(.mina(.headline))
+            Text("Bottle \(unit.symbol) per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(unit == .ounces ? "Bottle ounces per day" : "Bottle milliliters per day")
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value(unit.symbol, unit.display(ml: stat.summary.bottleML)))
                     .foregroundStyle(shade(MinaTheme.bottle, stat))
@@ -186,7 +190,7 @@ struct TrendsView: View {
 
     private func foodChart(_ stats: [DayStat]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Food entries per day").font(.mina(.headline))
+            Text("Food entries per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Food entries", stat.summary.foods))
                     .foregroundStyle(shade(EntryKind.solid.color, stat))
@@ -206,7 +210,7 @@ struct TrendsView: View {
 
     private func sleepChart(_ stats: [DayStat]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sleep hours per day").font(.mina(.headline))
+            Text("Sleep hours per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Hours", stat.summary.sleepSeconds / 3600))
                     .foregroundStyle(shade(MinaTheme.sleep.opacity(0.45), stat))
@@ -235,14 +239,14 @@ struct TrendsView: View {
 
     private func diaperChart(_ stats: [DayStat]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Diapers per day").font(.mina(.headline))
+            Text("Diapers per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Wet", stat.summary.wet))
                     .foregroundStyle(shade(MinaTheme.diaper, stat))
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(stat.summary.diapers == 0 ? "no diapers logged" : "\(stat.summary.wet) wet, \(stat.summary.dirty) dirty")
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Dirty", stat.summary.dirty))
-                    .foregroundStyle(shade(MinaTheme.diaperDirty, stat))
+                    .foregroundStyle(shade(dirtyColor, stat))
                     .accessibilityHidden(true)
             }
             .chartXAxis { AxisMarks(values: .stride(by: .day, count: 2)) { _ in AxisValueLabel(format: .dateTime.day()) } }
@@ -252,7 +256,7 @@ struct TrendsView: View {
             HStack(spacing: 12) {
                 // The dots match the bars; the words are the readable shade.
                 Label { Text("Wet").foregroundStyle(MinaTheme.diaperText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaper) }
-                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(MinaTheme.diaperDirty) }
+                Label { Text("Dirty").foregroundStyle(MinaTheme.diaperDirtyText) } icon: { Image(systemName: "circle.fill").foregroundStyle(dirtyColor) }
             }
             .font(.mina(.caption2))
             if stats.contains(where: { $0.summary.wet + $0.summary.dirty > $0.summary.diapers }) {
@@ -269,7 +273,7 @@ struct TrendsView: View {
         let last = stats.last?.day ?? .now
         let end = Calendar.current.date(byAdding: .day, value: 1, to: last) ?? last
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Tummy time minutes per day").font(.mina(.headline))
+            Text("Tummy time minutes per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart {
                 // It spans the two weeks, so they all stay on the axis when only a few days have a bar.
                 RectangleMark(xStart: .value("Day", first), xEnd: .value("Day", end),
@@ -302,7 +306,7 @@ struct TrendsView: View {
             if !growth.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Growth").font(.mina(.headline))
+                        Text("Growth").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                         Spacer()
                         if growth.count > Self.measurementsShown {
                             NavigationLink { HistoryView(baby: baby, filter: .health) } label: {
@@ -313,7 +317,7 @@ struct TrendsView: View {
                     ForEach(Array(growth.prefix(Self.measurementsShown))) { entry in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
-                                Text(entry.title(unit: unit)).font(.mina(.subheadline))
+                                Text(entry.title(unit: unit)).font(.mina(.subheadline)).accessibilityLabel(Spoken.measures(entry.title(unit: unit)))
                                 Spacer()
                                 Text((entry.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted)).font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
                             }
@@ -327,6 +331,7 @@ struct TrendsView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        .accessibilityElement(children: .combine)
                     }
                     Text(GrowthStandards.about)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)

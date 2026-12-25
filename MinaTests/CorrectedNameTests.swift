@@ -42,32 +42,32 @@ final class CorrectedNameTests: XCTestCase {
     /// Both phones said "Kylie is on" every night, and this one's Shifts screen
     /// that no phone goes by that name.
     func testThisPhonesShiftsTakeTheNewNameAndNoOthers() throws {
-        try Shifts.save([block("Kylie"), block("Ala", on: "alas-phone", from: 2), block("Grandma", from: 4), block("kylie ", from: 6)], to: baby, in: context)
-        XCTAssertEqual(names, ["Kylie", "Ala", "Grandma", "kylie "])
-        correct(to: " Kiley ")
-        XCTAssertEqual(names, ["Kiley", "Ala", "Grandma", "Kiley"])
-        XCTAssertEqual(Shifts.blocks(for: baby).map(\.deviceID), [Prefs.deviceID, "alas-phone", Prefs.deviceID, Prefs.deviceID])
+        try Shifts.save([block("Kylie"), block("Sam", on: "sams-phone", from: 2), block("Grandma", from: 4), block("kylie ", from: 6)], to: baby, in: context)
+        XCTAssertEqual(names, ["Kylie", "Sam", "Grandma", "kylie "])
+        correct(to: " Kim ")
+        XCTAssertEqual(names, ["Kim", "Sam", "Grandma", "Kim"])
+        XCTAssertEqual(Shifts.blocks(for: baby).map(\.deviceID), [Prefs.deviceID, "sams-phone", Prefs.deviceID, Prefs.deviceID])
         XCTAssertEqual(Shifts.standIns(for: baby).count, 1, "only Grandma's")
     }
 
     func testIAmOnTakesTheNewNameToo() throws {
         try Shifts.takeOver(baby, in: context)
         let since = baby.onDutySince
-        correct(to: "Kiley")
-        XCTAssertEqual(baby.onDutyName, "Kiley")
+        correct(to: "Kim")
+        XCTAssertEqual(baby.onDutyName, "Kim")
         XCTAssertEqual(baby.onDutySince, since)
 
-        baby.onDutyDeviceID = "alas-phone"
-        baby.onDutyName = "Kiley"
+        baby.onDutyDeviceID = "sams-phone"
+        baby.onDutyName = "Kim"
         correct(to: "Kay")
-        XCTAssertEqual(baby.onDutyName, "Kiley", "tapped on the other phone")
+        XCTAssertEqual(baby.onDutyName, "Kim", "tapped on the other phone")
     }
 
     func testAShiftSetUpBeforeThePhoneHadANameGetsIt() throws {
         Prefs.defaults.removeObject(forKey: Prefs.nameKey)
-        try Shifts.save([block(Shifts.unnamed), block(Shifts.unnamed, on: "alas-phone", from: 2)], to: baby, in: context)
-        correct(to: "Kiley")
-        XCTAssertEqual(names, ["Kiley", "Me"])
+        try Shifts.save([block(Shifts.unnamed), block(Shifts.unnamed, on: "sams-phone", from: 2)], to: baby, in: context)
+        correct(to: "Kim")
+        XCTAssertEqual(names, ["Kim", "Me"])
     }
 
     /// The partner's name typed as this phone's own by mistake: the shift is the
@@ -75,7 +75,7 @@ final class CorrectedNameTests: XCTestCase {
     func testAShiftOfAnotherPhoneThatGoesByTheOldNameIsLeftToIt() throws {
         try Shifts.save([block("Kylie")], to: baby, in: context)
         try logs("Kylie", on: "kylies-phone")
-        correct(to: "Ala")
+        correct(to: "Sam")
         XCTAssertEqual(names, ["Kylie"])
         try Shifts.repairOwners(for: baby, in: context)
         XCTAssertEqual(Shifts.blocks(for: baby).map(\.deviceID), ["kylies-phone"])

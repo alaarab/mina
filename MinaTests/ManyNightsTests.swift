@@ -20,7 +20,7 @@ final class ManyNightsTests: XCTestCase {
 
     override func setUp() async throws {
         before = SimulatedPhone.settings()
-        phones = [try SimulatedPhone("Ala"), try SimulatedPhone("Kiley")]
+        phones = [try SimulatedPhone("Sam"), try SimulatedPhone("Kim")]
     }
 
     override func tearDown() async throws {
@@ -73,7 +73,7 @@ final class ManyNightsTests: XCTestCase {
             scheduled = pick([true, true, false], &random)
             kinds = [pick([.alarm, .alarm, .reminder], &random), pick([.alarm, .alarm, .reminder], &random)]
             logger = pick([0, 1], &random)
-            // Mostly due around the handover, or well into Kiley's shift.
+            // Mostly due around the handover, or well into Kim's shift.
             fed = pick([-70, -63, -63, -57, -57, 30, 125, 125], &random)
             logged = fed + pick([5, 10, 10, 10, 40, 170, 185, 200], &random)
             dues = [(fed + 180, logged)]
@@ -111,7 +111,7 @@ final class ManyNightsTests: XCTestCase {
         let phones = self.phones, date = self.date
         try SimulatedPhone.startTheNight(phones[0], phones[1], kinds: night.kinds, scheduled: night.scheduled, evening: date(night.fed - 180))
         func note(_ minute: Int, _ text: @escaping @autoclosure () -> String) { night.diary.append { "\(Format.time(date(minute))) \(text())" } }
-        night.diary.append { "\(night.scheduled ? "Ala is on until 2, Kiley until 7" : "no schedule"); Ala has the \(night.kinds[0]), Kiley the \(night.kinds[1])" }
+        night.diary.append { "\(night.scheduled ? "Sam is on until 2, Kim until 7" : "no schedule"); Sam has the \(night.kinds[0]), Kim the \(night.kinds[1])" }
         var feed = UUID()
         var deliveries: [Int: [Int]] = [:], answers: [Int: [(phone: Int, snooze: Bool)]] = [:]
         var counted = [0, 0], countedSnoozes = [0, 0]

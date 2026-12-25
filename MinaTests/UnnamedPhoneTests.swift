@@ -47,8 +47,8 @@ final class UnnamedPhoneTests: XCTestCase {
             XCTAssertEqual(Shifts.onDutyLabel(for: baby, at: at(3, 0)), "Your partner", "a block, \(name ?? "nil")")
             XCTAssertNil(Shifts.onDutyLabel(for: baby, at: at(7, 0)))
         }
-        imOn("Kiley", on: "partners-phone")
-        XCTAssertEqual(Shifts.onDutyLabel(for: baby, at: at(3, 0)), "Kiley")
+        imOn("Kim", on: "partners-phone")
+        XCTAssertEqual(Shifts.onDutyLabel(for: baby, at: at(3, 0)), "Kim")
     }
 
     func testTheBackupSaysYourPartner() throws {
@@ -68,30 +68,30 @@ final class UnnamedPhoneTests: XCTestCase {
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
     }
 
-    /// Kiley typed "Me" as their name, and Ala's phone has none.
+    /// Kim typed "Me" as their name, and Sam's phone has none.
     func testAParentWhoTypedMeIsNotOnInTheOthersPlace() throws {
         Prefs.defaults.set("Me", forKey: Prefs.nameKey)
         try logbook.add(EntryDraft(kind: .bottle, startedAt: at(0, 30)), to: baby, in: context)
-        imOn("Me", on: "alas-phone")
+        imOn("Me", on: "sams-phone")
         XCTAssertFalse(Shifts.tookOver(baby))
         XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
         XCTAssertEqual(Shifts.onDutyLabel(for: baby, at: at(3, 0)), "Your partner")
 
         baby.onDutyDeviceID = nil
-        try block("Me", on: "alas-phone")
+        try block("Me", on: "sams-phone")
         XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
         // Opening the schedule, or saving it, doesn't take the block over.
         try Shifts.repairOwners(for: baby, in: context, checking: { _ in })
         try Shifts.save(Shifts.blocks(for: baby), to: baby, in: context, checking: { _ in })
-        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "alas-phone")
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "sams-phone")
 
         imOn("Me", on: Prefs.deviceID)
         XCTAssertTrue(Shifts.tookOver(baby), "their own phone still goes by its id")
     }
 
-    /// The other way round: on Ala's phone, "Me" is the phone Kiley logs from.
+    /// The other way round: on Sam's phone, "Me" is the phone Kim logs from.
     func testAnUnnamedPhoneKeepsItsOwnBlock() throws {
-        try logbook.add(EntryDraft(kind: .bottle, startedAt: at(0, 30)), to: baby, in: context).deviceID = "kileys-phone"
+        try logbook.add(EntryDraft(kind: .bottle, startedAt: at(0, 30)), to: baby, in: context).deviceID = "kims-phone"
         logbook.lastFeed(for: baby, in: context)?.loggedBy = "Me"
         let mine = ShiftBlock(name: "Me", deviceID: Prefs.deviceID, startMinute: 0, endMinute: 6 * 60)
         try Shifts.save([mine], to: baby, in: context, checking: { _ in })
