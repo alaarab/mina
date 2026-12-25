@@ -18,6 +18,9 @@ struct Goal: Identifiable, Equatable {
     /// The guide's number for her age while she is short of it, whatever the
     /// target: `Goals.concern` goes by this and never by a parent's own number.
     var guideShortOf: Double? = nil
+    /// She nursed as well, which has no amount. What was in bottles can't be held
+    /// against a goal for all of her milk: "0 of 24 ounces" was a day of eight feeds.
+    var nursedToo = false
 
     var id: String { kind.rawValue }
     var progress: Double { target > 0 ? min(1, value / target) : 0 }
@@ -213,7 +216,7 @@ enum Goals {
             let shown = milk(v, of: target, unit: unit), had = "\(shown.had) \(unit.symbol)", aim = "\(shown.target) \(unit.symbol)"
             var detail = "\(had) of \(aim) · \(word(s))"
             if summary.nursingCount > 0 { detail = "\(had) by bottle + \(Format.count(summary.nursingCount, "nursing")) · \(aim) goal" }
-            goals.append(Goal(kind: .volume, title: "Milk", value: v, target: target, unit: unit.symbol, status: s, detail: detail))
+            goals.append(Goal(kind: .volume, title: "Milk", value: v, target: target, unit: unit.symbol, status: s, detail: detail, nursedToo: summary.nursingCount > 0))
         }
         if let target = t[.wet] {
             let v = Double(summary.wet); let s = noDiapers ? .onTrack : status(v, target)
@@ -309,7 +312,7 @@ enum Goals {
 
     /// "4 of 6 wet diapers, 5 of 8 feeds, 9 hours of 15 of sleep" for Siri.
     static func spoken(_ goals: [Goal]) -> String {
-        let parts = goals.filter { $0.kind != .feedGap }.map { g -> String in
+        let parts = goals.filter { $0.kind != .feedGap && !$0.nursedToo }.map { g -> String in
             switch g.kind {
             case .sleep where g.value == 0: return "no sleep logged"
             case .sleep: return "\(Format.spokenDuration(g.value * 3600)) of \(VolumeUnit.trim(g.target)) hours of sleep"

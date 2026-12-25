@@ -133,4 +133,18 @@ final class SameDayCasesTests: XCTestCase {
         }
         XCTAssertNotEqual(Logbook.mostlyNurses(read, now: evening), Logbook.mostlyNurses(read, now: evening.addingTimeInterval(2 * 3600)))
     }
+
+    /// Today: "0 oz by bottle + 8 nursings", and on track. Siri said she had 0 of 24 ounces.
+    func testNursingIsNotShortOfMilkWithSiri() throws {
+        for hour in 1...8 { try log(.nursing, at(24, hour)) }
+        func goals() -> [Goal] {
+            Goals.evaluate(summary: DaySummary(entries: entries, day: now, now: now), lastFeed: at(24, 8), stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), unit: Prefs.unit, now: now)
+        }
+        XCTAssertEqual(goals().first { $0.kind == .volume }?.nursedToo, true)
+        XCTAssertFalse(Goals.spoken(goals()).contains(Prefs.unit == .ounces ? "ounces" : "milliliters"), Goals.spoken(goals()))
+        XCTAssertTrue(Goals.spoken(goals()).hasPrefix("8 of "), Goals.spoken(goals()))
+        try context.fetch(LogEntry.request()).forEach(context.delete)
+        try log(.bottle, at(24, 8), ml: 100)
+        XCTAssertTrue(Goals.spoken(goals()).contains(Prefs.unit == .ounces ? " ounces" : " milliliters"), Goals.spoken(goals()))
+    }
 }

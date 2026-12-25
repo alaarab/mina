@@ -417,7 +417,8 @@ struct FeedStatusIntent: AppIntent {
         text += Self.today(summary, unit: unit)
         if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
         if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
-        if !goals.isEmpty { text += " Goals: \(Goals.spoken(goals))." }
+        let progress = Goals.spoken(goals)
+        if !progress.isEmpty { text += " Goals: \(progress)." }
         return .result(dialog: "\(text)")
     }
 }
