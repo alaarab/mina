@@ -19,6 +19,8 @@ struct TrendsView: View {
     /// Every milestone so far, for the report: many on her list were ticked
     /// before the charts' two weeks.
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    /// However long ago they were thought of.
+    @FetchRequest private var questions: FetchedResults<LogEntry>
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var reportURL: URL?
     @State private var shownReport: URL?
@@ -46,6 +48,7 @@ struct TrendsView: View {
         let ticked = LogEntry.request()
         ticked.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.milestone.rawValue)
         _milestones = FetchRequest(fetchRequest: ticked, animation: .default)
+        _questions = FetchRequest(fetchRequest: VisitQuestion.request(for: baby, marked: [.open]), animation: .default)
     }
 
     var body: some View {
@@ -60,7 +63,7 @@ struct TrendsView: View {
         let stats = TrendMath.stats(entries: Array(entries), days: Self.days)
         // The week before today, and today so far.
         let report = ReportContent(babyName: baby.displayName, birthDate: baby.birthDate, age: baby.ageDescription(), stats: Array(stats.suffix(8)),
-                                   entries: Array(entries), growth: Array(growth), milestones: Array(milestones), unit: unit, longSleepsAnswered: longSleepsAnswered)
+                                   entries: Array(entries), growth: Array(growth), milestones: Array(milestones), unit: unit, questions: Array(questions), longSleepsAnswered: longSleepsAnswered)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -379,6 +382,7 @@ private struct ReportPage: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(content.title).font(.system(size: 22, weight: .bold, design: .rounded))
             Text(content.period).font(.system(size: 12)).foregroundStyle(.secondary)
+            if let questions = content.questions { list(questions) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 row(ReportContent.columns).font(.system(size: 11, weight: .semibold))
                 Divider()
@@ -391,18 +395,21 @@ private struct ReportPage: View {
                 }
             }
             if let footnote = content.footnote { small(footnote) }
-            ForEach(content.sections, id: \.title) { section in
-                Text(section.title).font(.system(size: 14, weight: .semibold))
-                ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.system(size: 11))
-                }
-                if let footnote = section.footnote { small(footnote) }
-            }
+            ForEach(content.sections, id: \.title) { list($0) }
             small("Made with Mina")
         }
         .padding(36)
         .background(Color.white)
         .foregroundStyle(.black)
+    }
+
+    @ViewBuilder
+    private func list(_ section: ReportContent.Section) -> some View {
+        Text(section.title).font(.system(size: 14, weight: .semibold))
+        ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
+            Text(line).font(.system(size: 11))
+        }
+        if let footnote = section.footnote { small(footnote) }
     }
 
     private func row(_ cells: [String]) -> some View {

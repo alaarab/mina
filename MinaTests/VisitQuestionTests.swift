@@ -135,6 +135,41 @@ final class VisitQuestionTests: XCTestCase {
 
     // MARK: Where they come up
 
+    private func report(_ questions: [LogEntry]) throws -> ReportContent {
+        let now = try at(20, 12), entries = logbook.entries(for: baby, from: try at(10, 0), in: context)
+        return ReportContent(babyName: "Mina", birthDate: baby.birthDate, age: "", stats: Array(TrendMath.stats(entries: entries, days: 14, now: now, calendar: calendar).suffix(8)),
+                             entries: entries, growth: [], milestones: [], unit: .milliliters, questions: questions, now: now, calendar: calendar)
+    }
+
+    func testTheReportStartsWithThemInTheOrderTheyWereThoughtOf() throws {
+        try ask("Is the rash normal?", at(2, 3))   // before the report's two weeks
+        try ask("Vitamin D?", at(19, 3))
+        let answered = try ask("Tummy time?", at(18, 3), .answered)
+        try logbook.write("A little each day", before: "", under: answered, in: context)
+        try log(.note, at(19, 5), note: "Smiled at the cat")
+        let report = try report(open())
+        let questions = try XCTUnwrap(report.questions)
+        XCTAssertEqual(questions.title, "Questions for this visit")
+        XCTAssertEqual(questions.lines.map { $0.components(separatedBy: ": ").last }, ["Is the rash normal?", "Vitamin D?"])
+        let notes = try XCTUnwrap(report.sections.first { $0.title.hasPrefix("Notes and") }).lines.joined(separator: "|")
+        XCTAssertFalse(notes.contains("Vitamin D?"), "printed once")
+        XCTAssertTrue(notes.contains("Smiled at the cat"))
+        XCTAssertTrue(notes.contains("Tummy time?\nThe doctor said: A little each day"))
+    }
+
+    func testAReportWithoutQuestionsIsAsBefore() throws {
+        try log(.note, at(19, 5), note: "Smiled at the cat")
+        XCTAssertNil(try report(open()).questions)
+    }
+
+    func testALongListSaysThatThereIsMore() throws {
+        for hour in 0..<23 { try ask("Question \(hour)", at(19, hour)) }
+        let lines = try XCTUnwrap(VisitQuestion.reportSection(open())).lines
+        XCTAssertEqual(lines.count, 21)
+        XCTAssertTrue(lines[0].hasSuffix("Question 0"))
+        XCTAssertEqual(lines.last, "and 3 more, in Mina")
+    }
+
     func testTheVisitTheyAreFor() throws {
         func next(_ now: Date, done: Set<String> = []) -> String? {
             VisitQuestion.nextVisit(birthDate: baby.birthDate, now: now, calendar: calendar) { done.contains($0.id) }?.id

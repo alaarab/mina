@@ -39,6 +39,14 @@ enum VisitQuestion {
 
     // MARK: Where they come up
 
+    /// First in the report, in the order they were thought of. `questions` are newest first, like every list of entries.
+    static func reportSection(_ questions: [LogEntry], limit: Int = 20) -> ReportContent.Section? {
+        guard !questions.isEmpty else { return nil }
+        var lines = questions.reversed().prefix(limit).map { "\(($0.startedAt ?? .now).formatted(date: .abbreviated, time: .omitted)): \(words($0))" }
+        if questions.count > limit { lines.append("and \(questions.count - limit) more, in Mina") }
+        return ReportContent.Section(title: "Questions for this visit", lines: lines)
+    }
+
     /// The visit they are for: the first one not ticked off. One two weeks late was
     /// missed, or had and never ticked, and the questions are for the one after it.
     /// How long to wait is ours.
