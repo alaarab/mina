@@ -74,7 +74,7 @@ the schema deployed to Production in the CloudKit Console first.
   the last feed or how long she's been asleep. Redacted until the phone is unlocked.
 - **Partner alerts**: "Mom fed Mina: 4 oz bottle at 2:15 PM" on the other phone,
   while the app is in the background. Several entries arriving together become
-  one summary ("Kiley logged 3 things for Mina"), only entries from the last
+  one summary ("Kim logged 3 things for Mina"), only entries from the last
   90 minutes alert, and never more than six alerts an hour. Only the phone
   that's on (see Who's on) gets them. Toggle in Settings.
 

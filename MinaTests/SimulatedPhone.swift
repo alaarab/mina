@@ -42,20 +42,20 @@ final class SimulatedPhone {
     // MARK: Setting up
 
     /// Both phones know of a steady three hours up to the feed at `evening`. With
-    /// a schedule, Ala is on from 9 PM to 2 AM and Kiley until 7.
-    static func startTheNight(_ alas: SimulatedPhone, _ kileys: SimulatedPhone, kinds: [Kind], scheduled: Bool, evening: Date) throws {
+    /// a schedule, Sam is on from 9 PM to 2 AM and Kim until 7.
+    static func startTheNight(_ sams: SimulatedPhone, _ kims: SimulatedPhone, kinds: [Kind], scheduled: Bool, evening: Date) throws {
         let shifts = String(data: try JSONEncoder().encode([
-            ShiftBlock(name: "Ala", deviceID: alas.deviceID, startMinute: 21 * 60, endMinute: 2 * 60),
-            ShiftBlock(name: "Kiley", deviceID: kileys.deviceID, startMinute: 2 * 60, endMinute: 7 * 60),
+            ShiftBlock(name: "Sam", deviceID: sams.deviceID, startMinute: 21 * 60, endMinute: 2 * 60),
+            ShiftBlock(name: "Kim", deviceID: kims.deviceID, startMinute: 2 * 60, endMinute: 7 * 60),
         ]), encoding: .utf8)
         let feeds = (0..<4).map { (id: UUID(), fed: evening.addingTimeInterval(Double(-3 * $0) * 3600)) }
-        for (phone, kind) in zip([alas, kileys], kinds) {
+        for (phone, kind) in zip([sams, kims], kinds) {
             phone.forget()
             phone.kind = kind
             phone.baby.shiftsJSON = scheduled ? shifts : nil
             for (index, feed) in feeds.enumerated() {
                 let entry = try phone.logbook.add(EntryDraft(kind: .bottle, startedAt: feed.fed), to: phone.baby, in: phone.context)
-                (entry.id, entry.createdAt, entry.deviceID, entry.loggedBy) = (feed.id, feed.fed, index % 2 == 0 ? alas.deviceID : kileys.deviceID, nil)
+                (entry.id, entry.createdAt, entry.deviceID, entry.loggedBy) = (feed.id, feed.fed, index % 2 == 0 ? sams.deviceID : kims.deviceID, nil)
                 phone.changed[feed.id] = feed.fed
             }
             try phone.context.save()

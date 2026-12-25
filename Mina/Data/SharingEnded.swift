@@ -3,7 +3,7 @@ import Foundation
 
 /// After sharing ends. The other parent's shifts and "I'm on" are still in the
 /// log then, for a phone that no longer has it: this one gave that phone its
-/// half hour to ring, every night, and Today said "Kiley is on".
+/// half hour to ring, every night, and Today said "Kim is on".
 ///
 /// A log that isn't shared can still be on two parents' phones, when both use
 /// one Apple Account. So shifts go only if somebody was on the share and is not

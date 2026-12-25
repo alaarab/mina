@@ -5,7 +5,7 @@ import Foundation
 /// gets partner alerts. Either tapped by hand or set by a schedule.
 struct ShiftBlock: Codable, Identifiable, Equatable {
     var id = UUID()
-    var name: String          // "Ala" / "Kiley"; matched to Prefs.yourName, falls back to device id
+    var name: String          // "Sam" / "Kim"; matched to Prefs.yourName, falls back to device id
     var deviceID: String?
     var startMinute: Int      // minutes after midnight
     var endMinute: Int        // may be less than start: wraps past midnight
