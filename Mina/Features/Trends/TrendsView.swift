@@ -19,6 +19,7 @@ struct TrendsView: View {
     /// Every milestone so far, for the report: many on her list were ticked
     /// before the charts' two weeks.
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var reportURL: URL?
     @State private var shownReport: URL?
     @State private var asking = false
@@ -84,7 +85,7 @@ struct TrendsView: View {
                 .readableWidth(900)
             }
             .minaCanvas()
-            .navigationTitle("Trends")
+            .navigationTitle(baby.title("Trends", of: babies.count))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { asking = true } label: { Label("Ask", systemImage: "sparkles") }
