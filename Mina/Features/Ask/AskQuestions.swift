@@ -13,13 +13,13 @@ enum AskQuestions {
     /// At most two, in the order of the screen, and only those for her age. Without a birthday she may be a newborn.
     ///
     /// Beside whom to call for an emergency only what was asked: to a parent who tells of one, sunscreen is for later. The one
-    /// for a parent who can't take any more is there in any case.
+    /// for a parent who can't take any more is there in any case, and so is the one on tantrums where she bangs her head in one.
     static func answers(for question: String, birthDate: Date?, isEmergency: Bool = false, on date: Date = .now, in region: HelpRegion) -> [Answer] {
         // `aboutHer` leaves out what a parent says of themselves.
         let asked = AskWords.read(question), months = MilkStorage.months(birthDate: birthDate, on: date)
         let isOther = isEmergency && !matches(asks, asked) || matches(forTheLog, asked)
         let found = ParentQuestions.at(months: months).filter { question in
-            (question.id == ParentQuestions.tooMuch.id || !isOther) && (words[question.id] ?? []).contains { matches($0, asked) }
+            (question.id == ParentQuestions.tooMuch.id || question.id == ParentQuestions.tantrums.id && matches(AskToddler.bangsHerHead, asked) || !isOther) && (words[question.id] ?? []).contains { matches($0, asked) }
         }
         // Who can't take the crying any more has tried what calms her.
         let isTooMuch = found.contains { $0.id == ParentQuestions.tooMuch.id }
@@ -69,6 +69,7 @@ enum AskQuestions {
             #"\bparked car\b|\b(leave|leaving|left) "# + her + #"( (alone|unattended|asleep|sleeping|by (herself|himself)|for \w+( \w+)?))* (in|near|by) (the |a )?(car|bath|bathtub|tub|sink|water|pool)\b|\b(alone|unattended) (in|near|by) (the |a )?(car|bath|bathtub|tub|sink|water|pool)\b|\b(bath|bathtub|tub|pool|car)\b.{0,25}\b(alone|unattended|unsupervised|by (herself|himself)|for a (minute|second|moment|sec))\b|\bbath ?(time)? safe\w*|\b(water|pool|sun|heat) safety\b|\b(prevent|avoid|risk of) drowning\b"#,
         ],
         "after-shots": [
+            #"\b(99|10[0-4])([.,]\d+)?\b.{0,20}\b(after|since|from) (\w+ )?(shots?|vaccin\w*|immuni[sz]\w*)\b"#,
             #"\b(shots?|vaccin\w*|immuni[sz]\w*|jabs?|mmr|dtap|rotavirus)\b.{0,60}\b(normal|reaction\w*|side effects?|fever\w*|temperature|sore\w*|swollen|swelling|red|redness|lump|bump|fuss\w*|cr(y|ies|ying)|sleepy|sleep(s|ing)? (more|a lot|so much)|tired|hurts?|pain\w*|rash|tylenol|legs?|thighs?|arm|hot|expect|afterwards?|help|vomit\w*)\b"#,
             #"\b(normal|reaction\w*|side effects?|fever\w*|temperature|sore\w*|swollen|swelling|red|redness|lump|bump|fuss\w*|cr(y|ies|ying)|sleepy|sleep(s|ing)?|tired|hurts?|pain\w*|rash|tylenol|hot|expect|help|vomit\w*|happens)\b.{0,40}\b(after|from|since|to|of|following|with|because of) (\w+ )?(\w+ )?(\w+[- ])?(shots?|vaccin\w*|immuni[sz]\w*|jabs?|mmr|dtap)\b"#,
         ],
@@ -94,12 +95,17 @@ enum AskQuestions {
             #"\borajel\b|\bbenzocaine\b|\bnumbing (gel|cream)\b|\b(amber|teething) (necklace|bead|bracelet|ring|gel|tablet)s?\b"#,
         ],
         "tantrums": [
-            #"\btantrums?\b|\bmelt ?downs?\b|\bthrow(s|ing)? (herself|himself|(a |huge |big )*fits?)\b|\bterrible twos\b|\btime[- ]?outs?\b|\b(spank|smack|disciplin|punish)\w*\b"#,
-            #"^(?!.*\bmilestones?\b).*\b"# + she + #"( \w+){0,2} (bites|biting|bite|hits|hitting|hit|kicks|kicking|slaps|slapping|scratches|scratching)\b(?! ((her|his|the|a|any|all|on) )?(\w+ )?(head|nails?|tongue|lips?|fingers?|hands?|face|spoons?|floor|wall|ball|balls|milestones?|goals?|targets?|percentile|growth|nipples?|of|into|by|down)\b| \d)(?!.{0,30}\b(nurs\w*|breast\w*|latch\w*)\b)"#,
+            #"\btantrums?\b|\bmelt ?downs?\b|\b(throw(s|ing)?|threw) (herself|himself|(a |huge |big )*fits?)\b(?! (off|out|down the|from)\b)|\b(biting|hitting) (reports?|incidents?|phase|habit|stage|problem)\b|\bbiter\b|\b(how|too) strict\b|\bset(ting)? (limits|boundaries)\b|\bmisbehav\w*\b|\bterrible twos\b|\btime[- ]?outs?\b|\b(spank|smack|disciplin|punish)\w*\b"#,
+            #"^(?!.*\bmilestones?\b).*\b"# + she + #"( \w+){0,2} (bites|biting|bite|hits|hitting|hit|kicks|kicking|slaps|slapping|scratches|scratching)\b(?! ((her|his|the|a|any|all|on) )?(\w+ )?(head|nails?|tongue|lips?|fingers?|hands?|face|spoons?|floor|wall|ball|balls|milestones?|goals?|targets?|percentile|growth|nipples?|of|into|by|down|toothbrush|brush|cups?|crib|toys?|books?|blankets?|pacifiers?|paci|binky)\b| \d)(?!.{0,30}\b(nurs\w*|breast\w*|latch\w*)\b)"#,
+            // Of "bit" only whom: she bites her tongue too, and a dog can bite her.
+            "^(?!.*\\b(dog|cat)\\b).*\\b" + she + #"( \w+){0,2} bit (me|us|people|someone|somebody|everyone|(her|his|my|our|another|a|the|the other|some) (\w+ ){0,2}(brother|sister|friends?|teacher|cousin|dad|daddy|mom|mommy|kids?|child|children|boy|girl|baby|toddler|classmate|nanny))\b(?!.{0,30}\b(nurs\w*|breast\w*|latch\w*|nipples?)\b)"#,
+            AskToddler.bangsHerHead, AskToddler.toldNo, #"\b(scream|cry|hissy|temper)(ing)? fits?\b"#,
             #"\b(stop|stopping|about|against|with) ("# + her + #" )?(from )?(the )?(biting|hitting|kicking|slapping|scratching)\b(?! (her|his) (nails?|head|lips?|face|skin))(?!.{0,30}\b(nurs\w*|breast\w*|nipples?|latch\w*)\b)"#,
         ],
         "picky-eating": [
-            #"\bpicky\b|\bfussy eater\b|\bchoosy eater\b|\b(vegetables|veggies)\b.{0,40}\b(won't|refus\w*|hates?|doesn't|never|spits?|throws?)\b|\bthrow(s|ing) (all )?(her |his |the )?(food|dinner|lunch|plate)\b"#,
+            #"\bskip(s|ped|ping)? (her |his )?(breakfast|lunch|dinner|supper)\b|\b(lives|living) on (?!(her|his|my|our|the)\b)"#,
+            #"\ball (she|he)('ll| will)?( ever)? (eats?|wants?)( to eat)? (is|are)\b|\b(barely|hardly|didn't|doesn't|won't|hasn't|never) (\w+ )?(eat|eats|ate|eaten|touch|touched|finish|finished) ((any|much|all|some|a bite|of|her|his|the) )*(breakfast|lunch|dinner|supper)\b"#,
+            #"\bpicky\b|\bfussy eater\b|\bchoosy eater\b|\b(vegetables|veggies)\b.{0,40}\b(won't|refus\w*|hates?|doesn't|never|spits?|throws?)\b|\b(throw(s|ing)|threw) ((all|whole|her|his|the|of) )*(food|breakfast|dinner|lunch|plate)\b"#,
             #"\b(won't|will not|doesn't|does not|refus\w*|isn't|not|never|hates?|stopped|get (her|him) to|stops)\b.{0,15}\b(eat\w*|tr(y|ies|ying)|want\w*|lik(e|es|ing)|touch\w*|vegetables?|veggies|fruits?|meat)\b.{0,20}\b(vegetables?|veggies|greens|fruits?|meat|protein|new (foods?|things)|foods?|dinner|lunch|meals?|solids|anything (but|except|i (make|cook))|what (i|we) (make|cook)|healthy)\b|\b(hates?|refuses) (all )?(vegetables?|veggies|fruits?|meat|dinner|foods?)\b"#,
             #"\bonly (eats?|wants?|likes?|drinks?|eating|wanting) (to (eat|drink) )?(\w+ ){0,2}(milk|pasta|noodles|bread|nuggets|snacks|carbs|cheese|crackers|sweets|fruit|pouches|junk|same|things|foods?|yogurt|bananas?|fries)\b"#,
         ],

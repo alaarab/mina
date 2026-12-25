@@ -57,4 +57,112 @@ final class AskToddlerTests: XCTestCase {
         for question in ["she got sunscreen spray in her eyes", "sunscreen got in her eyes", "she rubbed sunscreen into her eyes"] { XCTAssertFalse(ask(question, 28).answers.contains(sun), question) }
         XCTAssertTrue(ask("what sunscreen should i use", 28).answers.contains(sun))
     }
+
+    // MARK: A picky evening
+
+    /// Had when to call about a fever and whom to call when she can't be woken, for "won't eat" and "barely ate".
+    func testPickyIsNotIll() {
+        for question in ["she won't eat anything but pasta", "she won't eat anything except bananas", "she won't eat what i make", "she refuses to eat anything i cook", "all she eats is crackers and cheese",
+                         "she barely ate dinner again", "she hardly touched her lunch or dinner today", "she didn't eat her dinner", "she won't eat anything but pasta no matter what i try, is that normal"] {
+            let shown = ask(question, 20)
+            XCTAssertEqual(shown.help, [], question)
+            XCTAssertEqual(shown.answers, [picky], "\(question): its last line says when to call")
+        }
+    }
+
+    func testNotEatingIsStillASign() {
+        for question in ["she won't eat anything", "she barely ate today", "she hasn't eaten all day", "she won't eat or drink anything", "she won't eat anything but she has a fever", "she won't eat anything but the fever is gone",
+                         "she barely ate dinner and she's so sleepy", "she barely ate dinner and won't drink", "she barely ate dinner and threw up", "she won't eat anything but pasta and has no wet diapers",
+                         "she didn't eat her dinner and she's burning up", "she refuses to eat", "she refuses to drink", "she barely ate dinner three days in a row", "she won't eat anything but yogurt and her throat hurts",
+                         "she won't eat anything but pasta and she's losing weight", "she hasn't eaten breakfast lunch or dinner"] {
+            XCTAssertNotEqual(ask(question, 20).help, [], question)
+        }
+        for question in ["she won't eat anything but bananas", "she barely ate dinner again"] { XCTAssertNotEqual(ask(question, 8).help, [], "\(question): under a year that answer isn't there") }
+    }
+
+    /// "Refuses her nap" had the line on a child who can't be woken.
+    func testWhatElseSheRefuses() {
+        for question in ["she refuses her nap now", "she refuses to nap", "she refuses to go to bed", "she refuses to share", "she refuses to get dressed", "she refuses to sit on the potty", "she refuses to poop on the potty"] { XCTAssertEqual(ask(question, 32).help, [], question) }
+        for question in ["she refuses her nap and her milk", "she refuses to walk", "she refuses everything", "she refuses her bottle", "she refuses to nap and she has a fever", "she refuses to nap or drink"] { XCTAssertNotEqual(ask(question, 32).help, [], question) }
+    }
+
+    // MARK: Screams, tantrums and teeth
+
+    /// Had the emergency department, for "scream".
+    func testAScreamWithAReason() {
+        for question in ["she screams when i leave her at daycare", "she screams every time i drop her off at daycare", "she screams when i say no", "she screams because i turned off the tv", "screaming fit in the grocery store again what should i have done"] {
+            XCTAssertEqual(ask(question, 28).help, [], question)
+        }
+        for question in ["she screams when i say no", "she screams because i turned off the tv", "screaming fit in the grocery store again what should i have done", "she has a screaming fit every night at bath time"] { XCTAssertEqual(ask(question, 28).answers, [tantrums], question) }
+        XCTAssertFalse(ask("she screams bloody murder when we brush her teeth", 31).help.contains { $0.contains("vomiting blood") }, "no blood")
+        XCTAssertTrue(ask("she threw up and it was bloody", 31).help.contains { $0.contains("vomiting blood") })
+        for question in ["she has been screaming for an hour", "she won't stop screaming", "she screams when i pick her up", "she screams when i leave her and nothing calms her", "she's been screaming since daycare", "she screams when i touch her belly",
+                         "she screams when i put her down", "she screams when i say no and she has a stiff neck"] {
+            XCTAssertNotEqual(ask(question, 28).help, [], question)
+        }
+    }
+
+    /// The card on a hit to the head stays, for she may have hurt herself. Under it, what to do about the habit.
+    func testBangingHerHeadInATantrum() {
+        for question in ["she bangs her head on the floor when she's mad", "she hits her head against the wall when she's upset", "he keeps banging his head on the crib whenever he gets angry", "she smacks her forehead with her hand when frustrated"] {
+            let shown = ask(question, 18)
+            XCTAssertEqual(shown.cards, ["head"], question)
+            XCTAssertEqual(shown.answers, [tantrums], question)
+        }
+        for question in ["she banged her head on the floor", "she was mad and fell off the couch", "she bangs her head on the floor when she's mad and now she's throwing up"] { XCTAssertEqual(ask(question, 18).answers, [], question) }
+    }
+
+    func testWhomSheBit() {
+        for question in ["she bit another kid at daycare today", "she bit her brother", "she bit me", "he bit a boy in his class", "another biting report from preschool", "threw herself on the floor at the store"] { XCTAssertEqual(ask(question, 24).answers, [tantrums], question) }
+        for question in ["she bit her tongue", "she bit me while nursing", "a dog bit her on the face", "she bites the toothbrush and cries", "she bites her crib", "she threw herself off the couch"] { XCTAssertFalse(ask(question, 24).answers.contains(tantrums), question) }
+    }
+
+    // MARK: Not about how she learns
+
+    /// Climbing out of her crib had "Practice moves together: kicking, jumping", and a night terror what she should know by two.
+    func testNotAMilestone() {
+        for question in ["she climbed out of her crib tonight", "she can climb out of her crib now", "she keeps climbing over the baby gate", "she always walks on her toes", "tiptoe walking all the time",
+                         "she wakes up screaming and doesn't know who i am", "she started stuttering this week", "she gets stuck on words and repeats the first sound"] {
+            XCTAssertNil(ask(question, 26).development, question)
+        }
+        XCTAssertNotEqual(ask("she wakes up screaming and doesn't know who i am", 26).help, [], "that stays")
+        for question in ["she climbs on everything", "she isn't climbing yet", "she doesn't know who i am", "how can i help her talk"] { XCTAssertNotNil(ask(question, 26).development, question) }
+    }
+
+    /// Had "Follow her lead", for "toys".
+    func testSharing() {
+        for question in ["she won't share her toys", "she grabs toys from other kids", "she fights over toys with her cousin", "how do i teach her to share"] {
+            let found = ask(question, 24).development
+            XCTAssertEqual(found?.notes.map(\.id) ?? [], [], question)
+            XCTAssertEqual(found?.ideas ?? [], ["Give her time with other children, even if they only play side by side."], question)
+        }
+    }
+
+    /// "How much should she run around" was answered as if she couldn't run.
+    func testHowMuchSheShouldMove() {
+        for question in ["how much should she run around every day", "does she need to play outside every day", "how much exercise does she need", "how long should she be active every day"] {
+            let found = ask(question, 24).development
+            XCTAssertEqual(found?.notYet, false, question)
+            XCTAssertEqual(found?.notes.first?.id, "movement", "\(question): it has the three hours")
+        }
+        XCTAssertEqual(ask("should she be running by now", 24).development?.notYet, true)
+    }
+
+    func testWhatSheShouldSay() {
+        for (question, months, line) in [("how many words is normal for 21 months", 21, "combines at least two words"), ("nobody can understand what she says", 33, "talks well enough for others to understand")] {
+            let found = ask(question, months).development
+            XCTAssertEqual(found?.notYet, true, question)
+            XCTAssertTrue(found?.milestones.contains { $0.contains(line) } ?? false, "\(question): \(found?.milestones ?? [])")
+        }
+        XCTAssertNil(ask("i can't understand why she's so fussy", 33).development)
+    }
+
+    func testARainyDay() {
+        for question in ["what can we do inside on a rainy day", "she's bored", "how do i keep her busy indoors", "fun stuff for the weekend with a two year old"] { XCTAssertGreaterThan(ask(question, 26).development?.ideas.count ?? 0, 3, question) }
+        XCTAssertNil(ask("she wakes at 4:30 ready to play", 26).development, "that is about her sleep")
+    }
+
+    func testMoreOfAPickyEvening() {
+        for question in ["she skipped dinner completely but fine otherwise", "she lives on goldfish and air", "she threw her whole dinner on the floor"] { XCTAssertEqual(ask(question, 24).answers, [picky], question) }
+    }
 }
