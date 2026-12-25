@@ -373,6 +373,7 @@ struct LogTummyTimeIntent: AppIntent {
         entry.endedAt = now
         try Logbook.commit(context)
         logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+        SpokenStop.remember(at: now, for: baby)
         return "\(baby.displayName)'s tummy time was already logged. It's now \(Format.count(minutes, "minute"))."
     }
 
@@ -462,7 +463,7 @@ struct UndoLastEntryIntent: AppIntent {
         let context = PersistenceController.shared.newBackgroundContext()
         let (last, stopWasLast) = await context.perform { (Self.lastLoggedBabyID(in: context), SpokenStop.wasLast(for: named, in: context)) }
         if stopWasLast {
-            return .result(dialog: "The last thing you told me ended a timer, and I can't take that back. Nothing was removed. You can correct it in Mina.")
+            return .result(dialog: "The last thing you told me changed an entry that was already there, and I can't take that back. Nothing was removed. You can correct it in Mina.")
         }
         var babyID = named ?? last
         if babyID == nil { babyID = try await BabyChoice.resolve(nil) }
@@ -495,8 +496,8 @@ struct UndoLastEntryIntent: AppIntent {
     }
 }
 
-/// "Mina woke up" ends her sleep and makes no entry. "Undo the last entry" right
-/// after it took out the one before: a bottle that was real.
+/// "Mina woke up" ends her sleep and makes no entry, nor does a longer tummy time.
+/// "Undo the last entry" right after it took out the one before: a bottle that was real.
 enum SpokenStop {
     private static let key = "siri.stoppedTimer", babyKey = "siri.stoppedTimerBaby"
 
