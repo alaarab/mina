@@ -149,7 +149,9 @@ enum Guidance {
         "White, light gray, red, or black (not dark green) stool after the first meconium days: call her pediatrician now.",
         // "Nonstop crying lasts more than 2 hours. Your baby can't be consoled"; "Change in cry, such as weak cry or strange cry"
         // The second is under "Go to ER Now" on the page for the first month.
-        "Nonstop crying for more than 2 hours that nothing settles, or a cry that sounds unlike her: call her pediatrician now. In her first month, a weak or strange cry: emergency department now.",
+        // "Cries when you touch, move or hold your baby" is under "Call Doctor or Seek Care Now" before 3 months,
+        // "Cries when you touch or move your child" under "Go to ER Now" from then on.
+        "Nonstop crying for more than 2 hours that nothing settles, a cry that sounds unlike her, or crying when she's touched, moved or held: call her pediatrician now. A weak or strange cry in her first month, or crying when she's touched or moved from 3 months on: emergency department now.",
     ]
 
     static let everyday: [String] = [
