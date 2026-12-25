@@ -1014,7 +1014,7 @@ final class ControlStateTests: XCTestCase {
         XCTAssertFalse(idle.isSleeping)
         XCTAssertEqual(idle.sleepValue, "Awake")
         idle.suggestedSide = .right
-        XCTAssertEqual(idle.nursingValue, "Start on the right")
+        XCTAssertEqual(idle.nursingValue, "Right next")
         idle.unit = .ounces
         idle.lastBottleML = 4 * VolumeUnit.millilitersPerOunce
         XCTAssertEqual(idle.bottleValue, "4 oz")
@@ -1024,8 +1024,8 @@ final class ControlStateTests: XCTestCase {
         var running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(60))
         XCTAssertEqual(running.nursingSince, start)
         XCTAssertEqual(running.nursingSide, .left)
-        XCTAssertEqual(running.nursingValue, "Left since \(Format.time(start))")
-        XCTAssertEqual(running.sleepValue, "Asleep since \(Format.time(start))")
+        XCTAssertEqual(running.nursingValue, "Left · \(Format.time(start))")
+        XCTAssertEqual(running.sleepValue, "Since \(Format.time(start))")
 
         try logbook.switchNursingSide(nursing, at: start.addingTimeInterval(300), in: context)
         running = ControlState.load(logbook: logbook, context: context, now: start.addingTimeInterval(360))

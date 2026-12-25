@@ -57,7 +57,7 @@ final class WidgetStateTests: XCTestCase {
         state.suggestedSide = .left
         XCTAssertEqual(state.bottleValue, "Olivia · 4 oz")
         XCTAssertEqual(state.sleepValue, "Olivia · Awake")
-        XCTAssertEqual(state.nursingValue, "Olivia · Start on the left")
+        XCTAssertEqual(state.nursingValue, "Olivia · Left next")
     }
 
     // MARK: The side
@@ -72,9 +72,9 @@ final class WidgetStateTests: XCTestCase {
         Prefs.lastNursingSide = nil
         XCTAssertEqual(value(), "Start nursing")
         Prefs.lastNursingSide = .right
-        XCTAssertEqual(value(), "Start on the left")
+        XCTAssertEqual(value(), "Left next")
         Prefs.lastNursingSide = .left
-        XCTAssertEqual(value(), "Start on the right")
+        XCTAssertEqual(value(), "Right next")
     }
 
     // MARK: A tap that wasn't saved

@@ -298,7 +298,7 @@ private struct WidgetGallery: View {
         (twins.name, twins.unit, twins.lastBottleML) = (shortName, .milliliters, 180)
 
         var notSaved = awake
-        notSaved.problem = WidgetTap.words(for: LogbookError.viewOnly)
+        notSaved.problem = "Not saved"
 
         return [("afternoon", awake), ("nursing, asleep", busy), ("two children", twins), ("tap not saved", notSaved)]
     }
@@ -367,17 +367,25 @@ private struct Card<Content: View>: View {
     }
 }
 
-/// Only its words and symbols: iOS alone draws a control.
+/// Only its words and symbols: iOS alone draws a control. How much room it gives them
+/// Apple doesn't say. 90 points beside the symbol is a guess.
 private struct Control<Content: View>: View {
     let name: String
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) { content }
+            .labelStyle(SymbolBeside())
             .font(.system(size: 13)).lineLimit(1)
-            .frame(width: 136, height: 56, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(width: 90, height: 56, alignment: .leading)
+            .padding(.leading, 50).padding(.trailing, 16).padding(.vertical, 8)
             .framed(name, fill: Color(uiColor: .systemBackground), radius: 30)
+    }
+
+    private struct SymbolBeside: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.title.overlay(alignment: .leading) { configuration.icon.frame(width: 30).offset(x: -36) }
+        }
     }
 }
 
