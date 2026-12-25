@@ -28,6 +28,7 @@ enum FeedAlarm {
     static func unansweredDismissal(lastFeed: Date?) -> Date? { FeedAlarmSlot.shown.unansweredDismissal(lastFeed: lastFeed) }
 
     static let gaps: [(minutes: Int, title: String)] = [(0, "Predicted"), (120, "2 h"), (150, "2½ h"), (180, "3 h"), (210, "3½ h"), (240, "4 h")]
+    static let longestGap = Double(gaps.map(\.minutes).max() ?? 0) * 60
 
     static var isSupported: Bool {
         if #available(iOS 26.0, *) { return true }

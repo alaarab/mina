@@ -170,6 +170,7 @@ enum FeedAlerts {
             guard !need.onDutyThen else { return }
             need.partner = name.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed
             need.backup = backup
+            if let feed = feeds.first, let next = Shifts.nextTurn(for: baby, from: due), next.timeIntervalSince(feed) <= FeedAlarm.longestGap { need.nextTurn = next }
         }
         outlook.reminderNeed = outlook.alarm
         // Once a guess is spent Today stops making it, but an alarm already set
