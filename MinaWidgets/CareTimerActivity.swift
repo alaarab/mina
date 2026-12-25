@@ -14,9 +14,9 @@ struct CareTimerActivity: Widget {
                         .foregroundStyle(color(context.attributes.kind))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(context)).font(.headline)
-                            .lineLimit(context.isStale ? 2 : 1).minimumScaleFactor(0.7)
-                        line(context).font(.subheadline).monospacedDigit()
+                        Text(title(context)).font(.headline).fitted(lines: context.isStale ? 2 : 1)
+                        // On two lines, why a tap wasn't saved pushed the buttons off the bottom.
+                        line(context).font(.subheadline).monospacedDigit().fitted()
                     }
                     Spacer(minLength: 0)
                 }
@@ -36,17 +36,17 @@ struct CareTimerActivity: Widget {
                         .accessibilityHidden(true)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(title(context))
+                    Text(title(context)).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if context.state.logged == nil { clock(context).monospacedDigit() }
+                    if context.state.logged == nil { clock(context).monospacedDigit().fitted().dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
-                        Text(context.state.problem ?? context.state.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(context.state.problem ?? context.state.detail).font(.caption).foregroundStyle(.secondary).fitted()
                         TimerButtons(context: context)
                     }
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             } compactLeading: {
                 Image(systemName: symbol(context.attributes.kind)).foregroundStyle(color(context.attributes.kind))

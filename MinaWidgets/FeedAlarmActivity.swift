@@ -12,7 +12,7 @@ struct FeedAlarmActivity: Widget {
             HStack(spacing: 12) {
                 Image(systemName: "waterbottle.fill").font(.title2).foregroundStyle(MinaTheme.bottle).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title(context.attributes.metadata)).font(.headline)
+                    Text(title(context.attributes.metadata)).font(.headline).fitted(lines: 2)
                     if case .countdown(let countdown) = context.state.mode {
                         Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).font(.subheadline).monospacedDigit()
                     } else {
@@ -22,11 +22,13 @@ struct FeedAlarmActivity: Widget {
                 Spacer()
             }
             .padding()
+            // iOS cuts off what is taller than 160 points.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .activityBackgroundTint(MinaTheme.card)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Image(systemName: "waterbottle.fill").foregroundStyle(MinaTheme.bottle).accessibilityHidden(true) }
-                DynamicIslandExpandedRegion(.center) { Text(title(context.attributes.metadata)) }
+                DynamicIslandExpandedRegion(.center) { Text(title(context.attributes.metadata)).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
                 DynamicIslandExpandedRegion(.trailing) {
                     if case .countdown(let countdown) = context.state.mode {
                         Text(timerInterval: remaining(until: countdown.fireDate), countsDown: true).monospacedDigit()

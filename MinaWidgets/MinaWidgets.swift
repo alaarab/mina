@@ -133,11 +133,27 @@ struct MinaProvider: TimelineProvider {
 /// follow the phone into another time zone.
 private extension MinaSnapshot {
     /// "Fed 1 hr, 20 min ago", "Olivia · Asleep 45 min", or why there is neither.
-    var headline: Text {
+    var headline: Text { headline(name) }
+
+    func headline(_ name: String?) -> Text {
         if let notice { return Text(notice) }
         if let since = sleepingSince { return Text(ControlState.named("Asleep ", name)) + Text(since, style: .relative) }
         if let at = lastFeedAt { return Text(ControlState.named("Fed ", name)) + Text(at, style: .relative) + Text(" ago") }
         return Text(ControlState.named("No feeds yet", name))
+    }
+
+    /// "Alexa · 45 min, 12 sec" for the one line above the clock, beside the symbol that says
+    /// which. It is cut off at the end when it is too long, and that is where the time is.
+    var shortHeadline: Text {
+        if let notice { return Text(notice.prefix { $0 != "." }) }
+        guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
+        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
+    }
+
+    /// `feedLine`, and whose it is.
+    var namedFeedLine: Text? {
+        guard let name else { return feedLine }
+        return feedLine.map { Text(ControlState.named("", name)) + $0 } ?? Text(name)
     }
 
     /// The last feed. While she sleeps the headline doesn't say when that was,
@@ -158,7 +174,7 @@ private extension MinaSnapshot {
 
 extension View {
     /// One line that shrinks before it is cut off: a widget can't grow.
-    func fitted() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
+    func fitted(lines: Int = 1) -> some View { modifier(Fitted(lines: lines)) }
 
     /// The phone's own text size where there is room for it. At the largest ones
     /// the totals, or the buttons, were pushed off the edge of a small iPhone's widget.
@@ -172,9 +188,19 @@ extension View {
     }
 }
 
+/// Larger text shrinks to the same points as text of the default size does. At 0.6 for
+/// all, what fitted there was cut off for a parent who needs it larger.
+private struct Fitted: ViewModifier {
+    let lines: Int
+    @ScaledMetric(relativeTo: .caption2) private var growth: CGFloat = 1
+
+    func body(content: Content) -> some View { content.lineLimit(lines).minimumScaleFactor(0.6 / max(1, growth)) }
+}
+
 struct StatusWidgetView: View {
     let entry: MinaEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let snap = entry.snapshot
@@ -202,15 +228,20 @@ struct StatusWidgetView: View {
             }
             .accessibilityElement(children: .combine)
         case .accessoryInline:
-            Label { snap.headline } icon: { Image(systemName: snap.symbol) }
+            ViewThatFits(in: .horizontal) {
+                Label { snap.headline } icon: { Image(systemName: snap.symbol) }
+                Label { snap.shortHeadline } icon: { Image(systemName: snap.symbol) }
+            }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                snap.headline.font(.headline).fitted()
-                if let feed = snap.feedLine { feed.fitted() }
-                if snap.hasBaby {
+                // Behind her name, the time was cut off.
+                snap.headline(nil).font(.headline).fitted(lines: snap.notice == nil ? 1 : 2)
+                if let feed = snap.namedFeedLine { feed.font(.subheadline).fitted() }
+                if snap.hasBaby, snap.notice == nil {
                     Text(snap.totals).font(.caption2).fitted()
                 }
             }
+            .largestTextThatFits()
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
@@ -235,11 +266,14 @@ struct StatusWidgetView: View {
                 if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 Spacer(minLength: 0)
                 if let notSince = snap.notSince {
-                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
-                } else if snap.hasBaby {
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted(lines: 2)
+                } else if snap.hasBaby, !textSize.isAccessibilitySize {
+                    // With these it is full at the default text size, and stayed at that for
+                    // a parent who can't read it. The time grows when they make room.
                     Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
-                    Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
+                    // "no sleep logged" made the line too long to read.
+                    Text("\(snap.wet) wet · \(snap.dirty) dirty" + (snap.sleepSeconds > 0 ? " · \(Format.sleepTotal(snap.sleepSeconds))" : ""))
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                 }
             }
@@ -262,7 +296,7 @@ struct QuickLogWidgetView: View {
                 Spacer()
                 if let notSince = snap.notSince {
                     Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
+                        .fitted(lines: 2).multilineTextAlignment(.trailing)
                 } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
