@@ -6,7 +6,8 @@ import UIKit
 /// realistic day (`-seed-empty` makes the baby and nothing else, for the empty
 /// states), `-tab calendar|guide|settings` opens on that tab, `-open
 /// bottle|ask|history|whats-new|ideas` opens a sheet or screen (`ideas` as after a
-/// tap on the idea widget), `-appearance
+/// tap on the idea widget), `-open widgets` shows the widgets, Live Activities and
+/// controls in place of the app (`WidgetGallery`), `-appearance
 /// dark|light` shows it as at night or by day whatever the hour, `-sharing-error
 /// x` fails an invite. `-open-entry bottle|gone` is a tap on a result in the phone's
 /// search, for the newest bottle or for an entry deleted since. `-fresh-install` starts with the setup, on an empty log

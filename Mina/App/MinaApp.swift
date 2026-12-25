@@ -90,6 +90,7 @@ struct MinaApp: App {
                 .tint(MinaTheme.accentText)
                 .toggleStyle(SwitchToggleStyle(tint: MinaTheme.accent))
                 .minaNightAppearance()
+                .orTheWidgets()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

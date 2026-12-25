@@ -121,6 +121,7 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
     /// shortcut that held on to Ben's bottle found nothing.
     static func entries(where condition: NSPredicate? = nil, newest limit: Int = 0, logbook: Logbook = .shared) async throws -> [LogEntryEntity] {
         let unit = Prefs.unit, persistence = logbook.persistence, context = persistence.newBackgroundContext()
+        nonisolated(unsafe) let condition = condition   // only read, and by nobody else meanwhile
         return try await context.perform {
             let children = BabyQuery.one(ofEach: try context.fetch(Baby.request()), persistence: persistence)
             guard !children.isEmpty else { throw LogNotOpenError.instead(of: LogbookError.notSetUp, logOpened: persistence.loadError == nil) }
@@ -192,11 +193,12 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             spoken = "\(babyName) had no feeds, diapers or sleep logged."   // "0 feeds" is a baby who went without
             return
         }
-        var parts = summary.feeds > 0 || summary.foods == 0 ? [Format.count(summary.feeds, "feed")] : []
+        // None logged is not none, for these as for sleep. Only a toddler's day of meals isn't missing its feeds.
+        var parts = summary.feeds > 0 ? [Format.count(summary.feeds, "feed")] : summary.foods == 0 ? ["no feeds logged"] : []
         if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
         if summary.bottleML > 0 { parts.append("\(unit.format(ml: summary.bottleML)) by bottle") }
         if summary.nursingSeconds > 0 { parts.append("\(Format.count(Int(summary.nursingSeconds / 60), "minute")) nursing") }
-        parts.append("\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")")
+        parts.append(summary.diapers > 0 ? "\(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")" : "no diapers logged")
         if summary.sleepSeconds > 0 { parts.append("\(Format.spokenDuration(summary.sleepSeconds)) of sleep") }
         spoken = "\(babyName) had " + parts.joined(separator: ", ") + "." + (summary.sleepSeconds > 0 ? "" : " No sleep was logged.")
     }
@@ -229,7 +231,7 @@ struct DaySummaryEntity: AppEntity, Identifiable {
             // The day after too: a timer nobody stopped ends where the next one starts.
             let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
             let entries = logbook.entries(for: baby, from: from, to: to, in: context)
-            var entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
+            let entity = DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
             entity.spoken += LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? start, now: now)
             return entity
         } } catch { throw LogNotOpenError.instead(of: error, logOpened: logbook.persistence.loadError == nil) }
@@ -328,10 +330,10 @@ struct OpenEntryIntent: OpenIntent {
 
 /// Spotlight and Siri semantic search over recent entries (iOS 18+).
 ///
-/// A refresh reads 300 entries and rewrites the whole index, so it is both
-/// coalesced and serialised: a burst of saves rebuilds once a few seconds
-/// later, and two rebuilds never interleave (one's delete landing after the
-/// other's write would leave Spotlight empty).
+/// A refresh reads 300 entries and, if anything about them is new, rewrites the
+/// whole index, so it is both coalesced and serialised: a burst of saves rebuilds
+/// once a few seconds later, and two rebuilds never interleave (one's delete landing
+/// after the other's write would leave Spotlight empty).
 enum EntryIndex {
     private static let rebuilds = SerialTasks()
     private static let coalesce = Throttle(interval: 5)
@@ -353,9 +355,43 @@ enum EntryIndex {
 
     @available(iOS 18.0, *)
     private static func rebuild() async {
-        guard let entities = await LogEntryEntity.forSearch() else { return }
-        try? await CSSearchableIndex.default().deleteAllSearchableItems()
-        if !entities.isEmpty { try? await CSSearchableIndex.default().indexAppEntities(entities) }
+        let note = SearchNote(), index = CSSearchableIndex.default()
+        guard let entities = await LogEntryEntity.forSearch(), !note.says(entities) else { return }
+        note.forget()   // ended halfway, it is to be done again
+        let wasEmptied = (try? await index.deleteAllSearchableItems()) != nil
+        let wasFilled = entities.isEmpty ? true : (try? await index.indexAppEntities(entities)) != nil
+        if wasEmptied && wasFilled { note.keep(entities) }
+    }
+}
+
+/// What the index was last given, for the next launch: nearly every one finds the
+/// log as it was left.
+struct SearchNote {
+    /// Not among what a new phone gets from a backup. Its index starts out empty.
+    var file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("search-index")
+    var version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+
+    /// Whether these are in the index. iOS can lose it without a word, so after a
+    /// day all of it goes in again.
+    func says(_ entities: [LogEntryEntity], now: Date = .now) -> Bool {
+        guard let kept = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
+              (-1..<86_400).contains(now.timeIntervalSince(kept)) else { return false }
+        return (try? String(contentsOf: file, encoding: .utf8)) == mark(entities)
+    }
+
+    func keep(_ entities: [LogEntryEntity]) { try? mark(entities).write(to: file, atomically: true, encoding: .utf8) }
+    func forget() { try? FileManager.default.removeItem(at: file) }
+
+    /// Swift's own hashes are others in every launch.
+    private func mark(_ entities: [LogEntryEntity]) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325   // FNV-1a
+        func add(_ bytes: some Sequence<UInt8>) { for byte in bytes { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 } }
+        for entity in entities {
+            add("\(entity.id)|\(entity.summary)|\(entity.searchDescription)|\(entity.searchKeywords)|\(entity.time.timeIntervalSince1970)|".utf8)
+            add("\(entity.ended?.timeIntervalSince1970 ?? 0)|\(entity.milliliters)|\(entity.loggedBy ?? "")|".utf8)
+            add(entity.thumbnail ?? Data())
+        }
+        return "\(version) \(entities.count) \(hash)"
     }
 }
 

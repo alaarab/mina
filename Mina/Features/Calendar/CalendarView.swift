@@ -63,6 +63,14 @@ enum MonthGrid {
         return DaySummary(entries: nearby, day: day, now: now, calendar: calendar)
     }
 
+    /// The three totals in words. None logged is not none: a day on which nobody wrote a
+    /// diaper down was "0 wet · 0 dirty" here, and "no diapers logged" in Trends.
+    static func words(_ summary: DaySummary, unit: VolumeUnit) -> (feeds: String, diapers: String, sleep: String) {
+        (summary.feeds > 0 ? Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : "") : "no feeds logged",
+         summary.diapers > 0 ? "\(summary.wet) wet · \(summary.dirty) dirty" : "no diapers logged",
+         summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "no sleep logged")
+    }
+
     /// Under the totals of a day that has no entries of its own. Its sleep can
     /// still be hours, from a night that began the evening before.
     static func emptyDay(_ day: Date, sleepSeconds: TimeInterval, now: Date, calendar: Calendar = .current) -> String {
@@ -303,7 +311,7 @@ private struct MonthSection<Header: View>: View {
 
     private func dayDetail(byDay: [Date: [LogEntry]], now: Date) -> some View {
         let dayEntries = byDay[selected] ?? []
-        let summary = MonthGrid.totals(of: selected, byDay: byDay, now: now)
+        let summary = MonthGrid.totals(of: selected, byDay: byDay, now: now), words = MonthGrid.words(summary, unit: unit)
         let sorted = dayEntries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         return VStack(alignment: .leading, spacing: 10) {
             Text(MonthGrid.title(of: selected, now: now))
@@ -311,10 +319,9 @@ private struct MonthSection<Header: View>: View {
                 .padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
             StatTiles {
-                SummaryPill(title: "Feeds", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle,
-                            text: Format.count(summary.feeds, "feed") + (summary.bottleML > 0 ? " · \(unit.format(ml: summary.bottleML))" : ""))
-                SummaryPill(title: "Diapers", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper, text: "\(summary.wet) wet · \(summary.dirty) dirty")
-                SummaryPill(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, text: summary.sleepSeconds > 0 ? Format.duration(summary.sleepSeconds) : "no sleep logged")
+                SummaryPill(title: "Feeds", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle, text: words.feeds)
+                SummaryPill(title: "Diapers", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper, text: words.diapers)
+                SummaryPill(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, text: words.sleep)
             }
             if sorted.isEmpty {
                 Text(MonthGrid.emptyDay(selected, sleepSeconds: summary.sleepSeconds, now: now))

@@ -1,0 +1,55 @@
+import XCTest
+
+/// Pictures of what Mina has outside the app: the widgets, the Live Activities and the
+/// words of the controls, which nobody without a Mac sees any other way. `-open widgets`
+/// lays them out, and says of a picture what in it is cut off. One launch for all of them.
+final class WidgetPicturesUITests: XCTestCase {
+    func testEveryWidgetHasItsPictureAndNothingIsCutOff() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-open", "widgets"]
+        app.launch()
+        let picture = app.staticTexts["picture"], cut = app.staticTexts["cut"], next = app.buttons["next"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 30))
+
+        var taken: [String] = []
+        while taken.count < 60 {
+            let name = picture.label
+            // Not again: without this a tap that got lost would go on for good.
+            guard !taken.contains(name) else { XCTFail("stuck at \(name)"); break }
+            taken.append(name)
+            keep(app.screenshot(), "Widgets, \(name)")
+            let tooLong = cut.exists ? cut.label : ""
+            guard next.exists else {
+                // The last page is there to show that this can find anything at all.
+                XCTAssertEqual(tooLong, "one line: cut off; all lines: cut off; larger than its place: too large")
+                break
+            }
+            XCTAssertEqual(tooLong, "", "doesn't fit on \(name)")
+            tap(next, in: app) { picture.label != name }
+        }
+        XCTAssertTrue(taken.last?.hasPrefix("\(taken.count) of \(taken.count) ") == true, "went through all: \(taken)")
+        keepWhatIOSDraws()
+    }
+
+    /// The last page has started a nursing timer. How iOS shows it can't be asked, only
+    /// looked at, and a Mac that is slow here must not fail the run.
+    private func keepWhatIOSDraws() {
+        XCTExpectFailure("only for the pictures", options: .nonStrict()) {
+            let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            func point(_ x: Double, _ y: Double) -> XCUICoordinate { phone.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+            func picture(_ name: String) {
+                RunLoop.current.run(until: .now.addingTimeInterval(1.5))
+                keep(XCUIScreen.main.screenshot(), "By iOS, \(name)")
+            }
+            XCUIDevice.shared.press(.home)
+            picture("Dynamic Island")
+            point(0.5, 0.035).press(forDuration: 1.2)
+            picture("Dynamic Island, opened")
+            XCUIDevice.shared.press(.home)
+            // Notification Center has the card the Lock Screen has.
+            point(0.15, 0.001).press(forDuration: 0.1, thenDragTo: point(0.15, 0.9))
+            picture("Lock Screen card")
+            XCUIDevice.shared.press(.home)
+        }
+    }
+}

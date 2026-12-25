@@ -5,7 +5,7 @@ import XCTest
 /// The offer itself: what is left of it after a tap, and when it is too late.
 final class UndoOfferTests: XCTestCase {
     private struct DiskFull: LocalizedError { var errorDescription: String? { "The disk is full." } }
-    private final class FlakyContext: NSManagedObjectContext {
+    private final class FlakyContext: NSManagedObjectContext, @unchecked Sendable {
         var failing = false
         override func save() throws {
             if failing { throw DiskFull() }

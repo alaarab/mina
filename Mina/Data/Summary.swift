@@ -67,6 +67,9 @@ struct DaySummary {
                 case .both: wet += 1; dirty += 1
                 }
             case .sleep:
+                // Only the days it began and ended on: of one for more than a day, which was a
+                // timer nobody stopped, Today had the rest and no other screen reads that far back.
+                guard startedAt >= dayBefore else { continue }
                 // A wake time still ahead of now is a slip in the editor, not sleep she's had.
                 let from = max(startedAt, start), to = min(OpenTimers.end(of: entry, in: entries, now: now), now, end)
                 if to > from { asleep.append((from, to)) }

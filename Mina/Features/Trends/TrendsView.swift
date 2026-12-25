@@ -176,11 +176,12 @@ struct TrendsView: View {
                 .accessibilityLabel(spoken)
             Chart(stats) { stat in
                 let height = countsFeeds ? Double(stat.summary.feeds) : unit.display(ml: stat.summary.bottleML)
+                let milk: String? = countsFeeds ? nil : stat.summary.bottleML > 0 ? unit.format(ml: stat.summary.bottleML) : "no bottles"
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value(countsFeeds ? "Feeds" : unit.symbol, height))
                     .foregroundStyle(countsFeeds ? bar(TextShade.nursingBar, today: TextShade.nursingBarToday, stat) : bar(TextShade.bottleBar, today: TextShade.bottleBarToday, stat))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
-                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([countsFeeds ? nil : unit.format(ml: stat.summary.bottleML), Format.count(stat.summary.feeds, "feed")]))
+                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([milk, Format.count(stat.summary.feeds, "feed")]))
                 // The counts above the bars collide once text is large; the bars stand alone then.
                 if !countsFeeds, stat.summary.feeds > 0, !dynamicTypeSize.isAccessibilitySize {
                     PointMark(x: .value("Day", stat.day, unit: .day), y: .value(unit.symbol, unit.display(ml: stat.summary.bottleML)))

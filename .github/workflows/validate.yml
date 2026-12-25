@@ -50,7 +50,10 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+      # Every one of these runs in the simulator below as well, and on Linux beside
+      # this. On main they show that the script still works on a Mac.
       - name: Foundation tests
+        if: github.event_name == 'push'
         run: python3 scripts/test-age-core.py
       # In this job and not one of its own: GitHub drops a job that waits a
       # quarter of an hour for a Mac, and a second Mac rarely came.
@@ -81,10 +84,19 @@ jobs:
           # What the Mac was busy with, to tell a stall of its own from a slow app.
           while sleep 10; do echo "$(date -u +%T) $(ps -Arco %cpu,comm | sed -n '2,5p' | xargs)"; done >"$RUNNER_TEMP/busy.log" 2>&1 &
           sampler=$!
-          trap 'kill $sampler || true; cat "$RUNNER_TEMP/busy.log"' EXIT
+          # Each warning about our own code, once, on the lines it is about.
+          warnings() {
+            cat "$RUNNER_TEMP"/mina-*.log | sort -u | sed -nE \
+              's#^/.*/((Mina|MinaTests|MinaUITests|MinaWidgets|MinaWatch)/.*\.swift):([0-9]+):[0-9]+: warning: #::warning file=\1,line=\3::#p'
+          }
+          trap 'kill $sampler || true; cat "$RUNNER_TEMP/busy.log"; warnings || true' EXIT
+          # The last in the list has the newest iOS. Its first start takes minutes, and the
+          # build leaves a core free. Should this fail, xcodebuild finds and starts one.
+          phone=$(xcrun simctl list devices available | sed -nE 's/^ *iPhone 17 Pro \(([-0-9A-F]{36})\).*/id=\1/p' | tail -1) || true
+          xcrun simctl boot "${phone#id=}" &
           tests() {
             python3 scripts/watch-output.py 600 xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
-              -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+              -destination "platform=iOS Simulator,${phone:-name=iPhone 17 Pro}" \
               -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
               -resultBundlePath "$RUNNER_TEMP/$1.xcresult" \
               -jobs 2 -parallel-testing-enabled NO \

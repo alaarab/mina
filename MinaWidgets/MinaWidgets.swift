@@ -57,8 +57,9 @@ struct MinaSnapshot {
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let dates = WidgetTimeline.dates(dates, asleepSince: sleepingSince)
             let weight = Logbook.shared.latestWeight(for: baby, in: context)
-            let custom = Logbook.shared.goals(setFor: baby, in: context), nurses = Logbook.shared.mostlyNurses(baby, now: first, in: context)
-            let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first
+            let custom = Logbook.shared.goals(setFor: baby, in: context)
+            // Two days back, for whether she mostly nurses: asked once, it was yesterday's answer after midnight.
+            let start = Calendar.current.date(byAdding: .day, value: -2, to: Calendar.current.startOfDay(for: first)) ?? first
             let entries = Logbook.shared.entries(for: baby, from: start, in: context)
             let feedTitles = feed?.surfaceTitles(unit: Prefs.unit, at: dates)
             return dates.enumerated().map { index, date in
@@ -81,11 +82,13 @@ struct MinaSnapshot {
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
                 snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
-                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: nurses, custom: custom, now: date)
-                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
+                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.mostlyNurses(entries, now: date), custom: custom, now: date)
+                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty && !($0.nursedToo && $0.value == 0) }.map { g -> String in
                     switch g.kind {
                     case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
-                    case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
+                    case .volume:
+                        let shown = Goals.milk(g.value, of: g.target, unit: Prefs.unit)
+                        return g.nursedToo ? "\(shown.had) \(g.unit)" : "\(shown.had)/\(shown.target) \(g.unit)"
                     default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
                     }
                 }.joined(separator: " · ")
@@ -133,12 +136,17 @@ struct MinaProvider: TimelineProvider {
 /// follow the phone into another time zone.
 private extension MinaSnapshot {
     /// "Fed 1 hr, 20 min ago", "Olivia · Asleep 45 min", or why there is neither.
-    var headline: Text {
+    var headline: Text { headline(name) }
+
+    func headline(_ name: String?) -> Text {
         if let notice { return Text(notice) }
         if let since = sleepingSince { return Text(ControlState.named("Asleep ", name)) + Text(since, style: .relative) }
         if let at = lastFeedAt { return Text(ControlState.named("Fed ", name)) + Text(at, style: .relative) + Text(" ago") }
         return Text(ControlState.named("No feeds yet", name))
     }
+
+    /// "8 feeds" for a day of nursing, as in the app: "8 feeds · 0 oz" was a day without milk.
+    var fed: String { Format.count(feeds, "feed") + (bottleML > 0 ? " · \(unit.format(ml: bottleML))" : "") }
 
     /// The last feed. While she sleeps the headline doesn't say when that was,
     /// which is what a parent checks before the next one.
@@ -154,11 +162,25 @@ private extension MinaSnapshot {
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
+
+    /// "Alexa · 45 min, 12 sec" for the one line above the clock, beside the symbol that says
+    /// which. It is cut off at the end when it is too long, and that is where the time is.
+    var shortHeadline: Text {
+        if let notice { return Text(notice.prefix { $0 != "." }) }
+        guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
+        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
+    }
+
+    /// `feedLine`, and whose it is.
+    var namedFeedLine: Text? {
+        guard let name else { return feedLine }
+        return feedLine.map { Text(ControlState.named("", name)) + $0 } ?? Text(name)
+    }
 }
 
 extension View {
     /// One line that shrinks before it is cut off: a widget can't grow.
-    func fitted() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
+    func fitted(lines: Int? = 1, to least: CGFloat = 0.6) -> some View { modifier(Fitted(lines: lines, least: least)) }
 
     /// The phone's own text size where there is room for it. At the largest ones
     /// the totals, or the buttons, were pushed off the edge of a small iPhone's widget.
@@ -172,13 +194,58 @@ extension View {
     }
 }
 
+/// Larger text shrinks to the same points as text of the default size does. At 0.6 for
+/// all, what fitted there was cut off for a parent who needs it larger.
+private struct Fitted: ViewModifier {
+    let lines: Int?
+    let least: CGFloat
+    @ScaledMetric(relativeTo: .caption2) private var growth: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        let scale = least / max(1, growth)
+        content.lineLimit(lines).minimumScaleFactor(scale)
+            #if DEBUG
+            .background { CutOffCheck(words: content, scale: scale) }
+            #endif
+    }
+}
+
+#if DEBUG
+/// What is too long for its place, for `-open widgets` to say.
+struct CutOff: PreferenceKey {
+    static let defaultValue: [String] = []
+    static func reduce(value: inout [String], nextValue: () -> [String]) { value += nextValue() }
+}
+
+/// Lays the same words out again, unseen, with all the lines they want at the smallest
+/// they may get. If that is taller than the place they got, iOS put an ellipsis there.
+private struct CutOffCheck<Words: View>: View {
+    let words: Words
+    let scale: CGFloat
+
+    var body: some View {
+        GeometryReader { place in
+            words.frame(width: place.size.width / scale + 2).fixedSize(horizontal: false, vertical: true).hidden()
+                .background {
+                    GeometryReader { wanted in
+                        Color.clear.preference(key: CutOff.self, value: wanted.size.height * scale > place.size.height + 1 ? ["cut off"] : [])
+                    }
+                }
+        }
+    }
+}
+#endif
+
 struct StatusWidgetView: View {
     let entry: MinaEntry
+    /// Said only where no widget is drawn, on the Debug app's `-open widgets`.
+    var size: WidgetFamily?
     @Environment(\.widgetFamily) private var family
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let snap = entry.snapshot
-        switch family {
+        switch size ?? family {
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
@@ -193,7 +260,7 @@ struct StatusWidgetView: View {
                         .accessibilityLabel(snap.sleepingSince == nil ? "Fed" : "Asleep")
                         .accessibilityHidden(snap.sleepingSince == nil && snap.lastFeedAt == nil)
                     if let since = snap.sleepingSince ?? snap.lastFeedAt {
-                        Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
+                        Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).fitted().multilineTextAlignment(.center)
                     } else {
                         // VoiceOver read "Fed" and nothing else, for a log that can't be opened yet.
                         Text("—").font(.system(size: 11, weight: .semibold, design: .rounded)).accessibilityLabel(snap.notice ?? "No feeds yet")
@@ -202,15 +269,20 @@ struct StatusWidgetView: View {
             }
             .accessibilityElement(children: .combine)
         case .accessoryInline:
-            Label { snap.headline } icon: { Image(systemName: snap.symbol) }
+            ViewThatFits(in: .horizontal) {
+                Label { snap.headline } icon: { Image(systemName: snap.symbol) }
+                Label { snap.shortHeadline } icon: { Image(systemName: snap.symbol) }
+            }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                snap.headline.font(.headline).fitted()
-                if let feed = snap.feedLine { feed.fitted() }
-                if snap.hasBaby {
+                // Behind her name, the time was cut off.
+                snap.headline(nil).font(.headline).fitted(lines: snap.notice == nil ? 1 : 2)
+                if let feed = snap.namedFeedLine { feed.font(.subheadline).fitted() }
+                if snap.hasBaby, snap.notice == nil {
                     Text(snap.totals).font(.caption2).fitted()
                 }
             }
+            .largestTextThatFits()
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
@@ -222,7 +294,7 @@ struct StatusWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 if let notice = snap.notice {
-                    Text(notice).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text).minimumScaleFactor(0.7)
+                    Text(notice).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text).fitted(lines: nil, to: 0.7)
                 } else if let since = snap.sleepingSince {
                     Text("Asleep").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).fitted()
                     Text(since, style: .relative).font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text).fitted()
@@ -235,11 +307,14 @@ struct StatusWidgetView: View {
                 if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 Spacer(minLength: 0)
                 if let notSince = snap.notSince {
-                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
-                } else if snap.hasBaby {
-                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
+                    Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted(lines: 2)
+                } else if snap.hasBaby, !textSize.isAccessibilitySize {
+                    // With these it is full at the default text size, and stayed at that for
+                    // a parent who can't read it. The time grows when they make room.
+                    Text(snap.fed)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
-                    Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
+                    // "no sleep logged" made the line too long to read.
+                    Text("\(snap.wet) wet · \(snap.dirty) dirty" + (snap.sleepSeconds > 0 ? " · \(Format.sleepTotal(snap.sleepSeconds))" : ""))
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                 }
             }
@@ -262,10 +337,10 @@ struct QuickLogWidgetView: View {
                 Spacer()
                 if let notSince = snap.notSince {
                     Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary)
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
+                        .fitted(lines: 2).multilineTextAlignment(.trailing)
                 } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
+                        Text(snap.fed).fitted()
                         Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()
                     }
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
@@ -339,24 +414,5 @@ struct MinaQuickLogWidget: Widget {
         .configurationDisplayName("Quick log")
         .description("Log a bottle, pee, poop or sleep with one tap.")
         .supportedFamilies([.systemMedium])
-    }
-}
-
-@main
-struct MinaWidgetBundle: WidgetBundle {
-    var body: some Widget {
-        MinaQuickLogWidget()
-        MinaStatusWidget()
-        MinaIdeaWidget()
-        CareTimerActivity()
-        if #available(iOS 18.0, *) {
-            LogBottleControl()
-            WetDiaperControl()
-            NursingControl()
-            SleepControl()
-        }
-        #if canImport(AlarmKit)
-        if #available(iOS 26.0, *) { FeedAlarmActivity() }
-        #endif
     }
 }

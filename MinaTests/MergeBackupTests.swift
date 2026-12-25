@@ -249,10 +249,10 @@ final class MergeBackupTests: XCTestCase {
         let log = try phone.add([Entry(minute: 0)], to: hers)
         let shared = try phone.add([], to: his)
         var backups = 0
-        try phone.logbook.merge(log, into: shared, in: phone.context) { _ in
+        try phone.logbook.merge(log, into: shared, in: phone.context, beforeRemoval: { _ in
             backups += 1
             if backups == 1 { try phone.add([late], to: self.hers) }
-        }
+        })
         XCTAssertEqual(try phone.entries(of: his).count, 2)
         XCTAssertEqual(backups, 2, "one with that feed in it as well")
     }
