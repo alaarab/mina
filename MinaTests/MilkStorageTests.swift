@@ -17,7 +17,7 @@ final class MilkStorageTests: XCTestCase {
     /// Each of these is on one of the pages, and another page has less.
     func testWherePagesDifferItIsTheShortest() {
         for longer in ["48", "72", "5 days", "6 hours", "8 hours", "9 months", "12 months", "40°F"] {
-            XCTAssertFalse(MilkStorage.all.contains { $0.contains(longer) }, longer)
+            XCTAssertFalse(MilkStorage.all.contains { $0.contains(longer) && $0 != MilkStorage.drankOldCall }, longer)
         }
         XCTAssertTrue(MilkStorage.formulaRoom.contains("within 1 hour"))
         XCTAssertTrue(MilkStorage.formulaOpened.contains("within 24 hours"))
@@ -39,6 +39,13 @@ final class MilkStorageTests: XCTestCase {
         XCTAssertFalse(lines(12).contains { $0.localizedCaseInsensitiveContains("formula") })
         XCTAssertTrue(lines(12).contains(MilkStorage.breastFridge))
         XCTAssertFalse(MilkStorage.detail(months: 12).contains("formula"))
+    }
+
+    /// Whom to call stands before what may make a parent wait.
+    func testOldMilkSheDrank() {
+        XCTAssertEqual(MilkStorage.ifSheDrankIt(months: 2), [MilkStorage.drankOldSeen, MilkStorage.drankOldCall])
+        XCTAssertEqual(MilkStorage.ifSheDrankIt(months: 3), [MilkStorage.drankOldSeen, MilkStorage.drankOldCall, MilkStorage.drankOldOften])
+        XCTAssertEqual(MilkStorage.ifSheDrankIt(months: 12), [MilkStorage.drankOldCall, MilkStorage.drankOldOften], "the CDC's page is about babies under one")
     }
 
     func testInTheGuideUntilHerSecondBirthday() {

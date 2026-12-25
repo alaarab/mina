@@ -43,6 +43,10 @@ enum MilkStorage {
     // (CDC: storage questions)
     static let mixing = "Cool fresh milk before you add it to cold milk, and count from when the older milk was stored."
 
+    // "Breast milk can be stored in an insulated cooler with frozen ice packs for up to 24 hours when traveling. At your destination, use the milk right away, store it in the refrigerator, or freeze it."
+    // (CDC: breast milk)
+    static let onTheWay = "On the way, in an insulated cooler with frozen ice packs: up to 24 hours. Once there, use it, or put it in the fridge or freezer, right away."
+
     // MARK: Formula
 
     // "Prepared formula left at room temperature for more than 1 hour should be discarded." (AAP: formula-feeding questions); "within 2 hours of preparation" (CDC: formula, AAP: how long a bottle can
@@ -59,6 +63,17 @@ enum MilkStorage {
     static let formulaPowder = "Powder, opened: within 1 month for most, so check the label. Keep it closed tightly, cool and dry, and not in the fridge."
     // "Never use formula after the "Use By" date on the container." (CDC: formula); "Do not freeze" (AAP: how long a bottle can sit out)
     static let formulaNever = "Don't freeze formula, and never use it after the “Use By” date."
+
+    // MARK: If she drank it
+
+    // "In infants under 1 year old, Cronobacter usually starts with a fever and poor feeding, excessive crying, or very low energy."; "Babies with these symptoms should be taken to a medical provider
+    // as soon as possible." (CDC: Cronobacter infection)
+    static let drankOldSeen = "After old or spoiled milk or formula, have her seen as soon as possible if she gets a fever, feeds poorly, cries far more than usual or has very little energy."
+    // "Your child vomits or has diarrhea in the next 5 days", under "Call Your Doctor If"; "Weak immune system" and "eaten spoiled food", under "Contact Doctor Within 24 Hours" (AAP: spoiled food or drink)
+    static let drankOldCall = "Call her pediatrician if she vomits or has diarrhea in the 5 days after it. With a weakened immune system, call within 24 hours in any case."
+    // "Eating a spoiled food is often harmless. Sometimes, it can cause mild vomiting or diarrhea. Serious symptoms are rare."; "Curdled milk" is one of its examples (AAP: spoiled food or drink).
+    // The page has no word on newborns, so under three months it isn't said.
+    static let drankOldOften = "The AAP says that spoiled food or drink is often harmless for a child, and that serious symptoms are rare."
 
     // MARK: Born early, or ill
 
@@ -78,16 +93,22 @@ enum MilkStorage {
     }
 
     private static let anyBottle = Section(title: "Any bottle", symbol: "clock.fill", lines: [started, warming])
-    private static let breastMilk = Section(title: "Breast milk", symbol: "drop.fill", lines: [breastRoom, breastFridge, breastWarmed, breastThawed, breastFreezer, freezeSoon, oldestFirst, mixing])
+    private static let breastMilk = Section(title: "Breast milk", symbol: "drop.fill", lines: [breastRoom, breastFridge, breastWarmed, breastThawed, breastFreezer, freezeSoon, oldestFirst, mixing, onTheWay])
     private static let formula = Section(title: "Formula", symbol: "waterbottle.fill", lines: [formulaRoom, formulaFridge, formulaOpened, formulaPowder, formulaNever])
     private static let early = Section(title: "Born early, or ill", symbol: "stethoscope", lines: [bornEarly, powderNotSterile])
 
+    /// Whom to call for it, and only then, from three months on, that it is mostly harmless.
+    static func ifSheDrankIt(months: Int) -> [String] { (months < 12 ? [drankOldSeen] : []) + [drankOldCall] + (months < 3 ? [] : [drankOldOften]) }
+
     /// The bottle she drank from first: it has the least time, and is the one in a parent's hand. Formula is
     /// for her first year, and what is said of newborns too.
-    static func sections(months: Int) -> [Section] { months < 12 ? [anyBottle, breastMilk, formula, early] : [anyBottle, breastMilk] }
+    static func sections(months: Int) -> [Section] {
+        let drankIt = Section(title: "If she drank old milk", symbol: "phone.fill", lines: ifSheDrankIt(months: months))
+        return months < 12 ? [anyBottle, breastMilk, formula, drankIt, early] : [anyBottle, breastMilk, drankIt]
+    }
 
     /// In the order they are on the screen.
-    static let all = sections(months: 0).flatMap(\.lines)
+    static let all = sections(months: 3).flatMap(\.lines)
 
     /// Without a birthday she may be a newborn.
     static func months(birthDate: Date?, on date: Date = .now) -> Int { birthDate.flatMap { ChildAge.months(birthDate: $0, on: date) }.map { Int($0) } ?? 0 }
@@ -102,10 +123,12 @@ enum MilkStorage {
         ("CDC: storage questions", "https://www.cdc.gov/breastfeeding/php/guidelines-recommendations/faqs.html"),
         ("CDC: formula", "https://www.cdc.gov/infant-toddler-nutrition/formula-feeding/preparation-and-storage.html"),
         ("CDC: Cronobacter", "https://www.cdc.gov/cronobacter/prevention/index.html"),
+        ("CDC: Cronobacter infection", "https://www.cdc.gov/cronobacter/about/index.html"),
         ("AAP: how long a bottle can sit out", "https://www.healthychildren.org/English/tips-tools/ask-the-pediatrician/Pages/how-long-can-baby-bottles-sit-at-room-temperature.aspx"),
         ("AAP: freezing and refrigerating", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Storing-and-Preparing-Expressed-Breast-Milk.aspx"),
         ("AAP: breastfeeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Breast-Feeding+Questions"),
         ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/How-to-Safely-Prepare-Formula-with-Water.aspx"),
         ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
+        ("AAP: spoiled food or drink", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Swallowed+Harmless+Substance"),
     ]
 }

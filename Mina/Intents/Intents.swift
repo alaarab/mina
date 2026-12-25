@@ -33,8 +33,8 @@ extension DiaperKind: AppEnum {
 // MARK: Logging intents
 
 
-/// Shared by every logging intent: picks the baby, asking when a household
-/// has more than one and none was named.
+/// Shared by every logging intent: picks the baby. When a household has more
+/// than one, and none was named or picked, it says so and logs nothing.
 enum BabyChoice {
     static func resolve(_ chosen: BabyEntity?) async throws -> UUID? {
         let persistence = PersistenceController.shared

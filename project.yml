@@ -46,6 +46,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Mina turns your voice into a typed question, on the phone only.
         NSMicrophoneUsageDescription: Mina listens while you dictate a question in Ask.
         NSCameraUsageDescription: Mina takes a photo for a note or milestone; it stays in your log.
+        NSPhotoLibraryAddUsageDescription: Mina saves a photo from your log to your library when you tap Save Image. It can't see the rest.
         NSAlarmKitUsageDescription: Mina rings a real alarm when the next feed is due, so it gets through silent mode at night.
         NSSupportsLiveActivities: true
         INAlternativeAppNames:

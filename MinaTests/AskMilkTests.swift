@@ -1,7 +1,7 @@
 import XCTest
 @testable import Mina
 
-/// Ask has the Guide's lines on how long milk keeps, and no answer of its own to that.
+/// Ask has the Guide's lines on how long milk keeps, and on what to do if she drank old milk, and no answer of its own to that.
 final class AskMilkTests: XCTestCase {
     private typealias Milk = MilkStorage
     private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 12))!
@@ -68,23 +68,54 @@ final class AskMilkTests: XCTestCase {
         XCTAssertEqual(AskMilk.lines(for: "is this bottle still good", birthDate: nil, on: now), anyBottle, "she may be a newborn")
     }
 
-    /// She has drunk it: how long it would have kept is not what they need, and Ask answers as it did.
-    func testOldMilkSheHasDrunkIsAnsweredAsBefore() {
-        let stage = Guidance.stage(forAgeDays: 90)
-        for (question, above) in [
-            ("she drank old milk", []), ("she drank spoiled milk", []), ("I gave her spoiled milk", []), ("she drank milk that sat out all night", []), ("she had expired formula", []), ("is it bad that she drank old milk", []), ("I fed her formula from yesterday", []), ("she drank a bottle that was out for 5 hours", []), ("i accidentally gave her a bottle that sat out overnight", nil), ("she finished a bottle that had been left out all night", nil),
-            ("what if she drank spoiled milk", [AskSafety.ifWorried]), ("will old milk make her sick", nil),
-        ] as [(String, [String]?)] {
-            XCTAssertEqual(asked(question), [], question)
-            let topics = AskEmergencies.topics(for: question, ageDays: 90, in: .unitedStates)
-            XCTAssertTrue(topics.isEmpty, question)
-            if let above { XCTAssertEqual(AskSafety.aboveTheAnswer(to: question, stage: stage, emergencies: topics, in: .unitedStates), above, question) }
+    /// She has drunk it: whom to call for what, and not how long it would have kept.
+    func testOldMilkSheHasDrunk() {
+        let lines = [Milk.drankOldSeen, Milk.drankOldCall, Milk.drankOldOften]
+        for question in ["she drank old milk", "she drank spoiled milk", "I gave her spoiled milk", "she drank milk that sat out all night", "she had expired formula", "is it bad that she drank old milk", "I fed her formula from yesterday", "she drank a bottle that was out for 5 hours",
+                         "i accidentally gave her a bottle that sat out overnight", "she finished a bottle that had been left out all night", "what if she drank spoiled milk", "will old milk make her sick", "is spoiled milk dangerous", "the milk was sour and she drank it", "Mia drank a bottle that was left out", "she drank curdled milk"] {
+            XCTAssertEqual(asked(question), lines, question)
+            XCTAssertEqual(asked(question, months: 14), [Milk.drankOldCall, Milk.drankOldOften], question)
         }
-        let ill = AskSafety.guideReply(for: "she drank sour milk and is throwing up", stage: stage, ageDays: 90, milk: asked("she drank sour milk and is throwing up"), in: .unitedStates)
-        XCTAssertFalse(ill.help.isEmpty)
-        XCTAssertEqual(asked("she drank sour milk and is throwing up"), [])
-        // And what is left in it is still a question.
+        XCTAssertEqual(asked("she drank half of an old bottle can i give her the rest"), lines + [Milk.started])
+        // Ordinary milk, however it is told.
+        for question in ["she had a bottle last night", "she had a bottle and a bad night", "she had a bad bottle feeding", "she drank her milk and was out in the car", "she had a bottle and was out by 8", "she had her bottle 3 hours ago", "she had a bottle, is it bad to give another", "how much milk did she drink yesterday", "she took a bottle from grandma yesterday"] {
+            XCTAssertEqual(asked(question), [], question)
+        }
         XCTAssertEqual(asked("she drank some and it sat out, can I give her the rest of the bottle"), [Milk.started])
+        XCTAssertFalse(asked("can i give her old milk").contains(Milk.drankOldCall), "she hasn't had it")
+    }
+
+    /// The page that calls it mostly harmless is about children, and says nothing of a baby this young.
+    func testUnderThreeMonthsNobodySaysThatItIsHarmless() {
+        for birth in [born(0), born(2)] { XCTAssertEqual(AskMilk.lines(for: "she drank old milk", birthDate: birth, on: now), [Milk.drankOldSeen, Milk.drankOldCall]) }
+        XCTAssertEqual(AskMilk.lines(for: "she drank old milk", birthDate: nil, on: now), [Milk.drankOldSeen, Milk.drankOldCall])
+        XCTAssertFalse(Milk.sections(months: 2).flatMap(\.lines).contains(Milk.drankOldOften))
+    }
+
+    /// The Guide's lines on what is wrong come first, and nothing takes them back.
+    func testIfSheIsIllTheCardForThatComesFirst() {
+        for (days, months) in [(30, 1), (120, 4), (300, 10)] {
+            let stage = Guidance.stage(forAgeDays: days)
+            for question in ["she drank sour milk and is throwing up", "she drank old milk and has a fever", "she had expired formula and won't eat", "I gave her spoiled milk and now she's limp"] {
+                let topics = AskEmergencies.topics(for: question, ageDays: days, in: .unitedStates), hasSigns = AskSafety.hasSigns(question, stage: stage, in: .unitedStates)
+                XCTAssertTrue(hasSigns, question)
+                let lines = AskMilk.lines(for: question, birthDate: born(months), isEmergency: !topics.isEmpty, hasSigns: hasSigns, on: now)
+                XCTAssertFalse(lines.contains(Milk.drankOldOften), question)
+                let reply = AskSafety.guideReply(for: question, stage: stage, ageDays: days, milk: lines, in: .unitedStates)
+                XCTAssertFalse(reply.help.isEmpty && reply.emergencies.isEmpty, question)
+                XCTAssertEqual(reply.emergencies.map(\.id), topics.map(\.id), question)
+            }
+            XCTAssertFalse(AskSafety.hasSigns("she drank old milk", stage: stage, in: .unitedStates))
+        }
+    }
+
+    /// As a parent on the way to daycare or work needs it.
+    func testOnTheWay() {
+        for question in ["can i take breast milk to daycare in a cooler", "how long does milk last in a cooler bag", "how do i travel with breast milk", "how long is pumped milk good at work"] {
+            let lines = asked(question)
+            XCTAssertTrue(lines.contains(Milk.onTheWay) && lines.contains(Milk.breastRoom), question)
+        }
+        XCTAssertFalse(asked("is this bottle still good").contains(Milk.onTheWay))
     }
 
     func testTheGuideAnswers() {
