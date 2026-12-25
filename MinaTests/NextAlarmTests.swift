@@ -80,6 +80,17 @@ final class NextAlarmTests: XCTestCase {
         XCTAssertEqual(stopped?.text, "No alarm until the next feed is logged")
     }
 
+    /// Stopped at midnight, and then the 9 PM bottle was really at 9:10. The alarm
+    /// stays stopped, and "iOS didn't set it" would be about nothing.
+    func testAStoppedAlarmWhoseFeedIsCorrectedALittle() async throws {
+        try start(evening: at(18))
+        let bottle = try await dads.bottle(at(21), at: at(21))
+        try await dads.stop(at(0, 1))
+        try await dads.correct(bottle, to: at(21, 10), at: at(0, 2))
+        let stopped = try await says(dads, at: at(0, 2))
+        XCTAssertEqual(stopped, NextAlarm.none(.past, isAlarm: true))
+    }
+
     /// Dad's 12:12 feed is due in Mom's shift. Dad's phone logged it, and backs up.
     func testTheOtherParentIsOn() async throws {
         try start(scheduled: true, evening: at(21))

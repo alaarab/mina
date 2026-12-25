@@ -49,7 +49,11 @@ struct FeedAlarmSlot {
         return (alarmID, ringsAt, (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)))
     }
 
-    func wasStopped(for feed: Date?) -> Bool { feed == armedFor && value(.isStopped) as? Bool ?? (dismissedAt != nil) }
+    /// The one for this feed, whose time may have been corrected a little since.
+    func wasStopped(for feed: Date?) -> Bool {
+        guard value(.isStopped) as? Bool ?? (dismissedAt != nil), let feed, let armedFor else { return false }
+        return abs(feed.timeIntervalSince(armedFor)) < FeedAlarmPlan.oneMeal
+    }
 
     func unansweredDismissal(lastFeed: Date?) -> Date? {
         guard let dismissedAt, !FeedAlarmPlan.answers(feed: lastFeed, dismissedAt: dismissedAt, armedFor: armedFor) else { return nil }
