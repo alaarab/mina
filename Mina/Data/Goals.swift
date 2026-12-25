@@ -236,8 +236,24 @@ enum Goals {
     /// The one-line worry for the day, or nil when there's nothing to say. It is
     /// the guide's, so it names the guide's number, not a goal her parents set.
     static func concern(_ goals: [Goal], ageDays: Int?) -> String? {
+        // Both, when both are true: to wake her is for now, and doesn't take the place of a call.
+        let lines = [feedConcern(goals, ageDays: ageDays), wetConcern(goals, ageDays: ageDays)].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    private static func feedConcern(_ goals: [Goal], ageDays: Int?) -> String? {
         if let ageDays, let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, hours == wakeAfterHours {
             return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight" + (ageDays < 14 ? "." : ", and by her last weight she isn't yet.")
+        }
+        return nil
+    }
+
+    private static func wetConcern(_ goals: [Goal], ageDays: Int?) -> String? {
+        // "Fewer wet diapers than her age in days (day 2 with only 1 wet)" is under "Worth a call" in the Guide's days 1–3,
+        // and "Fewer than 6 wet diapers after day 5" in the ones after. Not on the day she is born, which began without her.
+        if let wet = goals.first(where: { $0.kind == .wet }), wet.guideShortOf != nil, let ageDays, (1...2).contains(ageDays) {
+            let logged = wet.value == 0 ? "No wet diapers" : Format.count(Int(wet.value), "wet diaper")
+            return "\(logged) logged today, day \(ageDays + 1). Fewer than her age in days is worth a call to the pediatrician."
         }
         if let wet = goals.first(where: { $0.kind == .wet }), let least = wet.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
             // With none written down, that is all anyone knows.
