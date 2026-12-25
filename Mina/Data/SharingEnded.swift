@@ -104,6 +104,13 @@ enum SharingEnded {
         cleared[id] = nil
     }
 
+    /// Her log was removed here.
+    static func forget(_ baby: UUID) {
+        let id = baby.uuidString
+        shared.removeAll { $0 == id }
+        (gone[id], cleared[id], known[id]) = (nil, nil, nil)
+    }
+
     // MARK: Remembered on this phone
 
     private static var shared: [String] {

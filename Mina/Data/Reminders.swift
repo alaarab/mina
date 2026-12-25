@@ -42,6 +42,8 @@ enum Reminders {
         for id in gone { Prefs.defaults.removeObject(forKey: "\(lastKey).\(id)") }
         let requests = babies.compactMap { feedRequest(for: $0, now: now) }
         let center = UNUserNotificationCenter.current()
+        // Those that came stay in Notification Center, about a baby Mina no longer has.
+        if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone.flatMap(every)) }
         center.removePendingNotificationRequests(withIdentifiers: unwanted(babies.map(\.babyID) + gone, besides: requests.map(\.identifier)))
         for request in requests {
             // Waited for: only then has iOS taken it, and Today reads next what iOS has.
@@ -59,6 +61,11 @@ enum Reminders {
     /// could take the new one: iOS removes "asynchronously, on a secondary thread".
     static func unwanted(_ babyIDs: [String], besides wanted: [String]) -> [String] {
         ([feedIdentifier] + babyIDs.map { "\(feedIdentifier).\($0)" }).filter { !wanted.contains($0) }
+    }
+
+    /// All that Mina reminds of for one baby, by name.
+    static func every(for babyID: String) -> [String] {
+        ["\(feedIdentifier).\(babyID)"] + CareSchedule.items.map { CareSchedule.identifier($0, babyID: babyID) }
     }
 
     /// The notifications iOS is going to show.

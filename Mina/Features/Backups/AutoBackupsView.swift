@@ -7,7 +7,7 @@ import UIKit
 struct AutoBackupsView: View {
     @ObservedObject var baby: Baby
     @State private var copies: [AutoBackup.Copy]?
-    @State private var others: [AutoBackup.Copy] = []
+    @State private var others: [LostLog] = []
     @State private var problem: String?
     @State private var inLog: Int?
     @State private var found: Found?
@@ -22,6 +22,9 @@ struct AutoBackupsView: View {
         let copy: AutoBackup.Copy
         let question: String
         let count: Int
+        /// Whose log is no longer here, and can be one of its own again.
+        var log: LostLog?
+        var canAdd = true
     }
 
     /// What became of the copy that was tapped. Shown in its own row: the list
@@ -56,13 +59,15 @@ struct AutoBackupsView: View {
             } footer: {
                 Text("Putting entries back only adds the ones that are missing. It doesn't undo edits or remove anything.\n\nMina keeps the last seven backups and one a week for four more weeks. They are only on this phone: if it's lost or Mina is deleted, they are gone too. For that, export a file and keep it somewhere else.")
             }
-            if !others.isEmpty {
+            ForEach(others) { log in
                 Section {
-                    ForEach(others) { row($0) }
+                    ForEach(AutoBackup().copies(of: log.id)) { row($0, of: log) }
                 } header: {
-                    Text("Logs no longer on this phone")
+                    Text("\(log.name)'s log, no longer on this phone")
                 } footer: {
-                    Text("Putting one of these back adds its entries to \(baby.displayName)'s log. They stay until you delete them. When two logs are merged, Mina makes a last backup of your own right before removing it.")
+                    if log == others.last {
+                        Text("These stay until you delete them. Right before Mina removes a log, because you asked it to or merged it into another, it makes a last backup.")
+                    }
                 }
             }
             if !(copies ?? []).isEmpty || !others.isEmpty {
@@ -81,7 +86,12 @@ struct AutoBackupsView: View {
         .disabled(working)
         .task { await load() }
         .alert("Put these back?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { found in
-            Button("Put back \(Format.count(found.count, "entry", "entries"))") { restore(found.copy) }
+            if let log = found.log {
+                Button("Put back as a log of its own") { putBack(log) }
+                if found.canAdd { Button("Add to \(baby.displayName)'s log") { restore(found.copy) } }
+            } else {
+                Button("Put back \(Format.count(found.count, "entry", "entries"))") { restore(found.copy) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { found in
             Text(found.question)
@@ -97,8 +107,8 @@ struct AutoBackupsView: View {
         .errorAlert($error, title: "Couldn't delete the backups")
     }
 
-    private func row(_ copy: AutoBackup.Copy) -> some View {
-        Button { look(in: copy) } label: {
+    private func row(_ copy: AutoBackup.Copy, of log: LostLog? = nil) -> some View {
+        Button { if let log { look(in: copy, of: log) } else { look(in: copy) } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 line(copy.date.formatted(date: .abbreviated, time: .shortened), Format.count(copy.entries, "entry", "entries"))
                 if let status, status.copy == copy.id {
@@ -134,21 +144,48 @@ struct AutoBackupsView: View {
         let log = PersistenceController.shared.loadError != nil ? nil : try? await Logbook.shared.perform(babyID: baby.id) { context, baby in
             let entries = LogEntry.request()
             entries.predicate = NSPredicate(format: "baby == %@", baby)
-            return (babies: Set(try context.fetch(Baby.request()).compactMap(\.id)), entries: try context.count(for: entries))
+            let babies = Set(try context.fetch(Baby.request()).compactMap(\.id))
+            return (others: AutoBackup().lostLogs(notOf: babies), entries: try context.count(for: entries))
         }
         copies = baby.id.map(AutoBackup().copies(of:)) ?? []
         problem = PersistenceController.shared.isShared(baby) ? nil
             : AutoBackup().shortage ?? baby.id.flatMap { AutoBackup().failingSince($0) }.map(AutoBackupWords.failing)
         // A log that couldn't be opened is not a log that is gone.
-        others = log.map { AutoBackup().copies(notOf: $0.babies) } ?? []
+        others = log?.others ?? []
         inLog = log?.entries
     }
 
     private func look(in copy: AutoBackup.Copy) {
+        run(copy, "Reading the backup…") { try await findMissing(in: copy) }
+    }
+
+    private func findMissing(in copy: AutoBackup.Copy) async throws -> String? {
+        let file = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().missing(from: copy, in: baby, context: context) }
+        guard let question = AutoBackupWords.question(file, for: baby.displayName) else { return AutoBackupWords.nothingMissing }
+        found = Found(copy: copy, question: question, count: file.entries.count)
+        return nil
+    }
+
+    /// Its entries can be in a log that is here: it was merged into that one, or
+    /// put back. Then it is about what is missing there, like any other backup.
+    private func look(in copy: AutoBackup.Copy, of log: LostLog) {
         run(copy, "Reading the backup…") {
-            let file = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().missing(from: copy, in: baby, context: context) }
-            guard let question = AutoBackupWords.question(file, for: baby.displayName) else { return AutoBackupWords.nothingMissing }
-            found = Found(copy: copy, question: question, count: file.entries.count)
+            let home = try await Logbook.shared.perform(babyID: baby.id) { context, _ in try AutoBackup().home(of: copy, in: context).map { (id: $0.id, name: $0.displayName) } }
+            if let home {
+                guard home.id == baby.id else { throw LogIsHere(name: home.name) }
+                return try await findMissing(in: copy)
+            }
+            let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy), canAdd = !RemovedLogs.contains(log.id)
+            found = Found(copy: copy, question: LostLogWords.question(tapped, besides: baby.displayName, canAdd: canAdd), count: copy.entries, log: tapped, canAdd: canAdd)
+            return nil
+        }
+    }
+
+    /// Mina goes over to her log, and this page closes with the one it was opened from.
+    private func putBack(_ log: LostLog) {
+        run(log.copy, "Putting \(log.name)'s log back…") {
+            let notice = try await Logbook.shared.perform(babyID: baby.id) { context, _ in try AutoBackup().putBack([log], besideOthers: true, in: context) }
+            PutBackNotice.shared.text = notice ?? LostLogWords.back(log)
             return nil
         }
     }
