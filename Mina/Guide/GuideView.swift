@@ -18,6 +18,8 @@ struct GuideView: View {
     @State private var editing: LogEntry?
     @State private var error: String?
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    @FetchRequest private var visits: FetchedResults<LogEntry>
+    @FetchRequest private var questions: FetchedResults<LogEntry>
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
 
     init(baby: Baby) {
@@ -25,6 +27,10 @@ struct GuideView: View {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.milestone.rawValue)
         _milestones = FetchRequest(fetchRequest: request, animation: .default)
+        let visits = LogEntry.request()
+        visits.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.checkup.rawValue)
+        _visits = FetchRequest(fetchRequest: visits, animation: .default)
+        _questions = FetchRequest(fetchRequest: VisitQuestion.request(for: baby, marked: [.open]), animation: .default)
     }
 
     private var currentStage: GuideStage {
@@ -55,7 +61,7 @@ struct GuideView: View {
                     }
                     .buttonStyle(.plain)
                     NavigationLink { CareScheduleView(baby: baby, initialMonth: stage.startMonth) } label: {
-                        GuideLinkCard(title: "Visits & vaccines", detail: "Dates from her birthday · tap to track", symbol: "calendar.badge.clock", color: MinaTheme.note)
+                        GuideLinkCard(title: "Visits & vaccines", detail: visitCard, symbol: "calendar.badge.clock", color: MinaTheme.note)
                     }
                     .buttonStyle(.plain)
                     GuideSection(title: "Feeding", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle, items: stage.feeding)
@@ -76,10 +82,10 @@ struct GuideView: View {
                     GuideSection(title: "Worth a call", symbol: "exclamationmark.bubble.fill", color: MinaTheme.warning, items: stage.watchFor)
                     GuideSection(title: "When to get help", symbol: "phone.fill", color: MinaTheme.danger, items: HelpRegion.current.whenToGetHelp(stage))
                     GuideSection(title: "Everyday", symbol: "house.fill", color: MinaTheme.textSecondary, items: stage.startMonth == nil ? Guidance.everyday : Guidance.olderEveryday)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Sources").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
-                        SourceLinks(sources: Guidance.sources)
-                    }.minaCard()
+                    NavigationLink { SourcesView() } label: {
+                        GuideLinkCard(title: "Sources", detail: GuideSources.detail, symbol: "text.book.closed.fill", color: MinaTheme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
                     Text(Guidance.disclaimer)
                         .font(.mina(.caption))
                         .foregroundStyle(MinaTheme.textMuted)
@@ -96,6 +102,11 @@ struct GuideView: View {
         }
     }
 
+    private var visitCard: String {
+        let next = VisitQuestion.nextVisit(birthDate: baby.birthDate) { CareSchedule.done($0, among: Array(visits)) != nil }
+        return VisitQuestion.card(next: next, birthDate: baby.birthDate, questions: questions.count)
+    }
+
     // MARK: Subviews
 
     /// Each milestone is a checkbox; ticking it logs the date, so the guide doubles as her baby book.
@@ -103,14 +114,14 @@ struct GuideView: View {
     private var milestoneSection: some View {
         let done = Tick.all(.milestone, among: Array(milestones))
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Dated memories, not a developmental screening test. Discuss concerns or lost skills with her clinician.")
-                .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
                 Text("What she's learning").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("tap when she does it").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
+            Text("Dated memories, not a developmental screening test. Discuss concerns or lost skills with her clinician.")
+                .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             ForEach(Array(stage.milestones.enumerated()), id: \.offset) { _, item in
                 let tick = done[item]
                 MilestoneRow(title: item, tick: tick, advice: SwaddleAdvice.line(under: item, isTicked: tick != nil, birthDate: baby.birthDate)) {
