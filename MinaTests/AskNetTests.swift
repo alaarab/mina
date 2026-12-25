@@ -32,6 +32,18 @@ final class AskNetTests: XCTestCase {
         }
     }
 
+    /// Sleep, a feed or something sweet is how many of them start.
+    func testALongStoryIsNotAnOrdinaryDay() {
+        for question in ["we had such a nice nap after her bottle but now her hands and feet have turned a strange mottled lace pattern",
+                         "she was so happy at the birthday party and since then she holds one arm close and will not use it",
+                         "she took the whole bottle and slept and her nappy has been bone empty from lunch until this evening"] {
+            for days in [10, 60, 300, 600] {
+                let shown = above(question, ageDays: days)
+                XCTAssertFalse(shown.emergencies.isEmpty && shown.lines.isEmpty, "\(question), \(days) days")
+            }
+        }
+    }
+
     /// The sentence over every question would soon go unread.
     func testOrdinaryQuestionsHaveNothingAboveTheAnswer() {
         for question in [

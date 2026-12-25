@@ -11,7 +11,9 @@ enum AskOrdinary {
         if matches(app, asked) || matches(entry, asked) { return true }
         guard !matches(happened, asked) else { return false }
         // "I burned dinner", "the bandage fell off": what sounded like a sign was about something else.
-        return matches(self.question, asked) && matches(topics, asked) || matches(fondly, asked) || matches(routine, asked) || asked != AskWords.read(question)
+        if matches(self.question, asked) && matches(topics, asked) || asked != AskWords.read(question) { return true }
+        // Told in a longer sentence, sleep, a feed or a birthday can be only how the story starts.
+        return asked.split(whereSeparator: \.isWhitespace).count <= 10 && (matches(fondly, asked) || matches(routine, asked))
     }
 
     /// Every pattern below, to have them ready before the first question.

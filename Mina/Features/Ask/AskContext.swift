@@ -153,14 +153,14 @@ enum AskContext {
     /// `Guidance.callTheDoctor`, line by line. The model's window has no room for it in full.
     static let inBrief = [
         "Rectal 100.4°F (38°C) or higher under 3 months: call right away, day or night, before any fever medicine.",
-        "After day 5, under 6 wet diapers a day or no urine in over 8 hours; at any age, dark urine, a dry mouth or sunken soft spot: pediatrician now. Sunken eyes or lethargy too: 911.",
+        "After day 5, under 6 wet diapers a day or none in over 8 hours; dark urine, dry mouth or sunken soft spot: pediatrician now. Sunken eyes or lethargy too: 911.",
         "Won't wake for feeds, or refuses two in a row: pediatrician now. Hard to wake: ER now. Can't be woken: 911.",
         "Breathing fast: pediatrician now. Trouble breathing, grunting, flaring nostrils or ribs pulling in: 911.",
         "Blue or grey lips, tongue or face: 911.",
-        "Forceful vomiting or blood in the stool: pediatrician now. Green vomit: ER now. Vomiting blood, or a lot in the stool: 911.",
-        "Yellow skin that deepens or spreads, yellow eyes, or any yellow in the first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
-        "White, light gray, red or black stool after meconium: pediatrician now.",
-        "Nonstop crying for over 2 hours, or an unusual cry: pediatrician now. Weak or strange cry in the first month: ER now.",
+        "Forceful vomiting or blood in stool: pediatrician now. Green vomit: ER now. Vomiting blood, or lots in stool: 911.",
+        "Yellow skin deepening or spreading, yellow eyes, or any yellow in her first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
+        "White, gray, red or black stool after meconium: pediatrician now.",
+        "Crying nonstop over 2 hours, or an odd cry: pediatrician now. Odd cry in month one: ER now.",
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
