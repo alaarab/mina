@@ -19,7 +19,7 @@ final class ControlNotSavedTests: XCTestCase {
 
     private func values(at date: Date) -> Set<String> {
         let state = ControlState.load(logbook: logbook, context: context, now: date)
-        return [state.bottleValue, state.nursingValue, state.sleepValue]
+        return [state.bottleValue, state.wetValue, state.nursingValue, state.sleepValue]
     }
 
     func testEveryControlSaysTheLastTapWasNotSaved() throws {
@@ -28,7 +28,7 @@ final class ControlNotSavedTests: XCTestCase {
         WidgetTap.save(now: tapped) { throw LogbookError.viewOnly }
         XCTAssertEqual(values(at: tapped.addingTimeInterval(2)), ["Not saved. You can only view this log."])
         WidgetTap.save {}
-        XCTAssertEqual(values(at: tapped.addingTimeInterval(4)).count, 3, "the next tap was saved")
+        XCTAssertEqual(values(at: tapped.addingTimeInterval(4)).count, 4, "the next tap was saved")
     }
 
     /// The parent opened Mina and logged it there. Nothing would redraw the
