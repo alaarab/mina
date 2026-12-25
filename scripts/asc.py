@@ -1,4 +1,4 @@
-"""App Store Connect API helper for the Mina 1.0 submission."""
+"""App Store Connect API helper for Mina's submissions."""
 import hashlib, json, pathlib, sys, time, urllib.request, urllib.error
 import jwt
 

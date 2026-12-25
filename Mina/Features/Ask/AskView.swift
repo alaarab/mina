@@ -379,7 +379,7 @@ struct AskView: View {
         let foods = FoodAdvice.lines(for: trimmed, names: babies.compactMap(\.name), birthDate: (other ?? baby).birthDate)
         let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region)
         let sleep = AskSleep.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
-        let milk = AskMilk.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
+        let milk = AskMilk.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty, hasSigns: AskSafety.hasSigns(trimmed, stage: stage, in: region))
         // Under the lines on how long milk keeps the model could still write "up to 12 months", so they are the whole answer.
         guard unavailable == nil, development?.asWritten != true, milk.isEmpty, other == nil || development == nil else {
             let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, milk: milk, in: region)
