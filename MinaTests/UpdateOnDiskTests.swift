@@ -14,8 +14,8 @@ final class UpdateOnDiskTests: XCTestCase {
     /// Settings of nobody's.
     private var defaults: UserDefaults!
     private var files: [URL] { ["Mina.sqlite", "Mina-shared.sqlite"].map { folder.appendingPathComponent($0) } }
-    /// Half past two, in nobody's shift.
-    private let now = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: .now)!
+    /// Half past two yesterday, in nobody's shift.
+    private let now = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: .now.addingTimeInterval(-86_400))!
 
     override func setUp() async throws {
         (Logbook.feedLogged, Logbook.anyEntryLogged, Logbook.timerChanged) = (nil, nil, nil)
@@ -120,6 +120,25 @@ final class UpdateOnDiskTests: XCTestCase {
         (Prefs.selectedBabyID, Prefs.shownBabyID) = (nil, nil)
         for (key, value) in defaults.persistentDomain(forName: folder.lastPathComponent) ?? [:] { Prefs.defaults.set(value, forKey: key) }
         return phone
+    }
+
+    /// Every question to the log is for the entries of one baby, and each file numbers
+    /// its babies from one: here she is the first in both.
+    func testNeitherLogAnswersForTheOther() async throws {
+        let phone = try invitedPhone(now: .now), logbook = launch(), context = logbook.persistence.container.viewContext
+        for baby in try context.fetch(Baby.request()) {
+            let isTheirs = baby.id == phone.baby
+            var draft = EntryDraft(kind: .stash, startedAt: phone.now)
+            draft.amountML = isTheirs ? 60 : 90
+            try logbook.add(draft, to: baby, in: context)
+            let log = logbook.entries(for: baby, from: .distantPast, in: context)
+            XCTAssertEqual(log.count, isTheirs ? phone.entries().count + 1 : 2)
+            XCTAssertTrue(log.allSatisfy { $0.baby == baby })
+            XCTAssertEqual(try context.count(for: LogEntry.request(for: baby, from: .distantPast)), log.count)
+            XCTAssertEqual(logbook.lastFeed(for: baby, in: context)?.startedAt, phone.now.addingTimeInterval(isTheirs ? -3600 : -9 * 86_400))
+            XCTAssertEqual(logbook.stashBalance(for: baby, in: context), isTheirs ? 60 : 90)
+        }
+        try quit(logbook)
     }
 
     /// Two logs of an Ada, and nothing picked: 1.1.1 went by which file it is.
