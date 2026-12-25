@@ -9,7 +9,7 @@ struct MinaWatchApp: App {
     @StateObject private var model = WatchModel()
 
     var body: some Scene {
-        WindowGroup { WatchHome().environmentObject(model) }
+        WindowGroup { WatchHome().environmentObject(model).asPosed() }
     }
 }
 
@@ -36,10 +36,25 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private var babyID: String?
     private var phone = WatchPhone(status: [:])
     private var clearing: Task<Void, Never>?
-    static let queuedMessage = "Saved. Logs when your iPhone is near."
+    /// The tap the phone hasn't answered yet, by its id.
+    private var unanswered: String?
+
+    /// After a restart, by an update at night say, the iPhone takes nothing until it is
+    /// unlocked, however near it is.
+    var queuedMessage: String {
+        let session = WCSession.default
+        let isLocked = session.activationState == .activated && session.iOSDeviceNeedsUnlockAfterRebootForReachability
+        return isLocked ? "Saved. Logs once you unlock your iPhone." : "Saved. Logs when your iPhone is near."
+    }
 
     override init() {
         super.init()
+        #if DEBUG
+        if let state = Pose.state {
+            pose(state)
+            return
+        }
+        #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
@@ -51,29 +66,55 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// arrives.
     func send(_ action: String) {
         guard !working else { return }
+        let at = Date.now
+        message = ""
+        working = true
+        Task {
+            // The first tap can come before the connection is up. It counts, too.
+            let session = WCSession.default
+            for _ in 0..<50 where session.activationState != .activated { try? await Task.sleep(for: .milliseconds(100)) }
+            working = false
+            guard session.activationState == .activated else { return show("Not saved. Open Mina again.", .failure) }
+            if babyID == nil { apply(session.receivedApplicationContext) }
+            deliver(action, at: at, through: session)
+        }
+    }
+
+    private func deliver(_ action: String, at: Date, through session: WCSession) {
         guard let babyID, UUID(uuidString: babyID) != nil else { return show("Choose your baby in Mina on iPhone", .failure) }
-        let session = WCSession.default
-        guard session.activationState == .activated else { return show("Still connecting. Try again.", .failure) }
-        var tap: [String: Any] = ["action": phone.action(action), "babyID": babyID, "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970]
+        let id = UUID().uuidString
+        var tap: [String: Any] = ["action": phone.action(action), "babyID": babyID, "id": id, "at": at.timeIntervalSince1970]
         if action == "bottle", let bottleML { tap["ml"] = bottleML }
         // Behind taps that are still queued, this one has to queue as well: sent
         // at once, "awake" would reach the phone before its "asleep".
         guard session.isReachable, session.outstandingUserInfoTransfers.isEmpty else { return queue(tap) }
         working = true
+        unanswered = id
         session.sendMessage(tap, replyHandler: { reply in
             Task { @MainActor in
+                guard self.unanswered == id else { return }
+                self.unanswered = nil
                 self.working = false
                 self.show(reply["message"] as? String ?? "Done", reply["ok"] as? Bool == false ? .failure : .success)
             }
         }, errorHandler: { _ in
-            // The phone may have logged it and only the reply got lost. The same
-            // id goes again, and the phone skips a tap it already has.
-            Task { @MainActor in
-                if self.phone.takesQueuedTaps { return self.queue(tap) }
-                self.working = false
-                self.show("No answer. Check Mina on your iPhone.", .failure)
-            }
+            Task { @MainActor in self.giveUp(on: tap, id: id) }
         })
+        // Nobody says how long an error can take, and until then no button works.
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            giveUp(on: tap, id: id)
+        }
+    }
+
+    /// The phone may have logged it and only the reply got lost. The same id goes
+    /// again, and the phone skips a tap it already has.
+    private func giveUp(on tap: [String: Any], id: String) {
+        guard unanswered == id else { return }
+        unanswered = nil
+        if phone.takesQueuedTaps { return queue(tap) }
+        working = false
+        show("No answer. Check Mina on your iPhone.", .failure)
     }
 
     /// Has the phone say how things are now. It does by itself when the log
@@ -92,7 +133,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         WCSession.default.transferUserInfo(tap)
         applyPending(tap)
         waiting = true
-        show(Self.queuedMessage, .success)
+        show(queuedMessage, .success)
         // There's no reply to wait for, so hold the buttons against a double tap.
         working = true
         Task { try? await Task.sleep(for: .seconds(1.5)); working = false }
@@ -129,8 +170,18 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     /// The phone has a queued tap. It may have nothing new to say after one, a
     /// diaper changes nothing shown here, so don't wait for that.
+    ///
+    /// Or watchOS gave up on it, and has forgotten it. This parent was told "Saved".
     nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
-        Task { @MainActor in self.waiting = !WCSession.default.outstandingUserInfoTransfers.isEmpty }
+        let failed = error == nil ? nil : userInfoTransfer.userInfo
+        Task { @MainActor in
+            if let failed {
+                if let again = WatchPhone.again(failed) { WCSession.default.transferUserInfo(again) } else {
+                    self.show("A tap wasn't saved. Look in Mina on your iPhone.", .failure)
+                }
+            }
+            self.waiting = !WCSession.default.outstandingUserInfoTransfers.isEmpty
+        }
     }
 
     private func apply(_ value: [String: Any]) {
@@ -177,6 +228,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 private struct WatchHome: View {
     @EnvironmentObject private var model: WatchModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.redactionReasons) private var redactionReasons
 
     var body: some View {
         // Redrawn each minute, so a nap nobody ended stops counting after a day,
@@ -192,24 +244,31 @@ private struct WatchHome: View {
         }
     }
 
+    /// While the wrist is down the screen stays on, for anyone to read. Her name, her feeds
+    /// and her sleep are blurred then, as in a timer on the Lock Screen. A tap that wasn't
+    /// saved isn't: it has to be seen.
     private func home(sleepingSince: Date?, asOf: String?) -> some View {
         ScrollView {
             VStack(spacing: 10) {
-                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center).privacySensitive()
                 if let sleepingSince {
                     Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
+                        .privacySensitive()
                 }
                 // The answer to a tap goes here: under the buttons it was off the
                 // bottom of a small watch. Three lines tall either way, so the
                 // buttons don't move under a thumb.
                 Group {
-                    if model.message.isEmpty {
+                    if model.message.isEmpty, model.working {
+                        ProgressView()
+                    } else if model.message.isEmpty {
                         VStack(spacing: 2) {
                             Text(model.lastFeedTitle).font(.caption).multilineTextAlignment(.center)
                             if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
                             // Away from the phone, all of this is how things were.
                             if let asOf { Text(asOf).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
                         }
+                        .privacySensitive()
                         .accessibilityElement(children: .combine)
                     } else {
                         Text(model.message).font(.caption).multilineTextAlignment(.center)
@@ -221,7 +280,8 @@ private struct WatchHome: View {
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 Button { model.send("bottle") } label: {
-                    Label(model.bottleTitle.isEmpty ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
+                    // Blurred as a whole, nobody could tell what it does.
+                    Label(model.bottleTitle.isEmpty || redactionReasons.contains(.privacy) ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
                 }
                 .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
                 .disabled(model.working || model.viewOnly)
@@ -232,9 +292,68 @@ private struct WatchHome: View {
                         .accessibilityLabel(sleepingSince == nil ? "Start sleep" : "End sleep")
                 }
                 .disabled(model.working || model.viewOnly)
-                if model.working { ProgressView() }
-                if model.waiting, model.message.isEmpty { Text(WatchModel.queuedMessage).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                if model.waiting, model.message.isEmpty { Text(model.queuedMessage).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             }
         }
     }
 }
+
+// MARK: - Pictures
+
+private extension View {
+    /// See `Pose`.
+    func asPosed() -> some View {
+        #if DEBUG
+        return Group {
+            if Pose.has("-dimmed") {
+                environment(\.redactionReasons, .privacy).environment(\.isLuminanceReduced, true)
+            } else if Pose.has("-largest") {
+                dynamicTypeSize(.accessibility3)
+            } else {
+                self
+            }
+        }
+        #else
+        return self
+        #endif
+    }
+}
+
+#if DEBUG
+/// Launch arguments of the Debug build, for scripts/watch-pictures.py: `-state asleep`
+/// shows what the watch shows then, without a phone; with `-dimmed` as on a lowered
+/// wrist, with `-largest` in the largest text.
+private enum Pose {
+    static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+
+    static var state: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-state").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }
+}
+
+private extension WatchModel {
+    /// Out of the same words from the phone as ever, `Logbook.watchStatus`.
+    func pose(_ state: String) {
+        let now = Date.now.timeIntervalSince1970
+        var status: [String: Any] = ["babyID": UUID().uuidString, "babyName": "Mina", "lastFeedTitle": "Bottle · 4.25 oz", "lastFeed": now - 80 * 60, "bottleTitle": "4.25 oz", "asOf": now]
+        switch state {
+        case "asleep": status["sleepingSince"] = now - 45 * 60
+        case "nursing": (status["lastFeedTitle"], status["lastFeed"]) = ("Nursing · right", now - 14 * 60)
+        case "nothing": (status["lastFeedTitle"], status["lastFeed"]) = ("No feeds yet", nil)
+        case "two": status.merge(["babyName": "Alexandra-Rose", "lastFeedTitle": "Nursed · right · 1h 14m", "bottleTitle": "180 ml", "sleepingSince": now - 3 * 3600]) { $1 }
+        case "old": status.merge(["lastFeed": now - 27 * 3600, "asOf": now - 26 * 3600]) { $1 }
+        case "viewonly": status.merge(["viewOnly": true, "notSaved": true]) { $1 }
+        case "setup": status = [:]
+        default: break
+        }
+        apply(status)
+        switch state {
+        case "sending": working = true
+        case "queued": (waiting, message) = (true, queuedMessage)
+        case "failed": message = "A tap wasn't saved. Look in Mina on your iPhone."
+        default: break
+        }
+    }
+}
+#endif
