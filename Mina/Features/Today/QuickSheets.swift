@@ -111,6 +111,7 @@ struct BottleSheet: View {
             .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
+            .milkStorageButton(for: .bottle, birthDate: birthDate)
         }
         .interactiveDismissDisabled(isTyped)
     }

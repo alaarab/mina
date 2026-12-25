@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check Python syntax, exercise dependency-backed tools without credentials, keep
-Today and the rows of a log from asking the store on every redraw, and every goal on all of her weights."""
+Today and the rows of a log from asking the store on every redraw, every goal on all of her
+weights, and every text that says where something is in Mina right."""
 import ast
 from pathlib import Path
 import re
@@ -96,3 +97,71 @@ actions = [part for name in ("Intents", "Entities") for part in re.split(r"\n(?=
 hidden = [part.split(":")[0].split()[-1] for part in actions if not re.search(r"parameterSummary.*\\\.\$baby", part)]
 assert len(actions) >= 7 and not hidden, "Shortcuts can't choose the baby in: " + ", ".join(hidden)
 print(f"Shortcuts: all {len(actions)} actions with a sentence let her parents choose the baby")
+
+# A text that sends a parent to a place in Mina names one that is there: "Settings →
+# Automatic backups", "in Settings, under Sharing", "tap “Manage sharing”", "Tap Sleep on Today".
+def strings(code, at=0, inside=False):
+    """Every string in Swift code, with … for what is filled in, and the strings in there."""
+    found, depth = [], 0
+    while at < len(code):
+        if code.startswith("//", at) and not inside:
+            at = code.find("\n", at) % (len(code) + 1)
+        elif code.startswith('#"', at):
+            at = code.index('"#', at + 2) + 2
+        elif code[at] == '"':
+            close, text = '"""' if code.startswith('"""', at) else '"', ""
+            at += len(close)
+            while not code.startswith(close, at):
+                if code.startswith("\\(", at):
+                    more, at = strings(code, at + 2, inside=True)
+                    found, text = found + more, text + "…"
+                elif code[at] == "\\":
+                    text, at = text + {"n": "\n", '"': '"'}.get(code[at + 1], ""), at + 2
+                else:
+                    text, at = text + code[at], at + 1
+            found, at = found + [text], at + len(close)
+        else:
+            depth += {"(": 1, ")": -1}.get(code[at], 0)
+            at += 1
+            if inside and depth < 0:
+                break
+    return (found, at) if inside else found
+
+swift = {path: strings(path.read_text()) for folder in ("Mina", "MinaWidgets", "MinaWatch") for path in sorted((repo / folder).rglob("*.swift"))}
+def names(where=""):
+    """What stands on the screens there, a row also without what it has in brackets."""
+    return {name for path, texts in swift.items() if where in str(path) for text in texts for name in (text, text.split(" (")[0])}
+# A section with its rows, from "var sharingSection: some View" to the next one.
+sections = [strings(part) for part in re.split(r"\n    private var (?=\w+Section: some View)", (repo / "Mina/Features/Settings/SettingsView.swift").read_text())[1:]]
+rows, anywhere, guide, today = {name for part in sections for text in part for name in (text, text.split(" (")[0])}, names(), names("/Mina/Guide/"), names("/Mina/Features/Today/")
+apples = ("Apple Account", "Face ID & Passcode", "Allow Access When Locked", "Remove Me")  # places and buttons of iOS
+
+def missing(text):
+    """The places this text names that aren't there."""
+    def check(pattern, known):
+        for match in re.finditer(pattern, text):
+            rest = text[match.end():].lstrip("“")
+            if rest[:1].isupper() and not any(rest.startswith(name) and not rest[len(name):][:1].isalnum() for name in {*known, *apples} if name):
+                yield " ".join(text[match.start():match.end() + 40].split())
+    return [*check(r"Settings → ", rows), *check(r"Settings →[^.;:]*? → ", anywhere), *check(r"Settings(?:, | and, |[^.;]{0,30}, )under ", rows), *check(r"Guide, under ", guide),
+            *check(r"\bunder (?=[“A-Z])", anywhere | {"Settings"}), *check(r"\b(?:[Tt]ap|[Pp]ick|[Cc]hoose|[Cc]hange|[Ss]et|[Uu]nder|[Oo]pen) (?=“)", anywhere),
+            *check(r"\b[Tt]ap (?=[A-Z][\w ]* on Today)", today)]
+
+said = [(path.name, text) for path, texts in swift.items() for text in texts]
+for path in (repo / "README.md", *sorted((repo / "docs").glob("*.md")), *sorted((repo / "docs").glob("*.html"))):
+    said += [(path.name, " ".join(re.sub(r"<[^>]+>|\*\*|`", "", part).split()).replace("&amp;", "&")) for part in re.split(r"\n\s*\n|</(?:p|li|h\d)>", path.read_text())]
+places = [text for _, text in said if re.search(r"Settings →|under [“A-Z]|[Tt]ap “", text)]
+lost = sorted({f"{name}: {place}" for name, text in said for place in missing(text)})
+# "Words in **bold** are on the screen", says the checklist for two phones. Its steps are numbered.
+checklist = " ".join((repo / "docs/two-phones.md").read_text().split())
+bold = {word.rstrip(".") for words in re.findall(r"\*\*(.+?)\*\*", checklist) if not re.match(r"\d\. ", words)
+        for word in words.split(" → ")} - {"A", "B", "bold", "Share JSON backup"}  # the last is a button of 1.1.1
+screens = [re.compile(".+".join(map(re.escape, " ".join(text.split()).split("…")))) for text in anywhere if len(text.replace("…", "")) > 5]
+written = " ".join(" ".join(text.split()) for text in anywhere)
+unseen = sorted(word for word in bold if word not in written and not any(screen.match(word + " 1:00") for screen in screens))
+assert len(bold) > 20 and not unseen, "two-phones.md says that these are on the screen: " + ", ".join(unseen)
+
+assert not missing("Settings → Backups of the log, or under Baby in Settings → Baby → Add another baby. Tap Sleep on Today."), "what is there"
+assert all(map(missing, ("Settings → Sirens.", "Settings → Baby → Sirens.", "Pick her in Settings, under Sirens.", "Tap “Send sirens”.", "Tap Sirens on Today."))), "what isn't"
+assert len(places) > 30 and not lost, "no such place in Mina:\n" + "\n".join(lost)
+print(f"Places: all {len(places)} texts that send a parent somewhere name a place that is there, and the checklist's {len(bold)} words are on a screen")

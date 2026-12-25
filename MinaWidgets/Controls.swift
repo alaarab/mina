@@ -6,7 +6,7 @@ import WidgetKit
 /// Add them from Control Center → + → Mina. Each reads the shared store the
 /// way the widgets do and reloads when the app or a widget logs something.
 /// Control Center opens on a locked phone, so amounts and times are redacted
-/// there like the widgets'. On and off stay visible: a toggle that hides which
+/// there. On and off stay visible: a toggle that hides which
 /// way it is set can't be used in the dark. So does a tap that wasn't saved.
 
 @available(iOS 18.0, *)

@@ -8,19 +8,21 @@ import Foundation
 enum AskMilk {
     /// In the Guide's order. From her first birthday a bottle can hold cow's milk, which those pages
     /// say nothing of, so then only for breast milk or formula by name. Without a birthday she may be a newborn.
-    static func lines(for question: String, birthDate: Date?, isEmergency: Bool = false, on date: Date = .now) -> [String] {
+    static func lines(for question: String, birthDate: Date?, isEmergency: Bool = false, hasSigns: Bool = false, on date: Date = .now) -> [String] {
         // `aboutHer` leaves out "room temperature", which is half of these.
-        let asked = AskWords.read(question)
-        guard matches(milk, asked), !matches(otherThing, asked) else { return [] }
-        guard !isEmergency || matches(asks, asked) else { return [] }
-        // Once she has drunk it, how long it would have kept is no answer: that is for whom to call.
-        guard !matches(whatIf, asked), !matches(drunk, asked) || matches(theRest, asked) else { return [] }
+        let asked = AskWords.read(question), months = MilkStorage.months(birthDate: birthDate, on: date)
+        guard matches(milk, asked), !isEmergency || matches(asks, asked) else { return [] }
+        // She has drunk it, and how long it would have kept is no answer. That it is mostly harmless isn't one either, if she isn't well.
+        if matches(drankOld, asked) {
+            return MilkStorage.ifSheDrankIt(months: months).filter { $0 != MilkStorage.drankOldOften || !hasSigns } + (matches(startedOne, asked) && matches(theRest, asked) ? [MilkStorage.started] : [])
+        }
+        guard !matches(otherThing, asked) else { return [] }
         // "How much is in the freezer" is for the log.
         guard !matches(counts, asked) || matches(keeps, asked) else { return [] }
 
         let isColdest = matches(frozen, asked)
         let isFormula = matches(formula, asked), isBreast = matches(breast, asked) || !isFormula && isColdest
-        guard isFormula || isBreast || MilkStorage.months(birthDate: birthDate, on: date) < 12 else { return [] }
+        guard isFormula || isBreast || months < 12 else { return [] }
 
         var found: [String] = []
         if matches(startedOne, asked), matches(theRest, asked) {
@@ -40,7 +42,7 @@ enum AskMilk {
 
     /// Every pattern below, to have them ready before the first question.
     static var patterns: [String] {
-        [milk, otherThing, asks, whatIf, drunk, theRest, counts, keeps, still, aged, ahead, leftOut, store, cold, spoils, throwOut, startedOne, warm, again, cleaning, mix, first, powder, small, frozen, formula, breast, inABottle, container]
+        [milk, otherThing, asks, drankOld, theRest, counts, keeps, still, aged, ahead, leftOut, store, cold, spoils, throwOut, startedOne, warm, again, cleaning, mix, first, powder, small, frozen, formula, breast, inABottle, container, travel]
     }
 
     /// Everything that may be meant, from the bottle in her hand on.
@@ -52,6 +54,7 @@ enum AskMilk {
             if isColdest || !isInABottle { lines.append(MilkStorage.breastFreezer) }
             if isColdest { lines += [MilkStorage.freezeSoon, MilkStorage.oldestFirst] }
         }
+        if breast, matches(travel, asked) { lines.append(MilkStorage.onTheWay) }
         if formula {
             lines += [MilkStorage.formulaRoom, MilkStorage.formulaFridge]
             if isContainer || matches(self.formula, asked) && !isInABottle { lines += [MilkStorage.formulaOpened, MilkStorage.formulaPowder, MilkStorage.formulaNever] }
@@ -74,11 +77,13 @@ enum AskMilk {
     private static let container = #"\b(open(ed|ing)?|unopened|cans? of|cans|(a|the|this|that|new|whole|our|my|per) can|tubs?|containers?|powder(ed)?|ready[- ]to[- ](feed|use)|concentrate|expir\w*|use by|best by|months?)\b"#
     private static let frozen = #"\b(re)?(freez\w*|froz\w*|thaw\w*|defrost\w*)\b"#
 
+    private static let travel = #"\b(cooler|cool bag|ice packs?|insulated|travel\w*|day ?care|to work|at work|from work|road trip|trip|flight|fly|flying|plane|airport|in the car|drive|commute)\b"#
+
     // MARK: What is asked
 
     /// The words that may stand between "store" and the milk: "her" alone would make "keep her on formula" one of these.
     private static let its = #"((the|a|an|her|his|my|our|this|that|these|some|any|old|older|extra|pumped|expressed|fresh|freshly|frozen|thawed|warmed|mixed|made|premade|prepared|opened|leftover|unfinished|full|half|breast|of|powdered|liquid|can|tub|container|bag|bags|rest|remaining|today's|yesterday's) )*"#
-    private static let place = #"(out|on the (counter|table|nightstand)|in (the|a|my) (fridge|refrigerator|freezer|cooler|car|diaper bag)|at room temp\w*|unrefrigerated|refrigerated|overnight)"#
+    private static let place = #"(out|on the (counter|table|nightstand)|in (the|a|my) (fridge|refrigerator|freezer|cooler|car|diaper bag|stroller)|at room temp\w*|unrefrigerated|refrigerated|overnight)"#
     private static let asks = #"^\W*((so|and|but|also|hi|hey|ok|okay) )?(will|would|can|could|should|may|is|are|do|does|what|how|when|where|why|which)\b"#
 
     private static let keeps = #"\bhow (long|many (hours|days|weeks|months)(?! (of|worth)\b))\b(?! (before|between|since|until|till|without|did|was|were)\b)(?! after (she|he|her|his|a|the|each|every)\b).{0,40}\b"# + aMilk + #"\b.{0,40}\b((last|keep|stay|sit)s?(?! (her|him|me|us|awake|asleep|up|full|down|with|(on|in) (her|his))\b)|good|ok|okay|safe|fine|stored?|"# + place
@@ -92,9 +97,9 @@ enum AskMilk {
     private static let aged = #"^(?=.*\b(can|could|may|should|is|are|ok|okay|safe|good|use)\b).*\b("# + aMilk + #" (that )?(from|(i|we) (made|mixed|pumped|prepared|opened|thawed|warmed)|(made|mixed|pumped|prepared|opened|thawed|warmed)) (\w+ ){0,2}("# + earlier + #")|\d+[- ](hour|day|week|month)s?[- ]old "# + its + aMilk + #")\b|\b"# + aMilk + #"\b.{0,20}\b(fridge|refrigerator|freezer|counter|cooler)\b.{0,12}\b\d+ ?(h|hrs?|hours?|d|days?|weeks?|months?)\b"#
         + #"|\b(i|we) (pumped|mixed|made)\b.{0,40}\b(forgot|left it)\b.{0,30}\b(fridge|refrigerat\w*|out|counter|nightstand|table|car)\b"#
     private static let ahead = #"\b(pre-?mak\w*|pre-?mix\w*)\b|\b(make|making|mix|mixing|prep|prepare|preparing)\b.{0,30}\b(ahead|in advance|the night before|for (the|over|to)? ?(night|day|tomorrow)|overnight|for daycare)\b|\bhow far ahead\b"#
-    private static let leftOut = #"\b"# + aMilk + #"\b.{0,30}\b(sat|sits?|sitting|left|been|was|is|are|stayed|stay) (\w+ )?"# + place + #"\b|\b(leave|leaving|left|sat|had|have) "# + its + aMilk + " (sitting )?" + place + #"\b|\b(sat|sitting|left|been) out\b.{0,20}\b"# + aMilk + #"\b(?!.*\bshe('s| has| is)? (been|was) out\b)|\b\d+ ?(h|hrs?|hours?|days?) (sitting )?"# + place + #"\b"#
+    private static let leftOut = #"\b"# + aMilk + #"\b(?!.{0,30}\band (was|is|been)\b).{0,30}\b(sat|sits?|sitting|left|been|was|is|are|stayed|stay) (\w+ )?"# + place + #"\b|\b(leave|leaving|left|sat|had|have) "# + its + aMilk + " (sitting )?" + place + #"\b|\b(sat|sitting|left|been) out\b.{0,20}\b"# + aMilk + #"\b(?!.*\bshe('s| has| is)? (been|was) out\b)|\b\d+ ?(h|hrs?|hours?|days?) (sitting )?"# + place + #"\b"#
     private static let store = #"\b(can|could|may|should|must|do|how|where|ok|okay|safe|best way)\b.{0,20}\b(store|storing|freeze|freezing|refreeze|refreezing|refrigerate|refrigerating|save|saving|keep|thaw|thawing|defrost|defrosting|put|leave|leaving|pump ahead) (back )?("# + its + aMilk + #"\b(?! (away|on hand|from|with|down|supply|nipples?|parts)\b)|it (back )?(in|out|for|again|overnight|later)\b)|\b(storage|storing)\b(?! bags?\b)"#
-    private static let cold = #"\b(how|where|can|could|may|should|when|is it|are|does|do|safe|ok|okay|rules?|guidelines?|times?)\b(?!.*\b(did|log|logged|add|added|total|average)\b).*\b(refrigerat\w*|fridge|(re)?freez\w*|(re)?froz\w*|thaw\w*|defrost\w*|room temp\w*|cooler)\b"#
+    private static let cold = #"\b(how|where|can|could|may|should|when|is it|are|does|do|safe|ok|okay|rules?|guidelines?|times?)\b(?!.*\b(did|log|logged|add|added|total|average)\b).*\b(refrigerat\w*|fridge|(re)?freez\w*|(re)?froz\w*|thaw\w*|defrost\w*|room temp\w*|cooler|cool(er)? bag|ice packs?|insulated|travel\w*)\b"#
     private static let spoils = #"\b"# + aMilk + #"\b.{0,30}\b(spoil(s|ed|t)?|expires?|expired|expiration|go(es)? bad|gone bad|went bad|turn(s|ed)? (bad|sour)|gone sour|go(es)? sour)\b|\b(use|best)[- ]by date\b|\b(use|give|drink|feed|have)\b.{0,15}\b(expired|old|outdated) (?!bottles\b)"# + aMilk + #"\b"#
     private static let throwOut = #"\b(when|should|do|does|must|can|have to|need to|time to)\b.{0,25}\b(thrown?|throwing) (out|away)\b|\b(when|should|do|does|must|can|have to|need to|time to)\b.{0,25}\b(toss|dump|discard|pour out|get rid of)\b|\b(throw|toss|dump|discard|pour) "# + its + aMilk + #" (out|away)\b"#
     /// "How much", "is there" and "did I" are about what was logged.
@@ -105,9 +110,13 @@ enum AskMilk {
     private static let startedOne = #"\b((didn't|doesn't|won't|did not|not|never|hasn't|without) (\w+ )?finish(ed|ing)?|unfinished|half[- ]?(finished|full|empty|drunk)|the rest|rest of|reuse|re-use|reusing|re-using|use (it )?again|what's left (in|of)|what is left (in|of)|drank (from|out of|some|half|part|a little|a bit|only)|had (some|half|part|a little|a bit)|started (a|the|her|his|this|that|on)|from (her|the) last (feed|feeding)|finish (it|her bottle|his bottle|the bottle|this bottle) later)\b"#
     /// And what is to become of it: "she didn't finish her bottle, is that ok" is about her.
     private static let theRest = #"\b(save|saving|reuse|re-use|reusing|re-using|later|again|still|the rest|rest of|what's left|what is left|throw|toss|dump|discard|fridge|refrigerat\w*|how long (is|can|does|do|will)|keep (it|the milk|the formula|this|that|her bottle|the bottle)|next (feed|feeding))\b"#
-    private static let old = #"(old|spoil(ed|t)|sour|expired|curdled|rotten|bad|too old|from (yesterday|last night|the other day)|(sat|left|been|sitting|was) (\w+ )?"# + place + ")"
-    private static let drunk = #"\b(she|he|baby)( \w+)? (drank|drunk|had|ate|took|swallowed|finished|got)\b.{0,40}\b"# + old + #"\b|\b(gave|fed|given|giving|feeding) (her|him|the baby|my baby)\b.{0,40}\b"# + old + #"\b|\b(drank|drunk|swallowed) (\w+ ){0,2}"# + old + #"\b"#
-    private static let whatIf = #"\b(what if|what (happens|could happen|will happen|would happen|should i do) (if|when)|(will|would|could|can|does) .{0,30}\b(hurt|harm|poison|make)\b.{0,12}\b(her|him|sick|ill))\b"#
+
+    // MARK: She drank it
+
+    private static let oldMilk = #"((old|spoil(ed|t)|sour|expired|curdled|rotten|outdated) ([\w']+ )?"# + aMilk + "|bad (breast ?milk|milk|formula)|" + aMilk + #" ((that|which|it|that's) )?((was|is|had been|has been|had gone|went) )?(\w+ )?(old|spoil(ed|t)|sour|expired|curdled|rotten|bad)|"# + aMilk
+        + #" ((?!and\b)[\w']+ ){0,3}(sat|left|been|sitting|was) (\w+ )?"# + place + "|" + aMilk + " from (" + earlier + #")|"# + aMilk + #" (that was |i |we )?(thawed|made|pumped|mixed|opened) (\w+ )?("# + earlier + "))"
+    private static let drankOld = #"\b(she|he|baby)( \w+)? (had|ate|took|got|finished)\b[^.!?;]{0,30}\b"# + oldMilk + #"\b|\b(?<!\bi )(drank|drunk|swallowed)\b[^.!?;]{0,30}\b"# + oldMilk + #"\b|\b(gave|fed|given|giving|feeding) (her|him|the baby|my baby)\b[^.!?;]{0,30}\b"# + oldMilk
+        + #"\b|\b(what if|what happens|could happen|what should i do)\b.{0,30}\b"# + oldMilk + #"\b|\b"# + oldMilk + #"\b.{0,25}\b((hurt|harm|make|made|get|gets) (her|him)|dangerous|harmful|bad for (her|him)|(she|he|baby)( \w+)? (drank|had|finished) (it|some|half|most|all))\b"#
 
     // MARK: Warm, mixed and in what order
 
