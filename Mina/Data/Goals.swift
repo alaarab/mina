@@ -125,7 +125,7 @@ enum Goals {
                     let grams = max(weightGrams, birth?.grams ?? 0)
                     t[.volume] = min(mostMLPerDay, max(grams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
                 }
-                t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
+                t[.feedGap] = (ageDays ?? 0) < 14 || isNotBack(ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now) ? wakeAfterHours : 5
             }
             // The AAP for breastfed babies: 1 or 2 on days 1 and 2, at least 2 on days
             // 3 and 4, then 3 or more. The guide: "some breastfed babies go once a
@@ -133,6 +133,23 @@ enum Goals {
             if let ageDays, ageDays < 28 { t[.dirty] = ageDays < 2 ? 1 : ageDays < 4 ? 2 : ageDays < 14 ? 3 : 1 }
         }
         return t
+    }
+
+    /// The Guide wakes her "if she goes past 4 hours, until she's regained her birth
+    /// weight", and at two weeks most have, so that is where it stops when the log says
+    /// nothing. When the log says she hasn't, it goes on. The AAP: "If your baby is
+    /// having trouble gaining weight, don't wait too long between feeding―even if it
+    /// means waking your baby."
+    /// https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/How-Often-and-How-Much-Should-Your-Baby-Eat.aspx
+    static let wakeAfterHours = 4.0
+
+    /// Whether the weights say she isn't back to her birth weight. One from before she
+    /// is about 5 days old, when newborns start gaining, only shows what all of them
+    /// lose, and one she was given weeks ago is no longer what she weighs.
+    private static func isNotBack(ageDays: Int?, weightGrams: Double?, weighedAt: Date?, birth: BirthWeight?, now: Date) -> Bool {
+        guard let ageDays, let weightGrams, let weighedAt, let birth, birth.isMore(than: weightGrams) else { return false }
+        let since = ChildAge.days(birthDate: weighedAt, on: now)
+        return since <= daysAWeightHolds && ageDays - since >= 5
     }
 
     /// Fraction of the day that's passed, used to judge "behind" fairly.
@@ -146,7 +163,7 @@ enum Goals {
     /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
     static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, custom: custom, now: now)
-        let guide = guideTargets(for: stage, ageDays: ageDays)
+        let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21
@@ -219,8 +236,8 @@ enum Goals {
     /// The one-line worry for the day, or nil when there's nothing to say. It is
     /// the guide's, so it names the guide's number, not a goal her parents set.
     static func concern(_ goals: [Goal], ageDays: Int?) -> String? {
-        if let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, (ageDays ?? 99) < 14 {
-            return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight."
+        if let ageDays, let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, hours == wakeAfterHours {
+            return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight" + (ageDays < 14 ? "." : ", and by her last weight she isn't yet.")
         }
         if let wet = goals.first(where: { $0.kind == .wet }), let least = wet.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
             // With none written down, that is all anyone knows.
