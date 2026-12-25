@@ -36,16 +36,20 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     static func predicate(baby: Baby, filter: HistoryFilter, query: String) -> NSPredicate {
         var parts = [NSPredicate(format: "baby == %@", baby)]
         if let kinds = filter.kinds { parts.append(NSPredicate(format: "kindRaw IN %@", kinds.map(\.rawValue))) }
-        for term in HistorySearch.terms(query) {
+        return NSCompoundPredicate(andPredicateWithSubpredicates: parts + words(query))
+    }
+
+    /// One for each word, and an entry has to match them all. Shortcuts searches by these too.
+    static func words(_ query: String) -> [NSPredicate] {
+        HistorySearch.terms(query).map { term -> NSPredicate in
             var text = ["note", "label", "loggedBy"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, term.text) }
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
             text += term.medicine.flatMap { name in ["note", "label"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, name) } }
             if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
-            parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
+            return NSCompoundPredicate(orPredicateWithSubpredicates: text)
         }
-        return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
     }
 
     /// One friendly line with the obvious next step. After a search it says where
@@ -142,8 +146,10 @@ private struct HistoryList: View {
     let query: String
     let onDelete: ((LogEntry) -> Void)?
 
+    @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
+    @StateObject private var lookups = TodayLookups()
     @State private var editing: LogEntry?
     /// How many entries the list has reached. Finding the days reads every
     /// entry it is given, so handing it the whole log would load the whole log.
@@ -172,6 +178,7 @@ private struct HistoryList: View {
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
+        let facts = lookups.facts(for: baby, now: now, in: context)
         return List {
             if entries.isEmpty {
                 Text(filter.emptyText(query: query, name: name))
@@ -187,7 +194,7 @@ private struct HistoryList: View {
                     // By entry, not by its place in the list: when the partner logs
                     // something, an open photo or swipe would pass to the entry above.
                     ForEach(entries[group.range], id: \.objectID) { entry in
-                        EntryRow(entry: entry, unit: unit, now: now)
+                        EntryRow(entry: entry, unit: unit, facts: facts)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }

@@ -90,6 +90,7 @@ struct WidgetToggleSleepIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         setSleepFromWidget(asleep, baby: baby)
+        await CareTimerActivities.settle()
         return .result()
     }
 }
@@ -114,6 +115,7 @@ struct WidgetSetSleepIntent: SetValueIntent, LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         setSleepFromWidget(value, baby: baby)
+        await CareTimerActivities.settle()
         return .result()
     }
 }
@@ -141,6 +143,57 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
                     try Logbook.shared.endNursing(running, in: context)
                 }
             }
+        }
+        await FeedAlerts.settle()
+        await CareTimerActivities.settle()
+        return .result()
+    }
+}
+
+// MARK: Live Activities
+
+/// On the nursing and sleep timers, on the Lock Screen and in the Dynamic
+/// Island. A locked phone asks for Face ID first, which is iOS's own rule for
+/// these; the ones in Control Center work without.
+
+struct TimerSwitchSideIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Switch side"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Timer")
+    var timer: String?
+    /// The side to go to, so that a double tap doesn't go back.
+    @Parameter(title: "Side")
+    var side: String?
+
+    init() {}
+    init(timer: UUID, to side: NursingSide?) {
+        self.timer = timer.uuidString
+        self.side = side?.rawValue
+    }
+
+    func perform() async throws -> some IntentResult {
+        let side = side.flatMap { NursingSide(rawValue: $0) }
+        if let timer = timer.flatMap({ UUID(uuidString: $0) }) {
+            await CareTimerActivities.tapped(timer) { TimerTap.switchSide(timer, to: side) }
+        }
+        return .result()
+    }
+}
+
+struct TimerEndIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "End the timer"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Timer")
+    var timer: String?
+
+    init() {}
+    init(timer: UUID) { self.timer = timer.uuidString }
+
+    func perform() async throws -> some IntentResult {
+        if let timer = timer.flatMap({ UUID(uuidString: $0) }) {
+            await CareTimerActivities.tapped(timer) { TimerTap.end(timer) }
         }
         await FeedAlerts.settle()
         return .result()

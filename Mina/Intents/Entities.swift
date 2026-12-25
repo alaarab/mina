@@ -102,10 +102,20 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
     }
 
     func entities(matching string: String) async throws -> [LogEntryEntity] {
-        try await Self.entries(newest: 300).filter { $0.matches(string) }
+        try await Self.entries(matching: string)
     }
 
     func suggestedEntities() async throws -> [LogEntryEntity] { try await Self.entries(newest: 10) }
+
+    /// The store looks through the whole log, the way History does. Only the
+    /// newest are read as well, for what is on a row and nowhere in the store: "4 oz".
+    static func entries(matching string: String, logbook: Logbook = .shared) async throws -> [LogEntryEntity] {
+        let words = HistoryFilter.words(string)
+        guard !words.isEmpty else { return try await entries(newest: 100, logbook: logbook) }
+        let found = try await entries(where: NSCompoundPredicate(andPredicateWithSubpredicates: words), newest: 100, logbook: logbook), known = Set(found.map(\.id))
+        let read = try await entries(newest: 300, logbook: logbook).filter { !known.contains($0.id) && $0.matches(string) }
+        return (found + read).sorted { $0.time > $1.time }
+    }
 
     /// Every child's here, not only those of the one picked: with Ada picked, a
     /// shortcut that held on to Ben's bottle found nothing.
@@ -168,7 +178,7 @@ struct DaySummaryEntity: AppEntity, Identifiable {
 
     init(day: Date, summary: DaySummary, unit: VolumeUnit, babyName: String, babyID: UUID? = nil, calendar: Calendar = .current) {
         let start = calendar.startOfDay(for: day)
-        id = ISO8601DateFormatter().string(from: start) + (babyID.map { "|\($0.uuidString)" } ?? "")
+        id = Self.dayFormat(calendar).string(from: start) + (babyID.map { "|\($0.uuidString)" } ?? "")
         self.day = start
         feeds = summary.feeds
         bottleML = summary.bottleML
@@ -191,11 +201,21 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         spoken = "\(babyName) had " + parts.joined(separator: ", ") + "." + (summary.sleepSeconds > 0 ? "" : " No sleep was logged.")
     }
 
-    /// What an id says. A shortcut saved before it said whose day it is has only
-    /// the day in it, and goes on meaning the baby picked in Mina.
-    static func parts(of id: String) -> (day: Date, babyID: UUID?)? {
+    /// "2026-05-01", in her parents' time zone.
+    private static func dayFormat(_ calendar: Calendar) -> ISO8601DateFormatter {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = .withFullDate
+        format.timeZone = calendar.timeZone
+        return format
+    }
+
+    /// What an id says. A shortcut saved by 1.1.1 has the moment the day began in
+    /// it, which after a flight west is the evening before, and not whose day it
+    /// is: it goes on meaning the baby picked in Mina.
+    static func parts(of id: String, calendar: Calendar = .current) -> (day: Date, babyID: UUID?)? {
         let parts = id.split(separator: "|").map(String.init)
-        guard let first = parts.first, let day = ISO8601DateFormatter().date(from: first) else { return nil }
+        guard let first = parts.first, let day = first.contains("T") ? ISO8601DateFormatter().date(from: first)
+            : dayFormat(calendar).date(from: first).map({ $0.addingTimeInterval(12 * 3600) }) else { return nil }   // noon: not every day has a midnight
         guard parts.count > 1 else { return (day, nil) }
         return UUID(uuidString: parts[1]).map { (day, $0) }
     }

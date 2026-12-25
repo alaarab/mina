@@ -210,8 +210,10 @@ private struct MonthSection<Header: View>: View {
     let header: Header
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
+    @StateObject private var lookups = TodayLookups()
     @State private var editing: LogEntry?
 
     private var calendar: Calendar { .current }
@@ -323,7 +325,7 @@ private struct MonthSection<Header: View>: View {
                     .padding(.vertical, 20)
                     .minaCard()
             } else {
-                EntryList(entries: sorted, unit: unit, now: now, onEdit: { editing = $0 }, onDelete: onDelete)
+                EntryList(entries: sorted, unit: unit, facts: lookups.facts(for: baby, now: now, in: context), onEdit: { editing = $0 }, onDelete: onDelete)
             }
         }
     }

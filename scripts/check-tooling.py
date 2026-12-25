@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check Python syntax, exercise dependency-backed tools without credentials, keep
-Today from asking the store on every redraw, and every goal on all of her weights."""
+Today and the rows of a log from asking the store on every redraw, and every goal on all of her weights."""
 import ast
 from pathlib import Path
 import re
@@ -70,6 +70,17 @@ asks = [f"{number}: {line.strip()}" for number, line in enumerate(today, 1)
 assert any("lookups.facts(" in line for line in today) and not asks, "TodayView.swift asks the store while it draws; see TodayFacts:\n" + "\n".join(asks)
 print("Today: draws from facts it keeps, not from the store")
 
+# So do the rows of an entry and the fields of a weight, wherever they are shown.
+# Handed the entry alone, they had asked four times over for each weight drawn.
+drawn = [f"{name}: {line.strip()}" for name in ("Today/EntryRow", "Today/WeightAdvice", "../Design/Accessibility", "History/HistoryView", "Calendar/CalendarView", "Trends/TrendsView")
+         for line in (repo / f"Mina/Features/{name}.swift").read_text().splitlines()
+         if re.search(r"Logbook\.shared|managedObjectContext(?!\))|\.fetch\(|in: context", line) and "lookups.facts(" not in line]
+once = {"Logbook.swift", "TodayFacts.swift", "SettingsView.swift", "Intents.swift", "MinaWidgets.swift"}
+drawn += [f"{path.name}: {line.strip()}" for folder in ("Mina", "MinaWidgets") for path in (repo / folder).rglob("*.swift") if path.name not in once
+          for line in path.read_text().splitlines() if re.search(r"\.(latest|birth)Weight\(for:", line)]
+assert not drawn, "looked up for every row or key that is drawn; see TodayFacts:\n" + "\n".join(drawn)
+print("Rows and weight fields: say what their screen knows")
+
 # The widgets' and Siri's goals are in code no test runs, and it compiles without
 # the birth weight: a newborn who lost some would get less milk, and sleep longer.
 goals = [(path, line.strip()) for folder in ("Mina", "MinaWidgets") for path in (repo / folder).rglob("*.swift")
@@ -77,3 +88,11 @@ goals = [(path, line.strip()) for folder in ("Mina", "MinaWidgets") for path in 
 without = [f"{path.name}: {line}" for path, line in goals if "birth: weight?.birth" not in line]
 assert len(goals) >= 4 and not without, "goals that leave out what she was born with:\n" + "\n".join(without)
 print(f"Goals: all {len(goals)} go by her birth weight, too")
+
+# Once an action has a sentence, Shortcuts shows what is in it or listed after it,
+# and nothing else: with twins, a choice that isn't there can't be made.
+actions = [part for name in ("Intents", "Entities") for part in re.split(r"\n(?=struct )", (repo / f"Mina/Intents/{name}.swift").read_text())
+           if "var baby: BabyEntity?" in part and "parameterSummary" in part]
+hidden = [part.split(":")[0].split()[-1] for part in actions if not re.search(r"parameterSummary.*\\\.\$baby", part)]
+assert len(actions) >= 7 and not hidden, "Shortcuts can't choose the baby in: " + ", ".join(hidden)
+print(f"Shortcuts: all {len(actions)} actions with a sentence let her parents choose the baby")

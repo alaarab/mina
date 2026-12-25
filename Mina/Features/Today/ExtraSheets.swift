@@ -79,7 +79,7 @@ struct ExtraSheet: View {
                         }
                     }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: birthDate, birth: shownBaby.flatMap { Logbook.shared.birthWeight(for: $0, in: context) }, date: start)
+                    GrowthFields(growth: $growth, birthDate: birthDate, baby: shownBaby, date: start)
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
@@ -332,9 +332,15 @@ struct MeasureRow: View {
 struct GrowthFields: View {
     @Binding var growth: GrowthInput
     let birthDate: Date?
-    let birth: BirthWeight?
+    let baby: Baby?
+    /// The entry these fields are of, unless it is a new one.
+    var edited: LogEntry?
     /// When she was measured.
     let date: Date
+    @Environment(\.managedObjectContext) private var context
+    /// The fields are drawn at every key, and what she was born with stays the same.
+    @StateObject private var lookups = TodayLookups()
+    @State private var opened = Date.now
     /// The fields once nobody is typing: on the way to 3.4 kg she weighs 3, and has lost far too much.
     @State private var settled: GrowthInput.Fields?
 
@@ -369,6 +375,7 @@ struct GrowthFields: View {
         // What may be the other unit, or a slip, says so already.
         guard growth.isWithinLimits, growth.poundsInKilograms(birthDate: birthDate, on: date) == nil,
               Quantity.kilograms.inOtherUnit(growth.fields.kilograms, opened: growth.shown.kilograms, birthDate: birthDate, on: date) == nil else { return nil }
+        let birth = baby.flatMap { lookups.facts(for: $0, now: opened, in: context).birthWeight(apartFrom: edited) }
         return WeightAdvice(grams: growth.grams, on: date, birth: birth, birthDate: birthDate, unit: growth.unit)
     }
 

@@ -232,7 +232,9 @@ backups can put it back as a log of its own. The only baby can't be removed
 
 Settings → Backups of the log exports every entry as a JSON file (AirDrop it, keep it in
 Files) and imports one back, adding only entries that aren't already there, so
-importing twice or importing a partner's file never duplicates. Do this before
+importing twice or importing a partner's file never duplicates. The shifts are in
+the file too; in a new log they are offered again under Shifts, once everyone in
+them has logged something there. Do this before
 switching between a development build and a TestFlight build: they use
 different iCloud environments and don't see each other's data. Photos go in the
 file too, as base64 JPEGs, so a log with pictures makes a file of megabytes

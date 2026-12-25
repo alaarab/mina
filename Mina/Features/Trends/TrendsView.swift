@@ -324,6 +324,7 @@ struct TrendsView: View {
                             }
                         }
                     }
+                    let newest = LoggedWeight.newest(of: Array(growth), birthDate: baby.birthDate)
                     ForEach(Array(growth.prefix(Self.measurementsShown))) { entry in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
@@ -336,7 +337,7 @@ struct TrendsView: View {
                                 Text(percentiles.map(\.label).joined(separator: " · "))
                                     .font(.mina(.caption)).foregroundStyle(MinaTheme.accentText)
                             }
-                            if let weight = WeightAdvice.line(for: entry) {
+                            if let weight = WeightAdvice.line(for: entry, newest: newest, birthDate: baby.birthDate) {
                                 Text(weight.text).font(.mina(.caption)).foregroundStyle(weight.isCall ? MinaTheme.dangerText : MinaTheme.textMuted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

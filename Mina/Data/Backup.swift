@@ -40,11 +40,14 @@ enum Backup {
         var photoCount = 0
         var photoBytes = 0
         var entries: [Entry]
+        /// Who is on when, if there is a schedule. 1.1.1 has no such key, and
+        /// neither reads this one nor misses it. See `ShiftsFromBackup`.
+        var shifts: [ShiftBlock]?
         /// Set by `read`, whose entries have empty data in place of a picture:
         /// takes the one at this index from the file again, with its pictures.
         var whole: (@Sendable (Int) throws -> Entry)?
 
-        private enum CodingKeys: String, CodingKey { case version, app, exportedAt, babyName, birthDate, photoCount, photoBytes, entries }
+        private enum CodingKeys: String, CodingKey { case version, app, exportedAt, babyName, birthDate, photoCount, photoBytes, entries, shifts }
     }
 
     enum ImportError: LocalizedError {
@@ -66,7 +69,12 @@ enum Backup {
         let entries = try context.fetch(request).map { Entry($0, pictures: pictures) }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
-                    photoCount: photos.count, photoBytes: photos.reduce(0) { $0 + $1.count }, entries: entries)
+                    photoCount: photos.count, photoBytes: photos.reduce(0) { $0 + $1.count }, entries: entries, shifts: shifts(of: baby))
+    }
+
+    private static func shifts(of baby: Baby) -> [ShiftBlock]? {
+        let blocks = Shifts.blocks(for: baby)
+        return blocks.isEmpty ? nil : blocks
     }
 
     static func exportData(baby: Baby, in context: NSManagedObjectContext) throws -> Data {
@@ -100,7 +108,7 @@ enum Backup {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
         let entries = try context.fetch(request)
-        var file = File(babyName: baby.displayName, birthDate: baby.birthDate, entries: [])
+        var file = File(babyName: baby.displayName, birthDate: baby.birthDate, entries: [], shifts: shifts(of: baby))
         let encoder = encoder(as: [.prettyPrinted, .sortedKeys])
         /// What comes before the entries and after them. Her name can't be taken
         /// for the key: a quote inside it has a backslash.
@@ -298,6 +306,8 @@ enum Backup {
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
+        // Into a log that goes on, only what is missing: its shifts are what her parents made of them since.
+        let isNew = known.isEmpty
         // Newest first: a timer is over by the time the next one starts, so that
         // one has to be in the log before it.
         var rest = file.entries.indices.filter { known.insert(file.entries[$0].id).inserted }.sorted {
@@ -310,7 +320,12 @@ enum Backup {
         defer { awake.end() }
         var count = 0
         // One pass of the after-save hooks for the whole file, not one per entry.
-        defer { if count > 0 { Logbook.shared.didChangeEntries(for: baby, in: context) } }
+        defer {
+            if count > 0 {
+                Logbook.shared.didChangeEntries(for: baby, in: context)
+                if isNew { ShiftsFromBackup.keep(file.shifts, for: baby) }
+            }
+        }
         do {
             repeat {
                 try autoreleasepool {
@@ -403,6 +418,8 @@ extension Backup.File {
         photoCount = try values.decodeIfPresent(Int.self, forKey: .photoCount) ?? 0
         photoBytes = try values.decodeIfPresent(Int.self, forKey: .photoBytes) ?? 0
         entries = try values.decode([Backup.Entry].self, forKey: .entries)
+        // Never a reason to refuse her entries.
+        shifts = (try? values.decodeIfPresent([ShiftBlock].self, forKey: .shifts)) ?? nil
     }
 }
 

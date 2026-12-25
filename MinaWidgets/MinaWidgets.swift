@@ -348,6 +348,7 @@ struct MinaWidgetBundle: WidgetBundle {
         CareTimerActivity()
         if #available(iOS 18.0, *) {
             LogBottleControl()
+            WetDiaperControl()
             NursingControl()
             SleepControl()
         }

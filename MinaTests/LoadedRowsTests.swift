@@ -28,6 +28,11 @@ final class LoadedRowsTests: XCTestCase {
             draft.endedAt = draft.kind.isTimed ? draft.startedAt.addingTimeInterval(1200) : nil
             try logbook.add(draft, to: baby, in: context, save: false)
         }
+        for day in stride(from: 0, to: days, by: 10) {
+            var weight = EntryDraft(kind: .growth, startedAt: now.addingTimeInterval(-Double(day) * 86_400 - 1800))
+            weight.weightGrams = 5000 - Double(day)
+            try logbook.add(weight, to: baby, in: context, save: false)
+        }
         try Logbook.commit(context)
 
         var counts: [String: Int] = [:]
@@ -51,11 +56,12 @@ final class LoadedRowsTests: XCTestCase {
             _ = (logbook.lastFeed(for: $1, in: $0), logbook.lastDirtyDiaper(for: $1, in: $0), logbook.latestWeight(for: $1, in: $0))
         }
         try count("Today") {
-            _ = try $0.fetch(TodayLog.request(for: $1, now: now))
+            let rows = try $0.fetch(TodayLog.request(for: $1, now: now))
             // All of them, and a second redraw, which asks for nothing.
             let lookups = TodayLookups(), facts = lookups.facts(for: $1, now: now, logbook: logbook, in: $0)
             _ = (facts.weight, facts.logsDiapers, facts.sleepBefore, facts.nextFeed, facts.bottleML, facts.stashML, facts.noFeedTitle, facts.isNew, facts.children)
             XCTAssertTrue(lookups.facts(for: $1, now: now, logbook: logbook, in: $0) === facts)
+            rows.forEach { _ = Spoken.entry($0, unit: .ounces, facts: facts) }
         }
         try count("a nap", adds: true) {
             try logbook.startSleep(for: $1, at: now, in: $0)
