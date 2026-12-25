@@ -140,7 +140,7 @@ enum AskDevelopment {
         "\(skill).*\\b(?:not yet|not any ?more|any ?more|any longer|no longer|stopped(?=\\s*(?:$|[.,!?;]|doing|now|completely|again|last|this|since|about|a|\\d))|now (?:she|he) (?:doesn't|won't|can't|isn't))\\b",
         #"\bonly (?:says?|saying|has|uses|using|knows|a few|one|two|\d+)\b.{0,20}\bwords?\b"#,
         #"\bhow many words (is|are|do|does|would)\b"#,
-        #"\b(?:nobody|no one|can't|cannot|can hardly|can barely|hard to|only (?:i|we) can) (?:\w+ )?understand (?:\w+ )?(?:her|him|what (?:she|he)(?:'s| is)? (?:says|say|saying))\b"#,
+        #"\b(?:nobody|no one|can't|cannot|can hardly|can barely|hard to|only (?:i|we) can) (?:\w+ )?understand (?:\w+ )?(?:(?:her|him)(?=\W*$|[.,!?;]| (?:words?|speech|talking|when|at all|yet|most)\b)|what (?:she|he)(?:'s| is)? (?:says|say|saying)\b)"#,
         // "I don't think she's crawling", "we haven't heard any words", "I can't get her to laugh".
         "\\b(?:i|we)\\b.{0,12}(?:\\bnot|n't|\\bnever)\\W+(?:\\w+\\W+)?(?:think|believe|see|seen|hear|heard|notice|noticed|sure|get|gotten)\\W+(?:\\w+\\W+){0,6}?\(skill)",
         // Named only as "it".
@@ -168,7 +168,7 @@ enum AskDevelopment {
     private static let halfAwake = #"^(?=.*\b(wak(e|es|ing)|woke|sleep\w*|asleep|nights?|nap)\b)(?=.*\b(scream\w*|terror\w*|cr(y|ies|ying)|shriek\w*)\b).*\b(know|knows|recogni[sz]e\w*|see|sees|look|looks|respond\w*|notice\w*)\b"#
     private static let noSkill = #"\bclimb(s|ed|ing)? (out|over|off)\b|\bclimb(s|ed|ing)? .{0,20}\b(gate|rail(ing)?|crib|fence)\b|\b(tip ?)?toes?\b.{0,20}\bwalk|\bwalk\w*\b.{0,20}\b(tip ?)?toes?\b|\bstutter\w*|\bstammer\w*|\bstuck on (\w+ )?words?\b|\brepeats? (the )?(first |same )?(sounds?|words?|syllables?)\b"#
     /// How much of it is good for her, not whether she can.
-    private static let howMuchSheMoves = #"\b(how (much|long|often|many (hours|minutes))|enough|needs?|every day|each day|daily|a day)\b.{0,40}\b(active|activity|exercis\w*|run(ning)? (around|outside)|outside|outdoors)\b|\b(active|exercis\w*|run(ning)? around|outside|outdoors)\b.{0,20}\b(enough|every day|each day|daily|a day)\b"#
+    private static let howMuchSheMoves = #"^(?!.*\b(water|drinks?|drinking|wear\w*|was|were|has|today|yesterday)\b).*(\b(how (much|long|often|many (hours|minutes))|enough|needs?|every day|each day|daily|a day)\b.{0,40}\b(active|activity|exercis\w*|run(ning)? (around|outside)|outside|outdoors)\b|\b(active|exercis\w*|run(ning)? around|outside|outdoors)\b.{0,20}\b(enough|every day|each day|daily|a day)\b)"#
     private static let sharing = #"\bshar(e|es|ing)\b(?! (a |the |our |my |her |his )?(bed|room|bath|bottle|cup|drink|food|log|app)\b)|\b(grab|snatch|tak)\w* (\w+ )?toys? (from|away)\b|\btak(e|es|ing) turns\b|\b(fight|argu|squabbl)\w* (\w+ )?over\b"#
     /// "What milestones has she reached?" is on the log.
     private static let onTheLog = #"\b(?:what|which|how many|last|latest|recent)\b.{0,20}\bmilestones?\b.{0,25}\b(?:she|he|we|i|log|logged)\b(?!.*(?:\bnot\b|n't\b))(?<!should she)(?<!should he)"#

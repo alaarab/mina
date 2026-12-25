@@ -23,7 +23,8 @@ enum AskQuestions {
         }
         // Who can't take the crying any more has tried what calms her.
         let isTooMuch = found.contains { $0.id == ParentQuestions.tooMuch.id }
-        return found.filter { !isTooMuch || $0.id != ParentQuestions.calming.id }.prefix(2)
+        return found.filter { !isTooMuch || $0.id != ParentQuestions.calming.id }
+            .filter { $0.id != ParentQuestions.picky.id || !AskToddler.isMoreThanPicky(asked) }.prefix(2)
             .map { Answer(title: $0.title, lines: $0.lines(months: months, in: region)) }
     }
 

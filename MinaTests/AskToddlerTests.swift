@@ -74,9 +74,11 @@ final class AskToddlerTests: XCTestCase {
         for question in ["she won't eat anything", "she barely ate today", "she hasn't eaten all day", "she won't eat or drink anything", "she won't eat anything but she has a fever", "she won't eat anything but the fever is gone",
                          "she barely ate dinner and she's so sleepy", "she barely ate dinner and won't drink", "she barely ate dinner and threw up", "she won't eat anything but pasta and has no wet diapers",
                          "she didn't eat her dinner and she's burning up", "she refuses to eat", "she refuses to drink", "she barely ate dinner three days in a row", "she won't eat anything but yogurt and her throat hurts",
-                         "she won't eat anything but pasta and she's losing weight", "she hasn't eaten breakfast lunch or dinner"] {
+                         "she won't eat anything but pasta and she's losing weight", "she hasn't eaten breakfast lunch or dinner", "she barely ate breakfast and is acting weird",
+                         "she barely ate dinner and has a cough"] {
             XCTAssertNotEqual(ask(question, 20).help, [], question)
         }
+        for question in ["she hasn't eaten dinner for three days and is losing weight", "she barely ate breakfast and is acting weird"] { XCTAssertEqual(ask(question, 20).answers, [], "\(question): not that being picky is normal") }
         for question in ["she won't eat anything but bananas", "she barely ate dinner again"] { XCTAssertNotEqual(ask(question, 8).help, [], "\(question): under a year that answer isn't there") }
     }
 
@@ -145,6 +147,7 @@ final class AskToddlerTests: XCTestCase {
             XCTAssertEqual(found?.notYet, false, question)
             XCTAssertEqual(found?.notes.first?.id, "movement", "\(question): it has the three hours")
         }
+        for question in ["how much water should she drink outside", "how long was she active today"] { XCTAssertNil(ask(question, 24).development, question) }
         XCTAssertEqual(ask("should she be running by now", 24).development?.notYet, true)
     }
 
@@ -154,7 +157,7 @@ final class AskToddlerTests: XCTestCase {
             XCTAssertEqual(found?.notYet, true, question)
             XCTAssertTrue(found?.milestones.contains { $0.contains(line) } ?? false, "\(question): \(found?.milestones ?? [])")
         }
-        XCTAssertNil(ask("i can't understand why she's so fussy", 33).development)
+        for question in ["i can't understand why she's so fussy", "i can't understand her cough"] { XCTAssertNil(ask(question, 33).development, question) }
     }
 
     func testARainyDay() {
@@ -181,6 +184,7 @@ final class AskToddlerTests: XCTestCase {
             XCTAssertNil(shown.development, question)
         }
         XCTAssertFalse(ask("what shots does she get next", 18).atHerAge.contains { $0.contains("screening") }, "a screening is no shot")
+        XCTAssertEqual(ask("she cries when she gets her shots", 15).atHerAge, [])
         XCTAssertFalse(ask("can we switch to low fat milk now", 32).atHerAge.contains { $0.contains("Whole") }, "that was before she was two")
     }
 

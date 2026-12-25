@@ -9,9 +9,16 @@ enum AskToddler {
     /// For the Guide's lines on when to get help.
     static func withoutTheOrdinary(_ asked: String, stage: GuideStage?) -> String {
         guard let stage, stage.ageDays.lowerBound >= 365 else { return asked }
-        let picky = pickyOnly.reduce(asked) { AskPatterns.replacing($1, with: " ", in: $0) }
-        return ordinary.reduce(AskPatterns.matches(notWell, in: picky) ? asked : picky) { AskPatterns.replacing($1, with: " ", in: $0) }
+        return ordinary.reduce(isMoreThanPicky(asked) ? asked : withoutDinner(asked)) { AskPatterns.replacing($1, with: " ", in: $0) }
     }
+
+    /// "She hasn't eaten dinner for three days and is losing weight": that being picky is normal is no answer to it.
+    static func isMoreThanPicky(_ asked: String) -> Bool {
+        let rest = withoutDinner(asked)
+        return rest != asked && (AskPatterns.matches(notWell, in: rest) || AskDevelopment.mayBeUnwell(rest))
+    }
+
+    private static func withoutDinner(_ asked: String) -> String { pickyOnly.reduce(asked) { AskPatterns.replacing($1, with: " ", in: $0) } }
 
     /// "She bangs her head when she's mad", and that's all of it: a habit, and what to do about it is under tantrums. The
     /// card on a hit to the head stays above that.
@@ -28,7 +35,7 @@ enum AskToddler {
     private static let meal = "(breakfast|lunch|dinner|supper)"
 
     /// With one of these beside it, a dinner she barely ate is no evening like any other: "and she's so sleepy", "for three days".
-    private static let notWell = #"\b(sleepy|tired|exhausted|weak|sick(?! of)|ill|unwell|pale|hot|warm|drool\w*|pain\w*|hurt\w*|sore|throat|mouth|swallow\w*|tummy|stomach|belly|days|week|weeks|since|lost|losing|weight|won't|can't|cannot|hasn't|not|no(?! matter)|nothing|less)\b"#
+    private static let notWell = #"\b(sleepy|tired|exhausted|weak|sick(?! of)|ill|unwell|pale|hot|warm|drool\w*|pain\w*|hurt\w*|sore|throat|mouth|swallow\w*|tummy|stomach|belly|days|week|weeks|since|lost|losing|weight|weird|strange|odd|off|wrong|funny|different(ly)?|quiet|cranky|fuss\w*|herself|himself|cr(y|ies|ying)|cough\w*|worr\w*|scared|won't|can't|cannot|hasn't|not|no(?! matter)|nothing|less)\b"#
 
     private static let pickyOnly = [
         // What follows "but" has to be food: "she won't eat anything but she has a fever".

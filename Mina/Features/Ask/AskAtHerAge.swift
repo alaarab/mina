@@ -122,6 +122,6 @@ enum AskAtHerAge {
         Topic(asked: #"^(?!.*\bmy (\w+ )?(shots?|vaccin\w*|check)).*\b(which|what|when|next)\b.{0,20}\b(shots?|vaccin\w*|checkups?|check-ups?)\b"#, lists: [.checkups], says: #"\b(vaccines?|visits?|dose)\b"#, untilDays: 365),
         // From then on her stage has only the visits.
         Topic(asked: #"^(?!.*\bmy (\w+ )?check).*\b(which|what|when|next)\b.{0,20}\b(checkups?|check-ups?)\b"#, lists: [.checkups], says: #"\bvisits?\b"#, fromDays: 365),
-        Topic(asked: #"^(?!.*\bmy (\w+ )?(shots?|vaccin\w*))(?!.*\b(kindergarten|pre-?school|school)\b).*(\b(which|what|when|next|due)\b.{0,20}\b(shots?|vaccin\w*)\b|\b(shots?|vaccin\w*)\b.{0,20}\b(next|due)\b)"#, lists: [.vaccines], says: ".", fromDays: 365),
+        Topic(asked: #"^(?!.*\bmy (\w+ )?(shots?|vaccin\w*))(?!.*\b(kindergarten|pre-?school|school)\b).*(\b(which|what|when(?! (she|he|she's|he's)\b)|next|due)\b.{0,20}\b(shots?|vaccin\w*)\b|\b(shots?|vaccin\w*)\b.{0,20}\b(next|due)\b)"#, lists: [.vaccines], says: ".", fromDays: 365),
     ]
 }
