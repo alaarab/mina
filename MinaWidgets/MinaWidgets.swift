@@ -142,20 +142,6 @@ private extension MinaSnapshot {
         return Text(ControlState.named("No feeds yet", name))
     }
 
-    /// "Alexa · 45 min, 12 sec" for the one line above the clock, beside the symbol that says
-    /// which. It is cut off at the end when it is too long, and that is where the time is.
-    var shortHeadline: Text {
-        if let notice { return Text(notice.prefix { $0 != "." }) }
-        guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
-        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
-    }
-
-    /// `feedLine`, and whose it is.
-    var namedFeedLine: Text? {
-        guard let name else { return feedLine }
-        return feedLine.map { Text(ControlState.named("", name)) + $0 } ?? Text(name)
-    }
-
     /// The last feed. While she sleeps the headline doesn't say when that was,
     /// which is what a parent checks before the next one.
     var feedLine: Text? {
@@ -170,11 +156,25 @@ private extension MinaSnapshot {
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
+
+    /// "Alexa · 45 min, 12 sec" for the one line above the clock, beside the symbol that says
+    /// which. It is cut off at the end when it is too long, and that is where the time is.
+    var shortHeadline: Text {
+        if let notice { return Text(notice.prefix { $0 != "." }) }
+        guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
+        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
+    }
+
+    /// `feedLine`, and whose it is.
+    var namedFeedLine: Text? {
+        guard let name else { return feedLine }
+        return feedLine.map { Text(ControlState.named("", name)) + $0 } ?? Text(name)
+    }
 }
 
 extension View {
     /// One line that shrinks before it is cut off: a widget can't grow.
-    func fitted(lines: Int = 1) -> some View { modifier(Fitted(lines: lines)) }
+    func fitted(lines: Int? = 1, to least: CGFloat = 0.6) -> some View { modifier(Fitted(lines: lines, least: least)) }
 
     /// The phone's own text size where there is room for it. At the largest ones
     /// the totals, or the buttons, were pushed off the edge of a small iPhone's widget.
@@ -191,20 +191,55 @@ extension View {
 /// Larger text shrinks to the same points as text of the default size does. At 0.6 for
 /// all, what fitted there was cut off for a parent who needs it larger.
 private struct Fitted: ViewModifier {
-    let lines: Int
+    let lines: Int?
+    let least: CGFloat
     @ScaledMetric(relativeTo: .caption2) private var growth: CGFloat = 1
 
-    func body(content: Content) -> some View { content.lineLimit(lines).minimumScaleFactor(0.6 / max(1, growth)) }
+    func body(content: Content) -> some View {
+        let scale = least / max(1, growth)
+        content.lineLimit(lines).minimumScaleFactor(scale)
+            #if DEBUG
+            .background { CutOffCheck(words: content, scale: scale) }
+            #endif
+    }
 }
+
+#if DEBUG
+/// What is too long for its place, for `-open widgets` to say.
+struct CutOff: PreferenceKey {
+    static let defaultValue: [String] = []
+    static func reduce(value: inout [String], nextValue: () -> [String]) { value += nextValue() }
+}
+
+/// Lays the same words out again, unseen, with all the lines they want at the smallest
+/// they may get. If that is taller than the place they got, iOS put an ellipsis there.
+private struct CutOffCheck<Words: View>: View {
+    let words: Words
+    let scale: CGFloat
+
+    var body: some View {
+        GeometryReader { place in
+            words.frame(width: place.size.width / scale + 2).fixedSize(horizontal: false, vertical: true).hidden()
+                .background {
+                    GeometryReader { wanted in
+                        Color.clear.preference(key: CutOff.self, value: wanted.size.height * scale > place.size.height + 1 ? ["cut off"] : [])
+                    }
+                }
+        }
+    }
+}
+#endif
 
 struct StatusWidgetView: View {
     let entry: MinaEntry
+    /// Said only where no widget is drawn, on the Debug app's `-open widgets`.
+    var size: WidgetFamily?
     @Environment(\.widgetFamily) private var family
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let snap = entry.snapshot
-        switch family {
+        switch size ?? family {
         case .accessoryCircular:
             ZStack {
                 AccessoryWidgetBackground()
@@ -219,7 +254,7 @@ struct StatusWidgetView: View {
                         .accessibilityLabel(snap.sleepingSince == nil ? "Fed" : "Asleep")
                         .accessibilityHidden(snap.sleepingSince == nil && snap.lastFeedAt == nil)
                     if let since = snap.sleepingSince ?? snap.lastFeedAt {
-                        Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
+                        Text(since, style: .timer).font(.system(size: 11, weight: .semibold, design: .rounded)).fitted().multilineTextAlignment(.center)
                     } else {
                         // VoiceOver read "Fed" and nothing else, for a log that can't be opened yet.
                         Text("—").font(.system(size: 11, weight: .semibold, design: .rounded)).accessibilityLabel(snap.notice ?? "No feeds yet")
@@ -253,7 +288,7 @@ struct StatusWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 if let notice = snap.notice {
-                    Text(notice).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text).minimumScaleFactor(0.7)
+                    Text(notice).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.text).fitted(lines: nil, to: 0.7)
                 } else if let since = snap.sleepingSince {
                     Text("Asleep").font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).fitted()
                     Text(since, style: .relative).font(.mina(.title3, weight: .bold)).foregroundStyle(MinaTheme.text).fitted()
@@ -373,24 +408,5 @@ struct MinaQuickLogWidget: Widget {
         .configurationDisplayName("Quick log")
         .description("Log a bottle, pee, poop or sleep with one tap.")
         .supportedFamilies([.systemMedium])
-    }
-}
-
-@main
-struct MinaWidgetBundle: WidgetBundle {
-    var body: some Widget {
-        MinaQuickLogWidget()
-        MinaStatusWidget()
-        MinaIdeaWidget()
-        CareTimerActivity()
-        if #available(iOS 18.0, *) {
-            LogBottleControl()
-            WetDiaperControl()
-            NursingControl()
-            SleepControl()
-        }
-        #if canImport(AlarmKit)
-        if #available(iOS 26.0, *) { FeedAlarmActivity() }
-        #endif
     }
 }
