@@ -132,7 +132,7 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, lastWet: NewbornLog(all, now: now).lastWet, custom: custom, now: now)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {

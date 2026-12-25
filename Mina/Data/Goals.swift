@@ -161,7 +161,8 @@ enum Goals {
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
     /// `sleepBefore` is the sleep logged on each day of the week before, from
     /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+    /// `lastWet` is from `NewbornLog`, for Today alone.
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, lastWet: Date? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, custom: custom, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now)
         // On the day logging begins, only the hours since then can be judged.
@@ -203,7 +204,12 @@ enum Goals {
         }
         if let target = t[.wet] {
             let v = Double(summary.wet); let s = noDiapers ? .onTrack : status(v, target)
-            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))",
+            // "After day 5 … no urine in more than 8 hours" is a call in the Guide. Here it is only the time, with no call: for a log a night
+            // nobody wrote down is the same as a dry one, and it is far more common. Over made-up logs, a rule that found two dry spells
+            // in three also told half the families who forgot one night to call, and one that told hardly any of them found one in ten.
+            var since = ""
+            if let lastWet, let ageDays, (5..<28).contains(ageDays), now.timeIntervalSince(lastWet) > 8 * 3600 { since = " · last one logged \(Format.ago(from: lastWet, to: now))" }
+            goals.append(Goal(kind: .wet, title: "Wet diapers", value: v, target: target, unit: "wet", status: s, detail: noDiapers ? "none logged yet · goal of \(Int(target))" : "\(Int(v)) of \(Int(target)) · \(word(s))\(since)",
                               guideShortOf: guide[.wet].flatMap { !noDiapers && status(v, $0) == .short ? $0 : nil }))
         }
         if let target = t[.dirty] {
