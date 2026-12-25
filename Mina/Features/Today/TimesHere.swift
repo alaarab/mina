@@ -30,6 +30,11 @@ struct TimesHere: Codable, Equatable {
         Prefs.defaults.set(String(decoding: data, as: UTF8.self), forKey: key)
     }
 
+    /// Long enough in one place that it's no trip.
+    static func isHome(now: Date = .now) -> Bool {
+        read(Prefs.defaults.string(forKey: key)).map { now.timeIntervalSince($0.since) >= 14 * 86_400 } ?? false
+    }
+
     /// Nil at home.
     static func line(for baby: Baby, among entries: [LogEntry], noted: TimesHere?, now: Date, calendar: Calendar = .current) -> String? {
         let here = calendar.timeZone, blocks = Shifts.blocks(for: baby), hers = Shifts.clock(for: blocks, else: calendar).timeZone

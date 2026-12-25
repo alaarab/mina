@@ -29,6 +29,7 @@ enum FeedAlerts {
             await context.perform {
                 for baby in (try? context.fetch(Baby.request())) ?? [] {
                     do { try Shifts.repairOwners(for: baby, in: context) } catch { NSLog("shifts: \(error)") }
+                    do { try baby.settleBirthday(in: context, isShared: PersistenceController.shared.isShared(baby)) } catch { NSLog("birthday: \(error)") }
                 }
             }
         }

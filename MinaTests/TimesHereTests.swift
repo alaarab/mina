@@ -86,4 +86,14 @@ final class TimesHereTests: XCTestCase {
         baby.shiftsJSON = baby.shiftsJSON?.replacingOccurrences(of: Prefs.deviceID, with: "sams-phone")
         XCTAssertFalse(try XCTUnwrap(line(now, berlin)).contains("I'm on"), "nobody waits for hers")
     }
+
+    func testTwoWeeksInOnePlaceIsHome() {
+        XCTAssertFalse(TimesHere.isHome(now: at(0, 12)))
+        TimesHere.look(now: at(0, 12), zone: london.timeZone)
+        TimesHere.look(now: at(10, 12), zone: london.timeZone)
+        XCTAssertFalse(TimesHere.isHome(now: at(13, 12)))
+        XCTAssertTrue(TimesHere.isHome(now: at(14, 12)))
+        TimesHere.look(now: at(20, 12), zone: newYork.timeZone)
+        XCTAssertFalse(TimesHere.isHome(now: at(21, 12)))
+    }
 }
