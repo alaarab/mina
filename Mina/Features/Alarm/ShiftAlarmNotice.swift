@@ -256,6 +256,7 @@ struct NextAlarmLine: View {
 
     private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
+            .accessibilityInputLabels([title])
     }
 }
 
