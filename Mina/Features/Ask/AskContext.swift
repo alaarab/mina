@@ -68,6 +68,8 @@ enum AskContext {
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
         lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
+        let weight = weight(log, birthDate: birthDate, now: now)
+        lines += weight
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
         lines += tummyTime(log, now: now)
@@ -82,7 +84,8 @@ enum AskContext {
         // Apart, or a sick day's readings push out the last visit, and a daily vitamin D last week's fever.
         lines.append(fever(log, now: now))
         section("Temperatures", [.temperature], limit: 3, length: 50)
-        section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: 5, length: 50)
+        // The line on her weight takes the room of two of these.
+        section("Growth, vaccines and visits", [.growth, .vaccine, .checkup], limit: weight.isEmpty ? 5 : 3, length: 50)
         if development == nil {
             let doses = log.filter { $0.kind == .medicine }, recent = doses.filter { now.timeIntervalSince($0.startedAt ?? .distantPast) < 86_400 }
             if doses.isEmpty { lines.append("No medicine is logged. That isn't proof that none was given.") }
@@ -212,6 +215,14 @@ enum AskContext {
             lines.append("Awake since \(stamp(ended)) (\(Format.ago(from: ended, to: now))), after sleeping \(Format.duration(ended.timeIntervalSince(started))).")
         }
         return lines
+    }
+
+    /// "Is she gaining enough?" is no sum for a small model either. As the growth
+    /// sheet says it, and only while her newest weight is still what she weighs.
+    private static func weight(_ log: [LogEntry], birthDate: Date?, now: Date) -> [String] {
+        guard let newest = log.first(where: { $0.kind == .growth && $0.weightGrams > 0 }), let at = newest.startedAt, ChildAge.days(birthDate: at, on: now) <= Goals.daysAWeightHolds,
+              let advice = WeightAdvice(grams: newest.weightGrams, on: at, birth: BirthWeight.find(in: log, birthDate: birthDate), birthDate: birthDate) else { return [] }
+        return ["Last weight, \(day(at)): \(advice.brief), \(advice.birth)." + (advice.advice.isEmpty ? "" : " " + advice.advice)]
     }
 
     /// "When did she last have a fever?" is not for a small model to pick out of

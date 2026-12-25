@@ -672,7 +672,7 @@ struct EntryEditor: View {
                 case .medicine:
                     Section("Medicine") { TextField("Name and dose", text: $draft.label) }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, birth: entry.baby.flatMap { Logbook.shared.birthWeight(for: $0, apartFrom: entry, in: context) }, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:

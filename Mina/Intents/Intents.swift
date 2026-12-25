@@ -297,12 +297,19 @@ struct LogWeightIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let grams = weight.grams
-        let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            var draft = EntryDraft(kind: .growth)
-            draft.weightGrams = grams
-            return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
+        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+            try Self.record(grams: grams, for: baby, in: context)
         }
-        return .result(dialog: "Logged \(Measure.weight(grams: grams) ?? "") for \(snapshot.babyName).")
+        return .result(dialog: "\(reply)")
+    }
+
+    /// With what the growth sheet would have said, for nobody sees that here.
+    static func record(grams: Double, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+        var draft = EntryDraft(kind: .growth, startedAt: now)
+        draft.weightGrams = grams
+        try logbook.add(draft, to: baby, in: context)
+        let advice = WeightAdvice(grams: grams, on: now, birth: logbook.birthWeight(for: baby, in: context), birthDate: baby.birthDate)
+        return "Logged \(Measure.weight(grams: grams) ?? "") for \(baby.displayName)." + (advice.map { " " + $0.spoken } ?? "")
     }
 }
 
