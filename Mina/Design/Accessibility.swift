@@ -98,6 +98,11 @@ enum Spoken {
         text(found.text) + (found.mayBeTwice ? " \(title): whom to call is below." : "")
     }
 
+    /// "14" is on the day in the calendar, so "Tap 14" has to find it.
+    static func names(of day: Date, calendar: Calendar = .current) -> [String] {
+        ["\(calendar.component(.day, from: day))", day.formatted(.dateTime.month(.wide).day())]
+    }
+
     /// "Bottle, 4 ounces, by Mom, 10:00 AM"; a finished sleep adds "to 11:20 AM".
     static func entry(_ entry: LogEntry, unit: VolumeUnit, now: Date) -> String {
         let title = entry.title(unit: unit, now: now)

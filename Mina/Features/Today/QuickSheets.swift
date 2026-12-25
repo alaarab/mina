@@ -241,6 +241,7 @@ struct NursingSheet: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(candidate == suggested ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
+                            .accessibilityInputLabels([candidate.title])
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 14) { sides }
@@ -328,6 +329,7 @@ struct NoteSheet: View {
             .minaCanvas()
             .sheetTitle("Note")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .keyboardDoneButton()
             .errorAlert($error)
         }
         // Reaching for the top of the screen shouldn't throw a written note away.
@@ -488,6 +490,7 @@ struct StepButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "minus" ? "Less" : "More")
+        .accessibilityInputLabels(symbol == "minus" ? ["Minus", "Less"] : ["Plus", "More"])
         .accessibilityValue(value)
     }
 }
@@ -585,6 +588,7 @@ struct EntryEditor: View {
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                            .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
                             .accessibilityValue(Format.time(start))
                         }
                     }

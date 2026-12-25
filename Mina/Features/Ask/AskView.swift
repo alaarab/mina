@@ -196,6 +196,7 @@ struct AskView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Ask: \(starter)")
+                    .accessibilityInputLabels([starter])
                 }
             }
             .padding(.top, 4)
@@ -225,6 +226,7 @@ struct AskView: View {
                 .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 .accessibilityLabel("Question")
+                .accessibilityInputLabels(["Question", unavailable == nil ? "Ask about her log" : "What's worrying you"])
             HStack(alignment: .bottom, spacing: 4) {
                 Button { newChat() } label: {
                     Image(systemName: "arrow.counterclockwise")

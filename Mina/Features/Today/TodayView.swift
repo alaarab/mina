@@ -289,7 +289,7 @@ private struct TodayContent: View {
                 } trailing: {
                     if !isViewOnly {
                         Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel("Log a bottle")
+                            .accessibilityLabel("Log a bottle").accessibilityInputLabels(["Log it", "Log a bottle"])
                     }
                     Button {
                         once {
@@ -538,6 +538,7 @@ private struct TodayContent: View {
                 } label: {
                     QuickButtonLabel(title: "Diaper", subtitle: "Wet or dirty", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper)
                 }
+                .accessibilityInputLabels(["Diaper"])
                 .accessibilityIdentifier("quick-log-diaper")
                 if let sleeping = day.sleeping, let since = sleeping.startedAt {
                     QuickButton(title: "Woke up", subtitle: "Asleep \(Format.duration(now.timeIntervalSince(since)))", symbol: "sun.max.fill", color: MinaTheme.sleep) {
@@ -889,6 +890,8 @@ struct QuickButton: View {
             QuickButtonLabel(title: title, subtitle: subtitle, symbol: symbol, color: color)
         }
         .buttonStyle(.plain)
+        // "Tap Bottle" to Voice Control, which would have it with "Last 4 ounces" after it.
+        .accessibilityInputLabels([title])
         .accessibilityIdentifier("quick-log-" + title.lowercased().replacingOccurrences(of: " ", with: "-"))
     }
 }

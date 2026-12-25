@@ -650,6 +650,8 @@ struct ShiftsView: View {
         }
         .navigationTitle("Shifts")
         .navigationBarTitleDisplayMode(.inline)
+        // One shift went only by swiping it away.
+        .toolbar { if !blocks.isEmpty { ToolbarItem(placement: .primaryAction) { EditButton() } } }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()

@@ -276,6 +276,7 @@ private struct MonthSection<Header: View>: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
+                    .accessibilityInputLabels(Spoken.names(of: day))
                     .accessibilityAddTraits(day == selected ? .isSelected : [])
                 } else {
                     Color.clear.frame(height: 54)
