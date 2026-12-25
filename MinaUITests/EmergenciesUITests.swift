@@ -84,8 +84,9 @@ final class EmergenciesUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(row.frame.height, 44)
         keep(app.screenshot(), "Emergencies, the list, \(name)")
         XCTAssertGreaterThan(texts.count, 1, "in the list, and over its lines")
-        let heading = texts.element(boundBy: texts.count - 1)
-        tap(row, in: app) { heading.exists && heading.isHittable && heading.frame.minY < app.frame.midY }
+        let heading = texts.element(boundBy: texts.count - 1), bar = app.navigationBars["Emergencies"]
+        // By where it is: iOS 26 lays its fade over the top 170 points, and calls what is under it covered.
+        tap(row, in: app) { heading.exists && heading.frame.minY >= bar.frame.maxY && heading.frame.minY < app.frame.midY }
         keep(app.screenshot(), "Emergencies, \(title), \(name)")
     }
 
