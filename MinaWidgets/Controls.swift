@@ -27,7 +27,7 @@ struct LogBottleControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetButton(action: WidgetLogBottleIntent()) {
+            ControlWidgetButton(action: WidgetLogBottleIntent(babyID: state.babyID, amountML: state.lastBottleML)) {
                 Label("Log bottle", systemImage: "waterbottle.fill")
                 Text(state.bottleValue)
             }
