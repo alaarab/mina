@@ -27,7 +27,20 @@ enum NextAlarm: Equatable {
         case partners(String, at: Date?)
         case quiet(Date)
         /// It should be there, and iOS doesn't have it.
-        case missing
+        case missing(Date)
+    }
+
+    /// What a tap can do about there being none.
+    enum Fix: Equatable { case turnOn, openSettings, tryAgain }
+
+    var fix: Fix? {
+        guard case .none(let why, _) = self else { return nil }
+        switch why {
+        case .off: return .turnOn
+        case .blocked: return .openSettings
+        case .missing: return .tryAgain
+        case .past, .noGuess, .partners, .quiet: return nil
+        }
     }
 
     /// `held` are the alarms iOS has, nil when it can't say, `snoozed` those of them
@@ -62,7 +75,7 @@ enum NextAlarm: Equatable {
         let isAhead = due > now.addingTimeInterval(FeedAlarmPlan.shortestLead)
         if isAhead ? !need.onDutyThen : !need.onDutyNow { return .partners(need.partner ?? "", at: isAhead ? due : nil) }
         if wasStopped || !isAhead { return .past }
-        return Quiet.isQuiet(at: due) ? .quiet(due) : .missing
+        return Quiet.isQuiet(at: due) ? .quiet(due) : .missing(due)
     }
 
     // MARK: In words
@@ -90,6 +103,13 @@ enum NextAlarm: Equatable {
             case .missing: return "\(none): iOS didn't set it"
             }
         }
+    }
+
+    /// Once "Try again" has changed nothing. Half asleep, a parent needs the way
+    /// out, not the reason.
+    var textAfterTrying: String {
+        guard case .none(.missing(let due), _) = self else { return text }
+        return "iOS didn't set it this time either. Set an alarm in the Clock app for \(Format.time(due))"
     }
 
     var symbol: String {

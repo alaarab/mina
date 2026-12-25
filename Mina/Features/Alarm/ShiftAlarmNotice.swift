@@ -189,23 +189,63 @@ struct NextAlarmLine: View {
     @ObservedObject private var alarms = NextAlarms.shared
     @AppStorage(ShiftAlarmGap.dismissedKey, store: Prefs.defaults) private var dismissed = false
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
+    /// The one that "Try again" didn't help.
+    @State private var tried: NextAlarm?
 
     private var next: NextAlarm? {
         guard let next = baby.id.flatMap({ alarms.found[$0.uuidString] }) else { return nil }
-        // Alone, only a parent who has had it on needs to hear that it's off.
-        if next.isOff, isAlone, Prefs.defaults.object(forKey: FeedAlarm.onKey) == nil { return nil }
+        // Not again to a parent who said so. Alone, only one who has had it on needs
+        // to hear that it's off.
+        if next.isOff, dismissed || isAlone && Prefs.defaults.object(forKey: FeedAlarm.onKey) == nil { return nil }
         let hasNotice = ShiftAlarmGap.onToday(for: baby, now: now, dismissed: dismissed, blockedDismissed: blockedDismissed) != nil
         return next.isSaid(byNotice: hasNotice, quietUntil: Quiet.end(now: now)) ? nil : next
     }
 
     var body: some View {
         if let next {
-            StatusRow(symbol: next.symbol, color: MinaTheme.textMuted, small: true) {
-                Text(next.text).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
+            Group {
+                if let fix = next.fix {
+                    StatusRow(symbol: next.symbol, color: next.isOff ? MinaTheme.textMuted : MinaTheme.warning, small: true) { words(next) } trailing: { button(fix, for: next) }
+                } else {
+                    StatusRow(symbol: next.symbol, color: MinaTheme.textMuted, small: true) { words(next) }
+                }
             }
             // It has gone off, and may have been stopped since.
             .onChange(of: now) { _, now in if next.isOver(now) { FeedAlerts.refresh() } }
         }
+    }
+
+    private func words(_ next: NextAlarm) -> some View {
+        Text(next == tried ? next.textAfterTrying : next.text).font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary)
+    }
+
+    @ViewBuilder private func button(_ fix: NextAlarm.Fix, for next: NextAlarm) -> some View {
+        switch fix {
+        case .turnOn:
+            smallButton("Turn on") {
+                if FeedAlarm.isSupported { FeedAlarm.isOn = true } else { Reminders.feedRemindersOn = true }
+                FeedAlerts.refresh(settingsChanged: true)
+            }
+            .accessibilityLabel(FeedAlarm.isSupported ? "Turn on the feed alarm" : "Remind me when a feed is due")
+        case .openSettings:
+            smallButton("Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .accessibilityLabel("Open Mina's page in the iPhone's settings")
+        case .tryAgain:
+            smallButton("Try again") {
+                Task {
+                    FeedAlerts.refresh()
+                    await FeedAlerts.settle()
+                    tried = next
+                }
+            }
+            .accessibilityLabel("Try to set it again")
+        }
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.bordered).font(.mina(.subheadline, weight: .semibold))
     }
 }
 

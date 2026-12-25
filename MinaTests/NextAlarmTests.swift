@@ -54,7 +54,10 @@ final class NextAlarmTests: XCTestCase {
         XCTAssertEqual(set, .alarm(at(3, 12)))
         XCTAssertEqual(set?.text, "Alarm at \(Format.time(at(3, 12)))")
         let lost = try await says(dads, at: at(1), held: .some([]))
-        XCTAssertEqual(lost, NextAlarm.none(.missing, isAlarm: true), "iOS has no such alarm")
+        XCTAssertEqual(lost, NextAlarm.none(.missing(at(3, 12)), isAlarm: true), "iOS has no such alarm")
+        XCTAssertEqual(lost?.fix, .tryAgain)
+        XCTAssertEqual(lost?.textAfterTrying, "iOS didn't set it this time either. Set an alarm in the Clock app for \(Format.time(at(3, 12)))")
+        XCTAssertNil(set?.fix)
         let unknown = try await says(dads, at: at(1), held: .some(nil))
         XCTAssertNil(unknown, "iOS can't say, so Today doesn't either")
     }
@@ -136,9 +139,13 @@ final class NextAlarmTests: XCTestCase {
         try await dads.use {
             let baby = try XCTUnwrap(FeedAlerts.outlook(logbook: dads.logbook, in: dads.context, for: dads.baby, now: at(22)))
             Prefs.defaults.set(true, forKey: FeedAlarm.blockedKey)
-            XCTAssertEqual(NextAlarm.find(for: baby, held: [], pending: [], isSupported: true, now: at(22))?.text, "No alarm: alarms are off for Mina")
+            let blocked = NextAlarm.find(for: baby, held: [], pending: [], isSupported: true, now: at(22))
+            XCTAssertEqual(blocked?.text, "No alarm: alarms are off for Mina")
+            XCTAssertEqual(blocked?.fix, .openSettings)
             FeedAlarm.isOn = false
-            XCTAssertEqual(NextAlarm.find(for: baby, held: [], pending: [], isSupported: true, now: at(22))?.text, "Feed alarm is off on this phone")
+            let off = NextAlarm.find(for: baby, held: [], pending: [], isSupported: true, now: at(22))
+            XCTAssertEqual(off?.text, "Feed alarm is off on this phone")
+            XCTAssertEqual(off?.fix, .turnOn)
             XCTAssertEqual(NextAlarm.find(for: baby, held: nil, pending: [], isSupported: false, now: at(22))?.text, "Feed reminder is off on this phone", "before iOS 26 there is only that")
         }
     }
