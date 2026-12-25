@@ -122,6 +122,17 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     }
 }
 
+extension NSManagedObjectContext {
+    /// A failed save must not leave its changes pending: a retry would log the
+    /// entry twice, and an unrelated save could commit it later.
+    func saveOrRollback() throws {
+        do { try save() } catch {
+            rollback()
+            throw error
+        }
+    }
+}
+
 // MARK: Logbook
 
 /// Every write goes through here so the app and Siri agree on how entries are
@@ -139,19 +150,21 @@ final class Logbook: @unchecked Sendable {
     // MARK: Baby
 
     func currentBaby(in context: NSManagedObjectContext) -> Baby? {
+        guard persistence.loadError == nil else { return nil }
         let babies = (try? context.fetch(Baby.request())) ?? []
         return persistence.preferredBaby(from: babies)
     }
 
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
+        if let error = persistence.loadError { throw error }
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
         baby.name = name
         baby.birthDate = birthDate
         if let store = persistence.privateStore { context.assign(baby, to: store) }
-        try context.save()
+        try context.saveOrRollback()
         return baby
     }
 
@@ -159,6 +172,7 @@ final class Logbook: @unchecked Sendable {
 
     @discardableResult
     func add(_ draft: EntryDraft, to baby: Baby, in context: NSManagedObjectContext, save: Bool = true) throws -> LogEntry {
+        if let error = persistence.loadError { throw error }
         // The model above names "LogEntry" as this exact class, so the cast holds.
         let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
         entry.id = UUID()
@@ -169,7 +183,7 @@ final class Logbook: @unchecked Sendable {
         // A shared baby lives in the shared store; its entries must too.
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
-        try context.save()
+        try context.saveOrRollback()
         if draft.kind == .nursing, draft.endedAt != nil, let side = draft.side, side != .both { Prefs.lastNursingSide = side }
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
         if draft.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
@@ -254,7 +268,7 @@ final class Logbook: @unchecked Sendable {
         let kind = entry.kind
         let timer = entry.endedAt == nil ? TimerSnapshot(entry) : nil
         context.delete(entry)
-        try context.save()
+        try context.saveOrRollback()
         if let baby { didChangeEntries(for: baby, in: context, feedChanged: kind.isFeed) }
         else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
@@ -310,10 +324,27 @@ final class Logbook: @unchecked Sendable {
         guard let newest = sleeps.first else { return nil }
         let timers = sleeps.compactMap(TimerSnapshot.init)
         for sleep in sleeps { sleep.endedAt = max(date, sleep.startedAt ?? date) }
-        try context.save()
+        try context.saveOrRollback()
         didChangeEntries(for: baby, in: context, feedChanged: false)
         for timer in timers { Self.timerChanged?(timer, true) }
         return newest
+    }
+
+    /// Applies the state a caregiver saw on a widget or the watch, which may
+    /// be out of date. Waking her ends one particular sleep, so a stale
+    /// "Awake" can neither start a nap nor end a newer one.
+    @discardableResult
+    func setSleep(asleep: Bool, observedID: UUID?, for baby: Baby, in context: NSManagedObjectContext) throws -> String {
+        let current = ongoingSleep(for: baby, in: context)
+        if asleep {
+            guard current == nil else { return "Already asleep" }
+            try add(EntryDraft(kind: .sleep), to: baby, in: context)
+            return "Started sleep"
+        }
+        guard let current else { return "Already awake" }
+        guard let observedID, current.id == observedID else { return "Sleep changed on iPhone" }
+        try endSleep(for: baby, in: context)
+        return "Marked awake"
     }
 
     // MARK: Nursing timer
@@ -341,7 +372,8 @@ final class Logbook: @unchecked Sendable {
         let next: NursingSide = current == .left ? .right : .left
         entry.label = (entry.label ?? "") + "|\(next.rawValue):\(Int(date.timeIntervalSince1970))"
         entry.side = .both
-        try context.save()
+        try context.saveOrRollback()
+        Self.widgetsChanged()
         if let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
     }
 
@@ -368,7 +400,7 @@ final class Logbook: @unchecked Sendable {
             entry.label = nil
             Prefs.lastNursingSide = entry.side == .both ? nil : entry.side
         }
-        try context.save()
+        try context.saveOrRollback()
         if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
         else { Self.widgetsChanged() }
         if let timer { Self.timerChanged?(timer, true) }
@@ -478,12 +510,13 @@ final class Logbook: @unchecked Sendable {
     }
 
     enum BulkWriteError: LocalizedError {
-        case pendingChanges, conflictingEntries
+        case pendingChanges, conflictingEntries, sourceChanged
 
         var errorDescription: String? {
             switch self {
             case .pendingChanges: return "Save your changes before importing or merging logs."
             case .conflictingEntries: return "The logs have different versions of the same entry. Both logs were kept."
+            case .sourceChanged: return "Your log changed during the merge. It was kept; try again."
             }
         }
     }
@@ -514,14 +547,10 @@ final class Logbook: @unchecked Sendable {
             for entry in entries {
                 if let id = entry.id, let previous = known[id] {
                     // Never discard a divergent edit just because the IDs match.
-                    let fields = entry.entity.attributesByName.keys.filter { !["deviceID", "createdAt", "photoThumb"].contains($0) }
-                    let values = entry.dictionaryWithValues(forKeys: fields) as NSDictionary
-                    guard values.isEqual(to: previous.dictionaryWithValues(forKeys: fields)) else {
-                        throw BulkWriteError.conflictingEntries
-                    }
+                    guard Self.sameContent(entry, previous) else { throw BulkWriteError.conflictingEntries }
                     continue
                 }
-                let copy = LogEntry(context: writer)
+                let copy = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: writer) as! LogEntry
                 if let store = targetID.persistentStore { writer.assign(copy, to: store) }
                 copy.setValuesForKeys(entry.dictionaryWithValues(forKeys: Array(entry.entity.attributesByName.keys)))
                 copy.baby = destination
@@ -529,6 +558,11 @@ final class Logbook: @unchecked Sendable {
                 moved += 1
             }
             if destination.birthDate == nil { destination.birthDate = source.birthDate }
+            // One save across two SQLite files isn't atomic. Put the copies on
+            // disk before the delete, so an interruption leaves both logs.
+            if writer.hasChanges { try writer.save() }
+            request.predicate = NSPredicate(format: "baby == %@", source)
+            guard try writer.count(for: request) == entries.count else { throw BulkWriteError.sourceChanged }
             writer.delete(source)
             return moved
         }
@@ -536,6 +570,20 @@ final class Logbook: @unchecked Sendable {
         if let selectedID, Prefs.selectedBabyID == selectedID { Prefs.selectedBabyID = target.id }
         didChangeEntries(for: target, in: context)
         return count
+    }
+
+    /// Whether two entries with one ID say the same thing. Backups store whole
+    /// seconds, so a restored copy differs from the original by a fraction.
+    private static func sameContent(_ a: LogEntry, _ b: LogEntry) -> Bool {
+        a.entity.attributesByName.keys.allSatisfy { key in
+            if ["deviceID", "createdAt", "photoThumb"].contains(key) { return true }
+            switch (a.value(forKey: key), b.value(forKey: key)) {
+            case (nil, nil): return true
+            case let (x as Date, y as Date): return abs(x.timeIntervalSince(y)) < 1
+            case let (x as NSObject, y as NSObject): return x.isEqual(y)
+            default: return false
+            }
+        }
     }
 
     /// A failed bulk write must never leave a pending delete or a partial
@@ -573,6 +621,7 @@ final class Logbook: @unchecked Sendable {
     /// Runs `work` on a fresh background context with the chosen baby: the one
     /// named, else the selected one when there's exactly one candidate.
     func perform<T>(babyID: UUID? = nil, _ work: @escaping (NSManagedObjectContext, Baby) throws -> T) async throws -> T {
+        if let error = persistence.loadError { throw error }
         let context = persistence.newBackgroundContext()
         return try await context.perform {
             let babies = (try? context.fetch(Baby.request())) ?? []

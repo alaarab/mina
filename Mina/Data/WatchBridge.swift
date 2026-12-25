@@ -88,19 +88,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 return action == "pee" ? "Logged pee" : "Logged poop"
             case "sleep":
                 if let sleeping {
-                    let current = logbook.ongoingSleep(for: baby, in: context)
-                    if sleeping {
-                        guard current == nil else { return "Already asleep" }
-                    } else {
-                        guard let current else { return "Already awake" }
-                        guard let sleepID, current.id == sleepID else { return "Sleep changed on iPhone" }
-                        try logbook.endSleep(for: baby, in: context)
-                        return "Marked awake"
-                    }
-                } else if try logbook.endSleep(for: baby, in: context) != nil {
-                    // Older watches sent only a toggle.
-                    return "Marked awake"
+                    return try logbook.setSleep(asleep: sleeping, observedID: sleepID, for: baby, in: context)
                 }
+                // Older watches sent only a toggle.
+                if try logbook.endSleep(for: baby, in: context) != nil { return "Marked awake" }
                 try logbook.add(EntryDraft(kind: .sleep), to: baby, in: context)
                 return "Started sleep"
             default:

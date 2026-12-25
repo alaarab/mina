@@ -18,6 +18,7 @@ struct MinaApp: App {
     private let persistence = PersistenceController.shared
 
     init() {
+        guard persistence.loadError == nil else { return }
         MinaShortcuts.updateAppShortcutParameters()
         DebugLaunch.seedIfRequested(logbook: .shared, context: persistence.container.viewContext)
         PartnerAlerts.shared.start()
@@ -65,16 +66,26 @@ struct MinaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(\.managedObjectContext, persistence.container.viewContext)
-                .environmentObject(sync)
-                .tint(MinaTheme.accent)
-                .minaNightAppearance()
+            if let error = persistence.loadError {
+                ContentUnavailableView {
+                    Label("Couldn’t open all logs", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text("Logging is paused to protect each baby’s entries. Unlock this device, check available storage, then close and reopen Mina. Keep the app installed.\n\n\(error.localizedDescription)")
+                }
+            } else {
+                RootView()
+                    .environment(\.managedObjectContext, persistence.container.viewContext)
+                    .environmentObject(sync)
+                    .tint(MinaTheme.accent)
+                    .minaNightAppearance()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
+            guard persistence.loadError == nil else { return }
             switch phase {
             case .active:
                 CareTimerActivities.refresh()
+                Task { await PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
                 if FeatureFlags.nanit { Task { await NanitSync.shared.sync() } }
             case .background: if FeatureFlags.nanit { NanitSync.scheduleBackgroundRefresh() }
             default: break
@@ -147,6 +158,7 @@ struct MergeCandidate {
 }
 
 struct RootView: View {
+    @ObservedObject private var sharing = ShareManager.shared
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
@@ -161,11 +173,11 @@ struct RootView: View {
                     .task { WatchBridge.shared.refresh(for: baby, in: context) }
                     .task { WeeklyDigest.schedule(for: baby, in: context) }
                     .task { CareTimerActivities.refresh() }
-                    .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
             } else {
                 OnboardingView()
             }
         }
+        .errorAlert($sharing.invitationError, title: "Couldn’t open the shared log")
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
         .alert("Merge your log?", isPresented: Binding(get: { mergeCandidate != nil }, set: { if !$0 { mergeCandidate = nil } }), presenting: mergeCandidate) { candidate in
             Button("Merge into the shared log") { merge(candidate) }

@@ -27,7 +27,7 @@ final class PersistenceController {
 
     var author: String { Self.isExtension ? Self.widgetAuthor : Self.appAuthor }
 
-    init(inMemory: Bool = false, cloud: Bool = true) {
+    init(inMemory: Bool = false, cloud: Bool = true, storeDirectory: URL? = nil) {
         self.inMemory = inMemory
         self.cloud = cloud && !inMemory
         container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
@@ -37,8 +37,8 @@ final class PersistenceController {
         if inMemory {
             privateDescription = NSPersistentStoreDescription(url: URL(fileURLWithPath: "/dev/null"))
         } else {
-            let directory = Self.storeDirectory()
-            Self.moveLegacyStores(into: directory)
+            let directory = storeDirectory ?? Self.storeDirectory()
+            if storeDirectory == nil { Self.moveLegacyStores(into: directory) }
             privateDescription = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina.sqlite"))
             let shared = NSPersistentStoreDescription(url: directory.appendingPathComponent("Mina-shared.sqlite"))
             if self.cloud {
@@ -111,7 +111,9 @@ final class PersistenceController {
         for name in ["Mina.sqlite", "Mina-shared.sqlite"] {
             let target = directory.appendingPathComponent(name)
             guard !files.fileExists(atPath: target.path) else { continue }
-            for suffix in ["", "-wal", "-shm"] {
+            // The main file goes last: it marks the move as finished, so one
+            // cut short is picked up again with its journal still beside it.
+            for suffix in ["-wal", "-shm", ""] {
                 let source = legacy.appendingPathComponent(name + suffix)
                 guard files.fileExists(atPath: source.path) else { continue }
                 try? files.moveItem(at: source, to: directory.appendingPathComponent(name + suffix))
@@ -136,6 +138,7 @@ final class PersistenceController {
     /// A baby someone shared with you wins over one you created locally, so
     /// accepting an invite switches the whole app to the shared log.
     func preferredBaby(from babies: [Baby]) -> Baby? {
+        guard loadError == nil else { return nil }
         if let selected = Prefs.selectedBabyID, let chosen = babies.first(where: { $0.id == selected }) { return chosen }
         return babies.first(where: isShared) ?? babies.first
     }
