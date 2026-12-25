@@ -92,6 +92,12 @@ enum TodayLog {
         }
     }
 
+    /// Under "Pump", each on its own line: in one, "4 oz today · 4" stood over "oz stashed".
+    static func pumped(_ ml: Double, stash: Double, unit: VolumeUnit) -> String? {
+        let lines = [ml > 0 ? "\(unit.format(ml: ml)) today" : nil, ml > 0 || stash != 0 ? "\(unit.format(ml: stash)) stashed" : nil].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     /// Beside the title of a day. Today's own numbers are in the tiles, all but what was pumped.
     static func recap(_ summary: DaySummary, isToday: Bool, unit: VolumeUnit) -> String {
         var parts: [String] = []

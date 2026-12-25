@@ -720,7 +720,7 @@ private struct TodayContent: View {
                 }
             }
         case .pumping:
-            QuickButton(title: "Pump", subtitle: pumpSubtitle(day) ?? hint("Amount and side"), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
+            QuickButton(title: "Pump", subtitle: TodayLog.pumped(day.summary.pumpedML, stash: day.facts.stashML, unit: unit) ?? hint("Amount and side"), symbol: EntryKind.pumping.symbol, color: MinaTheme.nursing) {
                 sheet = .extra(.pumping)
             }
         case .note:
@@ -797,12 +797,6 @@ private struct TodayContent: View {
     }
 
     // MARK: Text
-
-    private func pumpSubtitle(_ day: Day) -> String? {
-        let pumped = day.summary.pumpedML, stash = day.facts.stashML
-        if pumped > 0 { return "\(unit.format(ml: pumped)) today · \(unit.format(ml: stash)) stashed" }
-        return stash != 0 ? "\(unit.format(ml: stash)) stashed" : nil
-    }
 
     private func feedDetail(_ summary: DaySummary) -> String {
         var parts: [String] = []
@@ -1014,7 +1008,8 @@ struct QuickButtonLabel: View {
                     Text(subtitle)
                         .font(.mina(.caption))
                         .foregroundStyle(MinaTheme.textMuted)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        // Two lines of its own may each need a second one in larger text.
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : subtitle.contains("\n") ? 4 : 2)
                         .minimumScaleFactor(0.9)
                 }
             }
@@ -1026,7 +1021,7 @@ struct QuickButtonLabel: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MinaTheme.border, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Spoken.sentence([title, subtitle]))
+        .accessibilityLabel(Spoken.button(title, subtitle))
     }
 }
 

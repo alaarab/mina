@@ -60,6 +60,11 @@ enum Spoken {
         parts.compactMap { $0 }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map(text).joined(separator: ", ")
     }
 
+    /// "Pump, 4 ounces today, 4 ounces stashed": a button on Today, with a pause between its lines.
+    static func button(_ title: String, _ subtitle: String?) -> String {
+        sentence([title] + (subtitle ?? "").components(separatedBy: "\n"))
+    }
+
     /// "Feeds, 5 of 8, on track"
     static func goal(_ goal: Goal) -> String {
         sentence([goal.title, goal.detail])
