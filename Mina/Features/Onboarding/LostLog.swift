@@ -192,7 +192,7 @@ enum LostLogWords {
 
     /// `log.copy` is the backup that was tapped, not always the newest.
     static func question(_ log: LostLog, besides shown: String, canAdd: Bool) -> String {
-        "This backup of \(log.name)'s log has \(Format.count(log.copy.entries, "entry", "entries")). \(log.name) comes back with a log of her own, next to the others here. \(notInIt)"
+        "This backup of \(log.name)'s log has \(Format.count(log.copy.entries, "entry", "entries")). \(log.name) comes back with a log of her own, next to the others here. Do this on one device only. Your others get her from iCloud. \(notInIt)"
             + (canAdd ? "\n\nAdd them to \(shown)'s log only if both are the same child: the two can't be separated again." : "")
     }
 
