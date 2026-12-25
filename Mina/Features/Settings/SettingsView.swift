@@ -639,6 +639,7 @@ struct ShiftsView: View {
     /// The schedule as this screen last saved it.
     @State private var saved: String?
     @State private var fromBackup: ShiftsFromBackup.Offer?
+    @State private var asksToClear = false
     @State private var error: String?
     /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
@@ -677,7 +678,7 @@ struct ShiftsView: View {
             }
             if !blocks.isEmpty {
                 Section {
-                    Button("Clear the schedule", role: .destructive) { blocks = [] }
+                    Button("Clear the schedule", role: .destructive) { asksToClear = true }
                 }
                 .disabled(isViewOnly)
             }
@@ -715,6 +716,11 @@ struct ShiftsView: View {
             guard json != saved else { return }
             saved = nil
             blocks = Shifts.blocks(for: baby)
+        }
+        .confirmationDialog("Clear the schedule?", isPresented: $asksToClear, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { blocks = [] }
+        } message: {
+            Text(BeforeTheTap.clearSchedule)
         }
         .errorAlert($error)
     }

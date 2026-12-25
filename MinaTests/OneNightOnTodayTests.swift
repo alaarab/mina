@@ -131,7 +131,7 @@ final class OneNightOnTodayTests: XCTestCase {
     func testAPhoneThatWouldNotRingSaysSoOnce() async throws {
         try await start(planned: false)
         try await dads.pause(until: at(7), at: at(21, 30))
-        let others = "Nobody's on. Alarms and alerts go only to the other phone"
+        let others = "Nobody's on. Only the other phone can ring, if its alarm is on and it isn't quiet too"
         try await check(at(21, 30), dad: ["Quiet until \(time(7))", others], mom: ["Alarm at \(time(23))", "Nobody's on. Alarms and alerts go to both phones"], "quiet")
         try await dads.pause(until: at(22), at: at(21, 40))
         Prefs.defaults.set(true, forKey: Quiet.hoursOnKey)

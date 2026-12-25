@@ -128,8 +128,8 @@ final class FirstWeekTests: XCTestCase {
         XCTAssertEqual(says(on: true), "Alarms go to both phones")
         XCTAssertEqual(says(on: true, many: true), "Alarms go to every phone")
         XCTAssertEqual(says(reminders: true), "Reminders go to both phones")
-        XCTAssertEqual(says(on: true, isQuiet: true), "Alarms go only to the other phone")
-        XCTAssertEqual(says(on: true, isQuiet: true, many: true), "Alarms go only to the other phones")
+        XCTAssertEqual(says(on: true, isQuiet: true), "Only the other phone can ring, if its alarm is on and it isn't quiet too")
+        XCTAssertEqual(says(on: true, isQuiet: true, many: true), "Only the other phones can ring, if their alarms are on and they aren't quiet too")
         // No phone is said to ring that doesn't: "Both phones ring" can be true of neither.
         for silent in [says(), says(on: true, blocked: true), says(on: true, isForHer: false)] { XCTAssertEqual(silent, "Alerts go to both phones") }
     }
