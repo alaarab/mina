@@ -121,4 +121,16 @@ final class SameDayCasesTests: XCTestCase {
         XCTAssertLessThan(all, 27 * ounce, "or this says nothing")
         XCTAssertEqual(try milk(all, goal: 27 * ounce).detail, "27 oz of 27 oz · done")
     }
+
+    /// A widget is drawn ahead for after midnight, and the third day back is out of the count by then.
+    /// The widgets can't be asked from here; this is how they ask.
+    func testWhetherSheMostlyNursesIsAskedForEachDay() throws {
+        for hour in [1, 4, 7, 10] { try log(.nursing, at(22, hour)) }
+        for hour in [2, 6, 10] { try log(.bottle, at(23, hour), ml: 80) }
+        let evening = at(24, 23), read = logbook.entries(for: baby, from: at(22, 0), in: context)
+        for date in [evening, evening.addingTimeInterval(2 * 3600)] {
+            XCTAssertEqual(Logbook.mostlyNurses(read, now: date), logbook.mostlyNurses(baby, now: date, in: context), "\(date)")
+        }
+        XCTAssertNotEqual(Logbook.mostlyNurses(read, now: evening), Logbook.mostlyNurses(read, now: evening.addingTimeInterval(2 * 3600)))
+    }
 }
