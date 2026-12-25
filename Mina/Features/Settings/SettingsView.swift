@@ -812,7 +812,7 @@ struct GoalsSettingsView: View {
     private var unit: VolumeUnit { Prefs.unit }
     private var defaults: [Goal.Kind: Double] {
         let weight = Logbook.shared.latestWeight(for: baby, in: context)
-        return Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth)
+        return Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.shared.mostlyNurses(baby, in: context))
     }
 
     var body: some View {

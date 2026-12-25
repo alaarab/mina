@@ -99,8 +99,8 @@ enum Goals {
 
     /// Whole-day targets for a stage. `custom` is what her parents set, from
     /// `Logbook.goals(setFor:in:)`, and comes before what her age gives.
-    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, custom: [Goal.Kind: Double] = [:], now: Date = .now) -> [Goal.Kind: Double] {
-        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now).merging(custom) { _, theirs in theirs }
+    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, nurses: Bool = false, custom: [Goal.Kind: Double] = [:], now: Date = .now) -> [Goal.Kind: Double] {
+        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, nurses: nurses, now: now).merging(custom) { _, theirs in theirs }
     }
 
     /// What her age gives, before anything her parents set.
@@ -110,11 +110,14 @@ enum Goals {
     /// one the goal fell because she had lost weight, and a baby who needs more milk
     /// was called done with less. This is Mina's own decision and in no source: the
     /// AAP's pages say how much a baby takes for what she weighs, and nothing about this.
-    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, now: Date = .now) -> [Goal.Kind: Double] {
+    ///
+    /// `nurses` is whether most of her feeds of the last days were nursing, from
+    /// `Logbook.mostlyNurses`. The milk goal doesn't go by it: that is about bottles.
+    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, nurses: Bool = false, now: Date = .now) -> [Goal.Kind: Double] {
         var t: [Goal.Kind: Double] = [:]
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
-            if let feeds = stage.expectation.feedsPerDay { t[.feeds] = Double(feeds.lowerBound) }
+            if let feeds = stage.expectation.feedsPerDay { t[.feeds] = max(Double(feeds.lowerBound), nurses && (ageDays ?? 0) < 28 ? fewestNursings : 0) }
             if let wet = stage.wetDiapers(ageDays: ageDays) { t[.wet] = Double(wet) }
             if let sleep = stage.expectation.sleepHours { t[.sleep] = sleep.lowerBound }
             if let feeds = stage.expectation.feedsPerDay, let volume = stage.expectation.mlPerFeed {
@@ -134,6 +137,17 @@ enum Goals {
         }
         return t
     }
+
+    /// In weeks 3 and 4 the Guide's 7 to 10 a day are for a bottle as well. The AAP, on a
+    /// newborn who nurses: "A well-nourished newborn should: … Nurse at least 8 to 12 times every 24 hours."
+    /// https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx
+    ///
+    /// The page has no age at which that ends but the word, so it holds for as long as she
+    /// is one: "A newborn infant, or neonate, refers to a baby in the first 28 days of life" (WHO).
+    /// https://www.who.int/westernpacific/health-topics/newborn-health
+    /// After that, "Over time the feedings space out but this is a slow process."
+    /// https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/How-Often-and-How-Much-Should-Your-Baby-Eat.aspx
+    static let fewestNursings = 8.0
 
     /// The Guide wakes her "if she goes past 4 hours, until she's regained her birth
     /// weight", and at two weeks most have, so that is where it stops when the log says
@@ -161,9 +175,9 @@ enum Goals {
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
     /// `sleepBefore` is the sleep logged on each day of the week before, from
     /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
-        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, custom: custom, now: now)
-        let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now)
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, nurses: Bool = false, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, nurses: nurses, custom: custom, now: now)
+        let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, nurses: nurses, now: now)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21

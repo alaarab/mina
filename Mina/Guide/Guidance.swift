@@ -438,6 +438,8 @@ enum Guidance {
             expectation: Expectation(feedsPerDay: 7...10, mlPerFeed: 90...120, wetDiapersPerDay: 6, sleepHours: 15...17),
             feeding: [
                 "7–10 feeds a day, 3–4 oz (90–120 ml) per bottle, every 3–4 hours. Around 24 oz a day total for formula.",
+                // "Nurse at least 8 to 12 times every 24 hours." `Goals.fewestNursings` has the page, and why it ends with her fourth week.
+                "If she nurses, at least 8 times in 24 hours. Mina's goal is 8 while most of her feeds are nursing.",
                 "Once she's above birth weight and gaining, let her take a longer stretch at night if she wants it.",
                 "Growth spurts at 2–3 weeks and again around 6 weeks.",
             ],
