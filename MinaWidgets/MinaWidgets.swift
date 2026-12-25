@@ -331,7 +331,9 @@ struct QuickLogWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    snap.headline(nil).font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
+                    // Why it wasn't saved is what stands below in place of the buttons.
+                    (snap.viewOnly && snap.notice != nil ? snap.shortHeadline : snap.headline(nil))
+                        .font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
                     // Before the time, her name made it the smallest line there is.
                     if let feed = snap.namedFeedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
