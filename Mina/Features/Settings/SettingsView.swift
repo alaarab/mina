@@ -5,10 +5,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// Everything with a switch on it: her name and birthday, the iCloud share with
-/// the partner, notifications, the Nanit link, your own name, units, and the
-/// Siri phrases. Each section writes straight through to the store or to
-/// `Prefs`, so there is no Save button anywhere on this screen.
+/// Everything with a switch on it. Whatever a parent turns off elsewhere, like
+/// the idea of the day on Today, can be turned on again here. Each section
+/// writes straight through to the store or to `Prefs`, so there is no Save
+/// button anywhere on this screen.
 
 // MARK: Screen
 
@@ -16,6 +16,7 @@ struct SettingsView: View {
     @ObservedObject var baby: Baby
 
     @Environment(\.managedObjectContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var sync: SyncMonitor
     @ObservedObject private var sharing = ShareManager.shared
     @AppStorage(Prefs.nameKey, store: Prefs.defaults) private var yourName = ""
@@ -24,15 +25,18 @@ struct SettingsView: View {
     @AppStorage(CareTimerPolicy.sleepKey, store: Prefs.defaults) private var sleepActivity = false
     @AppStorage(CareTimerPolicy.nursingKey, store: Prefs.defaults) private var nursingActivity = false
     @State private var name: String
+    @FocusState private var isNaming: Bool
     @State private var birthDate: Date
-    @State private var siriTipVisible = true
     @State private var preparingShare = false
+    @State private var inviting = ShareAccess.change
+    @State private var askingName = false
     @AppStorage(Prefs.partnerAlertsKey, store: Prefs.defaults) private var partnerAlerts = true
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var feedReminders = false
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var feedAlarm = false
     @AppStorage(WeeklyDigest.onKey, store: Prefs.defaults) private var weeklyDigest = true
     @AppStorage(CareSchedule.remindersKey, store: Prefs.defaults) private var careReminders = false
     @AppStorage(NightMode.key, store: Prefs.defaults) private var threeAMDimMode = true
+    @AppStorage(DailyIdea.onKey, store: Prefs.defaults) private var dailyIdea = true
     @AppStorage(Quiet.hoursOnKey, store: Prefs.defaults) private var quietHours = false
     @AppStorage(Quiet.hoursStartKey, store: Prefs.defaults) private var quietStart = 22 * 60
     @AppStorage(Quiet.hoursEndKey, store: Prefs.defaults) private var quietEnd = Quiet.morningHour * 60
@@ -42,13 +46,19 @@ struct SettingsView: View {
     @State private var linkingNanit = false
     @State private var exportURL: URL?
     @State private var csvURL: URL?
-    @State private var exportingCSV = false
+    @State private var exportedAt: Date?
     @State private var importing = false
-    @State private var pendingImport: Backup.File?
     @State private var backupMessage: String?
+    /// What the file buttons are busy with.
+    @State private var working: String?
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
     @State private var addingBaby = false
+    @State private var importQuestion: ImportQuestion?
+    @State private var saveError: String?
+    @State private var mergeOffer: MergeOffer?
+    @State private var partnersTurn: String?
+    @State private var removal = BabyRemoval()
 
     private let persistence = PersistenceController.shared
 
@@ -61,258 +71,19 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Baby") {
-                    if babies.count > 1 {
-                        Picker("Showing", selection: $selectedBabyID) {
-                            ForEach(babies) { candidate in
-                                Text(candidate.displayName + (persistence.isShared(candidate) ? " · shared" : "")).tag(candidate.id?.uuidString ?? "")
-                            }
-                        }
-                    }
-                    TextField("Name", text: $name)
-                        .onChange(of: name) { _, value in
-                            let trimmed = value.trimmingCharacters(in: .whitespaces)
-                            guard !trimmed.isEmpty, trimmed != baby.name else { return }
-                            baby.name = trimmed
-                            try? context.save()
-                        }
-                    DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
-                        .onChange(of: birthDate) { _, value in
-                            baby.birthDate = value
-                            try? context.save()
-                            CareSchedule.scheduleReminders(for: baby, in: context)
-                        }
-                    Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
-                }
-
-                Section {
-                    let share = sharing.existingShare(for: baby)
-                    Label(sharing.describe(share, baby: baby), systemImage: "person.2.fill")
-                    Button {
-                        preparingShare = true
-                        Task { await sharing.present(for: baby); preparingShare = false }
-                    } label: {
-                        HStack {
-                            Text(share == nil ? "Share with your partner" : "Manage sharing")
-                            if preparingShare { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(preparingShare || persistence.isShared(baby))
-                    let people = sharing.participants(of: share)
-                    ForEach(people) { person in
-                        HStack {
-                            Text(person.isOwner ? "\(person.name) (owner)" : person.name)
-                            Spacer()
-                            Text(person.isOwner ? "" : person.canWrite ? (person.accepted ? "can make changes" : "invited") : "view only")
-                                .foregroundStyle(person.canWrite || person.isOwner ? MinaTheme.textMuted : MinaTheme.danger)
-                        }
-                        .font(.mina(.subheadline))
-                    }
-                    if people.contains(where: { !$0.isOwner && !$0.canWrite }) {
-                        Button {
-                            Task { await sharing.grantWriteToEveryone(for: baby) }
-                        } label: {
-                            Label("Let everyone on the share make changes", systemImage: "pencil")
-                        }
-                    }
-                    LabeledContent("iCloud", value: sync.statusText)
-                        .font(.mina(.subheadline))
-                    Text(sync.stepsText.isEmpty ? "No sync activity yet" : sync.stepsText)
-                        .font(.mina(.caption2))
-                        .foregroundStyle(MinaTheme.textMuted)
-                    ForEach(sync.details.keys.sorted(), id: \.self) { key in
-                        if let detail = sync.details[key] {
-                            DisclosureGroup("\(key) error") {
-                                Text(detail).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
-                            }
-                            .font(.mina(.caption)).foregroundStyle(MinaTheme.danger)
-                        }
-                    }
-                } header: {
-                    Text("Sharing")
-                } footer: {
-                    Text("Both phones need to be signed in to iCloud. Send the invite by Messages; when your partner opens it, Mina opens with the same log and every entry syncs both ways.")
-                }
-
-                Section {
-                    Toggle("Show sleep timer in Dynamic Island", isOn: $sleepActivity)
-                        .onChange(of: sleepActivity) { _, enabled in
-                            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: .sleep)
-                            CareTimerActivities.refresh()
-                        }
-                    Toggle("Show nursing timer in Dynamic Island", isOn: $nursingActivity)
-                        .onChange(of: nursingActivity) { _, enabled in
-                            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: .nursing)
-                            CareTimerActivities.refresh()
-                        }
-                } header: {
-                    Text("Live Activities")
-                } footer: {
-                    Text("Shows new timers started on this phone for the selected baby, for up to 8 hours. Timers also appear on the Lock Screen. Turning this off removes them immediately.")
-                }
-
-                Section {
-                    Toggle("Alert me when my partner logs", isOn: $partnerAlerts)
-                    Toggle("Sunday evening digest", isOn: $weeklyDigest)
-                        .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(for: baby, in: context) }
-                    Toggle("Visit & vaccine reminders", isOn: $careReminders)
-                        .onChange(of: careReminders) { _, _ in CareSchedule.scheduleReminders(for: baby, in: context) }
-                    Toggle("Remind me when a feed is due", isOn: $feedReminders)
-                        .onChange(of: feedReminders) { _, _ in FeedAlerts.refreshAll(in: context) }
-                    if FeedAlarm.isSupported {
-                        Toggle("Feed alarm (rings through silent)", isOn: $feedAlarm)
-                            .onChange(of: feedAlarm) { _, _ in FeedAlerts.refreshAll(in: context, force: true) }
-                        if feedAlarm {
-                            Picker("Ring after", selection: $feedAlarmGap) {
-                                ForEach(FeedAlarm.gaps, id: \.minutes) { Text($0.title).tag($0.minutes) }
-                            }
-                            .onChange(of: feedAlarmGap) { _, _ in
-                                FeedAlerts.refreshAll(in: context, force: true)
-                            }
-                        }
-                    }
-                    if notificationStatus == .denied {
-                        Button("Notifications are off for Mina. Open Settings") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                        }
-                        .font(.mina(.subheadline))
-                    }
-                } header: {
-                    Text("Notifications")
-                } footer: {
-                    Text("Partner alerts: “Mom fed Mina: 4 oz bottle at 2:15 PM” while the app is in the background. The Sunday digest is one notification with the week's feeds, diapers and sleep, and how it compares to last week. Feed reminders are a normal notification at her predicted next feed. The feed alarm is a real alarm that rings through silent mode and Focus, moves itself every time a feed is logged, and its Log feed button records a bottle at the last amount.")
-                }
-
-                Section {
-                    Toggle("Quiet hours", isOn: $quietHours)
-                        .onChange(of: quietHours) { _, _ in rearmAfterQuietChange() }
-                    if quietHours {
-                        DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
-                            .onChange(of: quietStart) { _, _ in rearmAfterQuietChange() }
-                        DatePicker("To", selection: minuteBinding($quietEnd), displayedComponents: .hourAndMinute)
-                            .onChange(of: quietEnd) { _, _ in rearmAfterQuietChange() }
-                    }
-                    if let quiet = Quiet.label() {
-                        LabeledContent("Right now", value: quiet)
-                    }
-                    Toggle("3 AM dim mode", isOn: $threeAMDimMode)
-                } header: {
-                    Text("Quiet")
-                } footer: {
-                    Text("During quiet hours this phone gets no feed alarm, feed reminders or partner alerts. The 3 AM dim mode uses Mina's dark palette from 10 PM to 6 AM without changing screen brightness. Each phone has its own settings.")
-                }
-
-
-                if FeatureFlags.nanit {
-                Section {
-                    if let camera = nanit.baby {
-                        Label("Connected to \(camera.name)'s camera", systemImage: "video.fill")
-                        LabeledContent("Last sync", value: nanit.lastSync.map { Format.ago(from: $0) } ?? "not yet")
-                        if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.danger) }
-                        if !nanit.seenTypes.isEmpty {
-                            Text("Events seen: \(nanit.seenTypes.joined(separator: ", "))").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
-                        }
-                        Button { Task { await nanit.sync() } } label: {
-                            HStack { Text("Sync now"); if nanit.syncing { Spacer(); ProgressView() } }
-                        }
-                        .disabled(nanit.syncing)
-                        Button("Disconnect Nanit", role: .destructive) { nanit.unlink() }
-                    } else {
-                        Button("Connect Nanit") { linkingNanit = true }
-                    }
-                } header: {
-                    Text("Nanit")
-                } footer: {
-                    Text("Sleep and wake events from the camera become sleep entries, logged as “Nanit”, when the app opens and in the background every so often. Unofficial: Nanit has no public API, so this can stop working if they change things.")
-                }
-                }
-
-                Section {
-                    NavigationLink { GoalsSettingsView(baby: baby) } label: {
-                        LabeledContent("Daily goals", value: Goals.custom().isEmpty ? "From her age" : "Custom")
-                    }
-                } header: {
-                    Text("Goals")
-                } footer: {
-                    Text("Feeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months. From six months, milk, feed-gap and diaper targets follow your own plan; sleep guidance continues until her third birthday. Set custom targets with her clinician when useful.")
-                }
-
-                Section {
-                    NavigationLink { ShiftsView(baby: baby) } label: {
-                        LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count) blocks")
-                    }
-                } header: {
-                    Text("Who's on")
-                } footer: {
-                    Text("Only the phone that's on rings the feed alarm and gets partner alerts. Tap “I'm on” on Today to take over any time, or set a nightly schedule here. With nothing set, both phones get everything.")
-                }
-
-                Section {
-                    TextField("Your name", text: $yourName)
-                } header: {
-                    Text("You")
-                } footer: {
-                    Text("Shown on the entries you log, so you both know who did the 3 AM feed.")
-                }
-
-                Section("Units") {
-                    Picker("Bottle amounts", selection: $unitRaw) {
-                        ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    Picker("Weight, length, temperature", selection: $bodyUnitRaw) {
-                        ForEach(BodyUnit.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                }
-
-                Section {
-                    SiriTipView(intent: LogBottleIntent(), isVisible: $siriTipVisible)
-                    VStack(alignment: .leading, spacing: 6) {
-                        siriPhrase("My baby just ate 4 ounces")
-                        siriPhrase("Mina ate 4 ounces")
-                        siriPhrase("\(baby.displayName) nursed on the left")
-                        siriPhrase("\(baby.displayName) just peed")
-                        siriPhrase("\(baby.displayName) just pooped")
-                        siriPhrase("\(baby.displayName) is asleep")
-                        siriPhrase("\(baby.displayName) woke up")
-                        siriPhrase("\(baby.displayName) weighs 7 pounds 4 ounces")
-                        siriPhrase("When did \(baby.displayName) last eat?")
-                        siriPhrase("Undo the last entry in Mina")
-                    }
-                    .padding(.vertical, 4)
-                    ShortcutsLink()
-                } header: {
-                    Text("Siri")
-                } footer: {
-                    Text(babies.count > 1
-                         ? "Say “Hey Siri” and any of these. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger. With more than one baby, phrases log to the baby selected above; say “log a bottle for \(baby.displayName)” to name one, or Siri asks which."
-                         : "Say “Hey Siri” and any of these. No setup needed. “Mina”, “my baby”, “the baby” and “our baby” all work as the trigger; replies use \(baby.displayName)'s name.")
-                }
-
-                Section {
-                    if let exportURL {
-                        ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share JSON backup", systemImage: "square.and.arrow.up") }
-                    }
-                    Button { export() } label: { Label("Export everything to a file", systemImage: "arrow.up.doc") }
-                    if let csvURL {
-                        ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share CSV", systemImage: "tablecells") }
-                    }
-                    Button { Task { await exportCSV() } } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
-                        .disabled(exportingCSV)
-                    Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
-                    if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
-                } header: {
-                    Text("Backup")
-                } footer: {
-                    Text("A plain JSON file with every entry. Importing adds only entries that aren't already in the log, so it's safe to import the same file twice or a file from another phone.")
-                }
-
-                Section("About") {
-                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                    NavigationLink("What's new") { WhatsNewView() }
-                    if let loadError = persistence.loadError {
-                        Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.danger)
-                    }
-                }
+                // What a parent needs in the first week comes first, what is set once or looked up last.
+                babySection
+                sharingSection
+                notificationsSection
+                shiftsSection
+                quietSection
+                todaySection
+                displaySection
+                unitsSection
+                siriSection
+                if FeatureFlags.nanit { nanitSection }
+                backupSection
+                aboutSection
             }
             .navigationTitle("Settings")
             .scrollContentBackground(.hidden)
@@ -320,87 +91,495 @@ struct SettingsView: View {
             .minaCanvas()
             .sheet(isPresented: $linkingNanit) { NanitLinkSheet().minaSheet() }
             .sheet(isPresented: $addingBaby) { AddBabySheet().minaSheet() }
+            .sheet(isPresented: $askingName, onDismiss: presentShare) { YourNameSheet(baby: baby).minaSheet() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-                do {
-                    guard let url = try result.get().first else { return }
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let file = try Backup.decode(Data(contentsOf: url))
-                    if file.needsConfirmation(for: baby) { pendingImport = file } else { restore(file) }
-                } catch { backupMessage = "Import failed: \(error.localizedDescription)" }
+                switch result {
+                case .success(let urls): if let url = urls.first { importFile(url) }
+                case .failure(let error): backupMessage = "Import failed: \(error.localizedDescription)"
+                }
             }
-            .alert("Import into \(baby.displayName)’s log?", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
-                   presenting: pendingImport) { file in
-                Button("Import") { restore(file) }
+            .alert(importQuestion?.title ?? "", isPresented: Binding(get: { importQuestion != nil }, set: { if !$0 { importQuestion = nil } }), presenting: importQuestion) { question in
+                Button("Import") { add(question.file) }
                 Button("Cancel", role: .cancel) {}
-            } message: { file in
-                Text("This file is from another log: \(Self.describe(file.babyName, file.birthDate)). Its entries and photos would be added to \(Self.describe(baby.displayName, baby.birthDate)) and seen by everyone who shares that log.")
+            } message: { question in
+                Text(question.text)
             }
             .sheet(item: $sharing.item) { item in
-                CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
+                CloudSharingView(share: item.share, access: item.access, container: sharing.cloudContainer, title: "\(baby.displayName)'s log", log: baby.objectID)
                     .ignoresSafeArea()
             }
-            .errorAlert($sharing.error, title: "Sharing problem")
-            .task {
+            .errorAlert($saveError)
+            .alert("Merge your log?", isPresented: Binding(get: { mergeOffer != nil }, set: { if !$0 { mergeOffer = nil } }), presenting: mergeOffer) { offer in
+                Button("Merge into the shared log") { MergeAnswer.shared.merge(offer, in: context) }
+                Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: MergeOffer.declinedKey(offer.local)) }
+            } message: { offer in
+                let count = (try? context.count(for: LogEntry.request(for: offer.local, from: .distantPast))) ?? 0
+                Text(offer.question(entries: count, partnerIsOnMine: sharing.partnerIsOn(offer.local)))
+            }
+            .errorAlert($partnersTurn, title: "Merge on the other parent's phone")
+            .modifier(RemovingBaby(baby: baby, removal: $removal))
+            // Off to another tab, or another baby, in the middle of a name.
+            .onDisappear { saveName() }
+            // Again on the way back from iOS Settings, where both of these get fixed.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                // "Share the file" days later would be a backup without the days since.
+                if let made = exportedAt, Date.now.timeIntervalSince(made) > 3600 { (exportURL, csvURL, backupMessage, exportedAt) = (nil, nil, nil, nil) }
                 await sync.refreshAccount()
                 notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             }
         }
     }
 
-    // MARK: Subviews
+    // MARK: Sections, in order
 
-    private static func describe(_ name: String, _ birthDate: Date?) -> String {
-        guard let birthDate else { return name }
-        return "\(name), born \(birthDate.formatted(date: .abbreviated, time: .omitted))"
+    @ViewBuilder
+    private var babySection: some View {
+        // Taken here, iCloud would turn it down later: her age right on this phone only.
+        let isViewOnly = persistence.isViewOnly(baby)
+        Section("Baby") {
+            if babies.count > 1 {
+                Picker("Showing", selection: showing) {
+                    ForEach(babies) { candidate in
+                        Text(candidate.displayName + (persistence.isShared(candidate) ? " · shared" : "")).tag(candidate.id?.uuidString ?? "")
+                    }
+                }
+            }
+            TextField("Name", text: $name)
+                .disabled(isViewOnly)
+                .submitLabel(.done)
+                .focused($isNaming)
+                .onChange(of: isNaming) { _, typing in if !typing { saveName() } }
+                .onChange(of: baby.name) { before, value in
+                    if let value, BabyName.follows(name, before: before, isTyping: isNaming) { name = value }
+                }
+            DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                .disabled(isViewOnly)
+                .onChange(of: birthDate) { _, value in
+                    // Only another day is a correction, whatever time of day the picker gives it.
+                    if let saved = baby.birthDate, Calendar.current.isDate(value, inSameDayAs: saved) { return }
+                    baby.birthDate = ChildAge.birthday(picked: value)
+                    // A date that didn't save goes back, or picking it again would do nothing.
+                    if !saveBaby() { birthDate = baby.birthDate ?? value }
+                }
+                .onChange(of: baby.birthDate) { _, value in
+                    if let value, value != birthDate { birthDate = value }
+                }
+            if isViewOnly {
+                Text("You can only view this log. To add to it, ask the parent who shared it to let you make changes, in Mina's Settings on their phone, under Sharing.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
+            if let offer = MergeOffer.again(in: Array(babies), shown: baby, isShared: persistence.isShared, isViewOnly: persistence.isViewOnly) {
+                Button { askToMerge(offer) } label: { Label("Merge the two logs for \(offer.shared.displayName)", systemImage: "arrow.triangle.merge") }
+            }
+            Button { addingBaby = true } label: { Label("Add another baby", systemImage: "plus") }
+            RemoveBabyRow(baby: baby, removal: $removal)
+        }
     }
 
-    private func restore(_ file: Backup.File) {
-        do {
-            let added = try Backup.restore(file, into: baby, in: context)
-            backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
-        } catch { backupMessage = "Import failed: \(error.localizedDescription)" }
+    @ViewBuilder
+    private var sharingSection: some View {
+        let share = sharing.existingShare(for: baby)
+        let people = sharing.participants(of: share)
+        Section {
+            Label(sharing.describe(share, baby: baby), systemImage: "person.2.fill")
+            if persistence.isShared(baby), share != nil {
+                Text("To leave this log, tap “Manage sharing” and then “Remove Me”. The log and all you logged stay with the parent who shared it.")
+                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            }
+            ForEach(ShareAccess.offered(isOwner: !persistence.isShared(baby), hasOthers: people.contains { !$0.isOwner }), id: \.self) { access in
+                Button {
+                    inviting = access
+                    if share == nil, YourName.shouldAsk() { askingName = true } else { presentShare() }
+                } label: {
+                    HStack {
+                        Text(access == .change ? "Share with your partner" : access == .view ? "Share with someone who can only view it" : "Manage sharing")
+                        if preparingShare, inviting == access { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(preparingShare || persistence.isShared(baby) && share == nil)
+            }
+            ForEach(people) { person in
+                LabeledContent {
+                    Text(person.rights).foregroundStyle(MinaTheme.textMuted)
+                } label: {
+                    Text(person.name)
+                }
+                .font(.mina(.subheadline))
+                if !persistence.isShared(baby), !person.isOwner, !person.canWrite {
+                    AllowChangesButton(person: person) { Task { await sharing.allowChanges(by: person, to: baby) } }
+                }
+            }
+            YourNameField(baby: baby, name: $yourName, onChanged: { YourName.changed(from: $0, in: context) })
+            if sync.stepsText.isEmpty {
+                LabeledContent("iCloud", value: sync.statusText).font(.mina(.subheadline))
+            } else {
+                DisclosureGroup {
+                    Text(sync.stepsText).font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
+                } label: {
+                    LabeledContent("iCloud", value: sync.statusText).font(.mina(.subheadline))
+                }
+            }
+            ForEach(sync.details.keys.sorted(), id: \.self) { key in
+                if let detail = sync.details[key] {
+                    DisclosureGroup("\(key) error") {
+                        Text(detail).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                    }
+                    .font(.mina(.caption)).foregroundStyle(MinaTheme.dangerText)
+                }
+            }
+        } header: {
+            Text("Sharing")
+        } footer: {
+            if persistence.isShared(baby) || people.contains(where: { !$0.isOwner && $0.accepted }) {
+                Text("Others see your name on what you log, in alerts and in shifts." + (persistence.isShared(baby) ? "" : " In “Manage sharing” you can also invite somebody who can only view the log."))
+            } else {
+                Text("Install Mina on the other phone first; both need to be signed in to iCloud. Then send the invite by Messages. Once it is opened there, this log appears, and what either of you logs shows up on both. A grandparent or a sitter joins the same way.")
+            }
+        }
+    }
+
+    /// Somebody else has this log as well.
+    private var isOnOtherPhones: Bool {
+        persistence.isShared(baby) || sharing.participants(of: sharing.existingShare(for: baby)).contains { !$0.isOwner && $0.accepted }
+    }
+
+    private var notificationsSection: some View {
+        Section {
+            if notificationStatus == .denied {
+                Button("Notifications are off for Mina. Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .font(.mina(.subheadline))
+            }
+            if FeedAlarm.isSupported {
+                Toggle("Feed alarm (rings through silent)", isOn: $feedAlarm)
+                    .onChange(of: feedAlarm) { _, _ in FeedAlerts.refresh(settingsChanged: true) }
+                if feedAlarm {
+                    Picker("Ring after", selection: $feedAlarmGap) {
+                        ForEach(FeedAlarm.gaps, id: \.minutes) { Text($0.title).tag($0.minutes) }
+                    }
+                    .onChange(of: feedAlarmGap) { _, _ in FeedAlerts.refresh(settingsChanged: true) }
+                    if isOnOtherPhones {
+                        Text("If \(baby.hasManyPhones ? "every phone rings" : "both phones ring") after the same time, no feed falls between the shifts.")
+                            .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                    }
+                    FeedAlarmBlockedNotice()
+                }
+            }
+            Toggle("Remind me when a feed is due", isOn: $feedReminders)
+                .onChange(of: feedReminders) { _, _ in FeedAlerts.refresh() }
+            FeedAlertChildren(babies: FeedAlerts.oneLogEach(Array(babies), shown: baby, isShared: persistence.isShared))
+            Toggle("Alert me when others log", isOn: $partnerAlerts)
+            Toggle("Visit & vaccine reminders", isOn: $careReminders)
+                .onChange(of: careReminders) { _, _ in VisitReminders.refresh(in: context) }
+            Toggle("Sunday evening digest", isOn: $weeklyDigest)
+                .onChange(of: weeklyDigest) { _, _ in WeeklyDigest.schedule(in: context) }
+        } header: {
+            Text("Notifications")
+        } footer: {
+            Text(SettingsNotes.notifications(hasAlarm: FeedAlarm.isSupported))
+        }
+    }
+
+    private var shiftsSection: some View {
+        Section {
+            NavigationLink { ShiftsView(baby: baby, hasOthers: babies.count > 1) } label: {
+                LabeledContent("Shifts", value: Shifts.blocks(for: baby).isEmpty ? "Off" : "\(Shifts.blocks(for: baby).count)")
+            }
+        } header: {
+            Text("Who's on")
+        } footer: {
+            Text(SettingsNotes.whoIsOn(hasManyPhones: baby.hasManyPhones))
+        }
+    }
+
+    private var quietSection: some View {
+        Section {
+            Toggle("Quiet hours", isOn: $quietHours)
+                .onChange(of: quietHours) { _, on in Quiet.hoursSwitched(on: on) }
+            if quietHours {
+                DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
+                    .onChange(of: quietStart) { _, _ in FeedAlerts.refresh() }
+                DatePicker("To", selection: minuteBinding($quietEnd), displayedComponents: .hourAndMinute)
+                    .onChange(of: quietEnd) { _, _ in FeedAlerts.refresh() }
+            }
+            if let quiet = Quiet.label() {
+                LabeledContent("Right now", value: quiet)
+            }
+        } header: {
+            Text("Quiet")
+        } footer: {
+            Text(SettingsNotes.quiet)
+        }
+    }
+
+    private var todaySection: some View {
+        Section("Today") {
+            NavigationLink { GoalsSettingsView(baby: baby, hasOthers: babies.count > 1) } label: {
+                LabeledContent("Daily goals", value: Logbook.shared.goals(setFor: baby, in: context).isEmpty ? "From her age" : "Custom")
+            }
+            Toggle("Idea of the day", isOn: $dailyIdea)
+        }
+    }
+
+    private var displaySection: some View {
+        Section {
+            Toggle("3 AM dim mode", isOn: $threeAMDimMode)
+            Toggle("Nursing timer on the Lock Screen", isOn: lockScreenTimer(.nursing, isOn: nursingActivity))
+            Toggle("Sleep timer on the Lock Screen", isOn: lockScreenTimer(.sleep, isOn: sleepActivity))
+        } header: {
+            Text("Display")
+        } footer: {
+            Text(SettingsNotes.display(hours: NightMode.hours, hasOthers: babies.count > 1))
+        }
+    }
+
+    /// Not by watching the switch: this tab stays around, and would take "Turn on" on
+    /// Today for a tap here, which leaves out the timer that runs already.
+    private func lockScreenTimer(_ kind: EntryKind, isOn: Bool) -> Binding<Bool> {
+        Binding(get: { isOn }, set: { enabled in
+            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).setEnabled(enabled, for: kind)
+            Task { @MainActor in CareTimerActivities.refresh() }
+        })
+    }
+
+    private var unitsSection: some View {
+        Section {
+            Picker("Bottle amounts", selection: $unitRaw) {
+                ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            Picker("Weight, length, temperature", selection: $bodyUnitRaw) {
+                ForEach(BodyUnit.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+        } header: {
+            Text("Units")
+        } footer: {
+            Text("On this phone only. What is logged already is shown in the new units too.")
+        }
+    }
+
+    private var siriSection: some View {
+        Section {
+            NavigationLink { SiriPhrasesView(baby: baby, phrases: siriPhrases, hasOthers: babies.count > 1) } label: {
+                Label("What you can say", systemImage: "waveform")
+            }
+        } header: {
+            Text("Siri")
+        } footer: {
+            Text(SettingsNotes.siri(example: SiriExamples.bottle(VolumeUnit(rawValue: unitRaw) ?? .ounces), hasControls: SiriPhrasesView.hasControls))
+        }
+    }
+
+    private var nanitSection: some View {
+        Section {
+            if let camera = nanit.baby {
+                Label("Connected to \(camera.name)'s camera", systemImage: "video.fill")
+                LabeledContent("Last sync", value: nanit.lastSync.map { Format.ago(from: $0) } ?? "not yet")
+                if let error = nanit.lastError { Text(error).font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText) }
+                if !nanit.seenTypes.isEmpty {
+                    Text("Events seen: \(nanit.seenTypes.joined(separator: ", "))").font(.mina(.footnote)).foregroundStyle(MinaTheme.textMuted)
+                }
+                Button { Task { await nanit.sync() } } label: {
+                    HStack { Text("Sync now"); if nanit.syncing { Spacer(); ProgressView() } }
+                }
+                .disabled(nanit.syncing)
+                Button("Disconnect Nanit", role: .destructive) { nanit.unlink() }
+            } else {
+                Button("Connect Nanit") { linkingNanit = true }
+            }
+        } header: {
+            Text("Nanit")
+        } footer: {
+            Text("Sleep and wake events from the camera become sleep entries, logged as “Nanit”, when the app opens and in the background every so often. Unofficial: Nanit has no public API, so this can stop working if they change things.")
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
+            if let exportURL {
+                ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share the file", systemImage: "square.and.arrow.up") }
+            }
+            Button { export() } label: { Label(babies.count > 1 ? "Export everything to a file (\(baby.displayName) only)" : "Export everything to a file", systemImage: "arrow.up.doc") }
+                .disabled(working != nil)
+            if let csvURL {
+                ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share the spreadsheet (CSV)", systemImage: "tablecells") }
+            }
+            Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
+                .disabled(working != nil)
+            Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
+                .disabled(working != nil || persistence.isViewOnly(baby))
+                .onChange(of: backupMessage) { _, message in Announce.say(message ?? "", after: Announce.afterATap) }
+            if let working { HStack(spacing: 10) { ProgressView(); Text(working).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) } }
+            if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
+        } header: {
+            Text("Backups of the log")
+        } footer: {
+            Text(SettingsNotes.backups(hasOthers: babies.count > 1, isShared: persistence.isShared(baby)))
+        }
+    }
+
+    private var aboutSection: some View {
+        Section("About") {
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            NavigationLink("What's new") { WhatsNewView() }
+            if let loadError = persistence.loadError {
+                Text("Storage problem: \(loadError.localizedDescription)").foregroundStyle(MinaTheme.dangerText)
+            }
+        }
+    }
+
+    // MARK: Behind them
+
+    /// The baby on screen. Until one is picked nothing is stored, and a picker
+    /// bound to the stored id would show no name at all.
+    private var showing: Binding<String> {
+        Binding(get: { baby.id?.uuidString ?? "" }, set: { selectedBabyID = $0 })
+    }
+
+    /// A birthday is saved at every date on the way to the right one; what follows a save can wait for a pause.
+    private static let edits = Throttle(interval: 1)
+
+    private func saveName() {
+        // The log can have left this phone meanwhile.
+        guard !baby.isDeleted, baby.managedObjectContext != nil else { return }
+        if let typed = BabyName.toSave(name, over: baby.name) {
+            baby.name = typed
+            saveBaby()
+        }
+        name = baby.name ?? ""
+    }
+
+    @discardableResult
+    private func saveBaby() -> Bool {
+        do { try Logbook.commit(context) } catch {
+            saveError = error.localizedDescription
+            return false
+        }
+        // Widgets, the Watch, the digest and the visit reminders all show her name or go by her age.
+        Self.edits.call { [baby, context] in
+            Logbook.shared.didChangeEntries(for: baby, in: context)
+            VisitReminders.refresh(in: context)
+        }
+        return true
+    }
+
+    private func askToMerge(_ offer: MergeOffer) {
+        if offer.isPartnersToMerge(partnerIsOnMine: sharing.partnerIsOn(offer.local)) {
+            partnersTurn = MergeOffer.partnersTurn
+        } else {
+            mergeOffer = offer
+        }
+    }
+
+    private func presentShare() {
+        preparingShare = true
+        Task { await sharing.present(for: baby, inviting: inviting); preparingShare = false }
     }
 
     private func export() {
-        do {
-            let data = try Backup.exportData(baby: baby, in: context)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-log.json")
-            try data.write(to: url, options: .atomic)
-            exportURL = url
-            backupMessage = "Ready to share: \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))."
-        } catch { backupMessage = "Export failed: \(error.localizedDescription)" }
-    }
-
-    private func exportCSV() async {
-        exportingCSV = true
-        defer { exportingCSV = false }
-        csvURL = nil
-        backupMessage = "Preparing CSV…"
-        let id = baby.objectID
-        let background = persistence.newBackgroundContext()
-        do {
-            let (url, size) = try await background.perform {
-                try background.setQueryGenerationFrom(.current)
-                guard let child = try background.existingObject(with: id) as? Baby else { throw LogbookError.notSetUp }
-                let data = try Backup.csvData(baby: child, in: background)
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(child.displayName)-log.csv")
-                try data.write(to: url, options: .atomic)
-                return (url, Int64(data.count))
-            }
-            csvURL = url
-            backupMessage = "CSV ready: \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)). Photos remain in the JSON backup."
-        } catch { backupMessage = "CSV export failed: \(error.localizedDescription)" }
-    }
-
-    private func siriPhrase(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "waveform").foregroundStyle(MinaTheme.accent).font(.caption.weight(.semibold)).accessibilityHidden(true)
-            Text("“\(text)”").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+        inBackground("Exporting…", failure: "Export failed") { context, baby in
+            try Self.write(for: baby, as: "json") { try Backup.export(baby: baby, in: context, to: $0) }
+        } then: { file in
+            exportURL = file.url
+            exportedAt = exportedAt ?? .now
+            backupMessage = "Ready to share: \(file.size)."
         }
+    }
+
+    private func exportCSV() {
+        inBackground("Exporting…", failure: "CSV export failed") { context, baby in
+            try Self.write(for: baby, as: "csv") { url in
+                let data = try Backup.csvData(baby: baby, in: context)
+                try data.write(to: url, options: .atomic)
+                return data.count
+            }
+        } then: { file in
+            csvURL = file.url
+            exportedAt = exportedAt ?? .now
+            backupMessage = "CSV ready: \(file.size). Photos are only in the file you get from “Export everything to a file”."
+        }
+    }
+
+    private func importFile(_ url: URL) {
+        let isArriving = OwnLog.mayStillCome(sync.accountStatus) && !PersistenceController.shared.isShared(baby)
+        inBackground("Importing…", failure: "Import failed") { context, baby -> (added: Int, question: ImportQuestion?) in
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let file = try Backup.read(url)
+            if let question = try ImportQuestion(file, into: baby, in: context, isArriving: isArriving) { return (added: 0, question: question) }
+            return (added: try Backup.add(file, to: baby, in: context), question: nil)
+        } then: { result in
+            guard let question = result.question else { return showImported(result.added) }
+            // The file picker may still be closing, and an alert asked for meanwhile is dropped.
+            Task { @MainActor in
+                try? await Screen.uncovered()
+                importQuestion = question
+            }
+        }
+    }
+
+    private func add(_ file: Backup.File) {
+        inBackground("Importing…", failure: "Import failed") { context, baby in
+            try Backup.add(file, to: baby, in: context)
+        } then: { showImported($0) }
+    }
+
+    private func showImported(_ added: Int) {
+        backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(Format.count(added, "entry", "entries"))."
+    }
+
+    /// With a year of photos a backup is tens of megabytes, so files are read
+    /// and written away from the main thread, one at a time.
+    private func inBackground<Output>(_ title: String, failure: String, _ work: @escaping @Sendable (NSManagedObjectContext, Baby) throws -> Output,
+                                      then finish: @escaping (Output) -> Void) {
+        guard working == nil else { return }
+        working = title
+        backupMessage = nil
+        Task { @MainActor in
+            do { finish(try await Logbook.shared.perform(babyID: baby.id, work)) } catch { backupMessage = AutoBackupWords.failure(failure, error) }
+            working = nil
+        }
+    }
+
+    /// `save` returns how many bytes it wrote.
+    private nonisolated static func write(for baby: Baby, as type: String, _ save: (URL) throws -> Int) throws -> (url: URL, size: String) {
+        // A slash in her name would be a folder that doesn't exist.
+        let name = baby.displayName.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-log.\(type)")
+        return (url, ByteCountFormatter.string(fromByteCount: Int64(try save(url)), countStyle: .file))
+    }
+
+    private var siriPhrases: [String] {
+        SiriExamples.phrases(bottles: VolumeUnit(rawValue: unitRaw) ?? .ounces, body: BodyUnit(rawValue: bodyUnitRaw) ?? .imperial)
     }
 }
 
+/// Under somebody who can only view the log. It asks first: they may have been invited
+/// that way on purpose, and one tap on the wrong row would undo it.
+private struct AllowChangesButton: View {
+    let person: ShareManager.Participant
+    let allow: () -> Void
+    @State private var asks = false
+
+    var body: some View {
+        Button { asks = true } label: { Label(person.allowTitle, systemImage: "pencil") }
+            .alert("\(person.allowTitle)?", isPresented: $asks) {
+                Button("Let them make changes", action: allow)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("They could then add, change and delete entries, on every phone that has the log. In “Manage sharing” you can set them back to view only.")
+            }
+    }
+}
+
+extension ShareManager {
+    /// Whether somebody else is in the log this phone shared, as far as it knows.
+    func partnerIsOn(_ log: Baby) -> Bool {
+        MergeOffer.partnerMayBeOn(participants(of: existingShare(for: log)))
+    }
+}
 
 // MARK: Another baby
 
@@ -411,6 +590,7 @@ struct AddBabySheet: View {
     @State private var name = ""
     @State private var birthDate = Calendar.current.startOfDay(for: .now)
     @State private var error: String?
+    @State private var added = false
 
     var body: some View {
         NavigationStack {
@@ -418,8 +598,10 @@ struct AddBabySheet: View {
                 Section {
                     TextField("Name", text: $name)
                     DatePicker("Birthday", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+                    // The date starts at today.
+                    Text(ChildAge.description(birthDate: birthDate)).foregroundStyle(MinaTheme.textSecondary)
                 } footer: {
-                    Text("Each baby has its own log and its own sharing. Switch between them under Settings → Baby.")
+                    Text("Each baby has its own log, its own sharing and its own daily goals. Switch between them under Settings → Baby.")
                 }
             }
             .navigationTitle("Add a baby")
@@ -428,8 +610,10 @@ struct AddBabySheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
+                        guard !added else { return }
                         do {
                             let baby = try Logbook.shared.createBaby(name: name.trimmingCharacters(in: .whitespaces), birthDate: birthDate, in: context)
+                            added = true
                             Prefs.selectedBabyID = baby.id
                             dismiss()
                         } catch { self.error = error.localizedDescription }
@@ -449,64 +633,218 @@ struct AddBabySheet: View {
 /// shared baby so both phones see the same plan.
 struct ShiftsView: View {
     @ObservedObject var baby: Baby
+    let hasOthers: Bool
     @Environment(\.managedObjectContext) private var context
     @State private var blocks: [ShiftBlock] = []
+    /// The schedule as this screen last saved it.
+    @State private var saved: String?
+    @State private var fromBackup: ShiftsFromBackup.Offer?
+    @State private var asksToClear = false
     @State private var error: String?
+    /// "Don't tell me again" on Today (`ShiftAlarmNotice`).
+    @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var noticeDismissed = false
+    /// iCloud would turn a shift down later, and until then this phone alone goes by it.
+    private var isViewOnly: Bool { PersistenceController.shared.isViewOnly(baby) }
 
     var body: some View {
+        // As saved: saving can tie a block to the partner's phone.
+        let ringsHere = Shifts.tiedToThisPhone(for: baby)
+        let standIns = Shifts.standIns(for: baby)
         Form {
             Section {
                 ForEach($blocks) { $block in
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Who", text: $block.name)
-                        HStack {
-                            DatePicker("From", selection: minuteBinding($block.startMinute), displayedComponents: .hourAndMinute).labelsHidden()
-                            Text("to").foregroundStyle(MinaTheme.textMuted)
-                            DatePicker("To", selection: minuteBinding($block.endMinute), displayedComponents: .hourAndMinute).labelsHidden()
-                            Spacer()
-                            Button { block.deviceID = Prefs.deviceID; block.name = Prefs.yourName.isEmpty ? block.name : Prefs.yourName } label: {
-                                Image(systemName: block.deviceID == Prefs.deviceID ? "iphone.badge.checkmark" : "iphone").frame(minWidth: 30, minHeight: 30)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel("This is my phone")
-                            .accessibilityValue(block.deviceID == Prefs.deviceID ? "yes" : "no")
-                        }
-                    }
+                    ShiftBlockRow(block: $block, isMine: ringsHere.contains(block.id), isStandIn: standIns.contains(block.id), unnamedOther: baby.unnamedOtherFirst)
                 }
                 .onDelete { blocks.remove(atOffsets: $0) }
-                Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? "Me" : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
-                    Label("Add a block", systemImage: "plus")
+                Button { blocks.append(ShiftBlock(name: Prefs.yourName.isEmpty ? Shifts.unnamed : Prefs.yourName, deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)) } label: {
+                    Label("Add a shift", systemImage: "plus")
                 }
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("Blocks can cross midnight. Tap the phone icon on your own block so it follows your phone even if you rename yourself. Anything outside a block goes to both phones.")
+                Text(SettingsNotes.schedule(name: baby.displayName, hasOthers: hasOthers, hasManyPhones: baby.hasManyPhones,
+                                            first: [SharingEnded.clearedAt(baby).map(SharingEnded.notice), TimesHere.shiftsLine(for: baby, now: .now)]))
+            }
+            .disabled(isViewOnly)
+            if blocks.isEmpty, let fromBackup { backup(fromBackup) }
+            Section {
+                Toggle("Tell me if my feed alarm is off", isOn: Binding(get: { !noticeDismissed }, set: { noticeDismissed = !$0 }))
+            } footer: {
+                Text("Today says so when it's your turn, or soon will be, and nothing would ring on this phone.")
+            }
+            Section("How it works") {
+                Text(SettingsNotes.shifts(hasManyPhones: baby.hasManyPhones)).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
             }
             if !blocks.isEmpty {
                 Section {
-                    Button("Clear the schedule", role: .destructive) { blocks = [] }
+                    Button("Clear the schedule", role: .destructive) { asksToClear = true }
                 }
+                .disabled(isViewOnly)
             }
         }
         .navigationTitle("Shifts")
         .navigationBarTitleDisplayMode(.inline)
+        // One shift went only by swiping it away.
+        .toolbar { if !blocks.isEmpty, !isViewOnly { ToolbarItem(placement: .primaryAction) { EditButton() } } }
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
-        .onAppear { blocks = Shifts.blocks(for: baby) }
+        .onAppear {
+            // Your partner may have logged under their name since the app was
+            // opened. This writes only when that changes whose block it is.
+            try? Shifts.repairOwners(for: baby, in: context)
+            blocks = Shifts.blocks(for: baby)
+            fromBackup = ShiftsFromBackup.offer(for: baby, in: context)
+        }
         .onChange(of: blocks) { _, value in
+            // Showing the schedule isn't changing it; a save here would sync to the other phone.
+            guard value != Shifts.blocks(for: baby) else { return }
             do {
                 try Shifts.save(value, to: baby, in: context)
-                FeedAlerts.refresh(for: baby, in: context)
-            } catch { self.error = error.localizedDescription }
+                saved = baby.shiftsJSON
+                fromBackup = nil
+            } catch {
+                self.error = error.localizedDescription
+                // Back to the plan both phones have, or this one shows shifts nobody else sees.
+                blocks = Shifts.blocks(for: baby)
+            }
+        }
+        // Changed on the other phone. Left as it was, this showed the old plan,
+        // and the next edit here put it back on both.
+        .onChange(of: baby.shiftsJSON) { _, json in
+            guard json != saved else { return }
+            saved = nil
+            blocks = Shifts.blocks(for: baby)
+        }
+        .confirmationDialog("Clear the schedule?", isPresented: $asksToClear, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { blocks = [] }
+        } message: {
+            Text(BeforeTheTap.clearSchedule)
         }
         .errorAlert($error)
     }
 
-    private func minuteBinding(_ minute: Binding<Int>) -> Binding<Date> {
+    @ViewBuilder
+    private func backup(_ offer: ShiftsFromBackup.Offer) -> some View {
+        switch offer {
+        case .ready(let old):
+            Section {
+                ForEach(old) { Text(ShiftsFromBackup.line($0, for: baby)) }
+                Button("Use these shifts again") { blocks = old }
+            } header: {
+                Text("From the backup")
+            }
+        case .waiting(let names):
+            Section {
+                Text(ShiftsFromBackup.waiting(for: names, baby: baby)).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+            } header: {
+                Text("From the backup")
+            }
+        }
+    }
+}
+
+private struct ShiftBlockRow: View {
+    @Binding var block: ShiftBlock
+    let isMine: Bool
+    let isStandIn: Bool
+    let unnamedOther: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Somebody has typed here since it opened. Megan starts out as "Me".
+    @State private var typed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Who", text: who, prompt: Text(Shifts.isYourPartner(block) ? unnamedOther : "Who"))
+                .accessibilityLabel("Who")
+            // Two times and a button don't fit side by side once text is large,
+            // nor at any size on the narrowest phones.
+            if dynamicTypeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        from.labelsHidden()
+                        Text("to").foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
+                        to.labelsHidden()
+                        Spacer(minLength: 0)
+                        myPhone
+                    }
+                    stacked
+                }
+            }
+            if isStandIn {
+                Text(Shifts.standInNotice)
+                    .font(.mina(.footnote))
+                    .foregroundStyle(MinaTheme.textSecondary)
+                    .accessibilityLabel("\(block.name). \(Shifts.standInNotice)")
+            }
+        }
+    }
+
+    /// The other phone signs as "Me" until it has a name. Read here, that would
+    /// be this parent. Only what is typed is saved.
+    private var shownName: String { Shifts.isYourPartner(block) && !typed ? "" : block.name }
+    private var who: Binding<String> {
+        Binding(get: { shownName }, set: { if $0 != shownName { typed = true; block.name = $0 } })
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            from
+            to
+            myPhone
+        }
+    }
+
+    private var from: some View {
+        DatePicker("From", selection: time($block.startMinute), displayedComponents: .hourAndMinute)
+    }
+
+    private var to: some View {
+        DatePicker("To", selection: time($block.endMinute), displayedComponents: .hourAndMinute)
+    }
+
+    private var myPhone: some View {
+        Button { block.deviceID = Prefs.deviceID; block.name = Prefs.yourName.isEmpty ? block.name : Prefs.yourName } label: {
+            // The one with a badge is newer than iOS 17, and left an empty button there.
+            Image(systemName: isMine ? "iphone.circle.fill" : "iphone").frame(minWidth: 30, minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("This is my phone")
+        .accessibilityValue(isMine ? "yes" : "no")
+    }
+
+    private func time(_ minute: Binding<Int>) -> Binding<Date> {
         Binding(get: { Calendar.current.date(bySettingHour: minute.wrappedValue / 60, minute: minute.wrappedValue % 60, second: 0, of: .now) ?? .now },
                 set: { minute.wrappedValue = Calendar.current.component(.hour, from: $0) * 60 + Calendar.current.component(.minute, from: $0) })
     }
+}
+
+extension Shifts {
+    /// The name on a new block while this phone has none.
+    static let unnamed = "Me"
+
+    /// Another phone's block, without a name anybody here would know.
+    static func isYourPartner(_ block: ShiftBlock) -> Bool { block.deviceID != Prefs.deviceID && isUnnamed(block.name) }
+
+    static func tiedToThisPhone(for baby: Baby) -> Set<UUID> {
+        Set(blocks(for: baby).filter { $0.deviceID == Prefs.deviceID }.map(\.id))
+    }
+
+    /// The blocks that ring here under somebody else's name. Saving ties a
+    /// block to the phone that logs under its name, so one still tied to this
+    /// phone names somebody no other phone goes by.
+    static func standIns(for baby: Baby) -> Set<UUID> {
+        let named = blocks(for: baby).filter { block in
+            let name = block.name.trimmingCharacters(in: .whitespaces)
+            return !name.isEmpty && name != unnamed && !isMyName(name)
+        }
+        return tiedToThisPhone(for: baby).intersection(named.map(\.id))
+    }
+
+    /// Without the name in it, or it would change at every letter typed above it.
+    static var standInNotice: String { "No other phone has logged under this name yet, so this phone will ring for this shift. If it's someone else's, ask them to enter this same name in Settings on their phone, under Sharing, and then log something." }
 }
 
 
@@ -519,41 +857,37 @@ extension SettingsView {
             get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now },
             set: { minutes.wrappedValue = Calendar.current.component(.hour, from: $0) * 60 + Calendar.current.component(.minute, from: $0) })
     }
-
-    func rearmAfterQuietChange() {
-        FeedAlerts.refreshAll(in: context)
-    }
 }
 
 struct GoalsSettingsView: View {
     @ObservedObject var baby: Baby
-    @State private var feeds = 0.0
-    @State private var volume = 0.0     // display units
-    @State private var wet = 0.0
-    @State private var dirty = 0.0
-    @State private var sleep = 0.0
-    @State private var gap = 0.0
+    let hasOthers: Bool
+    /// The numbers her parents changed, as saved. The rest are her age's.
+    @State private var custom: [Goal.Kind: Double] = [:]
     @State private var useCustom = false
 
     @Environment(\.managedObjectContext) private var context
     private var unit: VolumeUnit { Prefs.unit }
-    private var defaults: [Goal.Kind: Double] { Goals.targets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: Logbook.shared.latestWeightGrams(for: baby, in: context)) }
+    private var defaults: [Goal.Kind: Double] {
+        let weight = Logbook.shared.latestWeight(for: baby, in: context)
+        return Goals.guideTargets(for: baby.guideStage(), ageDays: baby.ageDays(), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.shared.mostlyNurses(baby, in: context))
+    }
 
     var body: some View {
         Form {
             Section {
-                Toggle("Set my own targets", isOn: $useCustom)
+                Toggle("Set my own goals", isOn: $useCustom)
             } footer: {
-                Text("Off: targets follow her age from the guide. On: the numbers below, until you turn it off.")
+                Text("Off: the goals follow her age, as in the Guide. On: a number you change stays until you turn this off, and the rest still follow her age. Your own numbers are \(hasOthers ? "for \(baby.displayName) only, and " : "")on this phone only.\n\nFeeds, milk by bottle, wet and dirty diapers, sleep and the longest gap between feeds, judged against the time of day. Milk follows her latest logged weight only from one week to six months, or her birth weight until she is back to it, and is never below her age's usual once that weight is more than four weeks old. From six months, milk, feed-gap and diaper goals follow your own plan; sleep guidance continues until her third birthday. Set your own goals with her clinician when useful.")
             }
             if useCustom {
                 Section("Per day") {
-                    Stepper("Feeds: \(Int(feeds))", value: $feeds, in: 1...20)
-                    Stepper("Milk by bottle: \(VolumeUnit.trim(volume)) \(unit.symbol)", value: $volume, in: unit == .ounces ? 4...60 : 100...1800, step: unit == .ounces ? 1 : 10)
-                    Stepper("Wet diapers: \(Int(wet))", value: $wet, in: 1...15)
-                    Stepper("Dirty diapers: \(Int(dirty))", value: $dirty, in: 0...12)
-                    Stepper("Sleep: \(VolumeUnit.trim(sleep)) h", value: $sleep, in: 8...20, step: 0.5)
-                    Stepper("Longest feed gap: \(VolumeUnit.trim(gap)) h", value: $gap, in: 2...8, step: 0.5)
+                    stepper(.feeds, in: 1...20, first: 8)
+                    stepper(.volume, in: unit == .ounces ? 4...60 : 100...1800, step: unit == .ounces ? 1 : 10, first: unit.display(ml: 600).rounded())
+                    stepper(.wet, in: 1...15, first: 6)
+                    stepper(.dirty, in: 0...12, first: 1)
+                    stepper(.sleep, in: 8...20, step: 0.5, first: 15)
+                    stepper(.feedGap, in: 2...8, step: 0.5, first: 4)
                 }
             } else {
                 Section("From her age") {
@@ -565,27 +899,38 @@ struct GoalsSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Daily goals")
+        // Each child has her own.
+        .navigationTitle(Logbook.shared.nameToShow(for: baby, in: context).map { "\($0)'s daily goals" } ?? "Daily goals")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
         .readableWidth()
         .minaCanvas()
         .onAppear {
-            let c = Goals.custom(); useCustom = !c.isEmpty
-            feeds = c[.feeds] ?? defaults[.feeds] ?? 8; wet = c[.wet] ?? defaults[.wet] ?? 6; dirty = c[.dirty] ?? defaults[.dirty] ?? 3
-            volume = unit.display(ml: c[.volume] ?? defaults[.volume] ?? 600).rounded()
-            sleep = c[.sleep] ?? defaults[.sleep] ?? 15; gap = c[.feedGap] ?? defaults[.feedGap] ?? 4
+            custom = Logbook.shared.goals(setFor: baby, in: context)
+            // On with nothing changed is her age's numbers, which is what off means.
+            useCustom = !custom.isEmpty
         }
-        .onChange(of: useCustom) { _, on in save(on) }
-        .onChange(of: feeds) { _, _ in save(useCustom) }.onChange(of: volume) { _, _ in save(useCustom) }.onChange(of: wet) { _, _ in save(useCustom) }
-        .onChange(of: dirty) { _, _ in save(useCustom) }.onChange(of: sleep) { _, _ in save(useCustom) }.onChange(of: gap) { _, _ in save(useCustom) }
+        .onChange(of: useCustom) { _, on in
+            if !on { Goals.setCustom([:], for: baby.id); custom = [:] }
+        }
+    }
+
+    private func shown(_ kind: Goal.Kind) -> Double? {
+        (custom[kind] ?? defaults[kind]).map { Goals.shown($0, kind, unit: unit) }
+    }
+
+    /// `first` is where a goal starts that her age has no number for.
+    private func stepper(_ kind: Goal.Kind, in range: ClosedRange<Double>, step: Double = 1, first: Double) -> some View {
+        let value = Binding<Double>(get: { shown(kind) ?? first }, set: { number in
+            Goals.change(kind, to: shown(kind) == nil ? first : number, from: defaults, unit: unit, for: baby.id)
+            custom = Goals.custom(for: baby.id)
+        })
+        let symbol = kind == .volume ? " \(unit.symbol)" : kind == .sleep || kind == .feedGap ? " h" : ""
+        return Stepper("\(label(kind)): \(shown(kind).map { VolumeUnit.trim($0) + symbol } ?? "not set")", value: value, in: range, step: step)
+            .accessibilityLabel(label(kind)).accessibilityValue(shown(kind).map { Spoken.target($0, kind, unit: unit) } ?? "not set")
     }
 
     private func label(_ kind: Goal.Kind) -> String {
         switch kind { case .feeds: return "Feeds"; case .volume: return "Milk by bottle"; case .wet: return "Wet diapers"; case .dirty: return "Dirty diapers"; case .sleep: return "Sleep"; case .feedGap: return "Longest feed gap" }
-    }
-
-    private func save(_ on: Bool) {
-        Goals.setCustom(on ? [.feeds: feeds, .volume: unit.milliliters(fromDisplay: volume), .wet: wet, .dirty: dirty, .sleep: sleep, .feedGap: gap] : [:])
     }
 }

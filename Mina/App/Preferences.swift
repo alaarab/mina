@@ -29,13 +29,12 @@ enum VolumeUnit: String, CaseIterable, Identifiable {
         let value = display(ml: ml)
         switch self {
         case .ounces: return "\(Self.trim((value * 4).rounded() / 4)) oz"
-        case .milliliters: return "\(Self.trim(value.rounded())) ml"
+        case .milliliters: return "\(Int(value.rounded())) ml"
         }
     }
 
     static func trim(_ value: Double) -> String {
-        guard Int(exactly: value.rounded()) != nil else { return "—" }
-        if let integer = Int(exactly: value) { return String(integer) }
+        if value == value.rounded() { return String(Int(value)) }
         var text = String(format: "%.2f", value)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
@@ -68,13 +67,41 @@ enum Prefs {
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
     static let lastBottleKey = "lastBottleML"
+    /// That amount, while it is Mina's own: no bottle was logged on this phone yet.
+    static let guessedBottleKey = "lastBottleML.guessed"
     static let partnerAlertsKey = "partnerAlerts"
     static let deviceIDKey = "deviceID"
     static let lastNursingSideKey = "lastNursingSide"
     static let selectedBabyKey = "selectedBaby"
+    static let shownBabyKey = "shownBaby"
+    /// The babies whose log more than two phones have, with a grandparent, a
+    /// sitter or an iPad. Kept up by `FeedAlerts`.
+    static let manyPhonesKey = "log.manyPhones"
+    static var manyPhones: [String] {
+        get { defaults.stringArray(forKey: manyPhonesKey) ?? [] }
+        set { if newValue != manyPhones { defaults.set(newValue, forKey: manyPhonesKey) } }
+    }
+    /// Set when Mina is installed, and when iCloud starts on an empty log, until
+    /// it has brought all of the parent's own.
+    static let ownLogArrivingKey = "ownLog.isArriving"
+
+    /// `-fresh-install` starts a Debug build on an empty log and without
+    /// settings, beside what the simulator already holds: a folder for the log,
+    /// whose name is also that of the settings. For the UI test of a family's
+    /// first minutes.
+    static let freshInstall: URL? = {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-fresh-install") else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fresh-install-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+        #else
+        return nil
+        #endif
+    }()
 
     static let defaults: UserDefaults = {
-        let group = UserDefaults(suiteName: appGroup) ?? .standard
+        let group = UserDefaults(suiteName: freshInstall?.lastPathComponent ?? appGroup) ?? .standard
         // Early builds kept these in the standard domain; carry them over once.
         for key in [unitKey, nameKey, lastBottleKey] where group.object(forKey: key) == nil {
             if let value = UserDefaults.standard.object(forKey: key) { group.set(value, forKey: key) }
@@ -92,12 +119,22 @@ enum Prefs {
     static var yourName: String {
         (defaults.string(forKey: nameKey) ?? "").trimmingCharacters(in: .whitespaces)
     }
+    /// For a phone with one child. `Logbook.bottleML(for:in:)` is right with more.
     static var lastBottleML: Double {
         let stored = defaults.double(forKey: lastBottleKey)
-        return stored > 0 ? stored : 3 * VolumeUnit.millilitersPerOunce
+        return stored > 0 ? stored : anyBottleML
     }
+    /// A round number until there is one: 3 oz reads as "89 ml".
+    static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
     static func rememberBottle(ml: Double) {
         defaults.set(ml, forKey: lastBottleKey)
+        if defaults.object(forKey: guessedBottleKey) != nil { defaults.removeObject(forKey: guessedBottleKey) }
+    }
+    /// Whom this phone rings and reminds for, where a parent has said: [baby id: yes or no].
+    static let feedAlertChoicesKey = "feedAlarmChildren"
+    static var feedAlertChoices: [String: Bool] {
+        get { defaults.dictionary(forKey: feedAlertChoicesKey) as? [String: Bool] ?? [:] }
+        set { defaults.set(newValue, forKey: feedAlertChoicesKey) }
     }
     /// The side she finished on last time, so the next feed can start on the other.
     static var lastNursingSide: NursingSide? {
@@ -118,18 +155,109 @@ enum Prefs {
         set { defaults.set(newValue?.uuidString, forKey: selectedBabyKey) }
     }
 
+    /// The baby last on screen, for as long as none has been picked.
+    static var shownBabyID: UUID? {
+        get { defaults.string(forKey: shownBabyKey).flatMap(UUID.init(uuidString:)) }
+        set { defaults.set(newValue?.uuidString, forKey: shownBabyKey) }
+    }
+
     static var partnerAlerts: Bool {
         defaults.object(forKey: partnerAlertsKey) == nil ? true : defaults.bool(forKey: partnerAlertsKey)
     }
 
     /// Stable per-phone id, stamped on every entry so a phone can tell its own
     /// entries from its partner's without either parent typing a name.
-    static var deviceID: String {
+    static var deviceID: String { deviceID(in: defaults, copy: deviceIDCopy) }
+
+    /// Missing settings are not always a new phone. A widget drawn on the Lock
+    /// Screen after a restart, before the first unlock, can't read them, and may
+    /// go on without them. Its next tap would have given this phone a new id,
+    /// and every entry logged here so far would have become the partner's.
+    static func deviceID(in defaults: UserDefaults, copy: URL?) -> String {
         if let existing = defaults.string(forKey: deviceIDKey) { return existing }
-        let fresh = UUID().uuidString
-        defaults.set(fresh, forKey: deviceIDKey)
-        return fresh
+        // Not written back: see `areMissing`.
+        if let id = copy.flatMap(readDeviceID) { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: deviceIDKey)
+        copyDeviceID(id, to: copy)
+        return id
     }
+
+    /// This phone has settings, but this process can't read them. Then "no baby
+    /// was picked" isn't true either, it is only not known. The app leaves a
+    /// device id in the settings at every start, so none there tells.
+    static var areMissing: Bool { areMissing(in: defaults, copy: deviceIDCopy) }
+
+    static func areMissing(in defaults: UserDefaults, copy: URL?) -> Bool {
+        defaults.string(forKey: deviceIDKey) == nil && copy.flatMap(readDeviceID) != nil
+    }
+
+    /// Called when the app has started and the log is open. `waited` if it
+    /// wasn't at first: the phone was still locked. Without that, settings that
+    /// are missing are gone, and this phone goes on with new ones.
+    static func keepDeviceID(waited: Bool, in defaults: UserDefaults = defaults, copy: URL? = deviceIDCopy) {
+        let id = deviceID(in: defaults, copy: copy)
+        copyDeviceID(id, to: copy)
+        if !waited, defaults.string(forKey: deviceIDKey) == nil { defaults.set(id, forKey: deviceIDKey) }
+    }
+
+    static func copyDeviceID(_ id: String, to copy: URL?) {
+        guard let copy, readDeviceID(copy) != id else { return }
+        // A random number that says nothing about anyone, and the one file that
+        // has to be readable while the phone is still locked.
+        try? Data(id.utf8).write(to: copy, options: [.atomic, .noFileProtection])
+    }
+
+    private static func readDeviceID(_ copy: URL) -> String? {
+        (try? Data(contentsOf: copy)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(UUID.init(uuidString:))?.uuidString
+    }
+
+    #if os(iOS)
+    static var deviceIDCopy = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent("device-id")
+    #else
+    static var deviceIDCopy: URL?   // The tests that run off a phone.
+    #endif
+}
+
+// MARK: First units
+
+extension Prefs {
+    /// The unit settings that are still a first guess, not yet anyone's habit,
+    /// with the guess: a setting that no longer matches was changed by hand.
+    static let guessedUnitsKey = "units.guessed"
+
+    /// Ounces, pounds and °F in the United States, milliliters, kilograms and °C
+    /// elsewhere, going by the phone's region and its Measurement System setting.
+    /// That includes the UK, which mixes them: the NHS doses formula in ml per
+    /// kg, clinics weigh babies in kg, and "oz" here is the US ounce, 4% more
+    /// than a British one.
+    static func regionalUnits(_ locale: Locale = .current) -> (volume: VolumeUnit, body: BodyUnit) {
+        // Foundation counts the US territories as metric; their bottles and scales are American.
+        let territories: Set = ["AS", "GU", "MP", "PR", "VI"]
+        let american = locale.measurementSystem == .us || territories.contains(locale.region?.identifier ?? "")
+        return american ? (.ounces, .imperial) : (.milliliters, .metric)
+    }
+
+    /// Writes down a new install's units. Every version up to 1.1.1 read a
+    /// missing setting as ounces and pounds without saving it, and still does:
+    /// a phone that has run Mina before is left exactly as it is.
+    ///
+    /// Called just before the log's file is first made, by whichever gets there
+    /// first: the app, a widget or Siri. The file is what tells the two apart. It
+    /// can be seen before the first unlock after a restart, when every setting
+    /// reads as missing.
+    static func startUnits(newInstall: Bool, locale: Locale = .current, in settings: @autoclosure () -> UserDefaults = Prefs.defaults) {
+        guard newInstall else { return }
+        let defaults = settings()
+        guard [unitKey, bodyUnitKey, deviceIDKey].allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
+        let units = regionalUnits(locale)
+        let guess = [unitKey: units.volume.rawValue, bodyUnitKey: units.body.rawValue]
+        for (key, unit) in guess { defaults.set(unit, forKey: key) }
+        defaults.set(guess, forKey: guessedUnitsKey)
+    }
+
+    /// The guess stands. Someone starting a log here has seen these units.
+    static func keepUnits() { defaults.removeObject(forKey: guessedUnitsKey) }
 }
 
 /// The chosen bottle unit, read straight into a view and kept live when

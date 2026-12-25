@@ -6,6 +6,7 @@ enum NightMode {
     static let key = "threeAMDimMode"
     static let startHour = 22
     static let endHour = 6
+    static var hours: String { "\(Format.time(hour: startHour)) to \(Format.time(hour: endHour))" }
 
     static func isActive(at date: Date = .now, calendar: Calendar = .current, enabled: Bool) -> Bool {
         guard enabled else { return false }
@@ -19,7 +20,7 @@ private struct NightAppearance: ViewModifier {
 
     func body(content: Content) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
-            let active = NightMode.isActive(at: timeline.date, enabled: enabled)
+            let active = DebugLaunch.argument("-appearance").map { $0 == "dark" } ?? NightMode.isActive(at: timeline.date, enabled: enabled)
             content
                 .preferredColorScheme(active ? .dark : nil)
                 .brightness(active ? -0.025 : 0)

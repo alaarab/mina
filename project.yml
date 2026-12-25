@@ -33,6 +33,13 @@ targets:
       # Widget and Control Center intents are LiveActivityIntents, performed in
       # the app's process, so the app target compiles them too.
       - path: MinaWidgets/WidgetIntents.swift
+      # What the widgets draw, for `-open widgets`. Not in the release app: each
+      # of these is under EXCLUDED_SOURCE_FILE_NAMES below.
+      - path: MinaWidgets/MinaWidgets.swift
+      - path: MinaWidgets/IdeaWidget.swift
+      - path: MinaWidgets/CareTimerActivity.swift
+      - path: MinaWidgets/FeedAlarmActivity.swift
+      - path: MinaWidgets/Controls.swift
       - path: CHANGELOG.md
         buildPhase: resources
     info:
@@ -46,6 +53,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Mina turns your voice into a typed question, on the phone only.
         NSMicrophoneUsageDescription: Mina listens while you dictate a question in Ask.
         NSCameraUsageDescription: Mina takes a photo for a note or milestone; it stays in your log.
+        NSPhotoLibraryAddUsageDescription: Mina saves a photo from your log to your library when you tap Save Image. It can't see the rest.
         NSAlarmKitUsageDescription: Mina rings a real alarm when the next feed is due, so it gets through silent mode at night.
         NSSupportsLiveActivities: true
         INAlternativeAppNames:
@@ -75,6 +83,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.alaarab.mina
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: [MinaWidgets.swift, IdeaWidget.swift, CareTimerActivity.swift, FeedAlarmActivity.swift, Controls.swift]
     dependencies:
       - target: MinaWidgets
       - target: MinaWatch
@@ -128,7 +139,10 @@ targets:
       - path: Mina/Features/Timers/CareTimerAttributes.swift
       - path: Mina/Data/Goals.swift
       - path: Mina/Guide/Guidance.swift
+      - path: Mina/Guide/Development.swift
+      - path: Mina/Guide/IdeaOfTheDay.swift
       - path: Mina/Data/ControlState.swift
+      - path: Mina/Features/Onboarding/FirstBottle.swift
     info:
       path: MinaWidgets/Info.plist
       properties:
@@ -154,6 +168,7 @@ targets:
     deploymentTarget: "10.0"
     sources:
       - path: MinaWatch
+      - path: Mina/Data/WatchPhone.swift
     info:
       path: MinaWatch/Info.plist
       properties:

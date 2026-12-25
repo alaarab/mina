@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Everything ever logged, searchable and filterable, grouped by day. The
 /// filter and the search text go into the fetch itself rather than filtering in
-/// memory, and the fetch is batched, so a year of entries scrolls without ever
-/// being loaded all at once.
+/// memory, the fetch is batched, and the list grows a page at a time, so years
+/// of entries open and scroll without ever being loaded all at once.
 
 // MARK: Filter
 
@@ -36,22 +36,46 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
     static func predicate(baby: Baby, filter: HistoryFilter, query: String) -> NSPredicate {
         var parts = [NSPredicate(format: "baby == %@", baby)]
         if let kinds = filter.kinds { parts.append(NSPredicate(format: "kindRaw IN %@", kinds.map(\.rawValue))) }
+        return NSCompoundPredicate(andPredicateWithSubpredicates: parts + words(query))
+    }
+
+    /// One for each word, and an entry has to match them all. Shortcuts searches by these too.
+    static func words(_ query: String) -> [NSPredicate] {
+        HistorySearch.terms(query).map { term -> NSPredicate in
+            var text = ["note", "label", "loggedBy"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, term.text) }
+            if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
+            if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
+            if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
+            text += term.medicine.flatMap { name in ["note", "label"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, name) } }
+            if term.photo { text.append(NSPredicate(format: "photoThumb != nil")) }
+            return NSCompoundPredicate(orPredicateWithSubpredicates: text)
+        }
+    }
+
+    /// One friendly line with the obvious next step. After a search it says where
+    /// that looked: History opened from the Feeds tile has no medicine in it, and
+    /// with two babies the dose can be in the other one's log. `name` is whose log
+    /// this is, when there is another. Nothing found is not nothing given: the
+    /// dose can be under a name Mina doesn't know, or not be logged.
+    func emptyText(query: String, name: String?) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
-            var text = [NSPredicate(format: "note CONTAINS[cd] %@", trimmed), NSPredicate(format: "label CONTAINS[cd] %@", trimmed),
-                        NSPredicate(format: "loggedBy CONTAINS[cd] %@", trimmed)]
-            if let kind = EntryKind.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "kindRaw == %@", kind.rawValue))
+            let place = name.map { " in \($0)'s log" } ?? ""
+            let nothing = "Nothing\(self == .all ? "" : " under \(title)")\(place) matches “\(trimmed)”."
+            if HistorySearch.terms(query).contains(where: \.isMedicine) {
+                return nothing + " That doesn't mean she had none" + (self == .all ? ": it may be under another name, or not logged. Ask whoever else looks after her."
+                    : ". Tap All to search everything.")
             }
-            if let diaper = DiaperKind.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "diaperRaw == %@", diaper.rawValue))
-            }
-            if let side = NursingSide.allCases.first(where: { $0.title.lowercased().hasPrefix(trimmed.lowercased()) }) {
-                text.append(NSPredicate(format: "sideRaw == %@", side.rawValue))
-            }
-            parts.append(NSCompoundPredicate(orPredicateWithSubpredicates: text))
+            return nothing + (self == .all ? " It may be logged in other words, or not at all. Try a word from a note, a medicine name, or who logged it." : " Tap All to search everything.")
         }
-        return NSCompoundPredicate(andPredicateWithSubpredicates: parts)
+        switch self {
+        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
+        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
+        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
+        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
+        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
+        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
+        }
     }
 }
 
@@ -60,6 +84,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
 struct HistoryView: View {
     @ObservedObject var baby: Baby
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var filter: HistoryFilter
     @State private var query = DebugLaunch.argument("-history-query") ?? ""
 
@@ -76,12 +101,14 @@ struct HistoryView: View {
                 ScrollView(.horizontal, showsIndicators: false) { filterChips }
             }
             .background(MinaTheme.canvas)
-            HistoryList(baby: baby, filter: filter, query: query)
-                .id("\(filter.rawValue)|\(query)")
-                .readableWidth()
+            UndoableDeletes(baby: baby) { delete in
+                HistoryList(baby: baby, name: babies.count > 1 ? baby.displayName : nil, filter: filter, query: query, onDelete: delete)
+                    .id("\(filter.rawValue)|\(query)")
+                    .readableWidth()
+            }
         }
         .minaCanvas()
-        .navigationTitle("History")
+        .navigationTitle(baby.title("History", of: babies.count))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes, medicine, who logged it…")
     }
@@ -97,7 +124,7 @@ struct HistoryView: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(filter == candidate ? MinaTheme.accent : MinaTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(filter == candidate ? .clear : MinaTheme.border, lineWidth: 1))
-                        .foregroundStyle(filter == candidate ? .white : MinaTheme.text)
+                        .foregroundStyle(filter == candidate ? MinaTheme.onFill : MinaTheme.text)
                         // The chip stays slim; the tap area reaches 44 points.
                         .padding(.vertical, 4)
                         .contentShape(Rectangle())
@@ -114,18 +141,27 @@ struct HistoryView: View {
 
 private struct HistoryList: View {
     @ObservedObject var baby: Baby
+    let name: String?
     let filter: HistoryFilter
     let query: String
+    let onDelete: ((LogEntry) -> Void)?
 
     @Environment(\.managedObjectContext) private var context
     @StoredVolumeUnit private var unit
     @FetchRequest private var entries: FetchedResults<LogEntry>
+    @StateObject private var lookups = TodayLookups()
     @State private var editing: LogEntry?
+    /// How many entries the list has reached. Finding the days reads every
+    /// entry it is given, so handing it the whole log would load the whole log.
+    @State private var shown = Self.page
+    private static let page = 300
 
-    init(baby: Baby, filter: HistoryFilter, query: String) {
+    init(baby: Baby, name: String?, filter: HistoryFilter, query: String, onDelete: ((LogEntry) -> Void)?) {
         _baby = ObservedObject(wrappedValue: baby)
+        self.name = name
         self.filter = filter
         self.query = query
+        self.onDelete = onDelete
         let request = LogEntry.request()
         request.predicate = HistoryFilter.predicate(baby: baby, filter: filter, query: query)
         request.fetchBatchSize = 60
@@ -133,13 +169,19 @@ private struct HistoryList: View {
     }
 
     var body: some View {
-        let now = Date.now
+        // Left open overnight, yesterday would still be under "Today".
+        TimelineView(.everyMinute) { timeline in list(now: timeline.date) }
+            .entryEditor($editing)
+    }
+
+    private func list(now: Date) -> some View {
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
-        let groups = DayGrouping.dayRuns(entries)
-        List {
+        let groups = DayGrouping.dayRuns(entries.prefix(shown))
+        let facts = lookups.facts(for: baby, now: now, in: context)
+        return List {
             if entries.isEmpty {
-                Text(emptyText)
+                Text(filter.emptyText(query: query, name: name))
                     .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -149,21 +191,34 @@ private struct HistoryList: View {
             }
             ForEach(groups, id: \.day) { group in
                 Section {
-                    ForEach(group.range, id: \.self) { index in
-                        let entry = entries[index]
-                        EntryRow(entry: entry, unit: unit, now: now)
+                    // By entry, not by its place in the list: when the partner logs
+                    // something, an open photo or swipe would pass to the entry above.
+                    ForEach(entries[group.range], id: \.objectID) { entry in
+                        EntryRow(entry: entry, unit: unit, facts: facts)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
                             .listRowBackground(MinaTheme.card)
                             .onTapGesture { editing = entry }
+                            .accessibilityAction { editing = entry }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { try? Logbook.shared.delete(entry, in: context) } label: { Label("Delete", systemImage: "trash") }
-                                Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                if let onDelete {
+                                    Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
+                                    Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                                }
                             }
                     }
                 } header: {
-                    Text(Format.dayTitle(group.day, now: now) + (Calendar.current.isDate(group.day, equalTo: now, toGranularity: .year) ? "" : " " + group.day.formatted(.dateTime.year())))
+                    Text(MonthGrid.title(of: group.day, now: now))
                         .font(.mina(.subheadline, weight: .semibold)).foregroundStyle(MinaTheme.textSecondary).textCase(nil)
                 }
+            }
+            if shown < entries.count {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Loading older entries")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .id(shown)
+                    .onAppear { shown += Self.page }
             }
         }
         .listStyle(.insetGrouped)
@@ -171,20 +226,5 @@ private struct HistoryList: View {
         .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(MinaTheme.canvas)
-        .sheet(item: $editing) { EntryEditor(entry: $0) }
-    }
-
-    /// One friendly line with the obvious next step.
-    private var emptyText: String {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty { return "Nothing matches “\(trimmed)”. Try a word from a note, a medicine name, or who logged it." }
-        switch filter {
-        case .all: return "Nothing logged yet. Everything you log shows up here, newest first."
-        case .feeds: return "No feeds yet. Log a bottle or start the nursing timer from Today."
-        case .diapers: return "No diapers yet. Tap Diaper on Today after the next change."
-        case .sleep: return "No sleep, tummy time or baths yet. Tap Sleep on Today when she goes down."
-        case .health: return "No weights, medicine or temperatures yet. They're under the plus button on Today."
-        case .notes: return "No notes yet. Tap Note on Today for anything worth remembering, with a photo if you like."
-        }
     }
 }

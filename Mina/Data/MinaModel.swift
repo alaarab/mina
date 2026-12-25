@@ -13,6 +13,7 @@ import SwiftUI
 public final class Baby: NSManagedObject {
     @NSManaged public var id: UUID?
     @NSManaged public var name: String?
+    /// Read it as a day, never as a moment; `ChildAge.birthday(picked:)` makes one.
     @NSManaged public var birthDate: Date?
     @NSManaged public var entries: NSSet?
     /// Who's on right now (a device id) and since when; nil means everyone.
@@ -117,6 +118,8 @@ enum EntryKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
     var isFeed: Bool { self == .bottle || self == .nursing }
+    /// What the alarm is set by: her feeds, and whether she is back to her birth weight.
+    var setsTheAlarm: Bool { isFeed || self == .growth }
     /// Kinds with a start and an end.
     var isTimed: Bool { self == .sleep || self == .nursing || self == .tummyTime }
     /// The "More" menu on Today, in order.
@@ -267,6 +270,22 @@ extension Baby {
         return trimmed.isEmpty ? "Baby" : trimmed
     }
 
+    /// "Both phones" and "your partner" would be wrong then.
+    var hasManyPhones: Bool { id.map { Prefs.manyPhones.contains($0.uuidString) } ?? false }
+
+    /// Whoever's phone it is that has no name. On the phone a log is shared from, the only
+    /// other one is a partner's. On a phone it was shared with, a sitter may be reading.
+    var unnamedOther: String { Self.unnamedOther(isGuest: PersistenceController.shared.isShared(self), hasManyPhones: hasManyPhones) }
+    static func unnamedOther(isGuest: Bool, hasManyPhones: Bool) -> String { isGuest || hasManyPhones ? "someone else" : "your partner" }
+
+    /// The same where a sentence begins.
+    var unnamedOtherFirst: String { unnamedOther.prefix(1).uppercased() + unnamedOther.dropFirst() }
+
+    /// "History", or "Mia's history" when there is another baby whose it could be.
+    func title(_ screen: String, of babies: Int) -> String {
+        babies > 1 ? "\(displayName)'s \(screen.lowercased())" : screen
+    }
+
     func ageDays(on date: Date = .now, calendar: Calendar = .current) -> Int? {
         birthDate.map { ChildAge.days(birthDate: $0, on: date, calendar: calendar) }
     }
@@ -315,8 +334,33 @@ extension LogEntry {
 
     func duration(now: Date = .now) -> TimeInterval? {
         guard let startedAt, kind.isTimed else { return nil }
-        let end = endedAt ?? ((kind == .sleep || kind == .nursing) ? now : startedAt)
-        return max(0, end.timeIntervalSince(startedAt))
+        return max(0, (endedAt ?? openTimer(now: now)?.end ?? startedAt).timeIntervalSince(startedAt))
+    }
+
+    /// An open sleep or nursing entry by the rules the totals use: whether it is
+    /// the one going right now, and when it ended if it isn't. The entry after
+    /// it is all that takes, so a list never needs the whole log for one row.
+    func openTimer(now: Date) -> (isRunning: Bool, end: Date)? {
+        guard kind == .sleep || kind == .nursing, endedAt == nil, let startedAt else { return nil }
+        // Nursing told to Siri on 1.1.1 has no side log. It was over when it was
+        // logged, whatever came after, and a list can have hundreds of them.
+        if kind == .nursing, OpenTimers.sideLog(of: self).isEmpty { return (false, startedAt) }
+        var timers = [self]
+        if let baby, let context = managedObjectContext {
+            func fetch(_ when: String, limit: Int) -> [LogEntry] {
+                let request = LogEntry.request()
+                request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt \(when) %@", baby, kind.rawValue, startedAt as NSDate)
+                request.sortDescriptors = [NSSortDescriptor(key: "startedAt", ascending: true)]
+                request.fetchLimit = limit
+                return (try? context.fetch(request)) ?? []
+            }
+            let next = fetch(">=", limit: 2)
+            if !next.isEmpty { timers = next }
+            // Two that began at the same moment hide the one after them.
+            if next.count == 2, next.allSatisfy({ $0.startedAt == startedAt }) { timers = fetch("==", limit: 0) + fetch(">", limit: 1) }
+        }
+        let isRunning = OpenTimers.running(kind, in: timers) === self && now.timeIntervalSince(startedAt) <= OpenTimers.forgottenAfter
+        return (isRunning, OpenTimers.end(of: self, in: timers, now: now))
     }
 
     var color: Color {
@@ -330,15 +374,19 @@ extension LogEntry {
         case .bottle:
             return amountML > 0 ? "Bottle · \(unit.format(ml: amountML))" : "Bottle"
         case .nursing:
-            var parts = [isOngoingNursing ? "Nursing" : "Nursed"]
+            let timer = openTimer(now: now)
+            var parts = [timer?.isRunning == true ? "Nursing" : "Nursed"]
             if let side { parts.append(side.title.lowercased()) }
-            if let seconds = duration(now: now), seconds > 0 { parts.append(Format.duration(seconds)) }
+            if let startedAt, let end = endedAt ?? timer?.end, end > startedAt { parts.append(Format.duration(end.timeIntervalSince(startedAt))) }
             return parts.joined(separator: " · ")
         case .diaper:
             return "\(diaper?.title ?? "Wet") diaper"
         case .sleep:
-            if isOngoingSleep { return "Sleeping · \(Format.duration(duration(now: now) ?? 0))" }
-            return "Sleep · \(Format.duration(duration(now: now) ?? 0))"
+            let timer = openTimer(now: now)
+            let start = startedAt ?? now, end = endedAt ?? timer?.end ?? start
+            if timer?.isRunning == true { return "Sleeping · \(Format.duration(end.timeIntervalSince(start)))" }
+            // No length means nobody knows it: "<1m" would be a guess.
+            return end > start ? "Sleep · \(Format.duration(end.timeIntervalSince(start)))" : "Sleep"
         case .note:
             let text = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? (hasPhoto ? "Photo" : "Note") : text
@@ -387,8 +435,13 @@ extension LogEntry {
             if !allergens.isEmpty { return "Allergens: " + allergens.joined(separator: ", ") }
         }
         if kind != .note, let note, !note.trimmingCharacters(in: .whitespaces).isEmpty { return note }
+        if let visitMark { return [visitMark.rawValue, byline].compactMap { $0 }.joined(separator: " · ") }
+        return byline
+    }
+
+    var byline: String? {
         if let loggedBy, !loggedBy.isEmpty { return "by \(loggedBy)" }
-        if isFromPartner { return "by your partner" }
+        if isFromPartner { return "by \(baby?.unnamedOther ?? "your partner")" }
         return nil
     }
 
@@ -404,6 +457,22 @@ extension LogEntry {
 
 // `id` is the UUID attribute, set on every insert, which is all Identifiable needs.
 extension LogEntry: Identifiable {}
+/// The mark that makes a note a question for the pediatrician (`VisitQuestion`).
+///
+/// It is in `label`, which notes never used. A partner may still have 1.1.1: it shows
+/// such a note as a note, puts the mark back as it was when it saves an edit, and has it
+/// in its backups. These words are in logs, files and spreadsheets from now on, so they
+/// can't be changed.
+enum VisitMark: String {
+    case open = "For the next visit"
+    case answered = "Answered"
+}
+
+extension LogEntry {
+    /// By the stored kind: one from a newer version reads as a note, and its label is something else.
+    var visitMark: VisitMark? { kindRaw == EntryKind.note.rawValue ? label.flatMap(VisitMark.init(rawValue:)) : nil }
+}
+
 extension Baby: Identifiable {}
 
 // MARK: Measurements
@@ -417,10 +486,9 @@ enum Measure {
     static func weight(grams: Double, unit: BodyUnit = Prefs.bodyUnit) -> String? {
         guard grams > 0 else { return nil }
         if unit.isImperial {
-            let totalOunces = grams / gramsPerOunce
-            guard let pounds = Int(exactly: (totalOunces / 16).rounded(.down)) else { return nil }
-            let ounces = totalOunces - Double(pounds) * 16
-            return "\(pounds) lb \(VolumeUnit.trim((ounces * 10).rounded() / 10)) oz"
+            // Rounded before it is split, or 3175 g reads "6 lb 16 oz".
+            let tenths = Int((grams / gramsPerOunce * 10).rounded())
+            return "\(tenths / 160) lb \(VolumeUnit.trim(Double(tenths % 160) / 10)) oz"
         }
         return "\(VolumeUnit.trim((grams / 1000 * 100).rounded() / 100)) kg"
     }
@@ -432,7 +500,7 @@ enum Measure {
     }
 
     static func temperature(celsius: Double, unit: BodyUnit = Prefs.bodyUnit) -> String {
-        if unit.isImperial { return "\(VolumeUnit.trim((celsius * 9 / 5 + 32) * 10 / 10)) °F".replacingOccurrences(of: ".0 ", with: " ") }
+        if unit.isImperial { return "\(VolumeUnit.trim(((celsius * 9 / 5 + 32) * 10).rounded() / 10)) °F" }
         return "\(VolumeUnit.trim((celsius * 10).rounded() / 10)) °C"
     }
 

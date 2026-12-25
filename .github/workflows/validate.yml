@@ -26,49 +26,40 @@ jobs:
       - run: python scripts/check-release.py
       - run: git diff --check
 
-  ios:
-    name: App build and all simulator tests
-    runs-on: macos-26
-    timeout-minutes: 40
+  foundation:
+    name: Foundation tests on Linux
+    runs-on: ubuntu-24.04 # ships with Swift
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Generate project
+      - run: swift --version
+      - name: Check Swift syntax
         run: |
-          brew install xcodegen
-          xcodegen generate
+          find Mina MinaWidgets MinaWatch MinaTests MinaUITests -name '*.swift' -print0 |
+            xargs -0 swiftc -frontend -parse -swift-version 5
       - name: Foundation tests
         run: python3 scripts/test-age-core.py
-      - name: Build app, widgets and watch and run simulator tests
-        run: |
-          set -o pipefail
-          xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-            -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
-            -resultBundlePath "$RUNNER_TEMP/Mina.xcresult" \
-            -jobs 2 -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01 \
-            2>&1 | tee "$RUNNER_TEMP/mina-xcode.log"
-      - name: Test evidence
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: simulator-results
-          path: |
-            ${{ runner.temp }}/Mina.xcresult
-            ${{ runner.temp }}/mina-xcode.log
-          retention-days: 1
 
-  release-archive:
-    name: Release archive (unsigned)
+  ios:
+    name: Release archive, app build and all simulator tests
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Build Release archive
+      # Every one of these runs in the simulator below as well, and on Linux beside
+      # this. On main they show that the script still works on a Mac.
+      - name: Foundation tests
+        if: github.event_name == 'push'
+        run: python3 scripts/test-age-core.py
+      # In this job and not one of its own: GitHub drops a job that waits a
+      # quarter of an hour for a Mac, and a second Mac rarely came.
+      - name: Build Release archive (unsigned)
+        id: archive
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild archive -project Mina.xcodeproj -scheme Mina -configuration Release \
@@ -76,6 +67,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
             DEVELOPMENT_TEAM=MINATEST01 2>&1 | tee "$RUNNER_TEMP/mina-archive.log"
       - name: Check archive
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
         run: scripts/check-archive.sh --project-build-number "$RUNNER_TEMP/Mina.xcarchive"
       - name: Archive build log
         if: failure()
@@ -85,3 +77,63 @@ jobs:
           path: ${{ runner.temp }}/mina-archive.log
           retention-days: 1
           if-no-files-found: ignore
+      - name: Build app, widgets and watch and run simulator tests
+        if: ${{ !cancelled() }} # a Mac is hard to get: one run tells about both
+        run: |
+          set -o pipefail
+          # What the Mac was busy with, to tell a stall of its own from a slow app.
+          while sleep 10; do echo "$(date -u +%T) $(ps -Arco %cpu,comm | sed -n '2,5p' | xargs)"; done >"$RUNNER_TEMP/busy.log" 2>&1 &
+          sampler=$!
+          # Each warning about our own code, once, on the lines it is about.
+          warnings() {
+            cat "$RUNNER_TEMP"/mina-*.log | sort -u | sed -nE \
+              's#^/.*/((Mina|MinaTests|MinaUITests|MinaWidgets|MinaWatch)/.*\.swift):([0-9]+):[0-9]+: warning: #::warning file=\1,line=\3::#p'
+          }
+          trap 'kill $sampler || true; cat "$RUNNER_TEMP/busy.log"; warnings || true' EXIT
+          # The last in the list has the newest iOS. Its first start takes minutes, and the
+          # build leaves a core free. Should this fail, xcodebuild finds and starts one.
+          phone=$(xcrun simctl list devices available | sed -nE 's/^ *iPhone 17 Pro \(([-0-9A-F]{36})\).*/id=\1/p' | tail -1) || true
+          xcrun simctl boot "${phone#id=}" &
+          # The longest test takes two minutes. One that hangs is stopped after six, and Xcode
+          # keeps what every thread was doing; two that hung had cost twenty and told nothing.
+          tests() {
+            python3 scripts/watch-output.py 600 xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
+              -destination "platform=iOS Simulator,${phone:-name=iPhone 17 Pro}" \
+              -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
+              -resultBundlePath "$RUNNER_TEMP/$1.xcresult" \
+              -jobs 2 -parallel-testing-enabled NO \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
+              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01 \
+              2>&1 | tee -a "$RUNNER_TEMP/mina-xcode.log"
+          }
+          # Once more, on a simulator started afresh, only if the first one died and
+          # nothing came for ten minutes; starting it has taken eight. All tests run
+          # again, and one that fails is never tried twice.
+          status=0
+          tests Mina || status=$?
+          if [ $status = 75 ]; then
+            echo "::warning::The simulator stopped answering. Running the tests once more."
+            python3 scripts/watch-output.py 60 xcrun simctl shutdown all || true
+            python3 scripts/watch-output.py 120 xcrun simctl erase all || true
+            status=0
+            tests Mina-again || status=$?
+          fi
+          exit $status
+      # Nobody sees the watch app otherwise. Last, with the phone off, as this Mac has no
+      # room for two simulators; some two minutes at most, and it can't fail the run.
+      - name: Pictures of the watch
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python3 scripts/watch-output.py 20 xcrun simctl shutdown all || true
+          python3 scripts/watch-pictures.py "$RUNNER_TEMP/MinaDerivedData/Build/Products/Debug-watchsimulator/MinaWatch.app" "$RUNNER_TEMP/watch"
+      - name: Test evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: simulator-results
+          path: |
+            ${{ runner.temp }}/Mina*.xcresult
+            ${{ runner.temp }}/mina-xcode.log
+            ${{ runner.temp }}/watch
+          retention-days: 1

@@ -1,6 +1,8 @@
 import Foundation
 
-/// WHO Child Growth Standards for girls, birth through 24 months in this table. Mina's language
+/// WHO Child Growth Standards for girls, birth through 24 months: by week to 13
+/// weeks, then by month, which is how WHO publishes them, and her weight by day
+/// for the first two weeks. Mina's language
 /// and current audience are girl-specific; the UI names that standard plainly.
 /// LMS source workbooks:
 /// https://www.who.int/tools/child-growth-standards/standards/weight-for-age
@@ -26,39 +28,95 @@ enum GrowthStandards {
         let s: Double
     }
 
+    /// Under the percentiles in Trends. On what one number is worth, the AAP tells
+    /// parents: "It is the rate and trend in your child's growth that is important,
+    /// rather than the specific number."
+    /// https://www.healthychildren.org/English/health-issues/conditions/Glands-Growth-Disorders/Pages/Growth-Charts-By-the-Numbers.aspx
+    static let about = "WHO girls' standards, by her age from her birthday. How she grows over time matters, not one number (AAP). Percentiles are a screening reference, not a diagnosis."
+
+    /// For her doctor, who may count otherwise for a baby born early.
+    static let aboutOnPaper = "Percentiles use WHO girls' standards, by her age from her birthday, and are not a diagnosis."
+
     static func results(for entry: LogEntry, birthDate: Date?, calendar: Calendar = .current) -> [Result] {
-        guard let birthDate, let measuredAt = entry.startedAt else { return [] }
-        // Calendar anniversaries preserve the exact 24-month boundary,
-        // including birthdays spanning a leap day. Future birthdays have no percentile.
-        guard let months = ChildAge.months(birthDate: birthDate, on: measuredAt, calendar: calendar), months <= 24 else { return [] }
+        guard let measuredAt = entry.startedAt, let (days, months) = age(birthDate: birthDate, on: measuredAt, calendar: calendar) else { return [] }
         var output: [Result] = []
-        if entry.weightGrams > 0, let p = percentile(value: entry.weightGrams / 1000, ageMonths: months, table: weight) {
+        if entry.weightGrams > 0, let p = percentile(value: entry.weightGrams / 1000, ageDays: days, ageMonths: months, kind: .weight) {
             output.append(.init(kind: .weight, percentile: p))
         }
-        if entry.lengthCM > 0, let p = percentile(value: entry.lengthCM, ageMonths: months, table: length) {
+        if entry.lengthCM > 0, let p = percentile(value: entry.lengthCM, ageDays: days, ageMonths: months, kind: .length) {
             output.append(.init(kind: .length, percentile: p))
         }
-        if entry.headCM > 0, let p = percentile(value: entry.headCM, ageMonths: months, table: head) {
+        if entry.headCM > 0, let p = percentile(value: entry.headCM, ageDays: days, ageMonths: months, kind: .head) {
             output.append(.init(kind: .head, percentile: p))
         }
         return output
     }
 
-    static func percentile(value: Double, ageMonths: Double, kind: MeasureKind) -> Double? {
-        percentile(value: value, ageMonths: ageMonths, table: kind == .weight ? weight : kind == .length ? length : head)
+    /// Nil without a birthday, before it, and past the charts.
+    private static func age(birthDate: Date?, on date: Date, calendar: Calendar) -> (days: Int, months: Double)? {
+        // Calendar anniversaries preserve the exact 24-month boundary,
+        // including birthdays spanning a leap day. Future birthdays have no percentile.
+        guard let birthDate, let months = ChildAge.months(birthDate: birthDate, on: date, calendar: calendar), months <= 24 else { return nil }
+        return (ChildAge.days(birthDate: birthDate, on: date, calendar: calendar), months)
     }
 
-    private static func percentile(value: Double, ageMonths: Double, table: [LMS]) -> Double? {
-        guard value > 0, ageMonths >= 0, ageMonths <= Double(table.count - 1) else { return nil }
-        let lower = min(Int(ageMonths.rounded(.down)), table.count - 1)
-        let upper = min(lower + 1, table.count - 1)
-        let fraction = ageMonths - Double(lower)
-        let a = table[lower], b = table[upper]
-        let l = a.l + (b.l - a.l) * fraction
-        let m = a.m + (b.m - a.m) * fraction
-        let s = a.s + (b.s - a.s) * fraction
-        let z = abs(l) < 0.000_001 ? log(value / m) / s : (pow(value / m, l) - 1) / (l * s)
-        return min(99.9, max(0.1, normalCDF(z) * 100))
+    /// Whether a number is far off the chart for her age that day, and well on it
+    /// read in the other unit. Far off is past 3 standard deviations from the
+    /// median and well on it is within 2, the outer and inner lines of WHO's own
+    /// charts. A number within 2, read off in the other unit, is more than 3.2 off
+    /// at any age: every one of those is found, and nothing from the 3rd to the
+    /// 97th percentile is ever taken for the other unit. In kg or cm.
+    static func fits(_ other: Double, butNot typed: Double, kind: MeasureKind, birthDate: Date?, on date: Date, calendar: Calendar = .current) -> Bool {
+        guard typed > 0, other > 0, let (days, months) = age(birthDate: birthDate, on: date, calendar: calendar),
+              let chart = row(ageDays: days, ageMonths: months, kind: kind) else { return false }
+        return abs(deviation(typed, at: chart)) > 3 && abs(deviation(other, at: chart)) <= 2
+    }
+
+    /// WHO counts a month as 30.4375 days.
+    static func percentile(value: Double, ageMonths: Double, kind: MeasureKind) -> Double? {
+        percentile(value: value, ageDays: Int((ageMonths * 30.4375).rounded()), ageMonths: ageMonths, kind: kind)
+    }
+
+    static func percentile(value: Double, ageDays: Int, ageMonths: Double, kind: MeasureKind) -> Double? {
+        guard value > 0, let chart = row(ageDays: ageDays, ageMonths: ageMonths, kind: kind) else { return nil }
+        return min(99.9, max(0.1, normalCDF(deviation(value, at: chart)) * 100))
+    }
+
+    /// She changes too fast at first for a line from one month to the next: a
+    /// newborn loses weight before she gains, so at one week it put an exactly
+    /// average girl at the 41st percentile.
+    private static func row(ageDays: Int, ageMonths: Double, kind: MeasureKind) -> LMS? {
+        let byWeek: [LMS], byMonth: [LMS]
+        switch kind {
+        case .weight: byWeek = weightByWeek; byMonth = weight
+        case .length: byWeek = lengthByWeek; byMonth = length
+        case .head: byWeek = headByWeek; byMonth = head
+        }
+        guard ageDays >= 0, ageMonths >= 0, ageMonths <= Double(byMonth.count - 1) else { return nil }
+        if kind == .weight, ageDays < weightByDay.count { return weightByDay[ageDays] }
+        let lastDay = (byWeek.count - 1) * 7
+        if ageDays <= lastDay { return between(byWeek, Double(ageDays) / 7) }
+        guard ageMonths < 4 else { return between(byMonth, ageMonths) }
+        // Week 13 is month 3, give or take a day depending on the birthday. Going
+        // on from week 13 itself keeps that day from showing as a jump.
+        let gone = Double(ageDays - lastDay), left = (4 - ageMonths) * 30.4375
+        return mix(byWeek[byWeek.count - 1], byMonth[4], gone / (gone + left))
+    }
+
+    /// The row at a place between two rows of a table.
+    private static func between(_ table: [LMS], _ place: Double) -> LMS {
+        let lower = min(Int(place.rounded(.down)), table.count - 1)
+        return mix(table[lower], table[min(lower + 1, table.count - 1)], place - Double(lower))
+    }
+
+    private static func mix(_ a: LMS, _ b: LMS, _ fraction: Double) -> LMS {
+        LMS(l: a.l + (b.l - a.l) * fraction, m: a.m + (b.m - a.m) * fraction, s: a.s + (b.s - a.s) * fraction)
+    }
+
+    /// How many standard deviations a value is from the median.
+    private static func deviation(_ value: Double, at row: LMS) -> Double {
+        let (l, m, s) = (row.l, row.m, row.s)
+        return abs(l) < 0.000_001 ? log(value / m) / s : (pow(value / m, l) - 1) / (l * s)
     }
 
     /// Abramowitz-Stegun normal CDF approximation; error is below 0.00008,
@@ -79,6 +137,54 @@ enum GrowthStandards {
         let suffix = (11...13).contains(tens) ? "th" : value % 10 == 1 ? "st" : value % 10 == 2 ? "nd" : value % 10 == 3 ? "rd" : "th"
         return "\(value)\(suffix)"
     }
+
+    // Weight on each of days 0 to 13, from WHO's day-by-day girls' table. Her median
+    // falls on the first day and is back on the third. A straight line to the end of
+    // the week had it rising, and an average girl at the 45th percentile on day 2.
+    // From day 14 the weeks do, and length and head go straight from week to week.
+    // https://www.who.int/docs/default-source/child-growth/child-growth-standards/indicators/weight-for-age/expanded-tables/wfa-girls-zscore-expanded-tables.xlsx
+    private static let weightByDay: [LMS] = [
+        .init(l: 0.3809, m: 3.2322, s: 0.14171), .init(l: 0.3259, m: 3.1957, s: 0.14578),
+        .init(l: 0.3101, m: 3.2104, s: 0.14637), .init(l: 0.2986, m: 3.2315, s: 0.14657),
+        .init(l: 0.2891, m: 3.2558, s: 0.14658), .init(l: 0.281, m: 3.2821, s: 0.14646),
+        .init(l: 0.2737, m: 3.3099, s: 0.14626), .init(l: 0.2671, m: 3.3388, s: 0.146),
+        .init(l: 0.2609, m: 3.3687, s: 0.14569), .init(l: 0.2551, m: 3.3995, s: 0.14534),
+        .init(l: 0.2497, m: 3.4314, s: 0.14498), .init(l: 0.2446, m: 3.4643, s: 0.14459),
+        .init(l: 0.2397, m: 3.4983, s: 0.1442), .init(l: 0.2349, m: 3.5333, s: 0.1438),
+    ]
+
+    // Weekly LMS values, birth through 13 weeks, from WHO's girls' workbooks as
+    // PyPI's pygrowup 0.8.2 ships them. All 126 equal WHO's separate day-by-day
+    // tables at day 7w in npm's child-growth-standards 0.3.0.
+    private static let weightByWeek: [LMS] = [
+        .init(l: 0.3809, m: 3.2322, s: 0.14171), .init(l: 0.2671, m: 3.3388, s: 0.146),
+        .init(l: 0.2304, m: 3.5693, s: 0.14339), .init(l: 0.2024, m: 3.8352, s: 0.1406),
+        .init(l: 0.1789, m: 4.0987, s: 0.13805), .init(l: 0.1582, m: 4.3476, s: 0.13583),
+        .init(l: 0.1395, m: 4.5793, s: 0.13392), .init(l: 0.1224, m: 4.795, s: 0.13228),
+        .init(l: 0.1065, m: 4.9959, s: 0.13087), .init(l: 0.0918, m: 5.1842, s: 0.12966),
+        .init(l: 0.0779, m: 5.3618, s: 0.12861), .init(l: 0.0648, m: 5.5295, s: 0.1277),
+        .init(l: 0.0525, m: 5.6883, s: 0.12691), .init(l: 0.0407, m: 5.8393, s: 0.12622),
+    ]
+
+    private static let lengthByWeek: [LMS] = [
+        .init(l: 1, m: 49.1477, s: 0.0379), .init(l: 1, m: 50.3298, s: 0.03742),
+        .init(l: 1, m: 51.512, s: 0.03694), .init(l: 1, m: 52.4695, s: 0.03669),
+        .init(l: 1, m: 53.3809, s: 0.03647), .init(l: 1, m: 54.2454, s: 0.03627),
+        .init(l: 1, m: 55.0642, s: 0.03609), .init(l: 1, m: 55.8406, s: 0.03593),
+        .init(l: 1, m: 56.5767, s: 0.03578), .init(l: 1, m: 57.2761, s: 0.03564),
+        .init(l: 1, m: 57.9436, s: 0.03552), .init(l: 1, m: 58.5816, s: 0.0354),
+        .init(l: 1, m: 59.1922, s: 0.0353), .init(l: 1, m: 59.7773, s: 0.0352),
+    ]
+
+    private static let headByWeek: [LMS] = [
+        .init(l: 1, m: 33.8787, s: 0.03496), .init(l: 1, m: 34.5529, s: 0.03374),
+        .init(l: 1, m: 35.2272, s: 0.03251), .init(l: 1, m: 35.843, s: 0.03231),
+        .init(l: 1, m: 36.3761, s: 0.03215), .init(l: 1, m: 36.8472, s: 0.03202),
+        .init(l: 1, m: 37.2711, s: 0.03191), .init(l: 1, m: 37.6584, s: 0.03182),
+        .init(l: 1, m: 38.0167, s: 0.03173), .init(l: 1, m: 38.3516, s: 0.03166),
+        .init(l: 1, m: 38.6673, s: 0.03158), .init(l: 1, m: 38.9661, s: 0.03152),
+        .init(l: 1, m: 39.2501, s: 0.03146), .init(l: 1, m: 39.521, s: 0.0314),
+    ]
 
     // Monthly LMS values copied from WHO's official girls' workbooks. Weight
     // and head cover 0...60 months; recumbent length covers 0...24 months.

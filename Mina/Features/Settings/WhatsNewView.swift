@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The changelog, parsed from CHANGELOG.md in the bundle. Shown once after an
-/// update (the newest section only) and any time from Settings (all of it).
+/// The changelog, parsed from CHANGELOG.md in the bundle. After an update a line
+/// on Today offers the newest section; Settings has all of it at any time.
 struct ChangelogSection: Identifiable {
     let id: String          // "0.0.16"
     let version: String     // same
@@ -34,13 +34,62 @@ enum Changelog {
 
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
-    /// True the first time this version runs, when there is something to show.
-    static var shouldShow: Bool {
-        guard let newest = sections.first, newest.version == current else { return false }
-        return Prefs.defaults.string(forKey: seenKey) != current
+    /// Whether there is anything to read about this version.
+    static let hasCurrent = sections.first?.version == current
+
+    /// Until the page was opened or waved away, and not at night: it can wait
+    /// for the morning.
+    static func isDue(seen: String?, current: String, at date: Date, calendar: Calendar = .current) -> Bool {
+        seen != current && !NightMode.isActive(at: date, calendar: calendar, enabled: true)
     }
 
     static func markSeen() { Prefs.defaults.set(current, forKey: seenKey) }
+}
+
+/// On Today in place of the idea of the day, so below the log buttons. The page
+/// itself used to open over Today at the first launch after an update, which on
+/// most mornings is for a feed.
+struct WhatsNewLine: View {
+    /// Not a sheet of this line's own, which would go with it once a feed is overdue.
+    @Environment(\.showWhatsNew) private var show
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            Button(action: show) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "gift").accessibilityHidden(true)
+                    Text("What's new in Mina \(Changelog.current)").multilineTextAlignment(.leading)
+                }
+                .font(.mina(.footnote))
+                .foregroundStyle(MinaTheme.textSecondary)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("whats-new")
+            Button { Changelog.markSeen() } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(MinaTheme.textMuted)
+            .accessibilityLabel("Dismiss what's new")
+            .accessibilityHint("It stays in Settings")
+        }
+        .padding(.leading, 4)
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens the page over the tabs. It counts as seen once it is closed.
+    var showWhatsNew: () -> Void {
+        get { self[ShowWhatsNewKey.self] }
+        set { self[ShowWhatsNewKey.self] = newValue }
+    }
+}
+
+private struct ShowWhatsNewKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
 }
 
 struct WhatsNewView: View {
@@ -55,9 +104,11 @@ struct WhatsNewView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(onlyNewest ? "What's new in \(section.version)" : section.id)
                                 .font(.mina(onlyNewest ? .title : .title3, weight: .bold))
+                                .accessibilityAddTraits(.isHeader)
                             ForEach(Array(section.groups.enumerated()), id: \.offset) { _, group in
                                 if !group.title.isEmpty {
-                                    Text(group.title).font(.mina(.headline)).foregroundStyle(group.title == "Fixed" ? MinaTheme.textSecondary : MinaTheme.accent)
+                                    Text(group.title).font(.mina(.headline)).foregroundStyle(group.title == "Fixed" ? MinaTheme.textSecondary : MinaTheme.accentText)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
                                 ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
                                     HStack(alignment: .top, spacing: 10) {
@@ -72,9 +123,9 @@ struct WhatsNewView: View {
                     }
                     if onlyNewest {
                         Button { Changelog.markSeen(); dismiss() } label: {
-                            Text("Got it").font(.mina(.headline)).frame(maxWidth: .infinity)
+                            Text("Got it").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(.borderedProminent).tint(MinaTheme.accent).controlSize(.large)
                     }
                 }
                 .padding(16)

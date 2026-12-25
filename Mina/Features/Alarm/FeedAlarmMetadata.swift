@@ -7,5 +7,7 @@ import AlarmKit
 struct FeedAlarmMetadata: AlarmMetadata {
     var babyName: String
     var lastFeedAt: Date?
+    /// What the alarm said when it rang. Nil in one armed by an older version.
+    var title: String?
 }
 #endif
