@@ -86,26 +86,22 @@ struct BottleSheet: View {
                 VStack(spacing: 12) {
                     DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
                         .font(.mina(.body))
+                    TimeChips(date: $when, range: .distantPast ... Date.now)
                     Divider()
                     TextField("Note (optional)", text: $note)
                         .font(.mina(.body))
+                    StoolLines(note: note, date: when)
                 }
                 .minaCard()
             }
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
-                Button { save() } label: {
-                    Text("Save bottle").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(MinaTheme.bottle)
-                .controlSize(.large)
-                .disabled(amount <= 0 || !milk.takes(amount))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-                .background(MinaTheme.canvas)
+                SaveButton(kind: .bottle, action: save)
+                    .disabled(amount <= 0 || !milk.takes(amount))
+                    .background(MinaTheme.canvas)
             }
             .minaCanvas()
             .sheetTitle("Bottle")
@@ -193,20 +189,15 @@ struct NursingSheet: View {
                     MinuteChips(minutes: $minutes)
 
                     VStack(spacing: 12) {
-                        DatePicker("Started", selection: Binding(get: { start }, set: { chosenStart = $0 }),
-                                   in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
+                        let started = Binding(get: { start }, set: { chosenStart = $0 }), latest = Date.now.addingTimeInterval(-length)
+                        DatePicker("Started", selection: started, in: ...latest, displayedComponents: [.date, .hourAndMinute])
                             .font(.mina(.body))
+                        TimeChips(date: started, range: .distantPast ... latest)
                         Divider()
                         TextField("Note (optional)", text: $note).font(.mina(.body))
+                        StoolLines(note: note, date: start)
                     }
                     .minaCard()
-
-                    Button { save() } label: {
-                        Text("Save nursing").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(MinaTheme.nursing)
-                    .controlSize(.large)
                 } else {
                     VStack(spacing: 6) {
                         Text("Which side is she starting on?")
@@ -256,6 +247,11 @@ struct NursingSheet: View {
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
+            .safeAreaInset(edge: .bottom) {
+                // Starting the timer is a tap on her side, with nothing to save.
+                if manual { SaveButton(kind: .nursing, action: save).background(MinaTheme.canvas) }
+            }
             .minaCanvas()
             .sheetTitle("Nursing")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -304,27 +300,25 @@ struct NoteSheet: View {
                     .lineLimit(3...8)
                     .font(.mina(.body))
                     .minaCard()
+                StoolLines(note: text, date: when)
                 // A photo on its own is a note too: the rash, the diaper for the doctor.
                 PhotoAttachment(photo: $photo, preparing: $preparingPhoto, tint: MinaTheme.noteText)
                     .minaCard()
-                DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
-                    .font(.mina(.body))
-                    .minaCard()
+                VStack(spacing: 12) {
+                    DatePicker("When", selection: $when, in: ...Date.now.addingTimeInterval(60), displayedComponents: [.date, .hourAndMinute])
+                        .font(.mina(.body))
+                    TimeChips(date: $when, range: .distantPast ... Date.now)
+                }
+                .minaCard()
             }
             .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .showsNewLines()
             .safeAreaInset(edge: .bottom) {
-                Button { save() } label: {
-                    Text(preparingPhoto ? "Adding photo…" : "Save note").font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(MinaTheme.note)
-                .controlSize(.large)
-                .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-                .background(MinaTheme.canvas)
+                SaveButton(kind: .note, title: preparingPhoto ? "Adding photo…" : nil, action: save)
+                    .disabled(preparingPhoto || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photo == nil))
+                    .background(MinaTheme.canvas)
             }
             .minaCanvas()
             .sheetTitle("Note")
@@ -350,6 +344,39 @@ struct NoteSheet: View {
 }
 
 // MARK: Pieces
+
+extension EntryKind {
+    var saveTitle: String { "Save \(title.lowercased())" }
+}
+
+/// The one Save of a sheet, across the bottom of it: within reach of the thumb of
+/// the hand that isn't holding her, and on top of the keyboard while that is up.
+/// Put it in a `safeAreaInset`, so that everything in the sheet scrolls clear of it.
+struct SaveButton: View {
+    let kind: EntryKind
+    /// Instead of "Save bottle".
+    var title: String?
+    let action: () -> Void
+
+    var body: some View {
+        let title = self.title ?? kind.saveTitle
+        // In a stack, for the background it gets: that goes on under the edge of the
+        // screen, and would take the button's own frame along.
+        VStack(spacing: 0) {
+            Button(action: action) {
+                // One line in every text size, or it leaves no room for what is being typed.
+                Text(title).font(.mina(.headline)).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity).fillLabel()
+            }
+            .buttonStyle(.borderedProminent)
+            // Not the red of a temperature: that says Delete, and the dark label is 3.9:1 on it.
+            .tint(kind == .temperature ? MinaTheme.accent : kind.color)
+            .controlSize(.large)
+            .accessibilityInputLabels(Spoken.names(ofSave: title))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+}
 
 /// A number typed on the decimal pad. The value follows every keystroke, so
 /// tapping Save with the pad still up saves what is on screen.
@@ -437,6 +464,28 @@ struct ChipRow<Content: View>: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { content }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 8)], spacing: 8) { content }
+        }
+    }
+}
+
+/// What was logged late, put right by taps: 40 minutes ago is three of them, and
+/// the wheels of the date picker are hard to turn with a baby on the other arm.
+struct TimeChips: View {
+    @Binding var date: Date
+    let range: ClosedRange<Date>
+
+    var body: some View {
+        ChipRow {
+            ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
+                Button { date = EntryInput.moved(date, by: minutes, in: range) } label: {
+                    Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
+                }
+                .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
+                .disabled(!EntryInput.canMove(date, by: minutes, in: range))
+                .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
+                .accessibilityValue(Format.time(date))
+            }
         }
     }
 }
@@ -581,17 +630,7 @@ struct EntryEditor: View {
                 if isViewOnly { Text("You can only view this log, so changes here can't be saved.").foregroundStyle(MinaTheme.textSecondary) }
                 Section {
                     DatePicker(startTitle, selection: startBinding, in: ...latest, displayedComponents: [.date, .hourAndMinute])
-                    ChipRow {
-                        ForEach([-30, -15, -5, 5, 15], id: \.self) { minutes in
-                            Button { draft.startedAt = start.addingTimeInterval(Double(minutes) * 60) } label: {
-                                Text(minutes > 0 ? "+\(minutes)m" : "\(minutes)m").frame(minHeight: 30)
-                            }
-                            .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
-                            .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
-                            .accessibilityValue(Format.time(start))
-                        }
-                    }
+                    TimeChips(date: startBinding, range: .distantPast ... latest.addingTimeInterval(-finishedLength))
                 }
                 switch draft.kind {
                 case .bottle:
@@ -643,6 +682,7 @@ struct EntryEditor: View {
                         if !ongoing {
                             let start = self.start
                             DatePicker("Woke up", selection: $endedAt, in: start...max(start, latest), displayedComponents: [.date, .hourAndMinute])
+                            TimeChips(date: $endedAt, range: start...max(start, latest))
                         }
                     }
                 case .pumping:
@@ -698,6 +738,7 @@ struct EntryEditor: View {
                 }
                 Section(draft.kind == .note ? "Note" : "Note (optional)") {
                     TextField("Note", text: $draft.note, axis: .vertical).lineLimit(1...6)
+                    StoolLines(note: draft.note, diaper: draft.kind == .diaper ? draft.diaper : nil, baby: entry.baby, date: start)
                 }
                 if draft.kind == .note || draft.kind == .milestone {
                     Section("Photo") {
@@ -710,14 +751,16 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(preparingPhoto || !hasValue || isViewOnly)
+            .showsNewLines()
+            .safeAreaInset(edge: .bottom) {
+                if !isViewOnly {
+                    SaveButton(kind: draft.kind, title: preparingPhoto ? "Adding photo…" : "Save changes", action: save)
+                        .disabled(preparingPhoto || !hasValue)
+                        .background(.bar)
                 }
             }
+            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
@@ -749,10 +792,8 @@ struct EntryEditor: View {
 
     /// What the picker shows and Save writes: a start that has happened, early
     /// enough that a finished session is over by now.
-    private var start: Date {
-        let finished = draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing)
-        return EntryInput.finishedStart(draft.startedAt, length: finished ? length : 0, now: latest)
-    }
+    private var start: Date { EntryInput.finishedStart(draft.startedAt, length: finishedLength, now: latest) }
+    private var finishedLength: TimeInterval { draft.kind == .tummyTime || (draft.kind == .nursing && !ongoing) ? length : 0 }
 
     private var startBinding: Binding<Date> { Binding(get: { start }, set: { draft.startedAt = $0 }) }
 

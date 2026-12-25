@@ -141,7 +141,8 @@ enum Development {
                 "Let her drop a toy and watch it fall. She's learning that what she does makes things happen.",
                 "At tummy time, sit or put a toy just out of reach so she stretches for it.",
                 "Say the name of what she's looking at, then wait for her to answer in her own way.",
-                "Keep each stretch in a seat, swing or stroller under an hour, then give her the floor.",
+                // "If your baby falls asleep in a car seat, stroller, swing, infant carrier or sling, you should move them to a firm sleep surface on their back as soon as possible."
+                "Keep each stretch in a seat, swing or stroller under an hour, then give her the floor. If she falls asleep in one, move her to her crib, on her back.",
             ]
         ),
         Checklist(

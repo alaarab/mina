@@ -15,6 +15,8 @@ private struct AskMessage: Identifiable {
     var help: [String] = []
     /// What the Guide says to keep from her for now, of the foods asked about.
     var foods: [String] = []
+    /// And what it says about how she sleeps.
+    var sleep: [String] = []
     /// What the lists say she might be doing, and what to do if she isn't.
     var notYet: [String] = []
     /// The guide's whole list, when there was no model and no line matched.
@@ -34,7 +36,7 @@ private struct AskMessage: Identifiable {
     /// What the speaker reads, in the order it's shown. After an answer, a note
     /// is only named, with how far to trust it.
     var aloud: String {
-        var parts = emergencies.flatMap(\.aloud) + help + foods + notYet
+        var parts = emergencies.flatMap(\.aloud) + help + foods + sleep + notYet
         parts.append(text)
         parts += list + ideas
         for note in notes {
@@ -347,10 +349,10 @@ struct AskView: View {
     }
 
     /// Everything the model gets to see, read from the log as it is right now.
-    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool, food: Bool) throws -> String {
+    private func instructions(after turns: [(question: String, answer: String)], development: AskDevelopment.Found?, emergency: Bool, food: Bool, sleep: Bool) throws -> String {
         let entries = try AskContext.entries(for: baby, in: context)
         let data = AskContext.build(babyName: baby.displayName, birthDate: baby.birthDate, entries: entries, unit: unit, custom: Logbook.shared.goals(setFor: baby, in: context), development: development, in: .current)
-        return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency, food: food)
+        return AskContext.prompt(data: data, after: turns, development: development, emergency: emergency, food: food, sleep: sleep)
     }
 
     /// Question and answer pairs so far, for the model. A question that got no
@@ -373,23 +375,25 @@ struct AskView: View {
         let other = AskOtherChild.named(in: trimmed, among: Array(babies), shown: baby), stage = (other ?? baby).guideStage(), ageDays = (other ?? baby).ageDays(), region = HelpRegion.current
         let development = AskDevelopment.find(for: trimmed, birthDate: (other ?? baby).birthDate, in: region)
         let foods = FoodAdvice.lines(for: trimmed, names: babies.compactMap(\.name), birthDate: (other ?? baby).birthDate)
+        let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region)
+        let sleep = AskSleep.lines(for: trimmed, birthDate: (other ?? baby).birthDate, isEmergency: !emergencies.isEmpty)
         guard unavailable == nil, development?.asWritten != true, other == nil || development == nil else {
-            let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, in: region)
-            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
+            let found = AskSafety.guideReply(for: trimmed, stage: stage, ageDays: ageDays, development: development, foods: foods, sleep: sleep, in: region)
+            let reply = AskMessage(role: .mina, text: found.text, emergencies: found.emergencies, help: found.help, foods: foods, sleep: sleep, notYet: found.notYet, list: found.list, ideas: found.ideas, notes: found.notes, fromGuide: true)
             messages.append(reply)
             readLast()
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let emergencies = AskEmergencies.topics(for: trimmed, ageDays: ageDays, in: region), help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage, emergencies: emergencies, in: region)
+        let help = AskSafety.aboveTheAnswer(to: trimmed, stage: stage, emergencies: emergencies, in: region)
         if let other {
-            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), emergencies: emergencies, help: help, foods: foods, fromGuide: true)
+            let reply = AskMessage(role: .mina, text: AskOtherChild.reply(about: other, over: baby), emergencies: emergencies, help: help, foods: foods, sleep: sleep, fromGuide: true)
             messages.append(reply)
             readLast()
             if speaks { speaker.speak(reply.aloud) }
             return
         }
-        let reply = AskMessage(role: .mina, text: "", emergencies: emergencies, help: help, foods: foods, notes: development?.notes ?? [], streaming: true, readAt: .now)
+        let reply = AskMessage(role: .mina, text: "", emergencies: emergencies, help: help, foods: foods, sleep: sleep, notes: development?.notes ?? [], streaming: true, readAt: .now)
         messages.append(reply)
         readLast()
         answering = Task { @MainActor in
@@ -397,7 +401,7 @@ struct AskView: View {
             if #available(iOS 26.0, *) {
                 do {
                     // The model has the rectal limit only, and could call 99.5 under her arm no fever.
-                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty)
+                    let given = try instructions(after: earlier, development: development, emergency: !emergencies.isEmpty || help.contains(Guidance.armpitFeverUnderThreeMonths), food: !foods.isEmpty, sleep: !sleep.isEmpty)
                     let session = LanguageModelSession(instructions: given)
                     // Each snapshot carries the whole answer so far, not a
                     // delta — assign it, don't append it.
@@ -438,7 +442,7 @@ struct AskView: View {
         update(id) { $0.streaming = false; $0.error = error }
         // Not over the lines on whom to call, which may still be read out.
         if !speaks || error != nil { Announce.say(error ?? "The answer is ready", firmly: false) }
-        if speaks, error == nil || !reply.emergencies.isEmpty || !reply.help.isEmpty || !reply.foods.isEmpty || !reply.notes.isEmpty, let ended = messages.first(where: { $0.id == id }) { speaker.speak(ended.aloud) }
+        if speaks, error == nil || !reply.emergencies.isEmpty || !reply.help.isEmpty || !reply.foods.isEmpty || !reply.sleep.isEmpty || !reply.notes.isEmpty, let ended = messages.first(where: { $0.id == id }) { speaker.speak(ended.aloud) }
     }
 
     /// Stops the answer and keeps whatever arrived.
@@ -494,6 +498,7 @@ private struct AskMessageRow: View {
                     if !message.emergencies.isEmpty { AskEmergencyCard(topics: message.emergencies) }
                     if !message.help.isEmpty { AskHelpCard(lines: message.help) }
                     if !message.foods.isEmpty { AskGuideCard(title: "Not for her yet", symbol: "hand.raised.fill", lines: message.foods, credit: "From the Guide") }
+                    if !message.sleep.isEmpty { AskGuideCard(title: "Safe sleep", symbol: "bed.double.fill", lines: message.sleep, credit: "From the Guide") }
                     if !message.notYet.isEmpty { AskGuideCard(title: "If she isn't doing it yet", symbol: "star.fill", lines: message.notYet) }
                     if !message.text.isEmpty { AskRichText(text: message.text).equatable() }
                     if let readAt = message.readAt, !message.streaming, !message.text.isEmpty {
@@ -580,7 +585,7 @@ private struct AskHelpCard: View {
     }
 }
 
-/// The Guide's lines on foods, and those from Learning & play that aren't a warning.
+/// The Guide's lines on foods and safe sleep, and those from Learning & play that aren't a warning.
 private struct AskGuideCard: View {
     let title: String
     let symbol: String

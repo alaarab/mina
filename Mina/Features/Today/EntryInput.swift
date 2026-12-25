@@ -69,6 +69,17 @@ enum EntryInput {
         return min(chosen ?? latest, latest)
     }
 
+    /// The time after a tap on "-15m" or "+5m", as far as it goes: nothing is logged
+    /// for a time still to come, and she can't wake up before she fell asleep.
+    static func moved(_ date: Date, by minutes: Int, in range: ClosedRange<Date>) -> Date {
+        min(max(date.addingTimeInterval(Double(minutes) * 60), range.lowerBound), range.upperBound)
+    }
+
+    /// Whether such a tap has a minute to move it by.
+    static func canMove(_ date: Date, by minutes: Int, in range: ClosedRange<Date>) -> Bool {
+        (minutes < 0 ? date.timeIntervalSince(range.lowerBound) : range.upperBound.timeIntervalSince(date)) >= 60
+    }
+
     /// What the stepper shows for a session, and its exact length.
     static func session(from start: Date, to end: Date) -> (minutes: Int, length: TimeInterval) {
         let length = max(0, end.timeIntervalSince(start))

@@ -174,8 +174,9 @@ private struct TodayContent: View {
                                 statusCard(day)
                                 statsRow(day)
                                 longSleep(day)
-                                goalsCard(day)
+                                concern(day)
                                 if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                goalsCard(day)
                                 idea(day)
                             }
                             .frame(maxWidth: .infinity)
@@ -191,8 +192,9 @@ private struct TodayContent: View {
                             statusCard(day)
                             statsRow(day)
                             longSleep(day)
-                            goalsCard(day)
+                            concern(day)
                             if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            goalsCard(day)
                             idea(day)
                             timeline(day)
                         }
@@ -204,7 +206,7 @@ private struct TodayContent: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if let offer = undoOffer {
-                    UndoBar(offer: offer, onUndo: { undo(offer) }, onExpire: { show(nil) })
+                    UndoBar(offer: offer, onUndo: { undo(offer) }, onEdit: { show(nil); editing = $0 }, onExpire: { show(nil) })
                 }
             }
             .minaCanvas()
@@ -488,15 +490,22 @@ private struct TodayContent: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Spoken.goal(goal))
             }
-            if let concern = Goals.concern(goals, ageDays: baby.ageDays(on: now)) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                    Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
-                }
-                .padding(.top, 2)
-            }
         }
         .minaCard()
+    }
+
+    /// Apart from the goals it follows from: they are under the log buttons, or each of
+    /// those would be a swipe away, and this is not to be missed.
+    @ViewBuilder
+    private func concern(_ day: Day) -> some View {
+        if let concern = Goals.concern(day.goals, ageDays: baby.ageDays(on: now)) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
+                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .minaCard(padding: 12)
+        }
     }
 
     private func statsRow(_ day: Day) -> some View {
@@ -627,7 +636,7 @@ private struct TodayContent: View {
         }
     }
 
-    /// One quiet line under the log buttons: below two days of entries nobody
+    /// One quiet line under the goals: below two days of entries nobody
     /// would see it. Not there at all while anything needs her parents.
     @ViewBuilder
     private func idea(_ day: Day) -> some View {
@@ -709,8 +718,8 @@ private struct TodayContent: View {
 
     private func log(_ draft: EntryDraft, as message: String) {
         attempt {
-            let logged = LoggedEntry(try Logbook.shared.add(draft, to: baby, in: context))
-            offerUndo(message) { try Logbook.shared.takeBack(logged, in: context) }
+            let entry = try Logbook.shared.add(draft, to: baby, in: context), logged = LoggedEntry(entry)
+            offerUndo(message, entry) { try Logbook.shared.takeBack(logged, in: context) }
         }
     }
 
@@ -733,7 +742,7 @@ private struct TodayContent: View {
         attempt {
             try Logbook.shared.endNursing(entry, in: context)
             stopped.noteEnds()
-            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))") { [stopped] in
+            offerUndo("Nursing stopped · \(Format.duration(entry.duration() ?? 0))", entry) { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
@@ -744,7 +753,7 @@ private struct TodayContent: View {
         attempt {
             let sleep = try Logbook.shared.endSleep(for: baby, in: context) ?? shown
             stopped.noteEnds()
-            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))") { [stopped] in
+            offerUndo("Woke up · slept \(Format.duration(sleep.duration() ?? 0))", sleep) { [stopped] in
                 try Logbook.shared.resume(stopped, for: baby, in: context)
             }
         }
@@ -780,8 +789,9 @@ private struct TodayContent: View {
 
     // MARK: Undo
 
-    private func offerUndo(_ message: String, _ undo: @escaping () throws -> Void) {
-        show(UndoOffer(message: message, undo: undo))
+    /// With the `entry` it logged or stopped, the bar offers to correct it as well.
+    private func offerUndo(_ message: String, _ entry: LogEntry? = nil, _ undo: @escaping () throws -> Void) {
+        show(UndoOffer(message: message, entry: entry, undo: undo))
     }
 
     private func undo(_ tapped: UndoOffer) {
