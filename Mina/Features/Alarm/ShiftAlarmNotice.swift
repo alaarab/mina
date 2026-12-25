@@ -57,15 +57,20 @@ enum ShiftAlarmGap: Equatable {
     /// they can be on for her sister only. `until` is when the next shift starts: a
     /// feed due after that is not for both.
     static func nobodyOn(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool = true, isQuiet: Bool = false, hasManyPhones: Bool = false, until: Date? = nil) -> String {
+        if isQuiet {
+            let text = whileQuiet(isForHer: isForHer, hasManyPhones: hasManyPhones)
+            return until.map { "Until \(Format.time($0)), \(text.prefix(1).lowercased())\(text.dropFirst())" } ?? text
+        }
         let what = rings(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer)
-        return "\(what.map { "\($0) and alerts" } ?? "Alerts") go \(whose(isQuiet: isQuiet, hasManyPhones: hasManyPhones))" + (until.map { " until \(Format.time($0))" } ?? "")
+        return "\(what.map { "\($0) and alerts" } ?? "Alerts") go \(whose(hasManyPhones: hasManyPhones))" + (until.map { " until \(Format.time($0))" } ?? "")
     }
 
     /// The same in one line, instead of "Nobody's on", for parents who have never had a
     /// shift. Beside "I'm on", which is how they find out that there are any.
     static func beforeAnyShift(isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool, isForHer: Bool = true, isQuiet: Bool = false, hasManyPhones: Bool = false) -> String {
+        if isQuiet { return whileQuiet(isForHer: isForHer, hasManyPhones: hasManyPhones) }
         let what = rings(isSupported: isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused, isForHer: isForHer)
-        return "\(what ?? "Alerts") go \(whose(isQuiet: isQuiet, hasManyPhones: hasManyPhones))"
+        return "\(what ?? "Alerts") go \(whose(hasManyPhones: hasManyPhones))"
     }
 
     /// Nil when nothing on this phone says that a feed is due.
@@ -73,8 +78,13 @@ enum ShiftAlarmGap: Equatable {
         isForHer && isSupported && isOn && !isBlocked ? "Alarms" : isForHer && remindersOn && !isRefused ? "Reminders" : nil
     }
 
-    private static func whose(isQuiet: Bool, hasManyPhones: Bool) -> String {
-        isQuiet ? "only to the other phone\(hasManyPhones ? "s" : "")" : hasManyPhones ? "to every phone" : "to both phones"
+    private static func whose(hasManyPhones: Bool) -> String { hasManyPhones ? "to every phone" : "to both phones" }
+
+    /// Neither phone can see how the other is set. "Alarms go only to the other
+    /// phone" stood on both at once, with quiet hours on both, and none rang.
+    private static func whileQuiet(isForHer: Bool, hasManyPhones: Bool) -> String {
+        guard isForHer else { return hasManyPhones ? "Alerts go only to the other phones, unless they're quiet too" : "Alerts go only to the other phone, unless it's quiet too" }
+        return hasManyPhones ? "Only the other phones can ring, if their alarms are on and they aren't quiet too" : "Only the other phone can ring, if its alarm is on and it isn't quiet too"
     }
 
     // MARK: On Today
