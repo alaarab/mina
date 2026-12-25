@@ -12,11 +12,14 @@ import UIKit
 
 enum QuickSheet: Identifiable {
     case bottle, nursing, note
+    /// Nursing that is over, which is what is left to log once "Did she eat?" is asked.
+    case nursed
     case extra(EntryKind)
     var id: String {
         switch self {
         case .bottle: return "bottle"
         case .nursing: return "nursing"
+        case .nursed: return "nursed"
         case .note: return "note"
         case .extra(let kind): return "extra-\(kind.rawValue)"
         }
@@ -139,7 +142,7 @@ struct NursingSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var bigNumber = 72.0
-    @State private var manual = false
+    @State private var manual: Bool
     @State private var side: NursingSide = Prefs.suggestedNursingSide
     @State private var minutes = 15
     @State private var opened = Date.now
@@ -148,6 +151,12 @@ struct NursingSheet: View {
     @State private var note = ""
     @State private var saved = false
     @State private var error: String?
+
+    init(alreadyDone: Bool = false, onStart: @escaping (NursingSide) throws -> Void, onSave: @escaping (EntryDraft) throws -> Void) {
+        self.onStart = onStart
+        self.onSave = onSave
+        _manual = State(initialValue: alreadyDone)
+    }
 
     private var length: TimeInterval { Double(minutes) * 60 }
     private var start: Date { EntryInput.finishedStart(chosenStart, length: length, now: chosenStart == nil ? opened : .now) }
