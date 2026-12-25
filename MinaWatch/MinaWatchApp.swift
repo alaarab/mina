@@ -44,7 +44,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     var queuedMessage: String {
         let session = WCSession.default
         let isLocked = session.activationState == .activated && session.iOSDeviceNeedsUnlockAfterRebootForReachability
-        return isLocked ? "Saved. Logs once you unlock your iPhone." : "Saved. Logs when your iPhone is near."
+        return isLocked ? "Saved. Unlock your iPhone to log it." : "Saved. Logs when your iPhone is near."
     }
 
     override init() {
@@ -177,7 +177,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         Task { @MainActor in
             if let failed {
                 if let again = WatchPhone.again(failed) { WCSession.default.transferUserInfo(again) } else {
-                    self.show("A tap wasn't saved. Look in Mina on your iPhone.", .failure)
+                    self.show("A tap wasn't saved. Look on your iPhone.", .failure)
                 }
             }
             self.waiting = !WCSession.default.outstandingUserInfoTransfers.isEmpty
@@ -229,12 +229,20 @@ private struct WatchHome: View {
     @EnvironmentObject private var model: WatchModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.redactionReasons) private var redactionReasons
+    /// The buttons, a moment ago.
+    @State private var haveMoved = false
 
     var body: some View {
-        // Redrawn each minute, so a nap nobody ended stops counting after a day,
-        // as on the phone, without the phone having to say so.
-        TimelineView(.everyMinute) { timeline in
-            home(sleepingSince: model.sleepingSince.flatMap { WatchModel.isForgotten($0, at: timeline.date) ? nil : $0 }, asOf: model.asOf(at: timeline.date))
+        NavigationStack {
+            // Redrawn each minute, so a nap nobody ended stops counting after a day,
+            // as on the phone, without the phone having to say so.
+            TimelineView(.everyMinute) { timeline in
+                home(sleepingSince: model.sleepingSince.flatMap { WatchModel.isForgotten($0, at: timeline.date) ? nil : $0 }, asOf: model.asOf(at: timeline.date))
+            }
+            // Beside the clock, where a long name takes no room from the buttons. A title
+            // can't be marked as private, so on a lowered wrist there is none.
+            .navigationTitle(redactionReasons.contains(.privacy) ? "" : model.babyName)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .task(id: scenePhase) {
             while scenePhase == .active, !Task.isCancelled {
@@ -245,57 +253,87 @@ private struct WatchHome: View {
     }
 
     /// While the wrist is down the screen stays on, for anyone to read. Her name, her feeds
-    /// and her sleep are blurred then, as in a timer on the Lock Screen. A tap that wasn't
+    /// and her sleep are hidden then, as in a timer on the Lock Screen. A tap that wasn't
     /// saved isn't: it has to be seen.
+    ///
+    /// On the smallest watch 156 points are left under the clock. The last feed takes 35 of
+    /// them and a row of buttons 45, so both rows are there without scrolling.
     private func home(sleepingSince: Date?, asOf: String?) -> some View {
         ScrollView {
-            VStack(spacing: 10) {
-                Text(model.babyName).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center).privacySensitive()
-                if let sleepingSince {
-                    Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
-                        .privacySensitive()
-                }
-                // The answer to a tap goes here: under the buttons it was off the
-                // bottom of a small watch. Three lines tall either way, so the
-                // buttons don't move under a thumb.
-                Group {
-                    if model.message.isEmpty, model.working {
-                        ProgressView()
-                    } else if model.message.isEmpty {
-                        VStack(spacing: 2) {
-                            Text(model.lastFeedTitle).font(.caption).multilineTextAlignment(.center)
-                            if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
-                            // Away from the phone, all of this is how things were.
-                            if let asOf { Text(asOf).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center) }
-                        }
-                        .privacySensitive()
-                        .accessibilityElement(children: .combine)
-                    } else {
-                        Text(model.message).font(.caption).multilineTextAlignment(.center)
+            VStack(spacing: 6) {
+                VStack(spacing: 1) {
+                    if let sleepingSince {
+                        Label { Text("Asleep ") + Text(sleepingSince, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.indigo) }
+                            .oneLine().privacySensitive()
                     }
+                    news(asOf: asOf)
                 }
-                .frame(minHeight: 50)
-                if model.viewOnly {
+                if !model.viewOnly {
+                    buttons(isAsleep: sleepingSince != nil).allowsHitTesting(!haveMoved)
+                } else if model.message.isEmpty {
                     Text(model.notSaved ? "Your last tap isn't saved. You can only view this log." : "You can only view this log.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                Button { model.send("bottle") } label: {
-                    // Blurred as a whole, nobody could tell what it does.
-                    Label(model.bottleTitle.isEmpty || redactionReasons.contains(.privacy) ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill")
-                }
-                .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
-                .disabled(model.working || model.viewOnly)
-                HStack {
-                    Button { model.send("pee") } label: { Image(systemName: "drop.fill") }.tint(.green).accessibilityLabel("Log pee")
-                    Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
-                    Button { model.send(sleepingSince == nil ? "asleep" : "awake") } label: { Image(systemName: sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill") }.tint(.indigo)
-                        .accessibilityLabel(sleepingSince == nil ? "Start sleep" : "End sleep")
-                }
-                .disabled(model.working || model.viewOnly)
                 if model.waiting, model.message.isEmpty { Text(model.queuedMessage).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             }
         }
+        // Her partner may have ended the nap this moment, and a thumb on its way to the
+        // bottle would land on another button.
+        .onChange(of: sleepingSince == nil) {
+            haveMoved = true
+            Task {
+                try? await Task.sleep(for: .seconds(0.7))
+                haveMoved = false
+            }
+        }
     }
+
+    /// The last feed, and in its place the answer to a tap: under the buttons it was off the
+    /// bottom of a small watch. The feed goes on taking its two lines, so the buttons don't
+    /// move under a thumb.
+    private func news(asOf: String?) -> some View {
+        let isShown = model.message.isEmpty && !model.working
+        return ZStack {
+            VStack(spacing: 1) {
+                Text(model.lastFeedTitle).font(.caption).lineLimit(2).multilineTextAlignment(.center)
+                if let lastFeed = model.lastFeed { (Text(lastFeed, style: .relative) + Text(" ago")).font(.caption2).foregroundStyle(.secondary) }
+                // Away from the phone, all of this is how things were.
+                if let asOf { Text(asOf).font(.caption2).foregroundStyle(.orange).oneLine() }
+            }
+            .frame(minHeight: 35)
+            .privacySensitive()
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(!isShown)
+            .opacity(isShown ? 1 : 0)
+            .overlay { if model.message.isEmpty, model.working { ProgressView() } }
+            if !model.message.isEmpty { Text(model.message).font(.caption).multilineTextAlignment(.center) }
+        }
+    }
+
+    private func buttons(isAsleep: Bool) -> some View {
+        VStack(spacing: 6) {
+            if isAsleep {
+                Button { model.send("awake") } label: { Label("Woke up", systemImage: "sun.max.fill").oneLine().privacySensitive() }
+                    .buttonStyle(.borderedProminent).tint(.indigo)
+            }
+            Button { model.send("bottle") } label: {
+                // Blurred as a whole, nobody could tell what it does.
+                Label(model.bottleTitle.isEmpty || redactionReasons.contains(.privacy) ? "Bottle" : "Bottle · \(model.bottleTitle)", systemImage: "waterbottle.fill").oneLine()
+            }
+            .accessibilityLabel(model.bottleTitle.isEmpty ? "Log a bottle" : "Log a bottle, \(model.bottleTitle)")
+            HStack {
+                Button { model.send("pee") } label: { Image(systemName: "drop.fill") }.tint(.green).accessibilityLabel("Log pee")
+                Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
+                if !isAsleep { Button { model.send("asleep") } label: { Image(systemName: "moon.zzz.fill") }.tint(.indigo).accessibilityLabel("Start sleep") }
+            }
+        }
+        .disabled(model.working)
+    }
+}
+
+private extension View {
+    /// Smaller rather than on a second line, which would push a button off the screen.
+    func oneLine() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
 }
 
 // MARK: - Pictures
@@ -351,7 +389,7 @@ private extension WatchModel {
         switch state {
         case "sending": working = true
         case "queued": (waiting, message) = (true, queuedMessage)
-        case "failed": message = "A tap wasn't saved. Look in Mina on your iPhone."
+        case "failed": message = "A tap wasn't saved. Look on your iPhone."
         default: break
         }
     }
