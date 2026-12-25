@@ -35,6 +35,11 @@ enum FeedAlerts {
     static func refresh(settingsChanged: Bool = false) {}
     static func settle() async {}
 }
+/// Puts timers on the Lock Screen, which needs ActivityKit. Its buttons' intents wait for it.
+enum CareTimerActivities {
+    static func settle() async {}
+    static func tapped(_ timer: UUID, _ work: @MainActor () -> TimerTap.Answer) async {}
+}
 
 enum EntryIndex { static func refresh() {} }
 

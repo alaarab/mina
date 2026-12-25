@@ -43,7 +43,7 @@ jobs:
   ios:
     name: Release archive, app build and all simulator tests
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate project
@@ -82,19 +82,34 @@ jobs:
           while sleep 10; do echo "$(date -u +%T) $(ps -Arco %cpu,comm | sed -n '2,5p' | xargs)"; done >"$RUNNER_TEMP/busy.log" 2>&1 &
           sampler=$!
           trap 'kill $sampler || true; cat "$RUNNER_TEMP/busy.log"' EXIT
-          xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-            -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
-            -resultBundlePath "$RUNNER_TEMP/Mina.xcresult" \
-            -jobs 2 -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01 \
-            2>&1 | tee "$RUNNER_TEMP/mina-xcode.log"
+          tests() {
+            python3 scripts/watch-output.py 600 xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
+              -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+              -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
+              -resultBundlePath "$RUNNER_TEMP/$1.xcresult" \
+              -jobs 2 -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01 \
+              2>&1 | tee -a "$RUNNER_TEMP/mina-xcode.log"
+          }
+          # Once more, on a simulator started afresh, only if the first one died and
+          # nothing came for ten minutes; starting it has taken eight. All tests run
+          # again, and one that fails is never tried twice.
+          status=0
+          tests Mina || status=$?
+          if [ $status = 75 ]; then
+            echo "::warning::The simulator stopped answering. Running the tests once more."
+            python3 scripts/watch-output.py 60 xcrun simctl shutdown all || true
+            python3 scripts/watch-output.py 120 xcrun simctl erase all || true
+            status=0
+            tests Mina-again || status=$?
+          fi
+          exit $status
       - name: Test evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: simulator-results
           path: |
-            ${{ runner.temp }}/Mina.xcresult
+            ${{ runner.temp }}/Mina*.xcresult
             ${{ runner.temp }}/mina-xcode.log
           retention-days: 1

@@ -16,6 +16,22 @@ struct CareTimerPolicy {
         defaults.set(enabled, forKey: key)
     }
 
+    enum Next: Equatable { case show(CareTimerAttributes.ContentState), end(CareTimerAttributes.ContentState?), leave }
+
+    /// What becomes of an activity on screen. `running` is its timer, if that still
+    /// goes, `isOver` whether the activity has ended and only stands there.
+    static func next(for state: CareTimerAttributes.ContentState, isOver: Bool, running: TimerSnapshot?, answer: TimerTap.Answer?, now: Date) -> Next {
+        let answer = answer.flatMap { now.timeIntervalSince($0.at) < TimerTap.Answer.shownFor ? $0 : nil }
+        if let running {
+            // Running again, after Undo in Mina. That one takes no more updates.
+            return isOver ? .end(nil) : .show(.init(startedAt: running.startedAt, detail: running.detail, problem: answer?.problem))
+        }
+        guard let answer, let logged = answer.logged else { return .end(nil) }
+        if isOver { return .leave }
+        let last = CareTimerAttributes.ContentState(startedAt: state.startedAt, detail: answer.detail, logged: logged)
+        return answer.isRead ? .end(last) : .show(last)
+    }
+
     func running(for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> [TimerSnapshot] {
         guard let baby else { return [] }
         return [EntryKind.sleep, .nursing].compactMap { kind in
