@@ -19,14 +19,17 @@ enum VisitReminders {
     /// Also takes them back once they are turned off.
     static func refresh(in context: NSManagedObjectContext, persistence: PersistenceController = .shared) {
         guard let babies = try? context.fetch(Baby.request()) else { return }
-        let kept = reminded(babies, persistence: persistence)
-        for baby in kept { CareSchedule.scheduleReminders(for: baby, in: context) }
+        for baby in reminded(babies, persistence: persistence) { CareSchedule.scheduleReminders(for: baby, in: context) }
         // A log that can't be read isn't one that is gone.
         guard persistence.loadError == nil else { return }
-        let wanted = Set(kept.flatMap(identifiers))
         UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
-            let old = leftOver(requests.map(\.identifier), wanted: wanted)
-            if !old.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: old) }
+            let pending = requests.map(\.identifier)
+            context.perform {
+                // Who is here now: a child can have come in since, with her reminders.
+                guard let babies = try? context.fetch(Baby.request()) else { return }
+                let old = leftOver(pending, wanted: Set(reminded(babies, persistence: persistence).flatMap(identifiers)))
+                if !old.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: old) }
+            }
         }
     }
 

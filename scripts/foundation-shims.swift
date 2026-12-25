@@ -219,11 +219,19 @@ struct UNAuthorizationOptions: OptionSet {
 enum UNAuthorizationStatus { case notDetermined, denied, authorized, provisional, ephemeral }
 struct UNNotificationSettings { var authorizationStatus = UNAuthorizationStatus.authorized }
 final class UNUserNotificationCenter {
-    static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
-    func add(_ request: UNNotificationRequest, withCompletionHandler done: ((Error?) -> Void)? = nil) { done?(nil) }
-    func removePendingNotificationRequests(withIdentifiers: [String]) {}
+    private static let shared = UNUserNotificationCenter()
+    static func current() -> UNUserNotificationCenter { shared }
+    private let lock = NSLock()
+    private var pending: [UNNotificationRequest] = []
+    func add(_ request: UNNotificationRequest, withCompletionHandler done: ((Error?) -> Void)? = nil) {
+        lock.withLock { pending = pending.filter { $0.identifier != request.identifier } + [request] }
+        done?(nil)
+    }
+    func add(_ request: UNNotificationRequest) async throws { add(request, withCompletionHandler: nil) }
+    func removePendingNotificationRequests(withIdentifiers names: [String]) { lock.withLock { pending.removeAll { names.contains($0.identifier) } } }
+    func pendingNotificationRequests() async -> [UNNotificationRequest] { lock.withLock { pending } }
     func removeDeliveredNotifications(withIdentifiers: [String]) {}
-    func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void) { completionHandler([]) }
+    func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void) { completionHandler(lock.withLock { pending }) }
     func requestAuthorization(options: UNAuthorizationOptions, completionHandler: @escaping (Bool, Error?) -> Void) { completionHandler(true, nil) }
     func notificationSettings() async -> UNNotificationSettings { UNNotificationSettings() }
 }
