@@ -195,6 +195,8 @@ struct NextAlarmLine: View {
 struct ShiftAlarmNotice: View {
     @ObservedObject var baby: Baby
     let now: Date
+    /// See `FeedAlerts.wants`.
+    let children: [Baby]
 
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
@@ -203,7 +205,6 @@ struct ShiftAlarmNotice: View {
     /// A parent who doesn't want an alarm is told once, not every night.
     @AppStorage("shiftAlarmNotice.dismissed", store: Prefs.defaults) private var dismissed = false
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
-    @Environment(\.managedObjectContext) private var context
     /// Goes up when it is turned on for her here: nothing else draws this again.
     @State private var choiceTick = 0
 
@@ -212,7 +213,7 @@ struct ShiftAlarmNotice: View {
         let turn = Shifts.nextTurn(for: baby, from: now)
         if let notice = ShiftAlarmGap.onToday(turn: turn, now: now, hasOtherPhone: turn.map { Shifts.isOnOtherPhone(for: baby, at: $0) } ?? false,
                                               hasManyPhones: baby.hasManyPhones, isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked,
-                                              remindersOn: remindersOn, isRefused: isRefused, isForHer: choiceTick >= 0 && FeedAlerts.wants(baby, in: context, now: now),
+                                              remindersOn: remindersOn, isRefused: isRefused, isForHer: choiceTick >= 0 && FeedAlerts.wants(baby, among: children, now: now),
                                               isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -252,7 +253,7 @@ struct ShiftAlarmNotice: View {
 
     /// The switch can be on for the others and off for her.
     private func turnOnForHer() {
-        guard let id = baby.id?.uuidString, !FeedAlerts.wants(baby, in: context, now: now) else { return }
+        guard let id = baby.id?.uuidString, !FeedAlerts.wants(baby, among: children, now: now) else { return }
         Prefs.feedAlertChoices[id] = true
         choiceTick += 1
     }

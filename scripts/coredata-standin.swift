@@ -58,7 +58,11 @@ final class NSManagedObjectModel {
 
 // MARK: Objects
 
-public final class NSPersistentStore: NSObject { fileprivate var rows: [(id: NSManagedObjectID, values: [String: Any])] = [] }
+public final class NSPersistentStore: NSObject {
+    fileprivate var rows: [(id: NSManagedObjectID, values: [String: Any])] = []
+    /// Goes up with every save.
+    fileprivate var version = 0
+}
 
 final class NSPersistentStoreCoordinator { let persistentStores = [NSPersistentStore()] }
 
@@ -87,6 +91,7 @@ open class NSManagedObject: NSObject {
         super.init()
         managedObjectContext = context
         context?.registered.append(self)
+        context?.hasUnprocessed = true
     }
 
     convenience init(context: NSManagedObjectContext) {
@@ -106,18 +111,48 @@ open class NSManagedObject: NSObject {
         if let other = value as? NSManagedObject { precondition(other.managedObjectContext === managedObjectContext, "\(key) belongs to another context") }
         values[key] = value
         changed.insert(key)
+        managedObjectContext?.hasUnprocessed = true
     }
 }
 
 // MARK: Contexts
 
-extension Notification.Name { static let NSManagedObjectContextDidSave = Notification.Name("NSManagedObjectContextDidSave") }
+extension Notification.Name {
+    static let NSManagedObjectContextDidSave = Notification.Name("NSManagedObjectContextDidSave")
+    /// As in Core Data, a change made here is only told once it is processed: by a
+    /// fetch, a save or, on the main queue, when the run loop gets round to it.
+    static let NSManagedObjectContextObjectsDidChange = Notification.Name("NSManagedObjectContextObjectsDidChange")
+    /// Told of every merge, also when nothing loaded in the context has changed.
+    static let NSManagedObjectContextDidMergeChangesObjectIDs = Notification.Name("NSManagedObjectContextDidMergeChangesObjectIDs")
+}
 
 enum NSManagedObjectContextConcurrencyType { case mainQueueConcurrencyType, privateQueueConcurrencyType }
 
 open class NSManagedObjectContext: NSObject {
     var persistentStoreCoordinator: NSPersistentStoreCoordinator?
     fileprivate var registered: [NSManagedObject] = []
+    fileprivate var hasUnprocessed = false
+    /// What was in the stores when this context last took them in.
+    private var seen: [Int] = []
+    private var merging: NSObjectProtocol?
+    /// Real merges come a moment after the save, on the context's own queue.
+    var automaticallyMergesChangesFromParent = false {
+        didSet {
+            merging.map(NotificationCenter.default.removeObserver)
+            merging = automaticallyMergesChangesFromParent ? NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSave, object: nil, queue: nil) { [weak self] note in
+                guard let self, let other = note.object as? NSManagedObjectContext, other !== self, other.persistentStoreCoordinator === persistentStoreCoordinator else { return }
+                catchUp()
+                NotificationCenter.default.post(name: .NSManagedObjectContextDidMergeChangesObjectIDs, object: self)
+            } : nil
+        }
+    }
+    deinit { merging.map(NotificationCenter.default.removeObserver) }
+
+    func processPendingChanges() {
+        guard hasUnprocessed else { return }
+        hasUnprocessed = false
+        NotificationCenter.default.post(name: .NSManagedObjectContextObjectsDidChange, object: self)
+    }
 
     /// What fetches took out of the store since the first was turned on, for the
     /// tests that count it. Without that, Core Data lets go of what nobody holds.
@@ -137,6 +172,7 @@ open class NSManagedObjectContext: NSObject {
     func delete(_ object: NSManagedObject) {
         catchUp()
         object.isDeleted = true
+        hasUnprocessed = true
         for case let relationship as NSRelationshipDescription in object.entity.properties where relationship.deleteRule == .cascadeDeleteRule {
             for child in registered where !child.isDeleted && child.values[relationship.inverseRelationship!.name] as? NSManagedObject === object { delete(child) }
         }
@@ -144,6 +180,7 @@ open class NSManagedObjectContext: NSObject {
 
     func save() throws {
         guard hasChanges else { return }
+        processPendingChanges()
         for object in registered where object.isDeleted {
             object.objectID.persistentStore?.rows.removeAll { $0.id == object.objectID }
             forget(object)
@@ -165,6 +202,8 @@ open class NSManagedObjectContext: NSObject {
             object.isInserted = false
             object.changed = []
         }
+        for store in persistentStoreCoordinator!.persistentStores { store.version += 1 }
+        seen = persistentStoreCoordinator!.persistentStores.map(\.version)
         NotificationCenter.default.post(name: .NSManagedObjectContextDidSave, object: self)
     }
 
@@ -172,6 +211,8 @@ open class NSManagedObjectContext: NSObject {
         for object in registered where object.isInserted { forget(object) }
         for object in registered { object.isDeleted = false; object.changed = [] }
         catchUp()
+        hasUnprocessed = true
+        processPendingChanges()
     }
 
     func refreshAllObjects() { catchUp() }
@@ -179,6 +220,7 @@ open class NSManagedObjectContext: NSObject {
     func refresh(_ object: NSManagedObject, mergeChanges: Bool) {
         if !mergeChanges { object.changed = [] }
         catchUp()
+        hasUnprocessed = true
     }
 
     func fetch<T: NSManagedObject>(_ request: NSFetchRequest<T>) throws -> [T] {
@@ -192,6 +234,7 @@ open class NSManagedObjectContext: NSObject {
 
     private func matching<T: NSManagedObject>(_ request: NSFetchRequest<T>) -> [T] {
         catchUp()
+        processPendingChanges()
         let found = registered.filter { !$0.isDeleted && $0.entity.name == request.entityName && request.predicate?.matches($0) ?? true }
         let sorted = found.enumerated().sorted { a, b in
             for descriptor in request.sortDescriptors ?? [] {
@@ -247,6 +290,11 @@ open class NSManagedObjectContext: NSObject {
                 return other
             }
         }
+        let versions = (persistentStoreCoordinator?.persistentStores ?? []).map(\.version)
+        guard versions != seen else { return }
+        seen = versions
+        hasUnprocessed = true
+        processPendingChanges()
     }
 
     private func forget(_ object: NSManagedObject) {
@@ -257,7 +305,11 @@ open class NSManagedObjectContext: NSObject {
 
 final class NSPersistentCloudKitContainer {
     let persistentStoreCoordinator = NSPersistentStoreCoordinator()
-    private(set) lazy var viewContext = newBackgroundContext()
+    private(set) lazy var viewContext = {
+        let context = newBackgroundContext()
+        context.automaticallyMergesChangesFromParent = true
+        return context
+    }()
 
     func newBackgroundContext() -> NSManagedObjectContext {
         let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)

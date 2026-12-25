@@ -649,8 +649,7 @@ final class Logbook: @unchecked Sendable {
     /// automatically because Mina cannot know whether one contained breast
     /// milk or formula.
     func stashBalance(for baby: Baby, in context: NSManagedObjectContext) -> Double {
-        // Summed in the store: Today asks on every redraw, and months of
-        // pumping are thousands of entries.
+        // Summed in the store: months of pumping are thousands of entries.
         let total = NSExpressionDescription()
         total.name = "total"
         total.expression = NSExpression(forFunction: "sum:", arguments: [NSExpression(forKeyPath: "amountML")])

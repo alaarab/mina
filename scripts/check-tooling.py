@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Check Python syntax and exercise dependency-backed tools without credentials."""
+"""Check Python syntax, exercise dependency-backed tools without credentials, and
+keep Today from asking the store on every redraw."""
 import ast
 from pathlib import Path
+import re
 import tempfile
 import time
 
@@ -46,3 +48,13 @@ claims = jwt.decode(encoded, key.public_key(), algorithms=["ES256"], audience="a
 assert claims["exp"] - claims["iat"] == 1100
 assert jwt.get_unverified_header(encoded)["kid"] == "ephemeral"
 print("ASC token: actual ES256 signing, verification and claims pass")
+
+# A question to the log reads every entry a child has, so what Today draws goes
+# through TodayFacts, which keeps the answers. Only what a tap does, and a sheet
+# as it opens, may ask for itself.
+may_ask = ("try ", "lookups.facts(", "goals(setFor:", "StoppedTimers(", "case .bottle: BottleSheet(")
+today = (repo / "Mina/Features/Today/TodayView.swift").read_text().splitlines()
+asks = [f"{number}: {line.strip()}" for number, line in enumerate(today, 1)
+        if re.search(r"in: context|context\.(fetch|count)", line) and not any(allowed in line for allowed in may_ask)]
+assert any("lookups.facts(" in line for line in today) and not asks, "TodayView.swift asks the store while it draws; see TodayFacts:\n" + "\n".join(asks)
+print("Today: draws from facts it keeps, not from the store")
