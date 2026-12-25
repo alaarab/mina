@@ -19,14 +19,16 @@ struct Phone111 {
     /// The parent who was invited: her log is in the file for shared ones, beside one
     /// they had begun themselves and said "Keep both" about.
     var isInvited = false
+    /// How far back the log goes. 310 days are 5,000 entries.
+    var days = 6
     /// On the minute.
     let now: Date
     let baby = UUID(), own = UUID()
     /// This one is Kim's.
     let phone = UUID().uuidString, sams = UUID().uuidString
 
-    init(isInvited: Bool = false, now: Date = .now) {
-        self.isInvited = isInvited
+    init(isInvited: Bool = false, days: Int = 6, now: Date = .now) {
+        (self.isInvited, self.days) = (isInvited, days)
         self.now = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
     }
 
@@ -46,7 +48,7 @@ struct Phone111 {
 
     private static let ounce = 29.5735
 
-    /// A week, up to a nap that is going on. Seen between 14:00 and 15:00, what is
+    /// A week or more, up to a nap that is going on. Seen between 14:00 and 15:00, what is
     /// less than 14 hours ago is of the same day.
     func entries(photo: (full: Data, thumb: Data)? = nil) -> [Row] {
         func ounces(_ number: Double) -> Row { ["amountML": number * Self.ounce] }
@@ -68,13 +70,15 @@ struct Phone111 {
             row("bottle", 1293, by: "Sam", ounces(4)),
             row("growth", 3 * 1440, ["weightGrams": 5200.0, "lengthCM": 57.5]),
         ]
-        for minutes in stride(from: 930.0, through: 6 * 1440, by: 180) { rows.append(row("bottle", minutes, ounces(4))) }
-        for minutes in stride(from: 1080.0, through: 6 * 1440, by: 360) {
+        for minutes in stride(from: 930.0, through: Double(days) * 1440, by: 180) { rows.append(row("bottle", minutes, ounces(4))) }
+        for minutes in stride(from: 1080.0, through: Double(days) * 1440, by: 360) {
             rows += [row("sleep", minutes, for: 100), row("diaper", minutes - 110, ["diaperRaw": "wet"])]
         }
         var note: Row = ["note": "Laughed at the dog"]
         if let photo { note.merge(["photo": photo.full, "photoThumb": photo.thumb]) { $1 } }
-        return rows + [row("note", 200, note)]
+        // Once more every ten days, in a log that goes back that far.
+        for minutes in stride(from: 200.0, through: Double(days) * 1440, by: 10 * 1440) { rows.append(row("note", minutes, note)) }
+        return rows
     }
 
     /// Its `shiftsJSON`. Sam is on from 9 PM to 2 AM, then Kim until 7.
@@ -132,7 +136,7 @@ enum UpdateFrom111 {
                 for (column, value) in row { object.setValue(value, forKey: column) }
                 return object
             }
-            let born = Calendar.current.startOfDay(for: phone.ago(70 * 1440)), store = stores[phone.isInvited ? 1 : 0]
+            let born = Calendar.current.startOfDay(for: phone.ago(Double(max(70, phone.days + 2)) * 1440)), store = stores[phone.isInvited ? 1 : 0]
             let ada = insert("Baby", ["id": phone.baby, "name": "Ada", "birthDate": born, "shiftsJSON": phone.shifts], into: store)
             for row in phone.entries(photo: photo) { insert("LogEntry", row, into: store).setValue(ada, forKey: "baby") }
             if phone.isInvited {

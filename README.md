@@ -90,8 +90,8 @@ In the background a silent push from iCloud wakes it, when iOS allows. An app th
 swiped away gets none, and catches up when it is opened.
 
 The CloudKit schema is created automatically the first time a record is saved
-while running a development build. A TestFlight or App Store build would need
-the schema deployed to Production in the CloudKit Console first.
+while running a development build. A TestFlight or App Store build needs the schema
+deployed to Production first: [how to see whether it is](docs/TESTFLIGHT.md).
 
 ## Widgets, controls, the watch and partner alerts
 
@@ -404,14 +404,9 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions 
 
 ## Release
 
-CI checks the store metadata and builds and inspects an unsigned Release archive on every PR.
-On the release Mac, run `scripts/release.py --export-only` to export the signed build.
-Once the CloudKit Production schema is deployed and verified, run `scripts/release.py --schema-deployed` to upload.
-Try the TestFlight build with [docs/two-phones.md](docs/two-phones.md): 20 minutes with two phones and a watch, what would hurt most first.
-Run `scripts/check-archive.sh` on the `.xcarchive` it writes under `~/Library/Developer/Xcode/Archives/Mina/`.
-Run `python3 scripts/asc-fill.py`, `python3 scripts/asc-prepare.py`, then `python3 scripts/asc-stage-review.py`.
-The staging script never submits for review.
-Signing and upload credentials live in `~/.config/ios-release.json`; see the top of `scripts/release.py`.
+[From a merge to the App Store](docs/TESTFLIGHT.md): every step in order, which of them are by hand, and what can't be undone.
+A merge uploads nothing. On every pull request CI checks the store metadata and builds and inspects an unsigned Release archive.
+Each TestFlight build is tried with [two phones and a watch](docs/two-phones.md): 20 minutes, what would hurt most first.
 
 ## Layout
 
@@ -426,5 +421,5 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
 - `MinaWidgets`, `MinaWatch` — the widgets, controls and Live Activities; the watch app.
 - `MinaTests`, `MinaUITests` — a new test goes in a file about its topic.
 - `docs` — the website, the privacy policy, [SECURITY.md](docs/SECURITY.md), the checks on
-  [two phones](docs/two-phones.md) and the App Store texts.
+  [two phones](docs/two-phones.md), the [release](docs/TESTFLIGHT.md) and the App Store texts.
 - `scripts` — tests without a simulator, the checks CI runs, the icon and releasing.

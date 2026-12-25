@@ -18,13 +18,7 @@ final class UpdateFrom111UITests: XCTestCase {
         app.launchEnvironment["TZ"] = ahead == 0 ? "Etc/GMT" : "Etc/GMT\(ahead > 0 ? "-" : "+")\(abs(ahead))"
         app.launch()
         guard app.navigationBars["Ada"].waitForExistence(timeout: 60) else { return XCTFail("her log isn't there:\n\(app.debugDescription)") }
-        // iOS asks, not Mina, and on a phone that had 1.1.1's alarm it did so long ago.
-        let alarms = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        if alarms.waitForExistence(timeout: 15) {
-            keep(XCUIScreen.main.screenshot(), "Update, iOS asks about alarms")
-            let allow = alarms.buttons["Allow"]
-            (allow.exists ? allow : alarms.buttons.element(boundBy: alarms.buttons.count - 1)).tap()
-        }
+        allowAlarms("Update, iOS asks about alarms")
 
         func first(_ format: String, _ words: String...) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: words)).firstMatch
