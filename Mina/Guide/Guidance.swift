@@ -105,6 +105,9 @@ enum Guidance {
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
         ("AAP: starting solid foods", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx"),
+        ("CDC: starting solid foods", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/when-what-and-how-to-introduce-solid-foods.html"),
+        ("AAP: vitamin D and iron", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx"),
+        ("AAP: iron and anemia", "https://www.healthychildren.org/English/health-issues/conditions/chronic/Pages/Anemia-and-Your-Child.aspx"),
         ("AAP: honey and infant botulism", "https://www.healthychildren.org/English/health-issues/conditions/infections/Pages/Botulism.aspx"),
         ("AAP: a baby who has eaten honey", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Swallowed+Harmless+Substance"),
         ("AAP: why not cow's milk yet", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/Why-Formula-Instead-of-Cows-Milk.aspx"),
@@ -250,6 +253,10 @@ enum Guidance {
         if stage.id == "month-4" || stage.startMonth == 6 || stage.startMonth == 9 { return [honey, cowsMilk, juice, water, chokingFoods, cerealInABottle] }
         return stage.startMonth.map { $0 < 48 } ?? false ? [chokingFoods] : []
     }
+
+    // "Vitamin D supplements of 400 IU (10 mcg) per day are recommended for babies up until age one year"; "unless they are consuming more than 27 ounces per day of
+    // commercial formula" (AAP: vitamin D and iron)
+    private static let vitaminD = "Vitamin D: 400 IU a day until she's 1, unless she has over 27 oz (800 ml) of formula a day."
 
     static let stages: [GuideStage] = [
         GuideStage(
@@ -403,7 +410,7 @@ enum Guidance {
             expectation: Expectation(feedsPerDay: 5...7, mlPerFeed: 120...180, wetDiapersPerDay: 6, sleepHours: 14...16),
             feeding: [
                 "5–7 feeds a day, 4–6 oz (120–180 ml) each. Around 24–32 oz a day; more than 32 oz is worth mentioning to the doctor.",
-                "A growth spurt around 3 months is common.",
+                "Vitamin D goes on as before, until she's 1.",
             ],
             diapers: ["6+ wet a day. Stools vary widely; soft is what matters."],
             sleep: [
@@ -412,7 +419,7 @@ enum Guidance {
             ],
             // "babies gain between 1.5 and 2 pounds (0.7 to 0.9 kg) and grow 1 to 1.5 inches (2.5 to 4 cm) each month during this period", from 1 to 3 months
             // https://www.healthychildren.org/English/ages-stages/baby/Pages/Physical-Appearance-and-Growth-1-To-3-Months.aspx
-            growth: ["About 1.5–2 lb and 1–1.5 inches (2.5–4 cm) a month."],
+            growth: ["About 1.5–2 lb and 1–1.5 inches (2.5–4 cm) a month.", "A growth spurt around 3 months is common."],
             milestones: ["Holds her head steady, pushes up on her forearms, bats at toys, brings her hands together, laughs and squeals, knows you."],
             checkups: ["No routine visit at 3 months. The next one is at 4 months."],
             watchFor: [
@@ -422,24 +429,46 @@ enum Guidance {
         ),
         GuideStage(
             id: "month-4", title: "Months 4–5", ageDays: 91...182,
-            headline: "Rolling, grabbing, babbling. Sleep may wobble for a few weeks; that's development, not regression.",
+            headline: "Rolling, grabbing, babbling. She may wake more at night for a while; such phases come and go.",
             expectation: Expectation(feedsPerDay: 5...6, mlPerFeed: 150...210, wetDiapersPerDay: 6, sleepHours: 12...16),
             feeding: [
+                // "4 months old: 6 ounces (180 mL) per feeding" (the AAP's symptom checker, Bottle-Feeding (Formula) Questions); "By 6 months: … 6 to 8 ounces (180–240 mL) at each of 4 or 5 feedings in 24 hours."; "usually
+                // drink no more than an average of about 32 ounces" (AAP: how much formula); "at about 6 months. Introducing foods before 4 months is not recommended." (CDC: starting solid foods)
                 "5–6 feeds a day, 5–7 oz (150–210 ml). Still milk only; solids usually wait until about 6 months.",
                 "Bigger bottles usually mean fewer of them. More than 32 oz of formula a day is worth mentioning to the doctor.",
+                vitaminD,
             ],
             diapers: ["6+ wet a day."],
-            sleep: ["12–16 hours. Wake windows 1.5–2 hours. The '4-month sleep regression' is a real shift in how she sleeps; more night waking for a few weeks is common."],
+            sleep: [
+                // "4–12 months 12–16 hours (including naps)" (the AASM's, on the CDC's page about sleep)
+                "12–16 hours, naps included.",
+                // No page of the AAP's or the CDC's has hours awake by age. These are `Predictor.wakeWindow`'s. "Pay attention to signs of being sleepy or overtired."
+                "1.5–2 hours awake between naps is Mina's own estimate; her sleepy signs come first.",
+                // "night waking phases come and go in the first few years of life, often without any explanation"
+                // https://www.healthychildren.org/English/healthy-living/sleep/Pages/sleeping-like-a-baby-restless-nights-and-tips-from-the-front-lines.aspx
+                "Phases of more night waking come and go, often for no clear reason.",
+            ],
+            // "infants double their birth weight (typically at about 4 months of age)"; "By 6 months, most babies have doubled their birth weights."
             growth: ["Roughly double her birth weight by 4–6 months."],
             milestones: ["Rolls tummy to back, grabs and holds toys, babbles, laughs, may push down with her legs when held standing."],
-            checkups: ["4-month visit: second round of the 2-month vaccines."],
+            checkups: [
+                // "the second doses of the following vaccines: Rotavirus … DTaP … Hib … PCV … IPV". Hepatitis B, in the 2-month round, isn't among them.
+                // https://www.healthychildren.org/English/ages-stages/Your-Childs-Checkups/Pages/Your-Checkup-Checklist-4-Months-Old.aspx
+                "4-month visit: second doses of the rotavirus, DTaP, Hib, pneumococcal and polio vaccines.",
+                // "At four months of age infants who are partially or completely breastfeeding should be supplemented with 1 mg/kg per day of oral iron until appropriate iron-containing
+                // complementary foods … are introduced" (AAP: vitamin D and iron, 2022). In June 2026: "Breast-fed babies can also benefit from iron supplements starting around
+                // 6 months." (AAP: iron and anemia). The two differ on when, so this is a question for that visit, without a dose.
+                "If she nurses, even in part, ask then about iron drops until she eats foods with iron.",
+                // "as early as 4 to 6 months"; "If your baby has or had severe, persistent eczema or an immediate allergic reaction to any food … talk with your child's pediatrician first"
+                "Severe eczema, or a reaction to a food such as egg? Ask then how and when to give her peanut.",
+            ],
             watchFor: ["Not reaching for things, not making sounds, or a body that feels very stiff or very floppy."]
         ),
         GuideStage(
             id: "months-6-8", title: "Months 6–8", ageDays: 183...273,
             headline: "Food joins the log. Milk feeds and family routines still matter.",
             expectation: Expectation(sleepHours: 12...16),
-            feeding: ["Breast milk or infant formula remains the main nutrition through the first year. Record foods, textures and allergens alongside milk feeds.", "Watch hunger and fullness cues. Agree on feeding amounts with her clinician; Mina no longer sets a milk-volume target from weight."],
+            feeding: ["Breast milk or infant formula remains the main nutrition through the first year. Record foods, textures and allergens alongside milk feeds.", "Watch hunger and fullness cues. Agree on feeding amounts with her clinician; Mina no longer sets a milk-volume target from weight.", vitaminD],
             diapers: ["Record changes from her usual wet and stool pattern; food can change stools."],
             sleep: ["The AASM sleep range for 4–12 months is 12–16 hours in 24 hours, including naps. Log nights and naps together.", "Follow her sleep cues and logged routine; Mina stops its newborn nap-window estimate at six months."],
             growth: ["Keep measurements dated so you can review the pattern with her clinician."],
@@ -451,7 +480,7 @@ enum Guidance {
             id: "months-9-11", title: "Months 9–11", ageDays: 274...364,
             headline: "More foods and more ways to play. Keep the details both parents need.",
             expectation: Expectation(sleepHours: 12...16),
-            feeding: ["Keep breast milk or infant formula alongside foods through the first year. Use Food for meals and snacks, and notes for reactions or questions."],
+            feeding: ["Keep breast milk or infant formula alongside foods through the first year. Use Food for meals and snacks, and notes for reactions or questions.", vitaminD],
             diapers: ["Compare with her own usual pattern rather than a newborn diaper quota."],
             sleep: ["12–16 hours per 24 hours, including naps, is the AASM range. Use the log to share her current routine."],
             growth: ["Measurements and dated notes help with the 9- and 12-month visits."],
