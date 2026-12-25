@@ -65,12 +65,14 @@ final class DoubleDoseTests: XCTestCase {
     }
 
     /// Nothing about how much, how often, or whether she may have it again.
-    func testNothingSaysHowMuchOrHowOften() {
-        let shown = Emergencies.twice(in: .unitedStates).aloud
-        XCTAssertEqual(shown.count, 6)
+    func testNothingSaysHowMuchOrHowOften() throws {
+        let dose = try log("Tylenol · 2.5 ml")
+        let shown = Emergencies.twice(in: .unitedStates).aloud + [30.0, 90, 400].compactMap { MedicineName.notice("Tylenol", at: at($0), for: baby, in: context, now: at($0))?.text }
+        XCTAssertEqual(shown.count, 9)
         for text in shown {
             for word in ["wait", "every", "again", "next", "safe", " allowed", "at least", "maximum", "dose", "until"] { XCTAssertFalse(text.localizedCaseInsensitiveContains(word), "“\(word)” in: \(text)") }
         }
+        XCTAssertNotNil(dose.startedAt)
     }
 
     // MARK: "Did you both log this?"
@@ -86,5 +88,45 @@ final class DoubleDoseTests: XCTestCase {
         }
         XCTAssertNil(try question("Vitamin D", "vitamin d · 400 IU").help(in: .unitedStates))
         XCTAssertNil(try question("", "", kind: .bath).help(in: .unitedStates))
+    }
+
+    // MARK: One step earlier: the medicine sheet
+
+    private func notice(_ name: String, at minutes: Double, now: Double? = nil) -> MedicineName.Notice? {
+        MedicineName.notice(name, at: at(minutes), for: baby, in: context, now: at(now ?? minutes))
+    }
+
+    func testADoseBesideAnotherOneSaysSo() throws {
+        let theirs = try log("Tylenol · 2.5 ml")
+        let logged = "Tylenol · 2.5 ml, today at \(Format.time(theirs.startedAt!)) by Dad"
+        let soon = try XCTUnwrap(notice("acetaminophen", at: 20))
+        XCTAssertEqual(soon.text, "Already logged: \(logged), 20 minutes before this one.")
+        XCTAssertTrue(soon.mayBeTwice)
+        XCTAssertFalse(soon.isVitamin)
+        XCTAssertEqual(notice("Tylenol", at: 0.5)?.text, "Already logged: \(logged), at the same time as this one.")
+
+        let later = try XCTUnwrap(notice("acetaminophen", at: 190))
+        XCTAssertEqual(later.text, "Last logged 3 hours 10 minutes ago: \(logged).")
+        XCTAssertFalse(later.mayBeTwice)
+        XCTAssertFalse(later.isVitamin, "it stands out as much as before")
+        XCTAssertNil(notice("Motrin", at: 20))
+    }
+
+    /// Typed in at eight, for five past six: what matters is what is beside that, not the last one.
+    func testADoseTypedInLateIsComparedWithTheOneBesideIt() throws {
+        let theirs = try log("Tylenol"), last = try log("Motrin", minutes: 100)
+        try log("Tylenol", minutes: 115)
+        XCTAssertEqual(notice("Tylenol", at: 5, now: 120)?.text, "Already logged: Tylenol, today at \(Format.time(theirs.startedAt!)) by Dad, 5 minutes before this one.")
+        XCTAssertEqual(notice("Advil", at: 90, now: 120)?.text, "Already logged: Motrin, today at \(Format.time(last.startedAt!)) by Dad, 10 minutes after this one.")
+    }
+
+    func testVitaminDIsShownWithoutAnAlarm() throws {
+        try log("Vitamin D · 400 IU")
+        let notice = try XCTUnwrap(notice("vitamin d", at: 20))
+        XCTAssertTrue(notice.text.hasPrefix("Already logged: Vitamin D · 400 IU"))
+        XCTAssertTrue(notice.isVitamin)
+        XCTAssertFalse(notice.mayBeTwice)
+        try log("Vitamin D and Tylenol", minutes: 10)
+        XCTAssertEqual(self.notice("vitamin d", at: 12)?.mayBeTwice, true)
     }
 }

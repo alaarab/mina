@@ -23,8 +23,8 @@ struct ExtraSheet: View {
     @State private var medicine = ""
     /// The name filled in when the sheet opened.
     @State private var suggestedMedicine: String?
-    /// "Last logged: …" for the name typed, in words, or a delete on the other phone would take it away underneath.
-    @State private var lastMedicine: String?
+    /// What the log has of the medicine typed. In words, or a delete on the other phone would take it away underneath.
+    @State private var logged: MedicineName.Notice?
     @State private var dose = ""
     @State private var stashAdding = true
     @State private var food = ""
@@ -79,15 +79,19 @@ struct ExtraSheet: View {
                 case .growth:
                     GrowthFields(growth: $growth, birthDate: birthDate, date: start)
                 case .medicine:
-                    Section {
+                    Section("Medicine") {
                         TextField("Name", text: $medicine)
+                        // "acetaminophen" typed here, and the other parent's "Tylenol" is an hour old. Between the
+                        // two fields, and the same whenever it was: a line that fades by the hour says when it's fine.
+                        if let logged {
+                            Label(logged.text, systemImage: "clock.arrow.circlepath")
+                                .font(.mina(.subheadline, weight: logged.isVitamin ? .regular : .semibold))
+                                .foregroundStyle(logged.isVitamin ? MinaTheme.textSecondary : MinaTheme.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         TextField("Dose", text: $dose)
-                    } header: {
-                        Text("Medicine")
-                    } footer: {
-                        // "acetaminophen" typed here, and the other parent's "Tylenol" is an hour old.
-                        if let lastMedicine { Text(lastMedicine) }
                     }
+                    if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
                     Section("Tummy time") {
                         Stepper("\(minutes) min", value: $minutes, in: 1...60)
@@ -116,7 +120,12 @@ struct ExtraSheet: View {
             .errorAlert($error)
         }
         .onAppear(perform: suggestMedicine)
-        .onChange(of: medicine) { if kind == .medicine { lastMedicine = MedicineName.last(medicine, for: shownBaby, in: context).map { MedicineName.lastLogged($0) } } }
+        .onChange(of: medicine) { lookUpMedicine() }
+        .onChange(of: chosen) { lookUpMedicine() }
+        // The other parent's dose can arrive while this is open.
+        .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { _ in
+            DispatchQueue.main.async { lookUpMedicine() }
+        }
         .interactiveDismissDisabled(!note.isEmpty || !food.isEmpty || !growth.isEmpty || medicine != (suggestedMedicine ?? "") || !dose.isEmpty)
     }
 
@@ -128,6 +137,11 @@ struct ExtraSheet: View {
         let name = MedicineName.suggested(for: shownBaby, in: context)
         suggestedMedicine = name
         medicine = name
+    }
+
+    private func lookUpMedicine() {
+        guard kind == .medicine, !saved else { return }
+        logged = MedicineName.notice(medicine, at: start, for: shownBaby, in: context)
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
@@ -172,10 +186,13 @@ struct ExtraSheet: View {
             break
         }
         do {
+            saved = true // Before the save, or this dose is found beside itself while the sheet closes.
             try onSave(draft)
-            saved = true
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            saved = false
+            self.error = error.localizedDescription
+        }
     }
 }
 
@@ -210,23 +227,58 @@ enum MedicineName {
                 words[end...].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—")))
     }
 
-    // MARK: The last time
+    // MARK: What was given before
 
-    /// The newest entry of a medicine, under any name Mina has for it, among the last hundred of any.
-    static func last(_ name: String, for baby: Baby?, in context: NSManagedObjectContext) -> LogEntry? {
-        guard let baby else { return nil }
+    /// What the log has of a medicine, to read where its next dose is typed. Only what
+    /// is in the log: whether she may have it again is for the bottle and her pediatrician.
+    struct Notice: Equatable {
+        let text: String
+        let isVitamin: Bool
+        /// So near another dose that it may be the same one, or her second.
+        let mayBeTwice: Bool
+    }
+
+    /// The entry within an hour of `start`, before or after, or else the newest one.
+    ///
+    /// The hour is `LikelyDuplicate.quiet`, where one dose logged twice and two doses
+    /// look the same. It is no rule about how soon, and nothing on screen says it.
+    static func notice(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> Notice? {
+        func distance(_ entry: LogEntry) -> TimeInterval { abs((entry.startedAt ?? .distantPast).timeIntervalSince(start)) }
+        let entries = entries(of: name, for: baby, in: context), beside = entries.filter { distance($0) < LikelyDuplicate.quiet }.min { distance($0) < distance($1) }
+        guard let entry = beside ?? entries.first, let at = entry.startedAt else { return nil }
+        let day = Format.dayTitle(at, now: now), when = Calendar.current.isDate(at, inSameDayAs: now) || day == "Yesterday" ? day.lowercased() : day
+        let label = entry.label ?? "", who = entry.loggedBy.flatMap { $0.isEmpty ? nil : " by \($0)" } ?? ""
+        let logged = "\(label), \(when) at \(Format.time(at))\(who)", isVitamin = [name, label].allSatisfy(Medicines.isPlainlyAVitamin)
+        guard beside != nil else { return Notice(text: "Last logged \(Format.spokenAgo(from: at, to: now)): \(logged).", isVitamin: isVitamin, mayBeTwice: false) }
+        let apart = distance(entry) < 60 ? "at the same time as" : "\(Format.spokenDuration(distance(entry))) \(at < start ? "before" : "after")"
+        return Notice(text: "Already logged: \(logged), \(apart) this one.", isVitamin: isVitamin, mayBeTwice: !isVitamin)
+    }
+
+    /// The entries of a medicine, under any name Mina has for it, newest first, among the last hundred of any.
+    static func entries(of name: String, for baby: Baby?, in context: NSManagedObjectContext) -> [LogEntry] {
+        guard let baby else { return [] }
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue)
         request.fetchLimit = 100
-        return ((try? context.fetch(request)) ?? []).first { Medicines.isAbout(name, in: $0.label ?? "") }
+        return ((try? context.fetch(request)) ?? []).filter { Medicines.isAbout(name, in: $0.label ?? "") }
     }
+}
 
-    /// Only what is in the log. Whether she may have it again is for the bottle and her pediatrician.
-    static func lastLogged(_ entry: LogEntry, now: Date = .now) -> String {
-        guard let at = entry.startedAt else { return "" }
-        let day = Format.dayTitle(at, now: now), when = Calendar.current.isDate(at, inSameDayAs: now) || day == "Yesterday" ? day.lowercased() : day
-        let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : " by \($0)" } ?? ""
-        return "Last logged: \(entry.label ?? ""), \(when) at \(Format.time(at))\(who)."
+/// Whom to call if this dose is her second. A form takes a tap on a row for
+/// everything in it to tap, so each number has a row of its own.
+private struct TwiceSection: View {
+    var body: some View {
+        let region = HelpRegion.current, numbers = region.numbers(poison: true)
+        Section {
+            EmergencyLines(topic: Emergencies.twice(in: region))
+            ForEach(numbers.calls, id: \.url) { call in
+                if let url = URL(string: call.url) {
+                    Link(destination: url) { Label(call.title, systemImage: "phone.fill").font(.mina(.headline)).foregroundStyle(MinaTheme.text) }
+                }
+            }
+        } footer: {
+            Text(numbers.note)
+        }
     }
 }
 
