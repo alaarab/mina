@@ -36,6 +36,6 @@ final class SafeSleepTests: XCTestCase {
 
     /// Every page a line rests on can be opened from the Guide.
     func testItsSourceIsInTheList() {
-        XCTAssertTrue(Guidance.sources.contains { $0.url.hasSuffix("A-Parents-Guide-to-Safe-Sleep.aspx") })
+        for page in ["A-Parents-Guide-to-Safe-Sleep.aspx", "Sleep-Position-Why-Back-is-Best.aspx"] { XCTAssertTrue(Guidance.sources.contains { $0.url.hasSuffix(page) }, page) }
     }
 }

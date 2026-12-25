@@ -13,15 +13,19 @@ enum StoolAdvice {
         // "For the first few days after birth, your baby's first bowel movements will be a substance known as meconium. This thick black or dark green substance …"
         let isMeconium = ageDays.map { $0 < 4 } ?? false
         let isAboutStool = diaper == .dirty || diaper == .both
-        let hasColor = has(pale, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
+        // From six months on stools take the color of what she eats, and the page's pale yellow is a baby's.
+        let stage = birthDate.map { Guidance.stage(birthDate: $0, on: date) }, isOlder = stage?.startMonth != nil
+        let hasColor = has(pale, in: note, isAboutStool) || !isOlder && has(paleYellow, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
         // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth"; "After that time, however,
         // the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your pediatrician should be notified."
-        let isAboutDiaper = isAboutStool || !(ageDays.map { $0 < 7 } ?? false) && (diaper != nil || matches(#"\bdiapers?\b"#, note))
-        let hasBlood = matches(bloodInStool, note) || isAboutDiaper && matches(blood, note) && !matches(elsewhere, note)
-        // From six months on the Guide has a line on blood, and none on color.
-        return region.whenToGetHelp(birthDate.map { Guidance.stage(birthDate: $0, on: date) }).filter { line in
-            hasColor && line.contains("meconium") || hasBlood && matches(#"\bblood in ((the|her) )?stool"#, line)
+        let isFirstWeek = ageDays.map { $0 < 7 } ?? false, isAboutDiaper = diaper != nil || matches(#"\bdiapers?\b"#, note)
+        let hasBlood = matches(bloodInStool, note) || (isAboutStool || !isFirstWeek && isAboutDiaper) && matches(blood, note) && !matches(elsewhere, note)
+        let lines = region.whenToGetHelp(stage).filter { line in
+            hasColor && line.contains("light gray") || hasBlood && matches(#"\bblood in ((the|her) )?stool"#, line)
         }
+        // Not beside a line that says to call now.
+        guard lines.isEmpty, isFirstWeek, matches(blood, note), matches(girls, note) || isAboutDiaper && !matches(elsewhere, note) else { return lines }
+        return [region.text(Guidance.spotOfBlood)]
     }
 
     /// The color as the stool's, said in front of it, after it, or by itself in a dirty diaper's note.
@@ -37,8 +41,10 @@ enum StoolAdvice {
 
     /// Not one to climb on.
     private static let stool = #"\b(poops?|poos?|(?<!\b(step|bar|foot|bath|kitchen|piano|off the|off a|off her|off his) )stools?|bms?|bowel movements?|poopy diapers?|dirty (diapers?|napp(y|ies))|meconium)\b"#
-    /// "White or Light Gray"; pale and clay-colored are other words for it. Not pale yellow, which can be what the Guide expects.
-    private static let pale = #"\b(white(-?ish)?|whitish|gr[ae]y(-?ish)?|pale(?! yellow)|clay[- ]colou?red)"#
+    /// "White or Light Gray"; pale and clay-colored are other words for it.
+    private static let pale = #"\b(white(-?ish)?|whitish|gr[ae]y(-?ish)?|pale(?!,? yellow)|clay[- ]colou?red)"#
+    /// "Babies with blocked bile ducts have stools that are light gray or pale yellow." Yellow by itself is what the Guide expects.
+    private static let paleYellow = #"\bpale,? yellow(-?ish)?"#
     private static let red = #"\bred(dish|-?ish)?"#
     /// "Tarry or black-colored stool (not dark green)"
     private static let black = #"\b(black(-?ish)?|tarry|tar[- ]like)"#
@@ -54,6 +60,8 @@ enum StoolAdvice {
     private static let bloodInStool = blood + #"( [\w']+){0,5} "# + stool + "|" + stool + #"( [\w']+){0,6} "# + blood
     /// Where a red or bloody spot can be, other than in what she passed.
     private static let elsewhere = #"\b(rash\w*|bottom|bum|butt|tush\w*|skin|sore|raw|irritat\w*|cheeks|genitals?|vagina\w*|vulva|labia|penis|circumcis\w*|scrotum|cord|stump|belly|nose|mouth|gums?|spit\w*|vomit\w*|nipples?|cream|ointment)\b"#
+
+    private static let girls = #"\b(vagina\w*|vulva|labia)\b"#
 
     /// "Gray had a big one", for a boy called Gray.
     private static func withoutNames(_ names: [String], in note: String) -> String {

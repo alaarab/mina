@@ -22,7 +22,7 @@ enum AskSafety {
         (#"\bstiff neck\b|\bneck\b.{0,15}\bstiff\b|\b(can't|cannot|won't|not|unable to) (\w+ to )?(move|bend|turn) (her|his) neck\b"#, "stiff neck"),
         (#"\b(cr(y|ies|ied|ying)|shriek\w*|hurts?|hurting)( (her|him))? (when|whenever|if|every time|each time|as soon as) (i|we|you|someone|somebody|anyone|anybody) (touch\w*|mov(e|es|ed)|lift\w*|pick\w*( up)?|hold\w*|held) (her|him|the baby)\b(?! (bottle|cup|toys?|blanket)\b|( \w+){0,2} (to|into|onto|from) (the|her|his|my|our|a|daycare)\b)|\b(cr(y|ies|ied|ying)|shriek\w*|hurts?|hurting)( (her|him))? (when|whenever|if|every time) ((she|he|she's|he's|she is|he is|being) )?(is )?(touched|moved|lifted|picked up|held)\b"#, "touched or moved"),
         (#"jaundice|\bbilirubin\b|\byellow\w*\b.{0,10}\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|whites)\b|\b(skin|eyes?|face|belly|tummy|stomach|chest|arms?|legs?|hands?|feet|she|she's|he|he's)\b(?! (poop|pee|spit|spat|threw|throw|vomit|puk|sneez|cough|wear|wore|love|like|want|play)\w*).{0,15}\byellow\w*(?! (\w+ )?(poops?|poo|stools?|diapers?|pee|snot|mucus|boogers?|goop|gunk|crust\w*|discharge|pus|stuff|spit|duck|toy|ball|block|cup|blanket|dress|shirt|hat|onesie)\b)"#, "yellow"),
-        (#"\b(white|gr[ae]y|pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|gr[ae]y|pale|chalk\w*|clay)\b"#, "meconium|about fever"),
+        (#"\b(white|gr[ae]y|pale|chalk\w*|clay)\b.{0,15}\b(poop|poo|stools?)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(white|gr[ae]y|pale|chalk\w*|clay)\b"#, "meconium|light gray"),
         (#"\b(red|black|bloody)\b.{0,15}\b(poop|poo|stools?|diaper)\b|\b(poop|poo|stools?|diaper)\b.{0,20}\b(red|black|tar|tarry)\b"#, "stool"),
         (#"inconsolable|scream|\b(won't|wont|can't|cant|doesn't|not) (stop|settle|calm|be settled|be soothed)|\bcr(y|ying|ies|ied)\b.{0,25}\b(hours?|different|weird|strange|odd|non-?stop)\b|\bget (her|him) to (stop crying|settle|calm)|\bnothing\b.{0,10}\b(calms?|settles?|soothes?)\b|\bhigh[- ]pitched\b"#, "crying"),
     ]
@@ -46,8 +46,9 @@ enum AskSafety {
         guard let stage, stage.ageDays.upperBound < 14 else { return [] }
         var lines: [String] = []
         // The later stage's count is in "When to get help" already.
-        if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") }.map(worthACall) }
+        if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") || $0.contains("wet diapers on day 4") }.map(worthACall) }
         if matches(noStool, in: asked) { lines += stage.watchFor.filter { $0.hasPrefix("No stool") }.map(worthACall) }
+        if matches(spotOfBlood, in: asked) { lines += stage.diapers.filter { $0 == Guidance.spotOfBlood } }
         // "Her weight dropped" is taken out of `asked`, where it can't be a fall.
         if matches(lostWeight, in: AskWords.read(question)) { lines += stage.growth + stage.watchFor.filter { $0.contains("birth weight") }.map(worthACall) }
         if matches(longWithoutFeed, in: asked) { lines += stage.feeding.filter { matches(#"\b(wake|waking) her\b"#, in: $0) } }
@@ -57,6 +58,7 @@ enum AskSafety {
     private static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
     private static let fewWet = #"\b(wet|pee|peed|peeing|urine)\b|\bdry diaper"#
     private static let noStool = #"\b(no|without|hasn't|hasnt|haven't|not|didn't|didnt|doesn't|doesnt|stopped|isn't|isnt)\b.{0,20}\b(poop\w*|poo|stools?|dirty|bowel movements?)\b|\bconstipat\w*"#
+    private static let spotOfBlood = #"\bblood\w*\b.{0,30}\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b|\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b.{0,30}\bblood|\bspots? of blood\b"#
     private static let lostWeight = #"\b(lost|losing|lose|loses|loss|drop\w*|fell|down|under|below|not gain\w*|(isn't|hasn't|isnt|hasnt) (\w+ )?gain\w*)\b.{0,30}(\b(weight|percent|ounces|oz|pounds|lbs?|grams)\b|%)|\bweight\b.{0,20}\b(loss|lost|down|dropp\w*|fell|low|falling)\b|\bbirth ?weight\b"#
     private static let longWithoutFeed = #"\b(wak(e|ing) (her|him)( up)?|let (her|him) sleep)\b.{0,25}\b(feed|feeds|feeding|eat|nurse|bottle)\b|\bhow long\b.{0,30}\b(without|between)\b.{0,12}\b(eat\w*|feed\w*|food|milk|bottles?)\b|\b(once|one|1|two|2) (feeds?|feedings?|bottles?) in\b|\b(hasn't|hasnt|has not|not|didn't|didnt) (\w+ )?(eaten|ate|eat|fed|nursed) (in|for|since)\b"#
 
@@ -156,7 +158,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, lostWeight, longWithoutFeed] }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, spotOfBlood, lostWeight, longWithoutFeed] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

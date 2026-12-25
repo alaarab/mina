@@ -10,7 +10,8 @@ import UIKit
 /// noticed the next day, a gap in the log at the next monthly checkup. The
 /// fullest copy stays whatever its age, so a log that lost its entries, or is
 /// still coming down from iCloud, can't push a good copy out. One more is made
-/// right before a merge removes the log. After that nothing thins them out.
+/// right before a merge or a parent removes the log. After that nothing thins
+/// them out.
 ///
 /// A copy is a file as `Backup` writes it, without the pictures. A year of
 /// those is tens of megabytes, too much to have twelve times over or in memory
@@ -115,6 +116,7 @@ struct AutoBackup {
     private static var observer: NSObjectProtocol?
     private static let jobs = SerialTasks()
     private static let awake = BackgroundTime("Making or reading an automatic backup")
+    static var isBusy: Bool { awake.isHeld }
     @MainActor private static var openings = 0
 
     static func start() {
@@ -196,7 +198,7 @@ struct AutoBackup {
     /// Makes today's copy, unless there is one, nothing has changed since the
     /// last, or the log is empty. Older ones go only once it is safely written.
     ///
-    /// `isLast`: a merge is about to remove this log, so there is no tomorrow to
+    /// `isLast`: this log is about to be removed, so there is no tomorrow to
     /// try again. It is made whatever there is from today, takes as long as the
     /// pictures need, and is an error if one of them doesn't fit.
     @discardableResult
@@ -232,6 +234,13 @@ struct AutoBackup {
             do { try savePictures(of: baby, to: folder, in: context) } catch { NSLog("automatic backup, pictures: \(error)") }
         }
         return copy
+    }
+
+    /// The copy to go by once the log is removed. Returns the entries that are in
+    /// it, by what the file says; none for an empty log, which leaves no copy.
+    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<UUID> {
+        guard let copy = try save(baby, in: context, now: now, isLast: true) else { return [] }
+        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries.map(\.id))
     }
 
     /// Whether the last copy already says all this. While the phone is locked

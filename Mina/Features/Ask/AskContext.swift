@@ -189,7 +189,7 @@ enum AskContext {
         "Blue or grey lips, tongue or face: 911.",
         "Forceful vomiting or blood in stool: pediatrician now. Green vomit: ER now. Vomiting blood, or lots in stool: 911.",
         "Yellow skin deepening or spreading, yellow eyes, or any yellow in her first 24 hours: pediatrician now. Poor feeding or hard to wake too: ER now.",
-        "White, gray, red or black stool after meconium: pediatrician now.",
+        "White, gray, pale yellow, red or black stool after meconium: pediatrician now.",
         "Crying nonstop over 2 hours, when touched, moved or held, or an odd cry: pediatrician now. Odd cry in month one, or crying when touched or moved from 3 months: ER now.",
     ]
 

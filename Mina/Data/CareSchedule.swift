@@ -116,7 +116,7 @@ enum CareSchedule {
         }
     }
 
-    static func identifier(_ item: Item, baby: Baby) -> String {
-        "care.\(baby.id?.uuidString ?? "baby").\(item.id)"
-    }
+    static func identifier(_ item: Item, baby: Baby) -> String { identifier(item, babyID: baby.id?.uuidString ?? "baby") }
+
+    static func identifier(_ item: Item, babyID: String) -> String { "care.\(babyID).\(item.id)" }
 }
