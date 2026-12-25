@@ -56,9 +56,10 @@ final class OneNightOnTodayTests: XCTestCase {
             let notice = ShiftAlarmGap.onToday(turn: turn, now: now, isSupported: true, isOn: FeedAlarm.isOn, isBlocked: false, remindersOn: Reminders.feedRemindersOn, isRefused: false,
                                                isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: false, blockedDismissed: false)
             var rows: [String] = []
-            if let next, !next.isSaid(byNotice: notice != nil, quietUntil: Quiet.end(now: now)) { rows.append(next.text) }
+            let asks = FeedAlarmSlot(babyID: outlook.babyID).unansweredDismissal(lastFeed: outlook.alarm.feed) != nil
+            if let next, !next.isSaid(byNotice: notice != nil, quietUntil: Quiet.end(now: now), asksIfSheAte: asks) { rows.append(next.text) }
             if let quiet = Quiet.label(now: now) { rows.append(quiet) }
-            if FeedAlarmSlot(babyID: outlook.babyID).unansweredDismissal(lastFeed: outlook.alarm.feed) != nil { rows.append("Did she eat?") }
+            if asks { rows.append("Did she eat?") }
             if let who = Shifts.onDutyLabel(for: baby, at: now) {
                 rows.append("\(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're" : "\(who) is") on, \(Shifts.howLong(for: baby, now: now))")
             } else {
@@ -93,7 +94,7 @@ final class OneNightOnTodayTests: XCTestCase {
         try await check(at(23, 2), dad: ["Alarm snoozed, rings again within 10 min", dadsOn], mom: ["No alarm on this phone", dadIsOn], "snoozed")
         try await dads.stop(at(23, 12))
         try await dads.refresh(at(23, 13), onScreen: true)
-        try await check(at(23, 13), dad: ["No alarm until the next feed is logged", "Did she eat?", dadsOn], mom: ["No alarm on this phone", dadIsOn], "stopped, not logged")
+        try await check(at(23, 13), dad: ["Did she eat?", dadsOn], mom: ["No alarm on this phone", dadIsOn], "stopped, not logged")
 
         try await dads.bottle(at(23, 15), at: at(23, 25))
         try await moms.bottle(at(1, 40), at: at(1, 50))
@@ -123,7 +124,7 @@ final class OneNightOnTodayTests: XCTestCase {
         try await moms.stop(at(2, 1))
         try await moms.refresh(at(2, 1), onScreen: true)
         try await check(at(2, 5), dad: ["Backup alarm at \(time(2, 30)), for Mom's shift", "Mom is on, until \(time(7))"],
-                        mom: ["No alarm until the next feed is logged", "Did she eat?", "You're on, until \(time(7))"], "Mom stopped hers")
+                        mom: ["Did she eat?", "You're on, until \(time(7))"], "Mom stopped hers")
     }
 
     /// "No alarm on this phone" stood above "Alarms and alerts go to both phones".
@@ -146,5 +147,17 @@ final class OneNightOnTodayTests: XCTestCase {
         try await dads.takeOver(at(21))
         let rows = try await today(dads, at(21, 1))
         XCTAssertEqual(rows, ["Reminder at \(time(23)), not an alarm", "You're on, since \(time(21))", "Your feed alarm is off"])
+    }
+
+    /// "Did she eat?" stood under "No alarm until the next feed is logged", which is what
+    /// it asks about. Whatever still rings for her, or rings on the other phone, stays.
+    func testOnlyThatNothingIsSetGivesWayToTheQuestion() async throws {
+        let due = at(5)
+        XCTAssertTrue(NextAlarm.none(.past, isAlarm: true).isSaid(byNotice: false, quietUntil: nil, asksIfSheAte: true))
+        XCTAssertFalse(NextAlarm.none(.past, isAlarm: true).isSaid(byNotice: false, quietUntil: nil, asksIfSheAte: false), "asked, and not answered with a feed")
+        for next in [NextAlarm.backup(due, isAlarm: true, partner: "Sam"), .backup(due, isAlarm: false, partner: nil), .alarm(due), .reminder(due), .snoozed, .wentOff(due),
+                     .none(.partners("Sam", at: due), isAlarm: true), .none(.partners("Sam", at: nil), isAlarm: true), .none(.missing(due), isAlarm: true), .none(.off, isAlarm: true), .none(.blocked, isAlarm: true)] {
+            XCTAssertFalse(next.isSaid(byNotice: false, quietUntil: nil, asksIfSheAte: true), next.text)
+        }
     }
 }

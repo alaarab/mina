@@ -1,8 +1,8 @@
 # Mina
 
-A newborn log for two phones. Feeds, diapers, sleep and more, logged by tap, by
-widget, or by telling Siri; shared through iCloud so every caregiver sees the
-same log; a feed alarm and a "who's on" handoff for the nights; a calendar and
+A baby log for two phones, from birth to the third birthday. Feeds, diapers, sleep and
+more, logged by tap, by widget, on an Apple Watch, or by telling Siri; shared through
+iCloud so every caregiver sees the same log; a feed alarm and a "who's on" handoff for the nights; a calendar and
 searchable history to look back; an age-based guide for what to expect; and an
 on-device Ask that answers questions about her log without anything leaving the
 phone. Free, open source, no accounts, no servers. Mina runs on iPad too, in any orientation.
@@ -11,8 +11,24 @@ Website and privacy policy: https://alaarab.github.io/mina/ · App Store listing
 
 ## Build
 
-Needs Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and a paid
-Apple Developer team (CloudKit needs one). Put your team in `Local.xcconfig`:
+Needs a Mac with Xcode 26, whose SDK has what the feed alarm and Ask use, and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). The project
+file isn't in the repository: `xcodegen generate` makes it from `project.yml`, and again
+after a file is added.
+
+For the simulator no Apple Developer team is needed. The last two settings stand in for
+one, as in CI, and `xcrun simctl list devices available` names the simulators you have:
+
+```sh
+xcodegen generate
+xcodebuild test -project Mina.xcodeproj -scheme Mina -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01
+```
+
+The scheme `AgeSupport` runs the UI tests as well. The logic, the log and what Ask says
+can be tested without a simulator, too, and without a Mac: see [Tests](#tests).
+
+For an iPhone you need a paid team (CloudKit needs one). Put it in `Local.xcconfig`:
 
 ```sh
 cp Local.xcconfig.example Local.xcconfig   # then edit DEVELOPMENT_TEAM
@@ -20,29 +36,39 @@ xcodegen generate
 open Mina.xcodeproj
 ```
 
-Or from the terminal, onto a plugged-in iPhone:
+Or build it from the terminal:
 
 ```sh
-xcodegen generate
 xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'generic/platform=iOS' -allowProvisioningUpdates build
 ```
 
-`~/Projects/deploy-ios-apps.sh Mina` builds and installs it alongside the other apps.
+The identifiers in the project belong to the app in the App Store, and Apple gives them
+to one team only. With your own, change `com.alaarab.mina` everywhere in `project.yml`
+(the three bundle ids, the watch's companion, the App Group and the iCloud container), the
+group also in `Mina/App/Preferences.swift` and `scripts/test-age-core.py`, and the
+container also in `Mina/Data/PersistenceController.swift`. Please leave that out of a
+pull request.
 
-Tests: `xcodebuild -project Mina.xcodeproj -scheme Mina -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test`.
-Most also run in a few minutes with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed.
+(On the maintainer's Mac, `~/Projects/deploy-ios-apps.sh Mina` builds and installs it with
+other apps. That script isn't in this repository.)
+
+### Tests
+
+Most tests also run in a few minutes with `python3 scripts/test-age-core.py`, on a Mac or on Linux with Swift installed.
 It compiles the app's code against small stand-ins for Apple's frameworks and leaves out by itself what needs more, such as screens.
 It finds new code and tests by itself, lists the few tests it leaves to the simulator, and fails if any other didn't run.
 When a test needs something the stand-ins lack, it says what and where to add it; `--left-out` lists what it left out of the app.
 
-The Python icon and App Store Connect tools need Python 3.11+ and the locked
+CI runs both, and `scripts/check-tooling.py` and `scripts/check-release.py` before them.
+Those two, the icon and the App Store Connect tools need Python 3.11+ and the locked
 dependencies below. The iOS app uses only Apple frameworks; there are no Swift
 package or JavaScript dependencies.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install --require-hashes -r requirements.txt
-.venv/bin/python scripts/make-appicon.py
+.venv/bin/python scripts/check-tooling.py
+.venv/bin/python scripts/check-release.py
 ```
 
 `PyJWT[crypto]` includes the ES256 signing support used by the App Store Connect
@@ -54,44 +80,58 @@ uv pip compile requirements.in --upgrade --universal --python-version 3.11 --gen
 
 ## First run on two phones
 
-1. One parent opens the app, enters the name and birthday, and taps **Start**.
+1. One parent opens the app, enters the name and birthday, and taps **Start …'s log**.
 2. Settings → **Share with your partner** → send by Messages.
 3. The other parent installs the app, then opens the link. The app opens with
    the shared log. Don't create a second baby on that phone.
 
-Both phones need iCloud signed in. CloudKit pushes changes within seconds while
-the app is open; in the background it catches up on next launch.
+Both phones need iCloud signed in. Changes arrive within seconds while the app is open.
+In the background a silent push from iCloud wakes it, when iOS allows. An app that was
+swiped away gets none, and catches up when it is opened.
 
 The CloudKit schema is created automatically the first time a record is saved
 while running a development build. A TestFlight or App Store build would need
 the schema deployed to Production in the CloudKit Console first.
 
-## Widgets and partner alerts
+## Widgets, controls, the watch and partner alerts
 
 - **Quick log** (medium Home Screen widget): last feed, today's counts, and one-tap
   buttons for the last bottle amount, pee, poop, and sleep/awake.
 - **Last feed** (small, plus lock-screen circular/rectangular/inline): time since
-  the last feed or how long she's been asleep. Redacted until the phone is unlocked.
+  the last feed or how long she's been asleep. On a locked phone iOS shows it too, unless
+  Lock Screen widgets are turned off in iOS Settings → Face ID & Passcode → Allow Access
+  When Locked.
+- **Idea of the day** (small, medium): the idea from Learning & play that Today has that
+  day. Where it is too long for small, a shorter one for her age. A tap opens Learning &
+  play. Nothing in it comes from the log except, with more than one baby, her name.
+- **Controls** (iOS 18 and later): the last bottle amount, a wet diaper, nursing and
+  sleep, for Control Center and the Lock Screen. They work without unlocking.
+- **Timers on the Lock Screen**: nursing and sleep as they run, with buttons to switch
+  sides and to end them. Off until turned on in Settings → Display.
+- **Apple Watch**: the last feed, how long she's been asleep, and buttons for the last
+  bottle amount, pee, poop and sleep/awake. The iPhone does the logging. A tap made out of
+  its reach waits on the watch until the iPhone is near.
 - **Partner alerts**: "Mom fed Mina: 4 oz bottle at 2:15 PM" on the other phone,
   while the app is in the background. Several entries arriving together become
   one summary ("Kim logged 3 things for Mina"), only entries from the last
   90 minutes alert, or from the last day for a fever or a medicine that isn't a
-  vitamin, and never more than six alerts an hour besides those. Only the phone
-  that's on (see Who's on) gets them. Toggle in Settings.
+  vitamin, and no more than six alerts an hour besides those. Only the phone that's
+  on (see Who's on) gets them. Toggle in Settings.
 
-Widgets read and write the store through the App Group; the app exports widget
-entries to iCloud the next time it runs, so a widget-logged feed reaches the
-partner a little later than one logged in the app or by Siri.
+Widgets read the store through the App Group. A tap on one, or on a control, runs in
+the app's process, which iOS starts in the background if it has to: that moves the feed
+alarm, and iCloud gets the entry as if it had been logged in the app.
 
 ## What you can log
 
 Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
-side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
-more menu: growth (weight, length, head), medicine (starts with the name
-of the one she gets, or a choice of those given lately, never a dose, and shows when it
-was last logged), tummy time, bath,
-temperature (with what the Guide says about a fever at her age). Weight, length and temperature have their own unit setting (pounds and
+side), diaper (wet/dirty/both), sleep (running timer), notes, and under
+**Medicine, temperature, food and more**: growth (weight, length, head), medicine (starts
+with the name of the one she gets, or a choice of those given lately, never a dose, and
+shows when it was last logged), tummy time, bath, food, milk put in or taken out of the
+freezer, temperature (with what the Guide says about a fever at her age). Checkups and
+vaccines are logged from Visits & vaccines in the Guide. Weight, length and temperature have their own unit setting (pounds and
 ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
 milliliters). A new install starts in US units in the United States and metric
 elsewhere, or in the units of the log it joins. Updating never changes them.
@@ -154,7 +194,8 @@ Today shows goals for her age: feeds, milk by bottle (about 2½ oz per pound a
 day from her latest logged weight, or the guide's own amount for her age if that is
 more and the weight is over four weeks old; never past 32 oz, since the guide says
 more than that is worth mentioning to the doctor), wet and dirty diapers, sleep, and
-the gap since the last feed once it nears its limit (when to wake her, in the first two weeks). The rings
+the gap since the last feed once it nears its limit (when to wake her, in the first two
+weeks and until she is back to her birth weight). The rings
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
 guide does. Targets follow the guide's ranges unless you set your own under
@@ -208,6 +249,11 @@ gets the sentence on who to call unless it is plainly about the log, the app or 
 ordinary day (`AskOrdinary.swift`); when in doubt, it isn't ordinary. Spelling, missing
 apostrophes and what is about somebody else ("I burned dinner") are handled first, in
 `AskWords.swift`.
+
+How long milk keeps ("is this bottle still good"), old milk she drank, the foods and
+drinks that aren't for her yet, and safe sleep are answered with the Guide's own lines as
+well. About milk the model isn't asked at all (`AskMilk.swift`; the wording and its
+sources are in `Mina/Guide/MilkStorage.swift`).
 
 A question about how she learns and grows ("what can I do to help her talk?") is
 answered from the ideas and research notes for her age under Learning & play, and
@@ -337,7 +383,9 @@ Phrases:
 - "Mina weighs 7 pounds 4 ounces" (any ounce from 5 lb to 15 lb 15 oz), or
   "Mina weighs 4.25 kilos" ("4 kilos 250" and "4250 grams" too; every 50 g from
   2.3 to 7.2 kg). Anything in between or beyond goes in under more → growth
-- "When did Mina last eat?" / "When did Mina last poop?"
+- "When did Mina last eat?" / "When did Mina last poop?" / "How is Mina doing today?" /
+  "How did Mina sleep yesterday?" These are answered on a locked phone, too
+- "Undo the last entry in Mina"
 
 Tummy time has no phrase of its own, because Apple allows an app ten and Mina
 uses all ten. In Shortcuts, make a shortcut from Mina's **Log tummy time**
@@ -352,7 +400,7 @@ is tapped. With twins that doesn't change which of them is picked.
 
 ## Security
 
-See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions behind it: no server, iCloud private database with explicit sharing, data protection on the store, Nanit token in a non-syncing Keychain item, privacy manifests, redacted lock-screen widgets.
+See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions behind it: no server, iCloud private database with explicit sharing, data protection on the store, Nanit token in a non-syncing Keychain item, privacy manifests, and what a locked phone still shows and says.
 
 ## Release
 
@@ -370,8 +418,13 @@ Signing and upload credentials live in `~/.config/ios-release.json`; see the top
 - `Mina/Data` — Core Data model (built in code), the CloudKit-mirrored stack,
   `Logbook` (every write), `DaySummary`, sharing and sync monitors.
 - `Mina/Intents` — App Intents and the App Shortcuts phrases.
-- `Mina/Features` — Today, Calendar, Settings, Onboarding.
+- `Mina/Features` — a folder for each screen (Today, Calendar, History, Trends, Ask,
+  Settings, Onboarding, Backups, Visit), and the feed alarm and the timers.
 - `Mina/Guide` — stage-by-stage expectations (`Guidance.swift`), milestones, play ideas and
   research notes (`Development.swift`), when to call 911 or Poison Control
   (`Emergencies.swift`), and the Guide tab.
-- `scripts/make-appicon.py` — regenerates the icon.
+- `MinaWidgets`, `MinaWatch` — the widgets, controls and Live Activities; the watch app.
+- `MinaTests`, `MinaUITests` — a new test goes in a file about its topic.
+- `docs` — the website, the privacy policy, [SECURITY.md](docs/SECURITY.md), the checks on
+  [two phones](docs/two-phones.md) and the App Store texts.
+- `scripts` — tests without a simulator, the checks CI runs, the icon and releasing.

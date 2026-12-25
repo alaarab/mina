@@ -156,7 +156,7 @@ private extension MinaSnapshot {
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
 }
 
-private extension View {
+extension View {
     /// One line that shrinks before it is cut off: a widget can't grow.
     func fitted() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
 
@@ -317,8 +317,9 @@ struct MinaStatusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MinaStatus", provider: MinaProvider()) { entry in
             StatusWidgetView(entry: entry)
-                // Lock-screen and StandBy families render before the phone is
-                // unlocked; redact the feed and sleep data there.
+                // iOS draws this on a locked phone, too, and shows what it says. Marked,
+                // it is hidden there once a parent turns Lock Screen widgets off in
+                // iOS Settings.
                 .privacySensitive()
                 .containerBackground(MinaTheme.card, for: .widget)
         }
@@ -346,6 +347,7 @@ struct MinaWidgetBundle: WidgetBundle {
     var body: some Widget {
         MinaQuickLogWidget()
         MinaStatusWidget()
+        MinaIdeaWidget()
         CareTimerActivity()
         if #available(iOS 18.0, *) {
             LogBottleControl()

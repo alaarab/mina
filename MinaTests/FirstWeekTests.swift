@@ -118,4 +118,19 @@ final class FirstWeekTests: XCTestCase {
             XCTAssertEqual(silent, "Alerts go to both phones")
         }
     }
+
+    /// "Nobody's on" and two lines under it, every day, in a log whose parents have never
+    /// had a shift. One line beside "I'm on" is enough to find out that there are some.
+    func testBeforeTheFirstShiftOneLineSaysWhoRings() {
+        func says(on: Bool = false, blocked: Bool = false, reminders: Bool = false, isForHer: Bool = true, isQuiet: Bool = false, many: Bool = false) -> String {
+            ShiftAlarmGap.beforeAnyShift(isSupported: true, isOn: on, isBlocked: blocked, remindersOn: reminders, isRefused: false, isForHer: isForHer, isQuiet: isQuiet, hasManyPhones: many)
+        }
+        XCTAssertEqual(says(on: true), "Alarms go to both phones")
+        XCTAssertEqual(says(on: true, many: true), "Alarms go to every phone")
+        XCTAssertEqual(says(reminders: true), "Reminders go to both phones")
+        XCTAssertEqual(says(on: true, isQuiet: true), "Alarms go only to the other phone")
+        XCTAssertEqual(says(on: true, isQuiet: true, many: true), "Alarms go only to the other phones")
+        // No phone is said to ring that doesn't: "Both phones ring" can be true of neither.
+        for silent in [says(), says(on: true, blocked: true), says(on: true, isForHer: false)] { XCTAssertEqual(silent, "Alerts go to both phones") }
+    }
 }

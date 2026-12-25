@@ -65,10 +65,10 @@ enum Spoken {
         sentence([goal.title, goal.detail])
     }
 
-    /// "Feeds, 5, 12 ounces, 2 nursed, expect 8 to 12 a day". Without a number the tile
+    /// "Feeds, 5, 12 ounces, 2 nursed". Without a number the tile
     /// has a dash, and the line under it says why.
-    static func tile(title: String, value: String, detail: String, expect: String?) -> String {
-        sentence([title, value == "–" ? nil : value, detail, expect])
+    static func tile(title: String, value: String, detail: String) -> String {
+        sentence([title, value == "–" ? nil : value, detail])
     }
 
     /// "Thursday, December 25, today so far": a bar in Trends. Today's is paler, for

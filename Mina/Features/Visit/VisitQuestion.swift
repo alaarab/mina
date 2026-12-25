@@ -55,6 +55,16 @@ enum VisitQuestion {
         return CareSchedule.items.first { $0.kind == .checkup && $0.due(from: birthDate, calendar: calendar) >= earliest && !isDone($0) }
     }
 
+    /// Under "Visits & vaccines" in the Guide: which one is next, and what a parent wants to
+    /// ask there. The date is counted from her birthday, not when it is booked for.
+    static func card(next: CareSchedule.Item?, birthDate: Date?, questions: Int, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        (style.calendar, style.timeZone) = (calendar, calendar.timeZone)
+        let visit = next.flatMap { next in birthDate.map { "Next: \(next.title), around \(next.due(from: $0, calendar: calendar).formatted(style))" } }
+        let asks = questions > 0 ? "\(Format.count(questions, "question")) to ask" : nil
+        return visit.map { [$0, asks].compactMap { $0 }.joined(separator: " · ") } ?? asks ?? "Dates from her birthday"
+    }
+
     /// Today's line on the day of a visit in the log. `entries` are Today's own, so the
     /// questions are only counted on a day that has one.
     static func todaysLine(among entries: [LogEntry], now: Date, calendar: Calendar = .current, count: () -> Int) -> String? {

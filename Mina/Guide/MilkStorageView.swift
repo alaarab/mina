@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How long milk keeps, opened from the Guide and from the sheets for pumping and the stash.
+/// How long milk keeps, opened from the Guide and from the sheets for a bottle, pumping and the stash.
 struct MilkStorageView: View {
     /// Her age, or that of the stage being read.
     let months: Int
@@ -34,10 +34,10 @@ struct MilkStorageView: View {
 }
 
 extension View {
-    /// One tap from pumping and the stash to `MilkStorageView`, in the corner of the sheet and not
+    /// One tap from a bottle, pumping and the stash to `MilkStorageView`, in the corner of the sheet and not
     /// among its fields. Back is the sheet again, with what was typed.
     func milkStorageButton(for kind: EntryKind, birthDate: Date?) -> some View {
-        modifier(MilkStorageButton(isOffered: kind == .pumping || kind == .stash, months: MilkStorage.months(birthDate: birthDate)))
+        modifier(MilkStorageButton(isOffered: [.bottle, .pumping, .stash].contains(kind), months: MilkStorage.months(birthDate: birthDate)))
     }
 }
 

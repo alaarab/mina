@@ -79,6 +79,10 @@ Center, and then **Woke up** on the timer that comes up on the Lock Screen.
 - *If not:* no timer: tap **Woke up** on Today, and look whether iOS allows Mina Live
   Activities. Nothing logged on either phone: don't trust the button at night. Only on A:
   iCloud was slow.
+- *Once:* put Mina's round widget on A's Lock Screen. In A's own Settings app, turn off
+  Lock Screen widgets under Face ID & Passcode → Allow Access When Locked; until then
+  iOS lets anyone read them. Lock A and ask Siri to turn on VoiceOver. Touched, the widget
+  must not say **Asleep** or **Fed**, nor her name. Then turn both settings back.
 
 **8. Clean up.** Tap what you made up in 6 and 7, then **Delete entry**: a made-up diaper
 can hide that she has had too few. It must go from the other phone as well. Set **Ring
