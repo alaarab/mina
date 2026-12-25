@@ -60,6 +60,11 @@ struct GuideView: View {
                         GuideLinkCard(title: "Learning & play", detail: "Ways to help, milestones and the research", symbol: "sparkles", color: MinaTheme.accent)
                     }
                     .buttonStyle(.plain)
+                    // Here and not on that screen: as a link in one, Mina hung as soon as it opened.
+                    NavigationLink { MomentsView(baby: baby) } label: {
+                        GuideLinkCard(title: "Moments", detail: "What she has done and her photos, with how old she was", symbol: "photo.fill", color: MinaTheme.warning)
+                    }
+                    .buttonStyle(.plain)
                     if !ParentQuestions.at(months: questionMonths).isEmpty {
                         NavigationLink { ParentQuestionsView(months: questionMonths) } label: {
                             GuideLinkCard(title: ParentQuestions.title, detail: ParentQuestions.detail(months: questionMonths), symbol: "questionmark.circle.fill", color: MinaTheme.accent)
@@ -273,7 +278,7 @@ struct GuideSectionContent: View {
 }
 
 /// A card in the Guide that opens another screen.
-struct GuideLinkCard: View {
+private struct GuideLinkCard: View {
     let title: String
     let detail: String
     let symbol: String

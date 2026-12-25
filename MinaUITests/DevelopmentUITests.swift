@@ -2,7 +2,18 @@ import XCTest
 
 final class DevelopmentUITests: XCTestCase {
     func testLearningAndPlay() throws {
-        try openTickAndRead(size: "UICTContentSizeCategoryL", name: "default text", milestone: "Looks at your face")
+        let milestone = "Looks at your face"
+        let app = try openTickAndRead(size: "UICTContentSizeCategoryL", name: "default text", milestone: milestone)
+
+        // The card under it in the Guide has what was just ticked.
+        app.navigationBars["Learning & play"].buttons.firstMatch.tap()
+        let card = button(containing: "with how old she was", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        scroll(to: card, in: app)
+        tap(card, in: app) { app.navigationBars["Moments"].exists }
+        let moment = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", milestone)).firstMatch
+        XCTAssertTrue(moment.waitForExistence(timeout: 10), "what she did today, on top")
+        keep(app.screenshot(), "Moments, from the Guide")
     }
 
     func testLearningAndPlayAtAccessibilityTextSize() throws {
@@ -11,7 +22,8 @@ final class DevelopmentUITests: XCTestCase {
 
     /// Opens the screen from the Guide, logs a milestone and reads a research note.
     /// The log outlives the test, so each run ticks its own milestone, once.
-    private func openTickAndRead(size: String, name: String, milestone title: String) throws {
+    @discardableResult
+    private func openTickAndRead(size: String, name: String, milestone title: String) throws -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-seed-days", "20", "-tab", "guide", "-UIPreferredContentSizeCategoryName", size]
@@ -37,6 +49,7 @@ final class DevelopmentUITests: XCTestCase {
         let howSure = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "How sure is this?")).firstMatch
         tap(note, in: app) { howSure.exists }
         keep(app.screenshot(), "Learning & play, a research note, \(name)")
+        return app
     }
 
     // MARK: Helpers

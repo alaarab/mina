@@ -94,12 +94,15 @@ jobs:
           # build leaves a core free. Should this fail, xcodebuild finds and starts one.
           phone=$(xcrun simctl list devices available | sed -nE 's/^ *iPhone 17 Pro \(([-0-9A-F]{36})\).*/id=\1/p' | tail -1) || true
           xcrun simctl boot "${phone#id=}" &
+          # The longest test takes two minutes. One that hangs is stopped after six, and Xcode
+          # keeps what every thread was doing; two that hung had cost twenty and told nothing.
           tests() {
             python3 scripts/watch-output.py 600 xcodebuild test -project Mina.xcodeproj -scheme AgeSupport \
               -destination "platform=iOS Simulator,${phone:-name=iPhone 17 Pro}" \
               -derivedDataPath "$RUNNER_TEMP/MinaDerivedData" \
               -resultBundlePath "$RUNNER_TEMP/$1.xcresult" \
               -jobs 2 -parallel-testing-enabled NO \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
               CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=MINATEST01 \
               2>&1 | tee -a "$RUNNER_TEMP/mina-xcode.log"
           }
