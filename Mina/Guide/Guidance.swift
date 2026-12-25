@@ -369,6 +369,9 @@ enum Guidance {
             feeding: [
                 "Still 8–12 feeds a day, roughly every 2–3 hours, 2–3 oz (60–90 ml) per bottle.",
                 "Formula rule of thumb: about 2.5 oz per pound of body weight per day.",
+                // Goals and Today go on with it until two weeks. "If your baby sleeps longer than 4 to 5 hours during the first few weeks after birth and
+                // starts missing feedings, wake them up and offer a bottle." (AAP: how much formula)
+                "Keep waking her if she goes past 4 hours, until she's regained her birth weight.",
                 "A growth spurt around 7–10 days: she seems hungrier for a day or two, then settles.",
             ],
             diapers: ["6+ wet and 3–4+ dirty a day. Breastfed stools are loose and yellow; that's not diarrhea."],
