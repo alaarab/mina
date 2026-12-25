@@ -68,30 +68,39 @@ final class PartnerAlerts {
         }
     }
 
+    /// What has changed since `place`. A place the store no longer knows (history
+    /// pruned, store rebuilt) would fail on every change from here on, so it starts
+    /// again from now rather than with the whole log. Something did change, all the
+    /// same, and it can be the feed that moves the alarm: that is `isLost`.
+    static func read<Place, Change>(after place: Place?, newest: () -> Place?, place next: (Change) -> Place?, fetch: (Place?) throws -> [Change]) -> (changes: [Change], place: Place?, isLost: Bool) {
+        do {
+            let changes = try fetch(place)
+            return (changes, changes.last.flatMap(next) ?? place, false)
+        } catch {
+            NSLog("partner alerts: history unreadable, restarting from now: \(error)")
+            return ([], newest(), true)
+        }
+    }
+
     private func processHistory() {
         let context = persistence.newBackgroundContext()
         context.performAndWait {
-            let request = NSPersistentHistoryChangeRequest.fetchHistory(after: lastToken)
-            let result: NSPersistentHistoryResult?
-            do {
-                result = try context.execute(request) as? NSPersistentHistoryResult
-            } catch {
-                // A token the store no longer recognises (history pruned, store
-                // rebuilt) would fail on every change from here on. Start again
-                // from now rather than re-reading the whole log.
-                NSLog("partner alerts: history unreadable, restarting from now: \(error)")
-                lastToken = persistence.container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
-                return
+            let coordinator = persistence.container.persistentStoreCoordinator
+            let read = Self.read(after: lastToken, newest: { coordinator.currentPersistentHistoryToken(fromStores: nil) }, place: { $0.token }) { token -> [NSPersistentHistoryTransaction] in
+                let result = try context.execute(NSPersistentHistoryChangeRequest.fetchHistory(after: token)) as? NSPersistentHistoryResult
+                return result?.result as? [NSPersistentHistoryTransaction] ?? []
             }
-            guard let transactions = result?.result as? [NSPersistentHistoryTransaction], !transactions.isEmpty else { return }
-            lastToken = transactions.last?.token
+            guard read.isLost || !read.changes.isEmpty else { return }
+            lastToken = read.place
 
-            let foreign = transactions.filter { $0.author != PersistenceController.appAuthor }
-            guard !foreign.isEmpty else { return }
+            let foreign = read.changes.filter { $0.author != PersistenceController.appAuthor }
+            guard read.isLost || !foreign.isEmpty else { return }
             awake.begin()
 
             let viewContext = persistence.container.viewContext
             viewContext.perform {
+                // Which entries changed isn't known then, so all of them are read again.
+                if read.isLost { viewContext.refreshAllObjects() }
                 for transaction in foreign {
                     viewContext.mergeChanges(fromContextDidSave: transaction.objectIDNotification())
                 }
