@@ -45,6 +45,11 @@ enum AskContext {
         weighed.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
         weighed.fetchLimit = 1
         entries += try context.fetch(weighed).filter { !entries.contains($0) }
+        // And what it is held against, which can be the fourth weight back.
+        if let birthDate = baby.birthDate {
+            let atBirth = LogEntry.request(for: baby, from: birthDate.addingTimeInterval(-2 * 86_400), to: birthDate.addingTimeInterval(4 * 86_400))
+            entries += try context.fetch(atBirth).filter { $0.kind == .growth && $0.weightGrams > 0 && !entries.contains($0) }
+        }
         return entries
     }
 
@@ -61,7 +66,7 @@ enum AskContext {
         lines.append("The log below starts on \(day(start(now: now))), with only the newest temperatures, medicine, growth, visits and milestones from before.")
         if let development { lines += AskDevelopment.data(development) }
         if let stage { lines += guide(stage, ageDays: ageDays, unit: unit, region: region) }
-        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, custom: custom, unit: unit, now: now)
+        lines += targets(stage: stage, ageDays: ageDays, weighed: log.first { $0.kind == .growth && $0.weightGrams > 0 }, birth: BirthWeight.find(in: log, birthDate: birthDate), custom: custom, unit: unit, now: now)
         lines += latest(log, unit: unit, now: now)
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
         lines += totals(log, unit: unit, now: now, everyDay: development == nil)
@@ -170,8 +175,8 @@ enum AskContext {
     ]
 
     /// The same targets Today shows, so Ask can't contradict a pediatrician's plan.
-    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
-        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, custom: custom, now: now)
+    private static func targets(stage: GuideStage?, ageDays: Int?, weighed: LogEntry?, birth: BirthWeight?, custom: [Goal.Kind: Double], unit: VolumeUnit, now: Date) -> [String] {
+        let targets = Goals.targets(for: stage, ageDays: ageDays, weightGrams: weighed?.weightGrams, weighedAt: weighed?.startedAt, birth: birth, custom: custom, now: now)
         let parts = Goal.Kind.allCases.compactMap { kind -> String? in
             guard let target = targets[kind] else { return nil }
             let number = VolumeUnit.trim(target), text: String
