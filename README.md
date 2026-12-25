@@ -337,6 +337,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the threat model and the decisions 
 CI checks the store metadata and builds and inspects an unsigned Release archive on every PR.
 On the release Mac, run `scripts/release.py --export-only` to export the signed build.
 Once the CloudKit Production schema is deployed and verified, run `scripts/release.py --schema-deployed` to upload.
+Try the TestFlight build with [docs/two-phones.md](docs/two-phones.md): 20 minutes with two phones and a watch, what would hurt most first.
 Run `scripts/check-archive.sh` on the `.xcarchive` it writes under `~/Library/Developer/Xcode/Archives/Mina/`.
 Run `python3 scripts/asc-fill.py`, `python3 scripts/asc-prepare.py`, then `python3 scripts/asc-stage-review.py`.
 The staging script never submits for review.
