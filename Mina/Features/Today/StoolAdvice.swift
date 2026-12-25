@@ -13,14 +13,15 @@ enum StoolAdvice {
         // "For the first few days after birth, your baby's first bowel movements will be a substance known as meconium. This thick black or dark green substance …"
         let isMeconium = ageDays.map { $0 < 4 } ?? false
         let isAboutStool = diaper == .dirty || diaper == .both
-        let hasColor = has(pale, in: note, isAboutStool) || has(paleYellow, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
+        // From six months on stools take the color of what she eats, and the page's pale yellow is a baby's.
+        let stage = birthDate.map { Guidance.stage(birthDate: $0, on: date) }, isOlder = stage?.startMonth != nil
+        let hasColor = has(pale, in: note, isAboutStool) || !isOlder && has(paleYellow, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
         // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth"; "After that time, however,
         // the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your pediatrician should be notified."
         let isAboutDiaper = isAboutStool || !(ageDays.map { $0 < 7 } ?? false) && (diaper != nil || matches(#"\bdiapers?\b"#, note))
         let hasBlood = matches(bloodInStool, note) || isAboutDiaper && matches(blood, note) && !matches(elsewhere, note)
-        // From six months on the Guide has a line on blood, and none on color.
-        return region.whenToGetHelp(birthDate.map { Guidance.stage(birthDate: $0, on: date) }).filter { line in
-            hasColor && line.contains("meconium") || hasBlood && matches(#"\bblood in ((the|her) )?stool"#, line)
+        return region.whenToGetHelp(stage).filter { line in
+            hasColor && line.contains("light gray") || hasBlood && matches(#"\bblood in ((the|her) )?stool"#, line)
         }
     }
 

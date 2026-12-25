@@ -143,6 +143,9 @@ enum Guidance {
         // "Jaundice (yellow discoloration of the skin and the white of the eyes)"
         // "Call your pediatrician if your child develops any of the symptoms associated with hepatitis, including jaundice"
         "Yellow skin, or yellow in the whites of her eyes: call her pediatrician.",
+        // "Stool is light gray or white and occurs 2 or more times"; "Strange color without a cause lasts more than 24 hours. Exception: green stools."
+        // "90% of red stools are not caused by blood"; under "Call Doctor or Seek Care Now": "Tarry or black-colored stool (not dark green)"; "Medicines. Iron"
+        "White or light gray stool more than once, or red stool for over a day that no food, drink or medicine explains: call her pediatrician. Black or tarry stool (not dark green), if she takes no iron: call her pediatrician now.",
     ]
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."

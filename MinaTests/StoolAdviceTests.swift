@@ -83,12 +83,16 @@ final class StoolAdviceTests: XCTestCase {
         XCTAssertEqual(lines("diaper rash, a little blood", .wet), [])
     }
 
-    /// From six months the Guide has a line on blood, and none on color.
+    /// From six months the Guide has its own lines on both.
     func testLaterItIsTheLaterListsLines() {
-        XCTAssertEqual(lines("white poop", days: 250), [])
-        let later = lines("blood in her poop", days: 250)
-        XCTAssertEqual(later, Guidance.olderCallTheDoctor.filter { $0.contains("stool") })
-        XCTAssertFalse(later.isEmpty)
+        let colors = Guidance.olderCallTheDoctor.filter { $0.contains("light gray stool") }
+        XCTAssertEqual(colors.count, 1)
+        for days in [184, 250, 900] {
+            for note in ["white poop", "red poop after the beets", "black poop", "tarry stool"] { XCTAssertEqual(lines(note, days: days), colors, "\(note), \(days) days") }
+            for note in ["pale yellow poop", "green poop", "white onesie, big poop"] { XCTAssertEqual(lines(note, days: days), [], "\(note), \(days) days") }
+        }
+        XCTAssertEqual(lines("blood in her poop", days: 250), Guidance.olderCallTheDoctor.filter { $0.contains("blood in stool") || $0.contains("blood in her stool") })
+        XCTAssertEqual(lines("blood in her poop", days: 250).count, 2)
         XCTAssertEqual(lines("fell off the stool and there was blood", days: 500), [])
     }
 
