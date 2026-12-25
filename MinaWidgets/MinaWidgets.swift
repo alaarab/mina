@@ -50,7 +50,7 @@ struct MinaSnapshot {
                 snapshot.notice = WidgetTimeline.notice(logOpened: PersistenceController.shared.loadError == nil && knowsWhichBaby)
                 return [MinaEntry(date: first, snapshot: snapshot)]
             }
-            let name = Logbook.shared.nameToShow(for: baby, in: context)
+            let name = Logbook.shared.shortNameToShow(for: baby, in: context)
             let tapBaby = Logbook.shared.babyToCarry(baby, in: context)
             let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
             let feed = Logbook.shared.lastFeed(for: baby, in: context)
@@ -156,9 +156,9 @@ private extension MinaSnapshot {
         return Text("Fed at ") + Text(at, style: .time)
     }
 
-    var totals: String {
-        if let notSince { return notSince }
-        return goalLine.isEmpty ? "\(Format.count(feeds, "feed")) · \(Format.count(diapers, "diaper")) · \(Format.sleepTotal(sleepSeconds))" : goalLine
+    /// The day so far, what matters most first.
+    var totals: [String] {
+        goalLine.isEmpty ? [Format.count(feeds, "feed"), Format.count(diapers, "diaper"), Format.sleepTotal(sleepSeconds)] : goalLine.components(separatedBy: " · ")
     }
 
     var symbol: String { sleepingSince == nil ? "waterbottle.fill" : "moon.zzz.fill" }
@@ -168,7 +168,7 @@ private extension MinaSnapshot {
     var shortHeadline: Text {
         if let notice { return Text(notice.prefix { $0 != "." }) }
         guard let at = sleepingSince ?? lastFeedAt else { return Text("No feeds yet") }
-        return Text(name.map { "\($0.prefix(5)) · " } ?? "") + Text(at, style: .relative)
+        return Text(name.map { "\($0) · " } ?? "") + Text(at, style: .relative)
     }
 
     /// `feedLine`, and whose it is.
@@ -188,6 +188,7 @@ extension View {
         ViewThatFits(in: .vertical) {
             self
             dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            dynamicTypeSize(...DynamicTypeSize.xxLarge)
             dynamicTypeSize(...DynamicTypeSize.xLarge)
             dynamicTypeSize(...DynamicTypeSize.large)
         }
@@ -219,13 +220,15 @@ struct CutOff: PreferenceKey {
 
 /// Lays the same words out again, unseen, with all the lines they want at the smallest
 /// they may get. If that is taller than the place they got, iOS put an ellipsis there.
+/// iOS sets small letters further apart: a line that shrinks from 11 points to 7 stays
+/// 6% longer than its size says, one that starts at 17 stays 8% longer.
 private struct CutOffCheck<Words: View>: View {
     let words: Words
     let scale: CGFloat
 
     var body: some View {
         GeometryReader { place in
-            words.frame(width: place.size.width / scale + 2).fixedSize(horizontal: false, vertical: true).hidden()
+            words.frame(width: place.size.width / scale * 0.92).fixedSize(horizontal: false, vertical: true).hidden()
                 .background {
                     GeometryReader { wanted in
                         Color.clear.preference(key: CutOff.self, value: wanted.size.height * scale > place.size.height + 1 ? ["cut off"] : [])
@@ -252,7 +255,7 @@ struct StatusWidgetView: View {
                 VStack(spacing: 0) {
                     // The other widgets have her name. With twins this was a time, and nothing to say whose.
                     if let name = snap.name {
-                        Text(name.prefix(5)).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(name)
+                        Text(name).font(.system(size: 9, weight: .semibold, design: .rounded)).fitted().accessibilityLabel(snap.babyName)
                     }
                     // On the icon, not the whole widget: a label isn't hidden with
                     // the time while the phone is locked.
@@ -279,7 +282,7 @@ struct StatusWidgetView: View {
                 snap.headline(nil).font(.headline).fitted(lines: snap.notice == nil ? 1 : 2)
                 if let feed = snap.namedFeedLine { feed.font(.subheadline).fitted() }
                 if snap.hasBaby, snap.notice == nil {
-                    Text(snap.totals).font(.caption2).fitted()
+                    if let notSince = snap.notSince { Text(notSince).font(.caption2).fitted() } else { TotalsThatFit(totals: snap.totals) }
                 }
             }
             .largestTextThatFits()
@@ -323,6 +326,27 @@ struct StatusWidgetView: View {
     }
 }
 
+/// One line under the clock. At 7 points it had room for all of the totals, and nobody
+/// could read them at night. So the last ones go: sleep, then diapers.
+private struct TotalsThatFit: View {
+    let totals: [String]
+    @ScaledMetric(relativeTo: .caption2) private var least: CGFloat = 9
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            first(4).font(.caption2)
+            first(4).font(.system(size: least))
+            first(3).font(.caption2)
+            first(3).font(.system(size: least))
+            first(2).font(.caption2)
+            first(2).font(.system(size: least))
+            first(1).font(.caption2).fitted()
+        }
+    }
+
+    private func first(_ count: Int) -> Text { Text(totals.prefix(count).joined(separator: " · ")) }
+}
+
 struct QuickLogWidgetView: View {
     let entry: MinaEntry
 
@@ -331,8 +355,11 @@ struct QuickLogWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    snap.headline.font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
-                    if let feed = snap.feedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
+                    // Why it wasn't saved is what stands below in place of the buttons.
+                    (snap.viewOnly && snap.notice != nil ? snap.shortHeadline : snap.headline(nil))
+                        .font(.mina(.headline)).foregroundStyle(MinaTheme.text).fitted()
+                    // Before the time, her name made it the smallest line there is.
+                    if let feed = snap.namedFeedLine { feed.font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).fitted() }
                 }
                 Spacer()
                 if let notSince = snap.notSince {
@@ -356,6 +383,9 @@ struct QuickLogWidgetView: View {
                     WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil, baby: snap.tapBaby), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
                                  symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
                 }
+                // All as tall as the tallest wants to be. With half of the widget, and the lines
+                // above with the other half, they made their own words smaller.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .largestTextThatFits()
@@ -378,8 +408,8 @@ private struct WidgetButton<Intent: AppIntent>: View {
                 // The colors are 2:1 to 3:1 on the card in light mode, too faint for words.
                 Text(title).font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.text).fitted()
             }
-            .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)

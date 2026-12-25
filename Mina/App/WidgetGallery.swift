@@ -153,6 +153,7 @@ private struct WidgetGallery: View {
             VStack(spacing: 6) {
                 Tile(name: "fits", width: 158, height: 158) { Text("Fed").fitted() }
                 Tile(name: "one line", width: 158, height: 158) { Text("Nobody can read the end of this line on a small widget.").fitted() }
+                Tile(name: "small letters", width: 156, height: 30, margin: 0) { Text("12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h").font(.caption2).fitted() }
                 Tile(name: "all lines", width: 158, height: 158) { Text(longest() + " " + longest()).font(.title3).fitted(lines: nil) }
                 Tile(name: "larger than its place", width: 158, height: 72) { Color.gray.frame(width: 100, height: 100) }
                 Card(name: "light by day", fill: MinaTheme.card) { Text("Nursing Mina").padding() }
@@ -233,6 +234,8 @@ private struct WidgetGallery: View {
 
     private typealias Example = (name: String, snapshot: MinaSnapshot)
     private let longName = "Alexandra-Rose"
+    /// As `Logbook.shortNameToShow` has it.
+    private let shortName = "Alexa"
 
     private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
     private func entry(_ state: Example) -> MinaEntry { MinaEntry(date: now, snapshot: state.snapshot) }
@@ -265,7 +268,7 @@ private struct WidgetGallery: View {
         metric.goalLine = "12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h"
 
         var twins = metric
-        (twins.babyName, twins.name) = (longName, longName)
+        (twins.babyName, twins.name) = (longName, shortName)
         (twins.lastFeedAt, twins.lastFeedTitle) = (ago(0.76), "Nursed · right · 1h 14m")
 
         var old = afternoon
@@ -292,10 +295,10 @@ private struct WidgetGallery: View {
         (busy.nursingSince, busy.nursingSide, busy.sleepingSince) = (ago(0.2), .left, ago(0.75))
 
         var twins = busy
-        (twins.name, twins.unit, twins.lastBottleML) = (longName, .milliliters, 180)
+        (twins.name, twins.unit, twins.lastBottleML) = (shortName, .milliliters, 180)
 
         var notSaved = awake
-        notSaved.problem = WidgetTap.words(for: LogbookError.viewOnly)
+        notSaved.problem = "Not saved"
 
         return [("afternoon", awake), ("nursing, asleep", busy), ("two children", twins), ("tap not saved", notSaved)]
     }
@@ -364,17 +367,25 @@ private struct Card<Content: View>: View {
     }
 }
 
-/// Only its words and symbols: iOS alone draws a control.
+/// Only its words and symbols: iOS alone draws a control. How much room it gives them
+/// Apple doesn't say. 90 points beside the symbol is a guess.
 private struct Control<Content: View>: View {
     let name: String
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) { content }
+            .labelStyle(SymbolBeside())
             .font(.system(size: 13)).lineLimit(1)
-            .frame(width: 136, height: 56, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(width: 90, height: 56, alignment: .leading)
+            .padding(.leading, 50).padding(.trailing, 16).padding(.vertical, 8)
             .framed(name, fill: Color(uiColor: .systemBackground), radius: 30)
+    }
+
+    private struct SymbolBeside: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.title.overlay(alignment: .leading) { configuration.icon.frame(width: 30).offset(x: -36) }
+        }
     }
 }
 

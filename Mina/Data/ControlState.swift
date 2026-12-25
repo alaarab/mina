@@ -7,9 +7,9 @@ import Foundation
 /// can check it without a widget process.
 struct ControlState: Equatable {
     var hasBaby = false
-    /// "Not saved…", right after a tap that wasn't.
+    /// "Not saved", right after a tap that wasn't. Behind it, why was cut off after a word or two.
     var problem: String?
-    /// Her name when there is more than one baby on this phone, else nil.
+    /// Her name, or what there is room for, when there is more than one baby on this phone.
     var name: String?
     /// See `babyToCarry`.
     var tapBaby: String?
@@ -35,12 +35,12 @@ struct ControlState: Equatable {
         var state = ControlState()
         // Nothing redraws a control when the words run out, so only the reload
         // that comes with the tap says them; the next one shows the log again.
-        state.problem = WidgetTap.problem(at: now, for: 60)?.text
+        state.problem = WidgetTap.problem(at: now, for: 60).map { String($0.text.prefix { $0 != "." }) }
         context.performAndWait {
             context.refreshAllObjects()
             guard let baby = logbook.currentBaby(in: context), logbook.knowsWhichBaby(in: context) else { return }
             state.hasBaby = true
-            state.name = logbook.nameToShow(for: baby, in: context)
+            state.name = logbook.shortNameToShow(for: baby, in: context)
             state.tapBaby = logbook.babyToCarry(baby, in: context)
             state.lastBottleML = logbook.bottleML(for: baby, now: now, in: context)
             state.viewOnly = ViewOnlyLog.isShown(baby)
@@ -72,38 +72,46 @@ struct ControlState: Equatable {
 
     // MARK: Text
 
+    // Beside its symbol a control has one line, for about 14 letters. The title above it says
+    // "Sleep" or "Nursing", so these don't.
+
     /// "4 oz": what the bottle button logs.
     var bottleValue: String {
         if let problem { return problem }
         guard hasBaby else { return Self.noLog }
-        return Self.named(viewOnly ? Self.onlyView : unit.format(ml: lastBottleML), name)
+        return words(viewOnly ? Self.onlyView : unit.format(ml: lastBottleML))
     }
 
-    /// "Left since 2:15 PM" while the timer runs; "Start on the left" when it isn't,
+    /// "Left · 2:15 PM", since when, while the timer runs; "Left next" when it isn't,
     /// or "Start nursing" when there is no side to suggest.
     var nursingValue: String {
         if let problem { return problem }
         guard hasBaby else { return Self.noLog }
         if let since = nursingSideSince ?? nursingSince {
-            return Self.named("\(nursingSide?.title ?? "Nursing") since \(Format.time(since))", name)
+            let time = Format.time(since)
+            return nursingSide.map { words("\($0.title) · \(time)", withName: $0.title) } ?? words("Since \(time)", withName: time)
         }
-        if viewOnly { return Self.named(Self.onlyView, name) }
-        return Self.named(suggestedSide.map { "Start on the \($0.title.lowercased())" } ?? "Start nursing", name)
+        if viewOnly { return words(Self.onlyView) }
+        return suggestedSide.map { words("\($0.title) next") } ?? words("Start nursing", withName: "Start")
     }
 
     /// "Last 2:15 AM": the time tells that the tap was logged.
     var wetValue: String {
         if let problem { return problem }
         guard hasBaby else { return Self.noLog }
-        return Self.named(viewOnly ? Self.onlyView : lastWetAt.map { "Last \(Format.time($0))" } ?? "Log it now", name)
+        if viewOnly { return words(Self.onlyView) }
+        return lastWetAt.map(Format.time).map { words("Last \($0)", withName: $0) } ?? words("Log it now")
     }
 
-    /// "Asleep since 2:15 PM" or "Awake".
+    /// "Since 2:15 PM" or "Awake".
     var sleepValue: String {
         if let problem { return problem }
         guard hasBaby else { return Self.noLog }
-        return Self.named(sleepingSince.map { "Asleep since \(Format.time($0))" } ?? "Awake", name)
+        return sleepingSince.map(Format.time).map { words("Since \($0)", withName: $0) } ?? words("Awake")
     }
+
+    /// "Last 2:15 PM", or "Olivia · 2:15 PM" with less room for it.
+    private func words(_ words: String, withName short: String? = nil) -> String { name == nil ? words : Self.named(short ?? words, name) }
 
     /// Without a log to go by, "Awake" would be a guess.
     private static let noLog = "Open Mina"
@@ -141,6 +149,16 @@ extension Logbook {
     func nameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
         let names = Set(((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() })
         return names.count > 1 ? baby.displayName : nil
+    }
+
+    /// The same for where there is little room: "Alexa" for Alexandra-Rose. In full if another
+    /// child's name begins like that: with Alexandra and Alexander nobody could tell whose it was.
+    func shortNameToShow(for baby: Baby, in context: NSManagedObjectContext) -> String? {
+        let full = nameToShow(for: baby, in: context)
+        guard let name = full, name.count > 6 else { return full }
+        let short = name.prefix(5).trimmingCharacters(in: .whitespaces.union(.punctuationCharacters))
+        let others = ((try? context.fetch(Baby.request())) ?? []).map { $0.displayName.lowercased() }.filter { $0 != name.lowercased() }
+        return others.contains { $0.hasPrefix(short.lowercased()) } ? name : short
     }
 
     /// False with more than one baby, when the settings that say which one was

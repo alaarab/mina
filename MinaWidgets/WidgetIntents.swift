@@ -128,7 +128,7 @@ struct WidgetSetNursingIntent: SetValueIntent, LiveActivityIntent {
     var value: Bool
     @Parameter(title: "Baby")
     var baby: String?
-    /// "Start on the left", as the button said, which can be behind the log.
+    /// "Left next", as the button said, which can be behind the log.
     @Parameter(title: "Side")
     var side: String?
 
