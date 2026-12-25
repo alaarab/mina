@@ -23,7 +23,7 @@ enum SharingEnded {
 
     /// `others` is nil when the share can't be read, and so is `isOnThisAccount`
     /// for a phone that nothing is known of. `people` are iCloud's names for those
-    /// who accepted, nil when it hasn't named them all, and `account` is the one a
+    /// who accepted, empty for one it hasn't named, and `account` is the one a
     /// phone logs with. Returns whether shifts were cleared.
     @discardableResult
     static func check(_ baby: Baby, in context: NSManagedObjectContext, others: () -> Others?, isOnThisAccount: (String) -> Bool?,
@@ -42,9 +42,18 @@ enum SharingEnded {
                 if still != out { gone[id] = still.isEmpty ? nil : still }
             }
             guard let on else { return false }
-            let left = Set(known[id] ?? []).subtracting(on)
-            let wasCleared = try !left.isEmpty && clear { $0.flatMap(account).map(left.contains) ?? true }
-            if known[id].map(Set.init) != Set(on) { known[id] = on }
+            let before = known[id] ?? []
+            let isOneLess = on.count < before.count || !(before + on).contains("") && !Set(before).subtracting(on).isEmpty
+            // Whoever is shown to be on it still keeps their shifts, and nobody else.
+            // Apple says that the name on the share and the one on an entry are both of
+            // a person's user record, not that they are spelled alike. If they aren't,
+            // too many shifts go, and every phone rings; the other way round, each feed
+            // would wait half an hour for a phone that no longer has the log.
+            let wasCleared = try isOneLess && clear { phone in
+                guard let phone else { return true }
+                return isOnThisAccount(phone) != true && !(account(phone).map(on.contains) ?? false)
+            }
+            if known[id].map(Set.init) != Set(on) || on.count != before.count { known[id] = on }
             return wasCleared
         }
         // An invite taken a minute ago can still read as open here.
