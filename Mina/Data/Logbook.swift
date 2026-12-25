@@ -435,20 +435,47 @@ final class Logbook: @unchecked Sendable {
     @discardableResult
     func merge(_ local: Baby, into target: Baby, in context: NSManagedObjectContext) throws -> Int {
         guard local != target else { return 0 }
-        let entries = self.entries(for: local, from: .distantPast, in: context)
-        for entry in entries {
-            var draft = EntryDraft(entry: entry)
-            draft.loggedBy = entry.loggedBy ?? ""
-            let copy = try add(draft, to: target, in: context, save: false)
-            copy.id = entry.id
-            copy.createdAt = entry.createdAt
+        let sourceID = local.objectID, targetID = target.objectID
+        let selectedID = local.id
+        let count = try Self.isolatedWrite(in: context) { writer in
+            guard let source = try writer.existingObject(with: sourceID) as? Baby,
+                  let destination = try writer.existingObject(with: targetID) as? Baby else {
+                throw LogbookError.notSetUp
+            }
+            let request = LogEntry.request()
+            // A missing timestamp must never exclude an entry from a cascade delete.
+            request.predicate = NSPredicate(format: "baby == %@", source)
+            let entries = try writer.fetch(request)
+            for entry in entries {
+                let copy = LogEntry(context: writer)
+                if let store = targetID.persistentStore { writer.assign(copy, to: store) }
+                copy.setValuesForKeys(entry.dictionaryWithValues(forKeys: Array(entry.entity.attributesByName.keys)))
+                copy.baby = destination
+            }
+            if destination.birthDate == nil { destination.birthDate = source.birthDate }
+            writer.delete(source)
+            return entries.count
         }
-        if target.birthDate == nil { target.birthDate = local.birthDate }
-        context.delete(local)
-        try context.save()
-        if Prefs.selectedBabyID == local.id { Prefs.selectedBabyID = nil }
+        if let selectedID, Prefs.selectedBabyID == selectedID { Prefs.selectedBabyID = target.id }
         didChangeEntries(for: target, in: context)
-        return entries.count
+        return count
+    }
+
+    /// A failed bulk write must never leave a pending delete or a partial
+    /// import that a later save on the view context could commit.
+    static func isolatedWrite<T>(in context: NSManagedObjectContext,
+                                 _ work: (NSManagedObjectContext) throws -> T) throws -> T {
+        guard !context.hasChanges, let coordinator = context.persistentStoreCoordinator else {
+            throw CocoaError(.managedObjectContextLocking)
+        }
+        let writer = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        writer.persistentStoreCoordinator = coordinator
+        writer.transactionAuthor = context.transactionAuthor
+        return try writer.performAndWait {
+            let result = try work(writer)
+            if writer.hasChanges { try writer.save() }
+            return result
+        }
     }
 
     /// Installed by the app at launch: re-arms the feed alarm after a feed is

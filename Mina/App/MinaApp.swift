@@ -120,11 +120,36 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 // MARK: Screens
 
+/// Keep the exact pair the user saw, even if another share arrives.
+struct MergeCandidate {
+    let localID: NSManagedObjectID
+    let sharedID: NSManagedObjectID
+    let name: String
+    let count: Int
+    let declineKey: String
+
+    init(local: Baby, shared: Baby) {
+        localID = local.objectID
+        sharedID = shared.objectID
+        name = local.displayName
+        count = local.entries?.count ?? 0
+        declineKey = "merge.declined.\(local.id?.uuidString ?? "")"
+    }
+
+    func resolve(in babies: [Baby], isShared: (Baby) -> Bool) -> (local: Baby, shared: Baby)? {
+        guard let local = babies.first(where: { $0.objectID == localID }),
+              let shared = babies.first(where: { $0.objectID == sharedID }),
+              !local.isDeleted, !shared.isDeleted, !isShared(local), isShared(shared),
+              local.displayName == name, shared.displayName.lowercased() == name.lowercased() else { return nil }
+        return (local, shared)
+    }
+}
+
 struct RootView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
-    @State private var mergeCandidate: Baby?
+    @State private var mergeCandidate: MergeCandidate?
     @State private var mergeResult: String?
 
     var body: some View {
@@ -141,14 +166,14 @@ struct RootView: View {
             }
         }
         .onChange(of: babies.count, initial: true) { _, _ in offerMergeIfNeeded() }
-        .alert("Merge your log?", isPresented: Binding(get: { mergeCandidate != nil }, set: { if !$0 { mergeCandidate = nil } }), presenting: mergeCandidate) { local in
-            Button("Merge into the shared log") { merge(local) }
-            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: "merge.declined.\(local.id?.uuidString ?? "")") }
-        } message: { local in
-            let count = Logbook.shared.entries(for: local, from: .distantPast, in: context).count
-            Text("You already had a log for \(local.displayName) with \(count) \(count == 1 ? "entry" : "entries") on this phone. Move them into the log your partner shared? Your own copy is removed afterwards.")
+        .alert("Merge your log?", isPresented: Binding(get: { mergeCandidate != nil }, set: { if !$0 { mergeCandidate = nil } }), presenting: mergeCandidate) { candidate in
+            Button("Merge into the shared log") { merge(candidate) }
+            Button("Keep both", role: .cancel) { Prefs.defaults.set(true, forKey: candidate.declineKey) }
+        } message: { candidate in
+            let count = candidate.count
+            Text("You already had a log for \(candidate.name) with \(count) \(count == 1 ? "entry" : "entries") on this phone. Move them into the log your partner shared? Your own copy is removed afterwards.")
         }
-        .errorAlert(Binding(get: { mergeResult }, set: { mergeResult = $0 }), title: "Merged")
+        .errorAlert(Binding(get: { mergeResult }, set: { mergeResult = $0 }), title: "Merge logs")
     }
 
     /// After accepting a share: a local baby with the same name as the shared one is almost certainly the same child.
@@ -158,13 +183,16 @@ struct RootView: View {
               let shared = babies.first(where: { persistence.isShared($0) }),
               let local = babies.first(where: { !persistence.isShared($0) && $0.displayName.lowercased() == shared.displayName.lowercased() }),
               !Prefs.defaults.bool(forKey: "merge.declined.\(local.id?.uuidString ?? "")") else { return }
-        mergeCandidate = local
+        mergeCandidate = MergeCandidate(local: local, shared: shared)
     }
 
-    private func merge(_ local: Baby) {
-        guard let shared = babies.first(where: { PersistenceController.shared.isShared($0) }) else { return }
+    private func merge(_ candidate: MergeCandidate) {
+        guard let pair = candidate.resolve(in: Array(babies), isShared: PersistenceController.shared.isShared) else {
+            mergeResult = "The logs changed. Nothing was moved."
+            return
+        }
         do {
-            let moved = try Logbook.shared.merge(local, into: shared, in: context)
+            let moved = try Logbook.shared.merge(pair.local, into: pair.shared, in: context)
             mergeResult = "\(moved) \(moved == 1 ? "entry" : "entries") moved into the shared log."
         } catch { mergeResult = "Couldn't merge: \(error.localizedDescription)" }
     }
