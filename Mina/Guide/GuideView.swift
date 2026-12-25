@@ -18,6 +18,7 @@ struct GuideView: View {
     @State private var editing: LogEntry?
     @State private var error: String?
     @FetchRequest private var milestones: FetchedResults<LogEntry>
+    @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
 
     init(baby: Baby) {
         _baby = ObservedObject(wrappedValue: baby)
@@ -44,7 +45,7 @@ struct GuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stagePicker
-                    NavigationLink { EmergenciesView(stage: currentStage, ageDays: baby.ageDays()) } label: {
+                    NavigationLink { EmergenciesView(stage: currentStage, ageDays: baby.ageDays(), name: babies.count > 1 ? baby.displayName : nil) } label: {
                         GuideLinkCard(title: "Emergencies", detail: HelpRegion.current.text(Emergencies.detail), symbol: "cross.case.fill", color: MinaTheme.danger)
                     }
                     .buttonStyle(.plain)
@@ -60,6 +61,9 @@ struct GuideView: View {
                     GuideSection(title: "Feeding", symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle, items: stage.feeding)
                     if stage.startMonth == 6 || stage.startMonth == 9 {
                         GuideSection(title: "Starting solids", symbol: EntryKind.solid.symbol, color: EntryKind.solid.color, items: Guidance.solids)
+                    }
+                    if !Guidance.notYet(stage).isEmpty {
+                        GuideSection(title: "Not for her yet", symbol: "hand.raised.fill", color: MinaTheme.warning, items: Guidance.notYet(stage))
                     }
                     GuideSection(title: "Diapers", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper, items: stage.diapers)
                     GuideSection(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, items: stage.sleep)
@@ -83,7 +87,7 @@ struct GuideView: View {
                 .readableWidth()
             }
             .minaCanvas()
-            .navigationTitle("Guide")
+            .navigationTitle(baby.title("Guide", of: babies.count))
             .entryEditor($editing)
             .errorAlert($error)
         }
@@ -100,7 +104,7 @@ struct GuideView: View {
                 .font(.mina(.caption)).foregroundStyle(MinaTheme.textMuted)
             HStack(spacing: 8) {
                 Image(systemName: "star.fill").font(.subheadline.weight(.semibold)).foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text("What she's learning").font(.mina(.headline))
+                Text("What she's learning").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("tap when she does it").font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)
             }
@@ -142,7 +146,7 @@ struct GuideView: View {
 
     private var headlineCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            let title = Text(stage.title).font(.mina(.title2, weight: .bold))
+            let title = Text(stage.title).font(.mina(.title2, weight: .bold)).accessibilityAddTraits(.isHeader)
             let tag: Text? = stage.id == currentStage.id
                 ? Text(baby.ageDescription()).font(.mina(.caption, weight: .semibold)).foregroundStyle(MinaTheme.accentText)
                 : (baby.ageDays().map { $0 < stage.ageDays.lowerBound } ?? false)

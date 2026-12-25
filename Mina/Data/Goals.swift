@@ -24,16 +24,46 @@ struct Goal: Identifiable, Equatable {
 }
 
 enum Goals {
-    static let customKey = "goals.custom"   // JSON [kind: target]
+    // MARK: The numbers her parents set
 
-    static func custom() -> [Goal.Kind: Double] {
-        guard let data = Prefs.defaults.data(forKey: customKey), let raw = try? JSONDecoder().decode([String: Double].self, from: data) else { return [:] }
-        return Dictionary(uniqueKeysWithValues: raw.compactMap { k, v in Goal.Kind(rawValue: k).map { ($0, v) } })
+    /// Each child's, as JSON [baby id: [kind: target]].
+    static let customKey = "goals.byBaby"
+    /// The one set there was for every child on a phone, up to 1.1.1, as JSON
+    /// [kind: target]. Never written or removed: a phone that goes back finds it.
+    static let phoneKey = "goals.custom"
+
+    private static var byBaby: [String: [String: Double]] {
+        get { Prefs.defaults.data(forKey: customKey).flatMap { try? JSONDecoder().decode([String: [String: Double]].self, from: $0) } ?? [:] }
+        set { Prefs.defaults.set(try? JSONEncoder().encode(newValue), forKey: customKey) }
+    }
+    private static func key(_ babyID: UUID?) -> String { babyID?.uuidString ?? "" }
+
+    /// Ask `Logbook.goals(setFor:in:)`, which knows whose the phone's old set is.
+    static func custom(for babyID: UUID?) -> [Goal.Kind: Double] {
+        Dictionary(uniqueKeysWithValues: (byBaby[key(babyID)] ?? [:]).compactMap { k, v in Goal.Kind(rawValue: k).map { ($0, v) } })
     }
 
-    static func setCustom(_ targets: [Goal.Kind: Double]) {
-        let raw = Dictionary(uniqueKeysWithValues: targets.map { ($0.key.rawValue, $0.value) })
-        Prefs.defaults.set(try? JSONEncoder().encode(raw), forKey: customKey)
+    static func setCustom(_ targets: [Goal.Kind: Double], for babyID: UUID?) {
+        byBaby[key(babyID)] = targets.isEmpty ? nil : Dictionary(uniqueKeysWithValues: targets.map { ($0.key.rawValue, $0.value) })
+    }
+
+    /// The old set, until it has been given to one child: after that never again.
+    static var phonesSet: [String: Double]? {
+        guard Prefs.defaults.object(forKey: customKey) == nil, let data = Prefs.defaults.data(forKey: phoneKey) else { return nil }
+        return try? JSONDecoder().decode([String: Double].self, from: data)
+    }
+
+    static func givePhonesSet(to babyID: UUID?) {
+        guard let set = phonesSet else { return }
+        byBaby = set.isEmpty ? [:] : [key(babyID): set]
+    }
+
+    /// Her log goes on under another id. A set that one has already stays.
+    static func moveCustom(from old: UUID?, to new: UUID?) {
+        var sets = byBaby
+        guard old != new, let set = sets.removeValue(forKey: key(old)) else { return }
+        sets[key(new)] = sets[key(new)] ?? set
+        byBaby = sets
     }
 
     /// A target as the Daily goals screen shows it: milk in whole ounces or milliliters.
@@ -43,15 +73,17 @@ enum Goals {
 
     /// Keeps one number changed on that screen, and leaves the others as they are.
     /// Put back to what her age gives, it isn't kept, and follows her age again.
-    static func change(_ kind: Goal.Kind, to number: Double, from guide: [Goal.Kind: Double], unit: VolumeUnit) {
-        var targets = custom()
+    static func change(_ kind: Goal.Kind, to number: Double, from guide: [Goal.Kind: Double], unit: VolumeUnit, for babyID: UUID?) {
+        var targets = custom(for: babyID)
         if let usual = guide[kind], shown(usual, kind, unit: unit) == number {
             targets[kind] = nil
         } else {
             targets[kind] = kind == .volume ? unit.milliliters(fromDisplay: number) : number
         }
-        setCustom(targets)
+        setCustom(targets, for: babyID)
     }
+
+    // MARK: What her age gives
 
     /// The usual intake rule once feeding is established: about 150 ml per kilo a day
     /// (2½ oz per pound). Below that, and before a weight is logged, the guide's
@@ -65,14 +97,20 @@ enum Goals {
     /// After it the goal is the larger of that weight's and the guide's own.
     static let daysAWeightHolds = 28
 
-    /// Whole-day targets for a stage, with any custom overrides applied.
-    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, now: Date = .now) -> [Goal.Kind: Double] {
-        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now).merging(custom()) { _, theirs in theirs }
+    /// Whole-day targets for a stage. `custom` is what her parents set, from
+    /// `Logbook.goals(setFor:in:)`, and comes before what her age gives.
+    static func targets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, custom: [Goal.Kind: Double] = [:], now: Date = .now) -> [Goal.Kind: Double] {
+        guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now).merging(custom) { _, theirs in theirs }
     }
 
     /// What her age gives, before anything her parents set.
     /// `weightGrams` is her latest logged weight, from `weighedAt`; volume scales with it.
-    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, now: Date = .now) -> [Goal.Kind: Double] {
+    ///
+    /// Until she is back to her birth weight it goes by that one. Taken from the lower
+    /// one the goal fell because she had lost weight, and a baby who needs more milk
+    /// was called done with less. This is Mina's own decision and in no source: the
+    /// AAP's pages say how much a baby takes for what she weighs, and nothing about this.
+    static func guideTargets(for stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, now: Date = .now) -> [Goal.Kind: Double] {
         var t: [Goal.Kind: Double] = [:]
         let knownAge = ageDays.map { $0 >= 0 } ?? false
         if knownAge, let stage {
@@ -84,9 +122,10 @@ enum Goals {
                 t[.volume] = usual
                 if let weightGrams, weightGrams > 0, (ageDays ?? 0) >= 7 {
                     let isOld = weighedAt.map { ChildAge.days(birthDate: $0, on: now) > daysAWeightHolds } ?? false
-                    t[.volume] = min(mostMLPerDay, max(weightGrams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
+                    let grams = max(weightGrams, birth?.grams ?? 0)
+                    t[.volume] = min(mostMLPerDay, max(grams / 1000 * mlPerKiloPerDay, isOld ? usual : 0))
                 }
-                t[.feedGap] = (ageDays ?? 0) < 14 ? 4 : 5
+                t[.feedGap] = (ageDays ?? 0) < 14 || isNotBack(ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now) ? wakeAfterHours : 5
             }
             // The AAP for breastfed babies: 1 or 2 on days 1 and 2, at least 2 on days
             // 3 and 4, then 3 or more. The guide: "some breastfed babies go once a
@@ -96,6 +135,23 @@ enum Goals {
         return t
     }
 
+    /// The Guide wakes her "if she goes past 4 hours, until she's regained her birth
+    /// weight", and at two weeks most have, so that is where it stops when the log says
+    /// nothing. When the log says she hasn't, it goes on. The AAP: "If your baby is
+    /// having trouble gaining weight, don't wait too long between feeding―even if it
+    /// means waking your baby."
+    /// https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/How-Often-and-How-Much-Should-Your-Baby-Eat.aspx
+    static let wakeAfterHours = 4.0
+
+    /// Whether the weights say she isn't back to her birth weight. One from before she
+    /// is about 5 days old, when newborns start gaining, only shows what all of them
+    /// lose, and one she was given weeks ago is no longer what she weighs.
+    private static func isNotBack(ageDays: Int?, weightGrams: Double?, weighedAt: Date?, birth: BirthWeight?, now: Date) -> Bool {
+        guard let ageDays, let weightGrams, let weighedAt, let birth, birth.isMore(than: weightGrams) else { return false }
+        let since = ChildAge.days(birthDate: weighedAt, on: now)
+        return since <= daysAWeightHolds && ageDays - since >= 5
+    }
+
     /// Fraction of the day that's passed, used to judge "behind" fairly.
     static func dayFraction(now: Date, calendar: Calendar = .current) -> Double {
         let start = calendar.startOfDay(for: now)
@@ -103,9 +159,11 @@ enum Goals {
     }
 
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, logsDiapers: Bool = true, unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
-        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, now: now)
-        let guide = guideTargets(for: stage, ageDays: ageDays)
+    /// `sleepBefore` is the sleep logged on each day of the week before, from
+    /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
+    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+        let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, custom: custom, now: now)
+        let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, now: now)
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21
@@ -154,17 +212,21 @@ enum Goals {
         }
         if let target = t[.sleep] {
             let v = summary.sleepSeconds / 3600
-            // No sleep at all means nobody timed it, which says nothing about her.
-            let s: Goal.Status = v > 0 ? status(v, target) : .onTrack
-            let detail = v > 0 ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))" : "none logged yet · \(VolumeUnit.trim(target))h goal"
+            // No sleep at all means nobody timed it, which says nothing about her. One
+            // nap says as little in a family that writes down naps or nights and not both:
+            // two thirds of the goal, on three days of the week before, is all of it.
+            // The share is ours; three days is what the digest asks for a daily number.
+            let isLogged = v > 0 && (v >= target || sleepBefore.map { $0.filter { $0 / 3600 >= target * 2 / 3 }.count >= 3 } ?? true)
+            let s: Goal.Status = isLogged ? status(v, target) : .onTrack
+            let detail = isLogged ? "\(Format.duration(summary.sleepSeconds)) of \(VolumeUnit.trim(target))h · \(word(s))"
+                : "\(v > 0 ? "\(Format.duration(summary.sleepSeconds)) logged" : "none logged yet") · \(VolumeUnit.trim(target))h goal"
             goals.append(Goal(kind: .sleep, title: "Sleep", value: v, target: target, unit: "h", status: s, detail: detail))
         }
         if let limit = t[.feedGap] {
             let gap = lastFeed.map { now.timeIntervalSince($0) / 3600 } ?? 0
             let s: Goal.Status = lastFeed == nil ? .onTrack : (gap >= limit ? .short : (gap >= limit - 0.5 ? .behind : .onTrack))
             let detail = lastFeed == nil ? "no feed yet" : (gap >= limit ? "\(Format.duration(gap * 3600)) since the last feed · check her feeding plan" : "\(Format.duration(gap * 3600)) since the last feed · limit \(VolumeUnit.trim(limit))h")
-            // A gap a parent set doesn't move the guide's, shorter or longer: goals are
-            // this phone's, so a toddler's eight hours would hold for a newborn sister.
+            // A gap a parent set doesn't move the guide's, shorter or longer.
             let isOverdue = lastFeed != nil && guide[.feedGap].map { gap >= $0 } ?? false
             goals.append(Goal(kind: .feedGap, title: "Since last feed", value: min(gap, limit), target: limit, unit: "h", status: s, detail: detail, guideShortOf: isOverdue ? guide[.feedGap] : nil))
         }
@@ -174,8 +236,8 @@ enum Goals {
     /// The one-line worry for the day, or nil when there's nothing to say. It is
     /// the guide's, so it names the guide's number, not a goal her parents set.
     static func concern(_ goals: [Goal], ageDays: Int?) -> String? {
-        if let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, (ageDays ?? 99) < 14 {
-            return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight."
+        if let ageDays, let hours = goals.first(where: { $0.kind == .feedGap })?.guideShortOf, hours == wakeAfterHours {
+            return "Newborns should be woken to feed every \(VolumeUnit.trim(hours)) hours until they're back to birth weight" + (ageDays < 14 ? "." : ", and by her last weight she isn't yet.")
         }
         if let wet = goals.first(where: { $0.kind == .wet }), let least = wet.guideShortOf, (ageDays ?? 0) >= 5, (ageDays ?? 0) < 183 {
             // With none written down, that is all anyone knows.

@@ -40,11 +40,12 @@ struct BottleSheet: View {
     @State private var saved = false
     @State private var error: String?
 
-    init(unit: VolumeUnit, birthDate: Date?, onSave: @escaping (EntryDraft) throws -> Void) {
+    /// `lastML` is hers, from `Logbook.bottleML`.
+    init(unit: VolumeUnit, birthDate: Date?, lastML: Double, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        let last = unit.display(ml: Prefs.lastBottleML)
+        let last = unit.display(ml: lastML)
         // 600 ml is a little over 20 oz, once the units were changed.
         let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
         _amount = State(initialValue: amount)
@@ -107,8 +108,7 @@ struct BottleSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Bottle")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Bottle")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .errorAlert($error)
@@ -212,7 +212,7 @@ struct NursingSheet: View {
                         Text("Which side is she starting on?")
                             .font(.mina(.title3, weight: .semibold))
                         if let last = Prefs.lastNursingSide {
-                            Text("She finished on the \(last.title.lowercased()) last time.")
+                            Text("The last feed ended on the \(last.title.lowercased()).")
                                 .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
                         }
                     }
@@ -241,6 +241,7 @@ struct NursingSheet: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(candidate == suggested ? "Start on the \(candidate.title.lowercased()), suggested" : "Start on the \(candidate.title.lowercased())")
+                            .accessibilityInputLabels([candidate.title])
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(spacing: 14) { sides }
@@ -256,8 +257,7 @@ struct NursingSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .minaCanvas()
-            .navigationTitle("Nursing")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Nursing")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .errorAlert($error)
         }
@@ -300,6 +300,7 @@ struct NoteSheet: View {
             ScrollView {
             VStack(spacing: 20) {
                 TextField("Spit up after the bottle, vitamin D drops, first smile…", text: $text, axis: .vertical)
+                    .accessibilityLabel("Note")
                     .lineLimit(3...8)
                     .font(.mina(.body))
                     .minaCard()
@@ -326,9 +327,9 @@ struct NoteSheet: View {
                 .background(MinaTheme.canvas)
             }
             .minaCanvas()
-            .navigationTitle("Note")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Note")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .keyboardDoneButton()
             .errorAlert($error)
         }
         // Reaching for the top of the screen shouldn't throw a written note away.
@@ -388,7 +389,8 @@ struct LimitNotice: View {
                 .foregroundStyle(MinaTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 // "48 in is 122 cm" would be read as the word "in".
-                .accessibilityLabel(Spoken.text(text.replacingOccurrences(of: #"(\d) in\b"#, with: "$1 inches", options: .regularExpression)))
+                .accessibilityLabel(Spoken.measures(text))
+                .saidAloud(Spoken.measures(text))
         }
     }
 }
@@ -457,6 +459,18 @@ struct MinuteChips: View {
     }
 }
 
+/// "15 min" beside its own buttons, by name for VoiceOver: "Length, 15 minutes".
+struct MinuteStepper: View {
+    @Binding var minutes: Int
+    let most: Int
+
+    var body: some View {
+        Stepper("\(minutes) min", value: $minutes, in: 1...most)
+            .accessibilityLabel("Length")
+            .accessibilityValue(Format.count(minutes, "minute"))
+    }
+}
+
 struct StepButton: View {
     let symbol: String
     /// What the number is now, so VoiceOver hears each tap land.
@@ -476,6 +490,7 @@ struct StepButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "minus" ? "Less" : "More")
+        .accessibilityInputLabels(symbol == "minus" ? ["Minus", "Less"] : ["Plus", "More"])
         .accessibilityValue(value)
     }
 }
@@ -573,6 +588,8 @@ struct EntryEditor: View {
                             }
                             .buttonStyle(.bordered).tint(MinaTheme.textMuted).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityLabel(minutes > 0 ? "\(minutes) minutes later" : "\(-minutes) minutes earlier")
+                            .accessibilityInputLabels([minutes > 0 ? "Plus \(minutes)" : "Minus \(-minutes)"])
+                            .accessibilityValue(Format.time(start))
                         }
                     }
                 }
@@ -584,6 +601,7 @@ struct EntryEditor: View {
                                 .font(.mina(.title2, weight: .semibold))
                             Text(unit.symbol).foregroundStyle(MinaTheme.textMuted).accessibilityHidden(true)
                             Stepper("Amount", value: $amountDisplay, in: amount.steps(from: amountDisplay), step: amount.step).labelsHidden()
+                                .accessibilityValue(Spoken.amount(amountDisplay, amount))
                         }
                         LimitNotice(text: amount.problem(amountDisplay, opened: original.amount)
                             ?? amount.inOtherUnit(amountDisplay, opened: original.amount, birthDate: entry.baby?.birthDate, on: start))
@@ -607,7 +625,7 @@ struct EntryEditor: View {
                             .pickerStyle(.segmented)
                         }
                         if !ongoing {
-                            Stepper("\(minutes) min", value: $minutes, in: 1...120)
+                            MinuteStepper(minutes: $minutes, most: 120)
                             // A timer left running overnight is a long way to step back.
                             MinuteChips(minutes: $minutes)
                         }
@@ -645,7 +663,10 @@ struct EntryEditor: View {
                         MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                     }
                 case .solid:
-                    Section("Food") { TextField("Food", text: $solidFood) }
+                    Section("Food") {
+                        TextField("Food", text: $solidFood)
+                        FoodLines(notices: FoodAdvice.notices(for: solidFood, names: names, birthDate: entry.baby?.birthDate, on: start))
+                    }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
                             Toggle(allergen, isOn: Binding(get: { solidAllergens.contains(allergen) }, set: { on in
@@ -654,11 +675,14 @@ struct EntryEditor: View {
                         }
                     }
                 case .tummyTime:
-                    Section("Tummy time") { Stepper("\(minutes) min", value: $minutes, in: 1...60) }
+                    Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
-                    Section("Medicine") { TextField("Name and dose", text: $draft.label) }
+                    Section("Medicine") {
+                        TextField("Name and dose", text: $draft.label)
+                        FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
+                    }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, birth: entry.baby.flatMap { Logbook.shared.birthWeight(for: $0, apartFrom: entry, in: context) }, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:
@@ -686,8 +710,7 @@ struct EntryEditor: View {
                     }
                 }
             }
-            .navigationTitle("Edit \(draft.kind.title.lowercased())")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle("Edit \(draft.kind.title.lowercased())", for: entry.baby)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -700,6 +723,7 @@ struct EntryEditor: View {
                 Button("Delete", role: .destructive) {
                     do { try Logbook.shared.delete(entry, in: context) } catch LogbookError.entryGone {} catch { self.error = error.localizedDescription; return }
                     dismiss()
+                    Announce.say("\(opened.kind.title) deleted", after: Announce.afterASheet)
                 }
             }
             .sensoryFeedback(.success, trigger: saved)
@@ -707,6 +731,8 @@ struct EntryEditor: View {
         }
         .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
     }
+
+    private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
 
     // MARK: Times
 
@@ -787,6 +813,7 @@ struct EntryEditor: View {
             try Logbook.shared.update(entry, from: opened, to: edited, stopNursingAt: ongoing ? nil : start.addingTimeInterval(length), in: context)
             saved &+= 1
             dismiss()
+            Announce.say("Saved", after: Announce.afterASheet)
         } catch { self.error = error.localizedDescription }
     }
 

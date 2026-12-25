@@ -10,7 +10,7 @@ final class ShiftOwnerTests: XCTestCase {
     private let calendar = Calendar.current
 
     override func setUpWithError() throws {
-        Prefs.defaults.set("Ala", forKey: Prefs.nameKey)
+        Prefs.defaults.set("Sam", forKey: Prefs.nameKey)
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
     }
@@ -27,35 +27,35 @@ final class ShiftOwnerTests: XCTestCase {
 
     private func partnerHasLogged() throws {
         var draft = EntryDraft(kind: .diaper)
-        draft.loggedBy = "Kiley"
+        draft.loggedBy = "Kim"
         let entry = try logbook.add(draft, to: baby, in: context)
-        entry.deviceID = "kileys-phone"
+        entry.deviceID = "kims-phone"
         try context.save()
     }
 
     /// What Settings makes of "Add a block" with the name changed: every new
     /// block starts out tied to the phone it is typed on.
-    private var typedForKiley: ShiftBlock { ShiftBlock(name: "Kiley", deviceID: Prefs.deviceID, startMinute: 2 * 60, endMinute: 7 * 60) }
-    private var mine: ShiftBlock { ShiftBlock(name: "Ala", deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60) }
+    private var typedForKim: ShiftBlock { ShiftBlock(name: "Kim", deviceID: Prefs.deviceID, startMinute: 2 * 60, endMinute: 7 * 60) }
+    private var mine: ShiftBlock { ShiftBlock(name: "Sam", deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60) }
 
     func testABlockTypedForThePartnerRingsThePartnersPhone() throws {
         try partnerHasLogged()
-        try Shifts.save([mine, typedForKiley], to: baby, in: context)
+        try Shifts.save([mine, typedForKim], to: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(23)))
-        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "Kiley's shift must not wake Ala")
-        XCTAssertEqual(Shifts.blocks(for: baby).map(\.deviceID), [Prefs.deviceID, "kileys-phone"], "1.1.1 on Kiley's phone goes by the id")
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "Kim's shift must not wake Sam")
+        XCTAssertEqual(Shifts.blocks(for: baby).map(\.deviceID), [Prefs.deviceID, "kims-phone"], "1.1.1 on Kim's phone goes by the id")
 
-        Prefs.defaults.set("Kiley", forKey: Prefs.nameKey)
-        XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "on a phone called Kiley, whatever its id")
+        Prefs.defaults.set("Kim", forKey: Prefs.nameKey)
+        XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "on a phone called Kim, whatever its id")
     }
 
     func testABlockForSomebodyNoPhoneKnowsStillRingsHere() throws {
-        try Shifts.save([mine, typedForKiley], to: baby, in: context)
+        try Shifts.save([mine, typedForKim], to: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "the wrong parent beats nobody")
     }
 
     func testAScheduleSavedByAnOlderVersionIsRepaired() throws {
-        baby.shiftsJSON = String(data: try JSONEncoder().encode([typedForKiley]), encoding: .utf8)
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([typedForKim]), encoding: .utf8)
         try context.save()
         try Shifts.repairOwners(for: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)))
@@ -85,43 +85,43 @@ final class ShiftOwnerTests: XCTestCase {
 
     func testABlockHandedBackToMeRingsHere() throws {
         try partnerHasLogged()
-        try Shifts.save([typedForKiley], to: baby, in: context)
+        try Shifts.save([typedForKim], to: baby, in: context)
         var block = try XCTUnwrap(Shifts.blocks(for: baby).first)
-        block.name = "Ala"
+        block.name = "Sam"
         try Shifts.save([block], to: baby, in: context)
-        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "or Kiley's phone would ring too")
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "or Kim's phone would ring too")
     }
 
-    /// Kiley typed both blocks on 1.1.1, which ties both to Kiley's phone.
+    /// Kim typed both blocks on 1.1.1, which ties both to Kim's phone.
     func testMyBlockTypedOnThePartners111PhoneIsTiedToMine() throws {
-        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context)   // Ala logs on this phone
-        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Ala", deviceID: "kileys-phone", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
+        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context)   // Sam logs on this phone
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Sam", deviceID: "kims-phone", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
         try context.save()
         try Shifts.repairOwners(for: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(23, 0)))
-        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "1.1.1 goes by the id, so Kiley's phone rings in Ala's shift too")
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, Prefs.deviceID, "1.1.1 goes by the id, so Kim's phone rings in Sam's shift too")
     }
 
-    /// Ala's iPad goes by "Ala" as well. It keeps ringing in Ala's shift, by the
+    /// Sam's iPad goes by "Sam" as well. It keeps ringing in Sam's shift, by the
     /// owner's decision, and the two don't take the block from each other.
     func testASecondDeviceWithTheSameNameRingsTooAndLeavesTheBlockAlone() throws {
-        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context).deviceID = "alas-other-device"
-        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Ala", deviceID: "alas-other-device", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
+        try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context).deviceID = "sams-other-device"
+        baby.shiftsJSON = String(data: try JSONEncoder().encode([ShiftBlock(name: "Sam", deviceID: "sams-other-device", startMinute: 21 * 60, endMinute: 2 * 60)]), encoding: .utf8)
         try context.save()
         try Shifts.repairOwners(for: baby, in: context)
-        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "alas-other-device")
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "sams-other-device")
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(23, 0)))
     }
 
     func testNextTurn() throws {
         XCTAssertNil(Shifts.nextTurn(for: baby, from: at(20)), "everyone is on: no turn of its own")
         try partnerHasLogged()
-        try Shifts.save([mine, typedForKiley], to: baby, in: context)
+        try Shifts.save([mine, typedForKim], to: baby, in: context)
         XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(20), calendar: calendar), at(21, 0))
         XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(23), calendar: calendar), at(23), "on now")
         XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(3), calendar: calendar), at(21, 0))
-        baby.onDutyDeviceID = "kileys-phone"
-        XCTAssertNil(Shifts.nextTurn(for: baby, from: at(20), calendar: calendar), "until Kiley hands off")
+        baby.onDutyDeviceID = "kims-phone"
+        XCTAssertNil(Shifts.nextTurn(for: baby, from: at(20), calendar: calendar), "until Kim hands off")
         baby.onDutyDeviceID = Prefs.deviceID
         XCTAssertEqual(Shifts.nextTurn(for: baby, from: at(3), calendar: calendar), at(3))
     }
@@ -137,7 +137,7 @@ final class ShiftOwnerTests: XCTestCase {
         XCTAssertEqual(gap(supported: false, on: false), .unsupported)
         XCTAssertNil(gap(supported: false, on: false, reminders: true), "a notification is all it can do")
         XCTAssertEqual(ShiftAlarmGap.off.title(turn: at(21, 0), now: at(20)), "You're on from \(Format.time(at(21, 0))), and your feed alarm is off")
-        XCTAssertEqual(ShiftAlarmGap.quiet.title(turn: at(20), now: at(20)), "You're on, and this phone is quiet")
+        XCTAssertEqual(ShiftAlarmGap.quiet.title(turn: at(20), now: at(20)), "This phone is quiet", "You're on is the row above")
     }
 
     func testAFailedSaveDoesNotLeaveTheShiftHalfChanged() throws {

@@ -11,7 +11,6 @@ final class AskOlderEntriesTests: XCTestCase {
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
 
     override func setUpWithError() throws {
-        Goals.setCustom([:])
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-120 * 86_400), in: context)
     }

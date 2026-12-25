@@ -297,12 +297,19 @@ struct LogWeightIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let grams = weight.grams
-        let snapshot = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
-            var draft = EntryDraft(kind: .growth)
-            draft.weightGrams = grams
-            return EntrySnapshot(entry: try Logbook.shared.add(draft, to: baby, in: context))
+        let reply = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
+            try Self.record(grams: grams, for: baby, in: context)
         }
-        return .result(dialog: "Logged \(Measure.weight(grams: grams) ?? "") for \(snapshot.babyName).")
+        return .result(dialog: "\(reply)")
+    }
+
+    /// With what the growth sheet would have said, for nobody sees that here.
+    static func record(grams: Double, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> String {
+        var draft = EntryDraft(kind: .growth, startedAt: now)
+        draft.weightGrams = grams
+        try logbook.add(draft, to: baby, in: context)
+        let advice = WeightAdvice(grams: grams, on: now, birth: logbook.birthWeight(for: baby, in: context), birthDate: baby.birthDate)
+        return "Logged \(Measure.weight(grams: grams) ?? "") for \(baby.displayName)." + (advice.map { " " + $0.spoken } ?? "")
     }
 }
 
@@ -386,12 +393,15 @@ struct FeedStatusIntent: AppIntent {
             return .result(dialog: "Yesterday, \(entity.spoken)")
         }
         let now = Date.now
-        let (name, last, lastPoop, summary, ageDays, weight, stageForAge) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, Int?, (grams: Double, at: Date)?, GuideStage?) in
+        let (name, last, lastPoop, summary, goals) = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, [Goal]) in
             let last = Logbook.shared.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
             let lastPoop = Logbook.shared.lastDirtyDiaper(for: baby, in: context)?.startedAt
             let start = Calendar.current.startOfDay(for: now)
             let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
-            return (baby.displayName, last, lastPoop, DaySummary(entries: entries, day: now, now: now), baby.ageDays(on: now), Logbook.shared.latestWeight(for: baby, in: context), baby.guideStage(on: now))
+            let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
+            let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
+                                       custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
+            return (baby.displayName, last, lastPoop, summary, goals)
         }
         let unit = Prefs.unit
         var text: String
@@ -406,7 +416,6 @@ struct FeedStatusIntent: AppIntent {
         text += Self.today(summary, unit: unit)
         if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
         if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
-        let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: stageForAge, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, now: now)
         if !goals.isEmpty { text += " Goals: \(Goals.spoken(goals))." }
         return .result(dialog: "\(text)")
     }

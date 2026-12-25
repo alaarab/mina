@@ -56,7 +56,7 @@ final class AutoBackupWordsTests: XCTestCase {
     func testAFailureSaysTheLogIsUnchangedAndWhatToDo() {
         let errors: [Error] = [NSError(domain: NSCocoaErrorDomain, code: 640), LogbookError.viewOnly, Backup.ImportError.otherBaby(name: "Olivia"), NSError(domain: NSCocoaErrorDomain, code: 4864)]
         for error in errors { XCTAssertTrue(AutoBackupWords.failure(error).hasPrefix("The log hasn't changed. "), "\(error)") }
-        XCTAssertTrue(AutoBackupWords.failure(LogbookError.viewOnly).contains("Ask your partner"))
+        XCTAssertTrue(AutoBackupWords.failure(LogbookError.viewOnly).contains("Ask the parent who shared the log"))
         XCTAssertTrue(AutoBackupWords.failure(errors[3]).contains("try another one"))
     }
 }

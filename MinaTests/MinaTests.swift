@@ -794,8 +794,7 @@ final class GoalsTests: XCTestCase {
         XCTAssertTrue(vol?.detail.hasPrefix("10 oz of 20 oz") == true, vol?.detail ?? "")
         bottles.nursingCount = 3
         XCTAssertEqual(Goals.evaluate(summary: bottles, lastFeed: nil, stage: stage, ageDays: 20, weightGrams: 4000, now: night).first { $0.kind == .volume }?.status, .onTrack, "a nursed day is never called short on volume")
-        Goals.setCustom([.wet: 2]); defer { Goals.setCustom([:]) }
-        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, now: night)
+        let custom = Goals.evaluate(summary: s, lastFeed: nil, stage: stage, ageDays: 20, custom: [.wet: 2], now: night)
         XCTAssertEqual(custom.first { $0.kind == .wet }?.status, .done, "custom target wins")
     }
 }
@@ -824,12 +823,12 @@ final class PartnerAlertBatchingTests: XCTestCase {
         var entries: [LogEntry] = []
         for (i, kind) in [EntryKind.bottle, .diaper, .sleep, .note].enumerated() {
             var d = EntryDraft(kind: kind, startedAt: Date.now.addingTimeInterval(Double(-i * 600)))
-            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kiley"; d.note = "hi"
+            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kim"; d.note = "hi"
             if kind == .sleep { d.endedAt = d.startedAt.addingTimeInterval(1800) }
             entries.append(try logbook.add(d, to: baby, in: context))
         }
         let summary = PartnerAlerts.summary(for: entries, unit: .ounces)
-        XCTAssertEqual(summary.title, "Kiley logged 4 things for Mina")
+        XCTAssertEqual(summary.title, "Kim logged 4 things for Mina")
         XCTAssertTrue(summary.body.contains("and 1 more"), summary.body)
         Prefs.defaults.removeObject(forKey: "partnerAlerts.posted")
         for _ in 0..<PartnerAlerts.maxAlertsPerHour { PartnerAlerts.recordAlertPosted(now: .now) }

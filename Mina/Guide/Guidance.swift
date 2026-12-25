@@ -49,6 +49,9 @@ struct GuideStage: Identifiable {
         guard let ageDays, (0...6).contains(ageDays) else { return usual }
         return ageDays < 4 ? ageDays + 1 : 6
     }
+
+    /// The age at which any fever is a call right away. "Months 4–5" comes after it.
+    var isUnderThreeMonths: Bool { ageDays.upperBound <= 90 }
 }
 
 // MARK: The content
@@ -60,7 +63,8 @@ enum Guidance {
         stages.first { $0.ageDays.contains(max(0, days)) } ?? stages[stages.count - 1]
     }
 
-    /// Use calendar anniversaries for all six-month-and-older transitions.
+    /// Use calendar anniversaries for the transition at three months, where whom to
+    /// call about a fever changes, and for all six-month-and-older ones.
     /// Day-only callers retain approximate ranges; app surfaces use the birthday.
     static func stage(birthDate: Date, on date: Date = .now, calendar: Calendar = .current) -> GuideStage {
         let birth = calendar.startOfDay(for: birthDate)
@@ -72,7 +76,9 @@ enum Guidance {
             }
         }
         let days = calendar.dateComponents([.day], from: birth, to: today).day ?? 0
-        return stage(forAgeDays: min(182, days))
+        // Three months are 89 to 92 days.
+        let isThreeMonths = calendar.date(byAdding: .month, value: 3, to: birth).map { today >= $0 } ?? (days > 90)
+        return stage(forAgeDays: isThreeMonths ? min(182, max(91, days)) : min(90, days))
     }
 
     static let sources: [(title: String, url: String)] = [
@@ -83,6 +89,7 @@ enum Guidance {
         ("AAP: well-child visits", "https://www.aap.org/periodicityschedule"),
         ("HealthyChildren: breathing trouble", "https://www.healthychildren.org/English/tips-tools/symptom-checker/IFrame/Pages/symptomviewer.aspx?symptom=Breathing+Trouble"),
         ("AAP: when to call emergency services", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/When-to-Call-Emergency-Medical-Services-EMS.aspx"),
+        ("AAP: fever", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Fever"),
         ("AAP: signs of illness in a newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Newborn+Illness+-+How+to+Recognize"),
         ("AAP: dehydration", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/dehydration.aspx"),
         ("AAP: vomiting in the first year", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Vomiting+(0-12+Months)"),
@@ -91,8 +98,19 @@ enum Guidance {
         ("AAP: jaundiced newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Jaundiced+Newborn"),
         ("AAP: unusual stool colors", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Unusual+Color"),
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
+        ("AAP: a newborn who gets enough milk", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx"),
+        ("AAP: warning signs in breastfeeding", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Warning-Signs-of-Breastfeeding-Problems.aspx"),
+        ("AAP: weight in the first month", "https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx"),
+        ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
+        ("AAP: starting solid foods", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx"),
+        ("AAP: honey and infant botulism", "https://www.healthychildren.org/English/health-issues/conditions/infections/Pages/Botulism.aspx"),
+        ("AAP: a baby who has eaten honey", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Swallowed+Harmless+Substance"),
+        ("AAP: why not cow's milk yet", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/Why-Formula-Instead-of-Cows-Milk.aspx"),
+        ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/how-to-safely-prepare-formula-with-water.aspx"),
+        ("AAP: preventing choking", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/Choking-Prevention.aspx"),
+        ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
     ]
 
     static let olderEveryday = [
@@ -108,20 +126,41 @@ enum Guidance {
     static let olderCallTheDoctor = [
         // "Significant dehydration with signs and symptoms like sunken eyes, not making tears or urinating, lethargy"; "Hard to wake up"
         "Call 911 for trouble breathing, blue or grey lips or face, vomiting blood, a lot of blood in her stool, sunken eyes with no tears or urine, lethargy, or if she won't wake up. Very hard to wake: emergency department now.",
+        // "Call Doctor or Seek Care Now": "Fever higher than 104° F (40° C)"
+        // Its other limits are for calling "Within 24 Hours": "Age 6-24 months old with fever that lasts more than 48 hours. There are
+        // no other symptoms"; "Fever lasts more than 3 days"; "Fever returns after being gone more than 24 hours". "About fever" asks for more.
         // "No urine in more than 8 hours, dark urine, very dry mouth and no tears."
-        "Call her pediatrician about fever, persistent vomiting or blood in stool, and now about dehydration: peeing less, no urine in more than 8 hours, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
+        "Call her pediatrician about fever, and now if it's higher than 104°F (40°C). Call about persistent vomiting or blood in stool, and now about dehydration: peeing less, no urine in more than 8 hours, a dry mouth or fewer tears. Green vomit: emergency department now. Bring the log and describe changes from her usual pattern.",
         // "Nonstop crying lasts more than 2 hours. Your child can't be consoled"
         // "Screaming child and can't be consoled"; "Stiff neck (can't move neck normally)"; "Cries when you touch or move your child"
         "Nonstop crying for more than 2 hours that nothing settles: call her pediatrician now. Screaming that nothing settles, a stiff neck, or crying when she's touched or moved: emergency department now.",
+        // "Jaundice (yellow discoloration of the skin and the white of the eyes)"
+        // "Call your pediatrician if your child develops any of the symptoms associated with hepatitis, including jaundice"
+        "Yellow skin, or yellow in the whites of her eyes: call her pediatrician.",
     ]
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."
 
     /// Said where a temperature or a medicine for a fever is typed as well.
     // "Fever in baby less than 12 weeks old. Caution: do NOT give your baby any fever medicine before being seen."
-    static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: call right away, day or night. Don't give her fever medicine before she's been seen."
+    static let feverUnderThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher under 3 months old: \(callRightAway)"
+    private static let callRightAway = "call right away, day or night. Don't give her fever medicine before she's been seen."
 
-    /// The words above each line are the pages' own, for what it says and whom to call.
+    /// Only where the number is typed. Mina doesn't ask how it was taken, so to alerts and colors this is no fever.
+    // "Your child has a true fever if": "Under the arm (armpit) temperature: 99° F (37.2° C) or higher"
+    static let armpitFeverUnderThreeMonths = "Under her arm, 99°F (37.2°C) or higher counts as a fever. Under 3 months old: \(callRightAway)"
+
+    // "Contact Doctor Within 24 Hours": "Age 3-6 months old with fever"
+    // "Call Doctor or Seek Care Now": "Fever higher than 104° F (40° C)"
+    static let feverFromThreeMonths = "Rectal temperature of 100.4°F (38°C) or higher from 3 to 6 months old: call her pediatrician within 24 hours. Higher than 104°F (40°C): call her pediatrician now."
+
+    /// "When to get help" for her age. Without a birthday she may be a newborn.
+    static func whenToGetHelp(_ stage: GuideStage?) -> [String] {
+        guard let stage, !stage.isUnderThreeMonths else { return callTheDoctor }
+        return stage.startMonth == nil ? [feverFromThreeMonths] + callTheDoctor.dropFirst() : olderCallTheDoctor
+    }
+
+    /// Before three months. The words above each line are the pages' own, for what it says and whom to call.
     static let callTheDoctor: [String] = [
         feverUnderThreeMonths,
         // "Dehydration suspected. No urine in more than 8 hours, dark urine, very dry mouth and no tears."; "for infants, fewer than six wet diapers per day"; "Sunken soft spot of the head"
@@ -145,7 +184,9 @@ enum Guidance {
         "White, light gray, red, or black (not dark green) stool after the first meconium days: call her pediatrician now.",
         // "Nonstop crying lasts more than 2 hours. Your baby can't be consoled"; "Change in cry, such as weak cry or strange cry"
         // The second is under "Go to ER Now" on the page for the first month.
-        "Nonstop crying for more than 2 hours that nothing settles, or a cry that sounds unlike her: call her pediatrician now. In her first month, a weak or strange cry: emergency department now.",
+        // "Cries when you touch, move or hold your baby" is under "Call Doctor or Seek Care Now" before 3 months,
+        // "Cries when you touch or move your child" under "Go to ER Now" from then on.
+        "Nonstop crying for more than 2 hours that nothing settles, a cry that sounds unlike her, or crying when she's touched, moved or held: call her pediatrician now. A weak or strange cry in her first month, or crying when she's touched or moved from 3 months on: emergency department now.",
     ]
 
     static let everyday: [String] = [
@@ -154,6 +195,10 @@ enum Guidance {
         "Sponge baths until the cord stump falls off, then 2–3 baths a week is plenty.",
         "Peeling skin, baby acne and tiny white bumps (milia) in the first weeks clear on their own.",
         "Back to sleep, every sleep, on a firm flat surface with nothing loose. Room-share, don't bed-share, for at least 6 months.",
+        // "Babies in the first 6 months after birth do not need water or other liquids such as juices in addition to formula or breast milk, unless a
+        // pediatrician specifically advises you otherwise."; "Extra water … can lead to major health problems, including seizures. So, always mix formula
+        // as directed by the manufacturer"; "Infant botulism occurs mostly in babies younger than 6 months of age."
+        "Only breast milk or formula for now: no honey or cow's milk, and no water or juice unless her pediatrician tells you to. Mix formula just as its label says: extra water can cause a seizure.",
         "Cluster feeding and fussy evenings are normal, especially weeks 2 through 8.",
         "You can't spoil a newborn. Hold her as much as you like.",
         "Take turns sleeping. A rested parent is part of her care too.",
@@ -164,6 +209,47 @@ enum Guidance {
         "Offer one food at a time at first. Mina can tag the nine common allergens so you can tell the clinician exactly what she tried and when.",
         "Use soft textures and upright, supervised feeding. Ask her clinician about allergen timing, especially with severe eczema or an existing food allergy.",
     ]
+
+    // MARK: Not yet
+
+    // What the AAP's pages say to keep from her, each with its age. The food sheet
+    // and Ask show these lines, picked by `FoodAdvice`. Pages read December 25, 2026.
+
+    // "The American Academy of Pediatrics (AAP) recommends that you do not give honey to a baby younger than 12 months."
+    // "Children under 1 year should not be given honey or liquid honey products."; "Without prompt treatment, botulism can be life-threatening."
+    static let honey = "No honey or honey products before 12 months. They can cause infant botulism, which is rare but can be life-threatening."
+
+    // "If your baby has eaten honey (or another honey product), don't panic!"; "The risk to your baby is very small."; "3-30 days after eating botulinum
+    // spores"; "Usually starts with constipation. Other symptoms are trouble swallowing with lots of drooling and a poor suck. … It can cause weakness such as
+    // a floppy head or limp arms and legs. Your baby may also have droopy eyes, a weak cry and seem more tired. Call your doctor now if your baby has any of these symptoms."
+    static let afterHoney = "If she has had some, don't panic: the risk to her is very small. For the next 30 days, call her pediatrician now if she is constipated, drools a lot, has trouble sucking or swallowing, droopy eyes, a weak cry, a floppy head or limp arms and legs, or seems more tired."
+
+    // "your baby should not receive any cow's milk (or other non-human milk or milk substitute) until they are about 12 months of age unless no alternative is available."
+    // "can stress a newborn's immature kidneys"; "lacks the proper amounts of iron, vitamin C and other nutrients that infants need"
+    static let cowsMilk = "No cow's milk to drink before about 12 months, nor any other milk in place of breast milk or formula: it has too little iron and other nutrients for her, and is hard on her kidneys."
+
+    // "Babies younger than 12 months should not be given juice."
+    // On constipation the same site has: "Age over 1 month old only on breast milk or formula, add fruit juice", as a treatment. So this leaves her pediatrician room.
+    static let juice = "No juice before 12 months, unless her pediatrician has told you to give it, for constipation for instance."
+
+    // "Never give extra water to infants younger than 6 months. Reason: too much water can cause a seizure."
+    // "it is OK to offer a little water when you begin to give your baby solid foods. Use an open, sippy or strawed cup and limit water to no more than 1 cup (8 ounces) each day."
+    static let water = "No water before about 6 months, unless her pediatrician has told you to give it: too much can cause a seizure. Once she eats solids, a little from a cup is fine, up to 8 oz (240 ml) a day."
+
+    // "Foods to avoid under 1 year of age include hot dogs (including meat sticks, or baby food "hot dogs"); nuts and seeds; chunks of meat or cheese; whole grapes;
+    // popcorn; chunks of peanut butter; raw vegetables; fruit chunks, such as apple chunks; and hard, gooey or sticky candy."
+    // "Keep high-risk foods from children until 4 years of age or older … round, firm foods, such as hot dogs or grapes, can be served if completely chopped into tiny pieces."
+    // "Cut food for infants and young children into pieces no larger than one-half inch"
+    static let chokingFoods = "Until she is 4 or older, keep from her what she could choke on: hot dogs, sausages, meat sticks, whole grapes, nuts, seeds, popcorn, marshmallows, chewing gum, hard, gooey or sticky candy, raw vegetables, and chunks of raw fruit, meat, cheese or peanut butter. Grapes, and hot dogs once she is 1, can be served completely chopped into tiny pieces. Cut the rest of her food no bigger than half an inch (1 cm)."
+
+    // "Do not put baby cereal in a bottle because your baby could choke. … However, cereal in a bottle may be recommended if your baby has reflux. Be sure to check with your child's doctor."
+    static let cerealInABottle = "No cereal in her bottle: she could choke. If it's for reflux, ask her pediatrician first."
+
+    /// "Not for her yet", from the first tastes on. Before them, one line of `everyday` has it.
+    static func notYet(_ stage: GuideStage) -> [String] {
+        if stage.id == "month-4" || stage.startMonth == 6 || stage.startMonth == 9 { return [honey, cowsMilk, juice, water, chokingFoods, cerealInABottle] }
+        return stage.startMonth.map { $0 < 48 } ?? false ? [chokingFoods] : []
+    }
 
     static let stages: [GuideStage] = [
         GuideStage(
@@ -185,7 +271,8 @@ enum Guidance {
                 "16–18 hours a day, in 1–3 hour stretches around the clock.",
                 "Always on her back, on a firm flat surface, with nothing loose in the bassinet.",
             ],
-            growth: ["She'll lose up to 7–10% of her birth weight in the first days. That is expected."],
+            // "Lose no more than 8%-10% of their birth weight in the first few days after birth"
+            growth: ["She'll lose up to 8–10% of her birth weight in the first days. That is expected. Any more: call her pediatrician."],
             milestones: [
                 "Rooting and sucking reflexes, tight fists, startles at noise.",
                 "Sees about 8–12 inches, roughly your face while feeding.",
@@ -267,7 +354,7 @@ enum Guidance {
                 "15–17 hours. Wake windows are about 45–60 minutes.",
                 // "Frequent waking is developmentally appropriate"; "Sleeping undisturbed for prolonged periods at this age is not healthy."
                 // https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/Sleeping-Through-the-Night.aspx
-                "Night stretches of 3–4 hours are common. Once her weight gain is steady you needn't wake her to feed. Waking often is healthy at this age.",
+                "Night stretches of 3–4 hours are common. Waking often is healthy at this age.",
                 "Fussy evenings build from now through 6 weeks. It's a phase, not a verdict on your parenting.",
             ],
             // "They tend to grow between 1 ½ and 2 inches (3.8 to 5 cm) during this month."
@@ -279,6 +366,7 @@ enum Guidance {
             ],
             checkups: ["1-month visit: weight, length, head size, and the second hepatitis B dose (sometimes at 2 months instead)."],
             watchFor: [
+                "Still under her birth weight.",
                 "Crying that can't be soothed for hours every day: talk to the doctor about colic and reflux.",
                 "Spit-up is normal. Forceful vomiting or green vomit is not.",
             ]
@@ -291,7 +379,7 @@ enum Guidance {
                 "6–8 feeds a day, 4–5 oz (120–150 ml) per bottle, every 3–4 hours. About 24–32 oz a day total.",
                 "She may take more per feed and go longer between them.",
                 // As in the first week, until her first birthday.
-                "Vitamin D: 400 IU a day, unless she drinks more than 27 oz (800 ml) of formula a day. Ask her pediatrician about drops.",
+                "Vitamin D: 400 IU a day, unless she has over 27 oz (800 ml) of formula a day.",
             ],
             diapers: ["6+ wet a day. Breastfed babies may stool less often now, even every few days, and that's fine if it's soft."],
             sleep: [
@@ -324,7 +412,7 @@ enum Guidance {
             ],
             // "babies gain between 1.5 and 2 pounds (0.7 to 0.9 kg) and grow 1 to 1.5 inches (2.5 to 4 cm) each month during this period", from 1 to 3 months
             // https://www.healthychildren.org/English/ages-stages/baby/Pages/Physical-Appearance-and-Growth-1-To-3-Months.aspx
-            growth: ["Still about 1.5–2 lb (0.7–0.9 kg) gained and 1–1.5 inches (2.5–4 cm) longer each month."],
+            growth: ["About 1.5–2 lb and 1–1.5 inches (2.5–4 cm) a month."],
             milestones: ["Holds her head steady, pushes up on her forearms, bats at toys, brings her hands together, laughs and squeals, knows you."],
             checkups: ["No routine visit at 3 months. The next one is at 4 months."],
             watchFor: [

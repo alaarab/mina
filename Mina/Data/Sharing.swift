@@ -201,11 +201,9 @@ extension SharingEnded.Others {
         self = people.contains { $0.acceptanceStatus == .accepted } ? .accepted : people.isEmpty ? .nobody : .invited
     }
 
-    /// iCloud's names for those who accepted, or nil when one has none here.
-    static func names(on share: CKShare?) -> [String]? {
-        let people = (share?.participants ?? []).filter { $0.role != .owner && $0.acceptanceStatus == .accepted }
-        let names = people.compactMap { $0.userIdentity.userRecordID?.recordName }
-        return names.count == people.count ? names : nil
+    /// iCloud's names for those who accepted, empty where it has none here.
+    static func names(on share: CKShare?) -> [String] {
+        (share?.participants ?? []).filter { $0.role != .owner && $0.acceptanceStatus == .accepted }.map { $0.userIdentity.userRecordID?.recordName ?? "" }
     }
 }
 

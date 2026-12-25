@@ -26,9 +26,6 @@ final class MilkGoalCapTests: XCTestCase {
     }
 
     func testAParentsOwnTargetIsNotCapped() {
-        let saved = Goals.custom()
-        defer { Goals.setCustom(saved) }
-        Goals.setCustom([.volume: 1200])
-        XCTAssertEqual(target(kilos: 7.5, ageDays: 150), 1200)
+        XCTAssertEqual(Goals.targets(for: Guidance.stage(forAgeDays: 150), ageDays: 150, weightGrams: 7500, custom: [.volume: 1200])[.volume], 1200)
     }
 }

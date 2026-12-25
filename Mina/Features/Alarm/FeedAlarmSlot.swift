@@ -44,12 +44,16 @@ struct FeedAlarmSlot {
     private var ringsAt: Date? { value(.ringsAt) as? Date }
 
     /// The alarm last set for her, if iOS still has it.
-    func scheduled(among held: [UUID]) -> (date: Date, turn: FeedAlarmPlan.Turn?)? {
+    func scheduled(among held: [UUID]) -> (id: UUID, date: Date, turn: FeedAlarmPlan.Turn?)? {
         guard let alarmID, held.contains(alarmID), let ringsAt else { return nil }
-        return (ringsAt, (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)))
+        return (alarmID, ringsAt, (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)))
     }
 
-    func wasStopped(for feed: Date?) -> Bool { feed == armedFor && value(.isStopped) as? Bool ?? (dismissedAt != nil) }
+    /// The one for this feed, whose time may have been corrected a little since.
+    func wasStopped(for feed: Date?) -> Bool {
+        guard value(.isStopped) as? Bool ?? (dismissedAt != nil), let feed, let armedFor else { return false }
+        return abs(feed.timeIntervalSince(armedFor)) < FeedAlarmPlan.oneMeal
+    }
 
     func unansweredDismissal(lastFeed: Date?) -> Date? {
         guard let dismissedAt, !FeedAlarmPlan.answers(feed: lastFeed, dismissedAt: dismissedAt, armedFor: armedFor) else { return nil }

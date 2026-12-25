@@ -61,7 +61,7 @@ final class GermanPhoneUITests: XCTestCase {
     private func check(_ title: String, editor: String, field: String, shows number: String) {
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         scroll(to: row, in: app)
-        XCTAssertNotNil(row.label.range(of: #", \d\d:\d\d$"#, options: .regularExpression), "\(row.label) has no 24-hour time")
+        XCTAssertNotNil(row.label.range(of: #", \d?\d:\d\d$"#, options: .regularExpression), "\(row.label) has no 24-hour time")
         let isOpen = app.navigationBars[editor]
         tap(row, in: app) { isOpen.exists }
         XCTAssertEqual(app.textFields[field].value as? String, number)

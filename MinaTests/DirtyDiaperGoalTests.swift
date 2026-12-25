@@ -32,9 +32,6 @@ final class DirtyDiaperGoalTests: XCTestCase {
     }
 
     func testAParentsOwnTargetStays() {
-        let saved = Goals.custom()
-        defer { Goals.setCustom(saved) }
-        Goals.setCustom([.dirty: 4])
-        XCTAssertEqual(target(20), 4)
+        XCTAssertEqual(Goals.targets(for: Guidance.stage(forAgeDays: 20), ageDays: 20, custom: [.dirty: 4])[.dirty], 4)
     }
 }

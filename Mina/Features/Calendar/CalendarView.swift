@@ -82,6 +82,9 @@ struct CalendarView: View {
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The arrow just tapped, by the months it moves. A new month is a new section,
+    /// and VoiceOver lost its place in the old one.
+    @AccessibilityFocusState private var arrow: Int?
 
     private var calendar: Calendar { .current }
     private var selected: Date { shown.start(in: calendar) }
@@ -131,6 +134,7 @@ struct CalendarView: View {
                 Image(systemName: "chevron.left").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Previous month")
+            .accessibilityFocused($arrow, equals: -1)
             Spacer()
             Menu {
                 ForEach(recentMonths(now: now), id: \.self) { candidate in
@@ -157,6 +161,7 @@ struct CalendarView: View {
                 Image(systemName: "chevron.right").font(.callout.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Next month")
+            .accessibilityFocused($arrow, equals: 1)
             .disabled(calendar.compare(month, to: now, toGranularity: .month) != .orderedAscending)
         }
         .padding(.top, 4)
@@ -173,16 +178,22 @@ struct CalendarView: View {
     private func shift(_ months: Int) {
         guard let next = calendar.date(byAdding: .month, value: months, to: month) else { return }
         withAnimation(reduceMotion ? nil : .snappy) { show(next) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Announce.afterATap))
+            arrow = months
+        }
     }
 
     /// Lands on today in the month that has it, and on the first in any other.
     private func show(_ next: Date) {
         let isThisMonth = calendar.isDate(next, equalTo: .now, toGranularity: .month)
         shown = MonthGrid.Day(isThisMonth ? .now : calendar.dateInterval(of: .month, for: next)?.start ?? next)
+        Announce.say(next.formatted(.dateTime.month(.wide).year()), after: Announce.afterASheet)
     }
 
     private func jumpToToday() {
         withAnimation(reduceMotion ? nil : .snappy) { shown = MonthGrid.Day(.now) }
+        Announce.say(Date.now.formatted(.dateTime.month(.wide).day().year()), after: Announce.afterATap)
     }
 }
 
@@ -265,6 +276,7 @@ private struct MonthSection<Header: View>: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
+                    .accessibilityInputLabels(Spoken.names(of: day))
                     .accessibilityAddTraits(day == selected ? .isSelected : [])
                 } else {
                     Color.clear.frame(height: 54)
@@ -330,17 +342,18 @@ private struct DayCell: View {
     let isSelected: Bool
     let isToday: Bool
     let isFuture: Bool
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// Grows with the text but stays inside a seventh of the grid.
     @ScaledMetric(relativeTo: .callout) private var scaledCircle = 34.0
     private var circle: CGFloat { min(scaledCircle, 44) }
 
-    private var kinds: [Color] {
-        var colors: [Color] = []
-        if entries.contains(where: { $0.kind.isFeed }) { colors.append(MinaTheme.bottle) }
-        if entries.contains(where: { $0.kind == .diaper }) { colors.append(MinaTheme.diaper) }
-        if entries.contains(where: { $0.kind == .sleep }) { colors.append(MinaTheme.sleep) }
-        if entries.contains(where: \.kind.isOnlyDotted) { colors.append(MinaTheme.note) }
-        return colors
+    private var kinds: [(symbol: String, color: Color)] {
+        var kinds: [(symbol: String, color: Color)] = []
+        if entries.contains(where: { $0.kind.isFeed }) { kinds.append((EntryKind.bottle.symbol, MinaTheme.bottle)) }
+        if entries.contains(where: { $0.kind == .diaper }) { kinds.append((EntryKind.diaper.symbol, MinaTheme.diaper)) }
+        if entries.contains(where: { $0.kind == .sleep }) { kinds.append((EntryKind.sleep.symbol, MinaTheme.sleep)) }
+        if entries.contains(where: \.kind.isOnlyDotted) { kinds.append((EntryKind.note.symbol, MinaTheme.note)) }
+        return kinds
     }
 
     var body: some View {
@@ -353,12 +366,17 @@ private struct DayCell: View {
                 .frame(width: circle, height: circle)
                 .background(isSelected ? MinaTheme.accent : .clear, in: Circle())
                 .overlay(Circle().strokeBorder(isToday && !isSelected ? MinaTheme.accent : .clear, lineWidth: 1.5))
-            HStack(spacing: 3) {
-                ForEach(Array(kinds.enumerated()), id: \.offset) { _, color in
-                    Circle().fill(color).frame(width: 5, height: 5)
+            HStack(spacing: withoutColor ? 1 : 3) {
+                ForEach(Array(kinds.enumerated()), id: \.offset) { _, kind in
+                    if withoutColor {
+                        // The symbols of the totals below, small enough for four side by side.
+                        Image(systemName: kind.symbol).resizable().scaledToFit().foregroundStyle(MinaTheme.textSecondary).frame(width: 8, height: 8)
+                    } else {
+                        Circle().fill(kind.color).frame(width: 5, height: 5)
+                    }
                 }
             }
-            .frame(height: 6)
+            .frame(height: withoutColor ? 8 : 6)
         }
         .frame(maxWidth: .infinity)
         .frame(minHeight: 54)

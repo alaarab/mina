@@ -45,10 +45,10 @@ final class YourNameTests: XCTestCase {
         XCTAssertEqual(Prefs.yourName, "Sam")
         XCTAssertFalse(YourName.shouldAsk())
         clear()
-        Prefs.defaults.set("Kiley", forKey: Prefs.nameKey)   // from Settings, before there was a question
+        Prefs.defaults.set("Kim", forKey: Prefs.nameKey)   // from Settings, before there was a question
         XCTAssertFalse(YourName.shouldAsk())
         YourName.save("")
-        XCTAssertEqual(Prefs.yourName, "Kiley", "closing the question takes no name away")
+        XCTAssertEqual(Prefs.yourName, "Kim", "closing the question takes no name away")
     }
 
     func testAPartnerWithTheSameNameIsNoticed() throws {

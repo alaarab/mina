@@ -196,7 +196,7 @@ final class PartnerAlerts {
         entry.kind == .medicine && !Medicines.isPlainlyAVitamin(entry.label ?? "") || entry.kind == .temperature && EntryInput.isFever(entry.temperatureC, imperial: false)
     }
 
-    /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
+    /// One line for a batch: "Kim logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit, now: Date = .now) -> Message {
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let who = list(sorted.compactMap(\.loggedBy)) ?? unnamed(sorted.first?.baby)
@@ -216,7 +216,7 @@ final class PartnerAlerts {
 
     private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
 
-    /// "Kiley", "Kiley and Grandma": each name once, or nil when there are none.
+    /// "Kim", "Kim and Grandma": each name once, or nil when there are none.
     private static func list(_ names: [String]) -> String? {
         var unique: [String] = []
         for name in names where !name.isEmpty && !unique.contains(name) { unique.append(name) }
@@ -249,6 +249,8 @@ final class PartnerAlerts {
         let who = entry.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed(entry.baby)
         let baby = entry.baby?.displayName ?? "the baby"
         let at = Format.time(entry.startedAt ?? now)
+        // The kinds below that name nobody: 38.6 °C is another matter at four days than at two years.
+        let whose = entry.baby.flatMap { baby in entry.managedObjectContext.flatMap { Logbook.shared.nameToShow(for: baby, in: $0) } }.map { " for \($0)" } ?? ""
         switch entry.kind {
         case .bottle:
             return Message(title: "\(who) fed \(baby)", body: "\(unit.format(ml: entry.amountML)) bottle at \(at)", relevance: 0.9)
@@ -273,13 +275,13 @@ final class PartnerAlerts {
             // The picture itself never rides a notification; the text says one is there.
             if entry.hasPhoto {
                 let text = (entry.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                return Message(title: "\(who) added a photo", body: text.isEmpty ? "Open Mina to see it" : clip(text), relevance: 0.3)
+                return Message(title: "\(who) added a photo\(whose)", body: text.isEmpty ? "Open Mina to see it" : clip(text), relevance: 0.3)
             }
-            return Message(title: "\(who) added a note", body: clip(entry.note ?? ""), relevance: 0.3)
+            return Message(title: "\(who) added a note\(whose)", body: clip(entry.note ?? ""), relevance: 0.3)
         case .milestone:
             return Message(title: "\(baby) hit a milestone", body: clip("\(entry.label ?? "") · noted by \(who)" + (entry.hasPhoto ? ", with a photo" : "")), relevance: 0.4)
         case .pumping, .growth, .medicine, .tummyTime, .bath, .temperature, .stash, .solid, .vaccine, .checkup:
-            return Message(title: "\(who) logged \(entry.kind.title.lowercased())",
+            return Message(title: "\(who) logged \(entry.kind.title.lowercased())\(whose)",
                            body: clip("\(entry.title(unit: unit, now: now)) at \(at)"), relevance: 0.5)
         }
     }

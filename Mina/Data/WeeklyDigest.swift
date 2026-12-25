@@ -147,12 +147,17 @@ enum WeeklyDigest {
         return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime) ?? now.addingTimeInterval(7 * 86_400)
     }
 
-    /// The week that ends at `fire`, and the one before it, for every baby on this phone.
-    static func weeks(until fire: Date, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now, calendar: Calendar = .current) -> [Week] {
+    /// The week that ends at `fire`, and the one before it, for every baby on this
+    /// phone. One who is in two logs counts once, with the log Today shows.
+    static func weeks(until fire: Date, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now, calendar: Calendar = .current,
+                      isShared: ((Baby) -> Bool)? = nil) -> [Week] {
         let weekStart = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: fire)) ?? fire
         let lastStart = calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
         let from = calendar.date(byAdding: .day, value: -1, to: lastStart) ?? lastStart
-        return ((try? context.fetch(Baby.request())) ?? []).map { baby in
+        let babies = (try? context.fetch(Baby.request())) ?? []
+        guard let shown = logbook.persistence.preferredBaby(from: babies) else { return [] }
+        let children = FeedAlerts.oneLogEach(babies, shown: shown, isShared: isShared ?? logbook.persistence.isShared)
+        return babies.filter(children.contains).map { baby in
             let entries = logbook.entries(for: baby, from: from, in: context)
             return Week(name: baby.displayName,
                         this: summary(entries: entries, from: weekStart, days: 7, now: now, calendar: calendar),
@@ -164,12 +169,14 @@ enum WeeklyDigest {
     /// notification for Sunday evening. Called whenever the log changes, so the
     /// numbers are as fresh as the last entry before it fires.
     static func schedule(in context: NSManagedObjectContext, now: Date = .now) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        guard isOn else { return }
+        UNUserNotificationCenter.current().set([request(in: context, now: now)].compactMap { $0 }, outOf: [identifier])
+    }
+
+    private static func request(in context: NSManagedObjectContext, now: Date) -> UNNotificationRequest? {
+        guard isOn else { return nil }
         let calendar = Calendar.current
         let fire = nextFireDate(after: now, calendar: calendar)
-        guard let digest = message(for: weeks(until: fire, in: context, now: now, calendar: calendar), unit: Prefs.unit) else { return }
+        guard let digest = message(for: weeks(until: fire, in: context, now: now, calendar: calendar), unit: Prefs.unit) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = digest.title
         content.body = digest.body
@@ -177,6 +184,6 @@ enum WeeklyDigest {
         content.threadIdentifier = "digest"
         content.interruptionLevel = .passive
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
+        return UNNotificationRequest(identifier: identifier, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
     }
 }

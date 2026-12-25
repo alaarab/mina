@@ -8,19 +8,16 @@ final class UnloggedDiapersTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
     private var baby: Baby!
-    private var saved: [Goal.Kind: Double] = [:]
     private let calendar = Calendar.current
     /// Ten in the evening.
     private var now: Date { at(0, 22) }
 
     override func setUpWithError() throws {
-        saved = Goals.custom()
-        Goals.setCustom([:])
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
         baby = try logbook.createBaby(name: "Mina", birthDate: at(-300, 0), in: context)
         for day in -10...0 { for hour in [7, 12, 17, 21] { try log(.bottle, at(day, hour)) } }
     }
-    override func tearDown() { Goals.setCustom(saved); baby = nil; logbook = nil }
+    override func tearDown() { baby = nil; logbook = nil }
 
     private func at(_ day: Int, _ hour: Int) -> Date {
         calendar.date(bySettingHour: hour, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: day, to: Date(timeIntervalSince1970: 1_780_000_000))!)!
@@ -82,7 +79,7 @@ final class UnloggedDiapersTests: XCTestCase {
 
     /// A twin whose diapers are logged doesn't answer for the other one.
     func testItIsAskedOfOneBaby() throws {
-        let twin = try logbook.createBaby(name: "Kiley", birthDate: at(-90, 0), in: context)
+        let twin = try logbook.createBaby(name: "Kim", birthDate: at(-90, 0), in: context)
         var draft = EntryDraft(kind: .diaper, startedAt: at(-1, 9))
         draft.diaper = .wet
         try logbook.add(draft, to: twin, in: context, save: false)
