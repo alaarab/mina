@@ -135,7 +135,7 @@ private struct AnswerSheet: View {
             }
             .minaCanvas()
             .sheetTitle("Answer", for: entry.baby)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .cancelButton(asksIf: text != before) { dismiss() }
             .keyboardDoneButton()
             .errorAlert($error)
         }
