@@ -1,3 +1,4 @@
+import CoreData
 import XCTest
 @testable import Mina
 
@@ -96,6 +97,32 @@ final class AfterTheUpdateTests: XCTestCase {
     func testTheIdeaOfTheDayIsForTheDay() async throws {
         for hour in [22, 3, 5] { XCTAssertFalse(DailyIdea.isDay(time(hour), calendar: calendar), "at \(hour)") }
         for hour in [6, 12, 21] { XCTAssertTrue(DailyIdea.isDay(time(hour), calendar: calendar), "at \(hour)") }
+    }
+
+    // MARK: Asked before
+
+    /// Under the names 1.1.1 wrote: "Keep both", a Lock Screen timer turned off
+    /// again, and the feed alarm turned off again.
+    func testWhatWasAnsweredOn111IsNotAskedAgain() async throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let own = try logbook.createBaby(name: "Ada", birthDate: time(0).addingTimeInterval(-95 * 86_400), in: context)
+        let shared = try logbook.createBaby(name: "Ada", birthDate: own.birthDate!, in: context)
+        let offer = try XCTUnwrap(MergeOffer.find(in: [own, shared], isShared: { $0 == shared }, skipping: { _ in false }))
+        XCTAssertTrue(offer.stands)
+        let declined = "merge.declined.\(own.id!.uuidString)"
+        Prefs.defaults.set(true, forKey: declined)
+        defer { Prefs.defaults.removeObject(forKey: declined) }
+        XCTAssertFalse(offer.stands)
+
+        let timer = try logbook.startNursing(side: .left, for: own, in: context)
+        let policy = CareTimerPolicy(defaults: settings, deviceID: Prefs.deviceID)
+        XCTAssertTrue(policy.offers(timer))
+        settings.set(false, forKey: "liveActivity.nursing.enabled")
+        XCTAssertFalse(policy.offers(timer))
+
+        XCTAssertEqual(FeedAlarm.onKey, "feedAlarmOn")
+        XCTAssertTrue(FeedAlarmOffer.isOpen(alarm: nil, remindersOn: false, answered: false, isSupported: true))
+        XCTAssertFalse(FeedAlarmOffer.isOpen(alarm: false, remindersOn: false, answered: false, isSupported: true))
     }
 
     // MARK: One question a visit
