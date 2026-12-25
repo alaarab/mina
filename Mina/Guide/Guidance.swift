@@ -110,6 +110,7 @@ enum Guidance {
         ("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
         ("AAP: her first tooth", "https://www.healthychildren.org/English/ages-stages/baby/teething-tooth-care/Pages/Babys-First-Tooth-Facts-Parents-Should-Know.aspx"),
         ("AAP: fluoride", "https://www.healthychildren.org/English/healthy-living/oral-health/Pages/FAQ-Fluoride-and-Children.aspx"),
+        ("AAP: car seats facing the rear", "https://www.healthychildren.org/English/safety-prevention/on-the-go/Pages/Rear-Facing-Car-Seats-for-Infants-Toddlers.aspx"),
         ("CDC: starting solid foods", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/when-what-and-how-to-introduce-solid-foods.html"),
         ("AAP: vitamin D and iron", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx"),
         ("AAP: what to drink before 5", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/Recommended-Drinks-for-Young-Children-Ages-0-5.aspx"),
@@ -124,6 +125,12 @@ enum Guidance {
     ]
 
     static let olderEveryday = [
+        // "Once your child has a tooth, you should be brushing them twice a day with a smear of fluoride toothpaste the size of a grain of rice"; "Once your child turns 3 … a
+        // pea-sized amount" (AAP: her first tooth); "It is recommended that children have varnish applied 2 to 4 times per year until they are 5 years old." (AAP: fluoride)
+        "Brush her teeth twice a day from the first one on, with a smear of fluoride toothpaste the size of a grain of rice; from age 3, the size of a pea. Her pediatrician or dentist can also put fluoride varnish on them, 2 to 4 times a year.",
+        // "All infants and toddlers should ride in a rear-facing seat as long as possible until they reach the highest weight or height allowed by their car safety seat
+        // manufacturer. Most convertible seats have limits that will allow children to ride rear facing for 2 years or more."
+        "In the car, she rides facing the rear for as long as her seat's height and weight limits allow, in most seats past her second birthday.",
         "Use Food to record meals, snacks and allergens; notes can record routines, toilet learning and questions for visits.",
         "Keep logging naps and nights, growth, medicine and family memories. Earlier entries stay in History.",
         "Read and play together. Use the CDC checklist for her age and discuss concerns or lost skills with her clinician.",

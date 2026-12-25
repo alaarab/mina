@@ -114,4 +114,17 @@ final class GuideOlderMonthsTests: XCTestCase {
         XCTAssertTrue(try text(\.growth, "months-12-17").contains("3–5 lb (1.4–2.3 kg)"))
         for id in ["months-24-29", "months-30-35"] { XCTAssertTrue(try text(\.growth, id).contains("about 4 lb (2 kg) a year"), id) }
     }
+
+    // MARK: Every day
+
+    func testTeethAreBrushedFromTheFirstOn() throws {
+        let teeth = try XCTUnwrap(Guidance.olderEveryday.first { $0.contains("teeth") })
+        for part in ["twice a day", "fluoride toothpaste", "grain of rice", "From age 3".lowercased(), "pea", "varnish"] { XCTAssertTrue(teeth.contains(part), part) }
+    }
+
+    /// For as long as her seat allows. There is no birthday on which she turns around.
+    func testSheRidesFacingTheRear() throws {
+        let car = try XCTUnwrap(Guidance.olderEveryday.first { $0.contains("In the car") })
+        XCTAssertTrue(car.contains("facing the rear for as long as her seat's height and weight limits allow"))
+    }
 }
