@@ -7,15 +7,6 @@ import XCTest
 /// and babies from the day they're born to three years. The same logs on every
 /// run, so "log 17" in a failure can be found again.
 final class MadeUpLogTests: XCTestCase {
-    private var savedTargets: [Goal.Kind: Double] = [:]
-
-    override func setUp() {
-        savedTargets = Goals.custom()
-        Goals.setCustom([:])
-    }
-
-    override func tearDown() { Goals.setCustom(savedTargets) }
-
     func testTheNumbersHoldInEveryMadeUpLog() throws {
         for number in 0..<40 {
             let log = try MadeUpLog(number: number)

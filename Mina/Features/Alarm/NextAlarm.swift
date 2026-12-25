@@ -15,6 +15,8 @@ enum NextAlarm: Equatable {
 
     enum Why: Equatable {
         case off
+        /// On for another child here, and not for this one. See `FeedAlerts.wants`.
+        case offForHer(String)
         /// iOS lets Mina ring no alarm, or show no notification.
         case blocked
         /// It has rung, or was due before this phone heard of the feed.
@@ -50,6 +52,7 @@ enum NextAlarm: Equatable {
 
     private static func why(_ baby: FeedAlerts.Outlook, isAlarm: Bool, wasStopped: Bool, now: Date) -> Why {
         guard isAlarm ? FeedAlarm.isOn : Reminders.feedRemindersOn else { return .off }
+        if !baby.isWanted { return .offForHer(baby.babyName) }
         if isAlarm ? Prefs.defaults.bool(forKey: FeedAlarm.blockedKey) : Reminders.areRefused { return .blocked }
         let need = isAlarm ? baby.alarm : baby.reminderNeed
         guard let due = need.due else { return isAlarm ? .noGuess : .past }
@@ -73,6 +76,7 @@ enum NextAlarm: Equatable {
             let none = "No \(isAlarm ? "alarm" : "reminder")"
             switch why {
             case .off: return isAlarm ? "Feed alarm is off on this phone" : "Feed reminder is off on this phone"
+            case .offForHer(let name): return "Feed \(isAlarm ? "alarm" : "reminder") is off for \(name) on this phone"
             case .blocked: return "\(none): \(isAlarm ? "alarms" : "notifications") are off for Mina"
             case .past: return "\(none) until the next feed is logged"
             case .noGuess: return "\(none) yet: too few feeds to go by"
@@ -92,8 +96,10 @@ enum NextAlarm: Equatable {
     }
 
     var isOff: Bool {
-        if case .none(.off, _) = self { return true }
-        return false
+        switch self {
+        case .none(.off, _), .none(.offForHer, _): return true
+        default: return false
+        }
     }
 
     /// Whether it is time to look again.

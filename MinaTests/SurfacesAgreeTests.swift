@@ -12,7 +12,6 @@ final class SurfacesAgreeTests: XCTestCase {
     private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 24, hour: 3, minute: 12))!
 
     override func setUpWithError() throws {
-        Goals.setCustom([:])
         try startOver()
     }
 

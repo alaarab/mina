@@ -117,6 +117,8 @@ feed + your chosen gap (or her predicted next feed) every time a feed is
 logged. Stopping the alarm only means you're up; when you open the app it asks
 "Did she eat?" with a one-tap Log, so nothing is recorded that didn't happen.
 Snooze is 10 minutes. Older iOS keeps the plain notification reminder.
+With several children each has her own alarm, and Settings says for whom. A child
+past her first birthday starts out without one while there is a baby under a year.
 
 ## Who's on
 
@@ -146,9 +148,9 @@ the gap since the last feed (the wake-to-feed limit in the first two weeks). The
 know what time of day it is, so three wet diapers at noon is on track and three
 at 10 PM is short, and the day's one worry, if any, is spelled out the way the
 guide does. Targets follow the guide's ranges unless you set your own under
-Settings → Daily goals (a pediatrician's plan). That worry always names the
-guide's number for her age, not yours. The lock-screen widget shows the same
-numbers, and "how is my baby doing today" includes them.
+Settings → Daily goals (a pediatrician's plan), for each child apart. That
+worry always names the guide's number for her age, not yours. The lock-screen
+widget shows the same numbers, and "how is my baby doing today" includes them.
 
 Sunday at 7 PM, one notification: the week's feeds, bottle amount a day, wet
 and dirty diapers, sleep a day, longest stretch, and how it moved since last
@@ -215,7 +217,7 @@ sends the question too.
 ## More than one baby
 
 Settings → Baby → **Add another baby** (a second child, or twins). Each baby
-has its own log and its own sharing; a picker appears when there's more than
+has its own log, sharing and daily goals; a picker appears when there's more than
 one and everything on screen belongs to the selected baby. If you accept a
 share after starting a log with the same name on your own phone, Mina offers to
 merge your entries into the shared log so nothing is typed twice.

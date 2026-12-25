@@ -40,11 +40,12 @@ struct BottleSheet: View {
     @State private var saved = false
     @State private var error: String?
 
-    init(unit: VolumeUnit, birthDate: Date?, onSave: @escaping (EntryDraft) throws -> Void) {
+    /// `lastML` is hers, from `Logbook.bottleML`.
+    init(unit: VolumeUnit, birthDate: Date?, lastML: Double, onSave: @escaping (EntryDraft) throws -> Void) {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        let last = unit.display(ml: Prefs.lastBottleML)
+        let last = unit.display(ml: lastML)
         // 600 ml is a little over 20 oz, once the units were changed.
         let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
         _amount = State(initialValue: amount)
@@ -212,7 +213,7 @@ struct NursingSheet: View {
                         Text("Which side is she starting on?")
                             .font(.mina(.title3, weight: .semibold))
                         if let last = Prefs.lastNursingSide {
-                            Text("She finished on the \(last.title.lowercased()) last time.")
+                            Text("The last feed ended on the \(last.title.lowercased()).")
                                 .font(.mina(.subheadline)).foregroundStyle(MinaTheme.textMuted)
                         }
                     }
