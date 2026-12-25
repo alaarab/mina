@@ -29,7 +29,7 @@ final class TodayFactsTests: XCTestCase {
     private func words(_ facts: TodayFacts) -> [String] {
         ["\(facts.weight?.grams ?? 0) g at \(facts.weight?.at ?? .distantPast), born with \(facts.weight?.birth?.grams ?? 0)", "diapers \(facts.logsDiapers)", "sleep \(facts.sleepBefore ?? [])",
          "next \(facts.nextFeed?.expectedAt ?? .distantPast)", "bottle \(facts.bottleML)", "stash \(facts.stashML)", facts.noFeedTitle, "new \(facts.isNew)",
-         "view only \(facts.isViewOnly)", "children \(facts.children.map(\.displayName))"]
+         "view only \(facts.isViewOnly)", "layout \(facts.layout.buttons) \(facts.layout.lately.map(\.rawValue).sorted())", "children \(facts.children.map(\.displayName))"]
     }
 
     private func shown(_ now: Date) -> [String] { words(lookups.facts(for: baby, now: now, logbook: logbook, in: context)) }

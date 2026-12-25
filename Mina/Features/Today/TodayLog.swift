@@ -38,9 +38,28 @@ enum TodayLog {
 
     /// What Today says without a feed in its two days. "No feeds logged yet",
     /// after a weekend nobody logged, read as if the log was gone.
-    static func noFeedTitle(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
-        guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
-        return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+    ///
+    /// "Last feed logged 5 months ago" was the first line about a child who eats at the table.
+    /// From her first birthday it is the last meal of any kind, and if nobody writes those
+    /// down the last thing somebody did.
+    static func noFeedTitle(for baby: Baby, now: Date, layout: TodayLayout? = nil, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
+        guard let layout, layout.isToddler else {
+            guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
+            return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+        }
+        let meals: Set<EntryKind> = [.solid, .bottle, .nursing], eats = !layout.lately.isDisjoint(with: meals), hers = NSPredicate(format: "baby == %@", baby)
+        let request = LogEntry.request()
+        request.predicate = eats ? NSCompoundPredicate(andPredicateWithSubpredicates: [hers, NSPredicate(format: "kindRaw IN %@", meals.map(\.rawValue))]) : hers
+        request.fetchLimit = 1
+        guard let last = (try? context.fetch(request))?.first, let at = last.startedAt else { return "Nothing logged yet" }
+        return "Last \(!eats ? "" : last.kind == .solid ? "meal " : "feed ")logged \(Format.spokenAgo(from: at, to: now))"
+    }
+
+    /// What the first line of Today is about: her last feed, and from her first birthday the
+    /// last meal, too. After lunch it still said "Fed 7h ago", of a bottle at breakfast.
+    static func lastMeal(among entries: [LogEntry], lastFeed: LogEntry?, isToddler: Bool) -> LogEntry? {
+        guard isToddler, let food = entries.first(where: { $0.kind == .solid }) else { return lastFeed }
+        return (food.startedAt ?? .distantPast) > (lastFeed?.startedAt ?? .distantPast) ? food : lastFeed
     }
 
     /// The same for the timeline: the first entry ever, or only none lately.
@@ -61,10 +80,11 @@ enum TodayLog {
     /// thing on the screen already, until the limit is near. And there is no goal in ounces
     /// for a day of nursing alone: it said "0 oz by bottle" and could never be met. What
     /// her parents set themselves, `custom`, always shows.
-    static func shown(_ goals: [Goal], for summary: DaySummary, custom: [Goal.Kind: Double]) -> [Goal] {
+    static func shown(_ goals: [Goal], for summary: DaySummary, custom: [Goal.Kind: Double], layout: TodayLayout? = nil) -> [Goal] {
         goals.filter { goal in
             if custom[goal.kind] != nil { return true }
             switch goal.kind {
+            case .sleep: return layout?.hasSleep ?? true
             case .feedGap: return goal.status != .onTrack || goal.guideShortOf != nil
             case .volume: return summary.nursingCount == 0 || summary.bottleML > 0
             default: return true
