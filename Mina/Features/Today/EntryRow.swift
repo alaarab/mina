@@ -75,7 +75,7 @@ struct EntryRow: View {
                     .foregroundStyle(weight.isCall ? MinaTheme.dangerText : MinaTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let subtitle = entry.subtitle {
+            if let subtitle = facts.subtitle(of: entry) {
                 Text(subtitle)
                     .font(.mina(.caption))
                     .foregroundStyle(MinaTheme.textMuted)
@@ -98,7 +98,12 @@ struct EntryRow: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var chevron: some View {
+    private var chevron: some View { RowChevron() }
+}
+
+/// A tap opens it.
+struct RowChevron: View {
+    var body: some View {
         Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
             .foregroundStyle(MinaTheme.textMuted.opacity(0.7))

@@ -60,6 +60,13 @@ final class TodayFacts {
         return birth
     }
 
+    /// The small line of a row. Without "by Kim" on Kim's own phone, where it stood under
+    /// every row of the day; one that has it is somebody else's.
+    func subtitle(of entry: LogEntry) -> String? {
+        let mine = Prefs.yourName, subtitle = entry.subtitle
+        return !mine.isEmpty && !entry.isFromPartner && entry.loggedBy == mine && subtitle == "by \(mine)" ? nil : subtitle
+    }
+
     /// An open timer looks up what came after it to say how long it ran.
     func title(of entry: LogEntry, unit: VolumeUnit) -> String {
         guard entry.isOngoingSleep || entry.isOngoingNursing, let id = entry.id?.uuidString else { return entry.title(unit: unit, now: now) }
