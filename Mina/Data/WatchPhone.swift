@@ -10,10 +10,46 @@ struct WatchPhone {
 
     /// When the phone said so. The watch keeps the last it heard, for days if need be.
     private let said: Date?
+    private let isInOunces: Bool?
+    private let usualML: Double?
 
     init(status: [String: Any]) {
         is111 = status["babyID"] != nil && status["bottleTitle"] == nil
         said = (status["asOf"] as? Double).map(Date.init(timeIntervalSince1970:))
+        isInOunces = (status["unit"] as? String).map { $0 == "ounces" }
+        usualML = status["lastBottleML"] as? Double
+    }
+
+    // MARK: Bottles
+
+    struct Amount: Hashable {
+        let title: String
+        let milliliters: Double
+    }
+
+    private static let ounce = 29.5735
+
+    /// "4.25 oz", the words of the phone's `VolumeUnit.format`.
+    func title(ml: Double) -> String? {
+        guard let isInOunces else { return nil }
+        guard isInOunces else { return "\(Int(ml.rounded())) ml" }
+        let quarters = Int((ml / Self.ounce * 4).rounded())
+        return "\(quarters / 4)\(["", ".25", ".5", ".75"][quarters % 4]) oz"
+    }
+
+    /// What one tap on the bottle logs.
+    var usual: Amount? {
+        guard let usualML, usualML > 0, let title = title(ml: usualML) else { return nil }
+        return Amount(title: title, milliliters: usualML)
+    }
+
+    /// Every amount to pick from, up to the most the phone takes. None for 1.1.1, which
+    /// logs its usual one whatever the tap says.
+    var amounts: [Amount] {
+        guard !is111, let usual, let isInOunces else { return [] }
+        let steps = isInOunces ? stride(from: 0.5, through: 20, by: 0.5).map { $0 * Self.ounce } : Array(stride(from: 5, through: 600, by: 5))
+        let others = steps.compactMap { ml in title(ml: ml).map { Amount(title: $0, milliliters: ml) } }.filter { $0.title != usual.title }
+        return (others + [usual]).sorted { $0.milliliters < $1.milliliters }
     }
 
     /// The watch asks for news when it's opened, so what is still this old then
