@@ -26,6 +26,8 @@ final class LessOnTodayTests: XCTestCase {
 
     private func goals(feeds: [(kind: EntryKind, hoursAgo: Double)], ageDays: Int, at now: Date, custom: [Goal.Kind: Double] = [:]) throws -> (all: [Goal], shown: [Goal]) {
         let baby = try logbook.createBaby(name: "Mina", birthDate: calendar.date(byAdding: .day, value: -ageDays, to: calendar.startOfDay(for: now))!, in: context)
+        // One child at a time: with six hundred here, each save went through them all.
+        defer { context.delete(baby) }
         for feed in feeds {
             var draft = EntryDraft(kind: feed.kind, startedAt: now.addingTimeInterval(-feed.hoursAgo * 3600))
             if feed.kind == .bottle { draft.amountML = 90 } else { draft.endedAt = draft.startedAt.addingTimeInterval(900) }
