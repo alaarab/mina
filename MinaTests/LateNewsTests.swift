@@ -57,7 +57,22 @@ final class LateNewsTests: XCTestCase {
         let dose = try entry(.medicine, hoursAgo: 2) { $0.label = "Tylenol · 2.5 ml" }, wet = try entry(.diaper, hoursAgo: 0.1) { $0.diaper = .wet }
         let body = PartnerAlerts.summary(for: [dose, wet], unit: .ounces, now: threePM).body
         XCTAssertTrue(body.contains("at \(Format.time(threePM.addingTimeInterval(-2 * 3600))), "), body)
-        let fresh = try entry(.medicine, hoursAgo: 0.2) { $0.label = "Tylenol · 2.5 ml" }
-        XCTAssertFalse(PartnerAlerts.summary(for: [fresh, wet], unit: .ounces, now: threePM).body.contains(" at "))
+    }
+
+    /// A share joined again, or a log merged into this one, brings what this phone has long
+    /// been told of. "Tylenol" would be a second dose, "Tylenol at 2:20 PM" is the one from before.
+    func testASummarySaysWhenAnyDoseWas() throws {
+        let dose = try entry(.medicine, hoursAgo: 0.7) { $0.label = "Tylenol · 2.5 ml" }, wet = try entry(.diaper, hoursAgo: 0.1) { $0.diaper = .wet }
+        let vitamin = try entry(.medicine, hoursAgo: 0.6) { $0.label = "Vitamin D" }
+        XCTAssertEqual(PartnerAlerts.summary(for: [dose, wet, vitamin], unit: .milliliters, now: threePM).body,
+                       "tylenol · 2.5 ml at \(Format.time(threePM.addingTimeInterval(-0.7 * 3600))), wet diaper, vitamin d")
+    }
+
+    /// The pickers end at now, so only a clock that is wrong writes it. The dose is no less real.
+    func testADoseFromAPhoneWhoseClockIsAhead() throws {
+        let dose = try entry(.medicine, hoursAgo: -0.5) { $0.label = "Tylenol · 2.5 ml" }
+        let fever = try entry(.temperature, hoursAgo: -3) { $0.temperatureC = 39.1 }
+        let bottle = try entry(.bottle, hoursAgo: -0.5), nextWeek = try entry(.medicine, hoursAgo: -30) { $0.label = "Tylenol" }
+        XCTAssertEqual(news([dose, fever, bottle, nextWeek]), [dose, fever])
     }
 }

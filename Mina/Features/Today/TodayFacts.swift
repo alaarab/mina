@@ -82,6 +82,27 @@ final class TodayFacts {
         return title
     }
 
+    /// What this phone wasn't told of, see `Missed`. `entries` are Today's; those of a twin are read here.
+    func missed(_ due: WhileOff.Due, among entries: [LogEntry], unit: VolumeUnit) -> Missed? {
+        // The entries come from the view, which can be a step behind the log.
+        if let asked, asked.due == due, asked.unit == unit, asked.entries == entries { return asked.missed }
+        let logs = children.compactMap { child -> Missed.Log? in
+            guard let id = child.id, let ended = due.ended[id] else { return nil }
+            let read = child == baby ? entries : (try? context.fetch(TodayLog.request(for: child, now: now))) ?? []
+            return Missed.Log(entries: read, name: logbook.nameToShow(for: child, in: context), ended: ended, before: due.before[id], isOnScreen: child == baby,
+                              isToddler: child == baby ? layout.isToddler : (child.guideStage(on: now)?.startMonth ?? 0) >= 12)
+        }
+        let missed = Missed(logs, due: due, unit: unit, now: now)
+        asked = (due, entries, unit, missed)
+        return missed
+    }
+
+    func due(_ noted: WhileOff) -> WhileOff.Due? { noted.due(for: children, isShared: logbook.persistence.isShared, isViewOnly: canOnlyView, now: now) }
+
+    func canOnlyView(_ child: Baby) -> Bool { child == baby ? isViewOnly : viewOnly.contains(child) }
+    private lazy var viewOnly = children.filter { $0 != baby && logbook.persistence.isViewOnly($0) }
+    private var asked: (due: WhileOff.Due, entries: [LogEntry], unit: VolumeUnit, missed: Missed?)?
+
     /// The questions for the pediatrician, on the day of a visit. `entries` are Today's.
     func visitLine(among entries: [LogEntry]) -> String? {
         VisitQuestion.todaysLine(among: entries, now: now) { openQuestions }
