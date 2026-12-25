@@ -26,6 +26,16 @@ struct Goal: Identifiable, Equatable {
     var progress: Double { target > 0 ? min(1, value / target) : 0 }
 }
 
+extension DaySummary {
+    /// Under the number of feeds on Today. A bottle she refused is a feed of 0 oz: "1 · nothing yet" was both at once.
+    func feedDetail(unit: VolumeUnit) -> String {
+        var parts: [String] = []
+        if bottleML > 0 || feeds > nursingCount && nursingCount == 0 { parts.append(unit.format(ml: bottleML)) }
+        if nursingCount > 0 { parts.append("\(nursingCount) nursed") }
+        return parts.isEmpty ? "nothing yet" : parts.joined(separator: " · ")
+    }
+}
+
 enum Goals {
     // MARK: The numbers her parents set
 
