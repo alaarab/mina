@@ -129,6 +129,8 @@ targets:
       - path: Mina/Features/Timers/CareTimerAttributes.swift
       - path: Mina/Data/Goals.swift
       - path: Mina/Guide/Guidance.swift
+      - path: Mina/Guide/Development.swift
+      - path: Mina/Guide/IdeaOfTheDay.swift
       - path: Mina/Data/ControlState.swift
       - path: Mina/Features/Onboarding/FirstBottle.swift
     info:
