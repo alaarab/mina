@@ -19,10 +19,12 @@ final class PartnerAlerts {
     private let queue = DispatchQueue(label: "mina.partner-alerts")
     private var observer: NSObjectProtocol?
     /// An iCloud catch-up posts dozens of remote-change notifications in a row.
-    /// The merge itself has to happen every time, but the work that follows it
-    /// (re-arm the alarm, rebuild the digest, reload the widgets) runs once for
-    /// the burst instead of once per notification.
-    private let followUp = Throttle(interval: 2)
+    /// Each read drains everything since the last one, so a burst needs only two.
+    private lazy var reads = Throttle(interval: 2, queue: queue)
+
+    private func requestRead() {
+        queue.async { self.reads.call { self.processHistory() } }
+    }
 
     func start() {
         guard observer == nil, !persistence.inMemory else { return }
@@ -32,8 +34,9 @@ final class PartnerAlerts {
         observer = NotificationCenter.default.addObserver(
             forName: .NSPersistentStoreRemoteChange, object: persistence.container.persistentStoreCoordinator, queue: nil
         ) { [weak self] _ in
-            self?.queue.async { self?.processHistory() }
+            self?.requestRead()
         }
+        requestRead()   // Finish what a previous run was stopped in the middle of.
     }
 
     private static let subscriptionKey = "partner.cloudSubscription.v1"
@@ -43,17 +46,24 @@ final class PartnerAlerts {
     /// record with no batching, so a catch-up sync became a hundred alerts.
     /// This removes it once; alerts now come only through the batched local
     /// path below.
-    func removeCloudSubscriptionIfPresent() {
-        guard Prefs.defaults.bool(forKey: Self.subscriptionKey) else { return }
-        Task {
+    func removeCloudSubscriptionIfPresent() async {
+        await Self.removeLegacySubscription(defaults: Prefs.defaults) {
             let container = CKContainer(identifier: PersistenceController.cloudContainerIdentifier)
-            _ = try? await container.privateCloudDatabase.deleteSubscription(withID: "partner-entries-v1")
-            Prefs.defaults.set(false, forKey: Self.subscriptionKey)
+            _ = try await container.privateCloudDatabase.deleteSubscription(withID: "partner-entries-v1")
         }
     }
 
-    /// Kept so the local path can stay quiet if a future build brings the
-    /// server-side subscription back; nothing sets it today.
+    static func removeLegacySubscription(defaults: UserDefaults, delete: () async throws -> Void) async {
+        guard defaults.bool(forKey: subscriptionKey) else { return }
+        do {
+            try await delete()
+        } catch let error as CKError where error.code == .unknownItem {
+            // Already absent, including a previous deletion whose reply was lost.
+        } catch {
+            return // Keep the flag and retry on the next foreground transition.
+        }
+        defaults.set(false, forKey: subscriptionKey)
+    }
 
     // MARK: Permission
 
@@ -69,85 +79,109 @@ final class PartnerAlerts {
             return try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSPersistentHistoryToken.self, from: data)
         }
         set {
-            let data = newValue.flatMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }
+            guard let newValue, let data = try? NSKeyedArchiver.archivedData(withRootObject: newValue, requiringSecureCoding: true) else { return }
             Prefs.defaults.set(data, forKey: Self.tokenKey)
         }
     }
 
-    private func processHistory() {
+    /// Returns the next checkpoint only once `apply` has handled the batch, so
+    /// a read that fails halfway is read again. A token the store no longer
+    /// knows can't be replayed: take a new boundary first, then rebuild from
+    /// what is saved, so nothing that lands in between is missed.
+    static func consumeHistory(restart: Bool = false,
+                               read: () throws -> [NSPersistentHistoryTransaction],
+                               current: () -> NSPersistentHistoryToken?,
+                               apply: ([NSPersistentHistoryTransaction], Bool) throws -> Void) throws -> NSPersistentHistoryToken? {
+        let transactions: [NSPersistentHistoryTransaction]
+        do {
+            transactions = try read()
+        } catch let error as NSError where restart || (error.domain == NSCocoaErrorDomain && error.code == NSPersistentHistoryTokenExpiredError) {
+            guard let boundary = current() else { throw error }
+            try apply([], true)
+            return boundary
+        }
+        guard let last = transactions.last else { return nil }
+        let foreign = transactions.filter { $0.author != PersistenceController.appAuthor }
+        if !foreign.isEmpty { try apply(foreign, false) }
+        return last.token
+    }
+
+    private static let maxRetries = 3
+
+    private func processHistory(attempt: Int = 0) {
         let context = persistence.newBackgroundContext()
-        context.performAndWait {
-            let request = NSPersistentHistoryChangeRequest.fetchHistory(after: lastToken)
-            let result: NSPersistentHistoryResult?
-            do {
-                result = try context.execute(request) as? NSPersistentHistoryResult
-            } catch {
-                // A token the store no longer recognises (history pruned, store
-                // rebuilt) would fail on every change from here on. Start again
-                // from now rather than re-reading the whole log.
-                NSLog("partner alerts: history unreadable, restarting from now: \(error)")
-                lastToken = persistence.container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
-                return
-            }
-            guard let transactions = result?.result as? [NSPersistentHistoryTransaction], !transactions.isEmpty else { return }
-            lastToken = transactions.last?.token
-
-            let foreign = transactions.filter { $0.author != PersistenceController.appAuthor }
-            guard !foreign.isEmpty else { return }
-
-            let viewContext = persistence.container.viewContext
-            viewContext.perform {
-                for transaction in foreign {
-                    viewContext.mergeChanges(fromContextDidSave: transaction.objectIDNotification())
+        let view = persistence.container.viewContext
+        do {
+            // A store that was rebuilt fails every read with its old token, so
+            // the last try starts over from the saved log.
+            let checkpoint = try Self.consumeHistory(restart: attempt == Self.maxRetries) {
+                try context.performAndWait {
+                    let result = try context.execute(NSPersistentHistoryChangeRequest.fetchHistory(after: lastToken)) as? NSPersistentHistoryResult
+                    return result?.result as? [NSPersistentHistoryTransaction] ?? []
                 }
-                Task { @MainActor in CareTimerActivities.refresh() }
-            }
-            // A feed from the other phone moves the alarm, even if Today isn't
-            // on screen; the widgets and the digest follow the same entries.
-            followUp.call {
-                viewContext.perform {
-                    if let baby = Logbook.shared.currentBaby(in: viewContext) {
-                        FeedAlerts.refreshAll(in: viewContext)
-                        Logbook.shared.didChangeEntries(for: baby, in: viewContext, feedChanged: false)
+            } current: {
+                persistence.container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
+            } apply: { foreign, restarted in
+                let messages = context.performAndWait { self.alerts(for: foreign, in: context) }
+                try view.performAndWait {
+                    if restarted { view.refreshAllObjects() }
+                    for transaction in foreign {
+                        view.mergeChanges(fromContextDidSave: transaction.objectIDNotification())
+                    }
+                    // A feed from the other phone moves the alarm, even if Today
+                    // isn't on screen; widgets and digest follow the same entries.
+                    let babies = try view.fetch(Baby.request())
+                    if let baby = persistence.preferredBaby(from: babies) {
+                        FeedAlerts.refreshAll(in: view)
+                        Logbook.shared.didChangeEntries(for: baby, in: view, feedChanged: false)
+                    }
+                    MainActor.assumeIsolated {
+                        CareTimerActivities.refresh()
+                        guard UIApplication.shared.applicationState != .active else { return }
+                        for message in messages {
+                            Self.post(message)
+                            Self.recordAlertPosted(now: .now)
+                        }
                     }
                 }
             }
-
-            var inserted: [NSManagedObjectID] = []
-            for transaction in foreign {
-                for change in transaction.changes ?? [] where change.changeType == .insert {
-                    if change.changedObjectID.entity.name == "LogEntry" { inserted.append(change.changedObjectID) }
-                }
+            if let checkpoint { lastToken = checkpoint }
+        } catch {
+            guard attempt < Self.maxRetries else {
+                NSLog("partner alerts: history still unreadable: \(error)")
+                return
             }
-            guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
-            if let baby = Logbook.shared.currentBaby(in: context), !Shifts.thisPhoneIsOn(for: baby) { return }
-
-            // Only entries that happened recently, judged by when they were logged,
-            // not when they landed here: an iCloud catch-up re-inserts old entries.
-            let now = Date.now
-            let recent = inserted.compactMap { id -> LogEntry? in
-                guard let entry = try? context.existingObject(with: id) as? LogEntry, entry.isFromPartner,
-                      let at = entry.startedAt, now.timeIntervalSince(at) < Self.alertWindow, at <= now.addingTimeInterval(5 * 60) else { return nil }
-                return entry
-            }
-            guard !recent.isEmpty else { return }
-            // Never more than one notification per sync, and never more than a few per hour.
-            let posts = Self.alertsPostedRecently(now: now)
-            guard posts < Self.maxAlertsPerHour else { return }
-            let message: Message
-            if recent.count == 1 {
-                message = Self.message(for: recent[0], unit: Prefs.unit, now: now)
-            } else {
-                message = Self.summary(for: recent, unit: Prefs.unit)
-            }
-            Self.recordAlertPosted(now: now)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard UIApplication.shared.applicationState != .active else { return }
-                    Self.post(message)
-                }
-            }
+            queue.asyncAfter(deadline: .now() + .seconds(1 << attempt)) { self.processHistory(attempt: attempt + 1) }
         }
+    }
+
+    private func alerts(for foreign: [NSPersistentHistoryTransaction], in context: NSManagedObjectContext) -> [Message] {
+        let inserted = foreign.flatMap { $0.changes ?? [] }
+            .filter { $0.changeType == .insert && $0.changedObjectID.entity.name == "LogEntry" }
+            .map(\.changedObjectID)
+        guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return [] }
+
+        // Only entries that happened recently, judged by when they were logged,
+        // not when they landed here: an iCloud catch-up re-inserts old entries.
+        let now = Date.now
+        let recent = inserted.compactMap { id -> LogEntry? in
+            guard let entry = try? context.existingObject(with: id) as? LogEntry, entry.isFromPartner,
+                  let at = entry.startedAt, now.timeIntervalSince(at) < Self.alertWindow, at <= now.addingTimeInterval(5 * 60) else { return nil }
+            return entry
+        }
+        // One notification per baby and sync, and never more than a few per hour.
+        let available = max(0, Self.maxAlertsPerHour - Self.alertsPostedRecently(now: now))
+        return Array(Self.messages(for: recent, unit: Prefs.unit, now: now).prefix(available))
+    }
+
+    /// Keep the newest child's alert first when the hourly budget is low.
+    static func messages(for entries: [LogEntry], unit: VolumeUnit, now: Date) -> [Message] {
+        let groups = Dictionary(grouping: entries, by: { $0.baby?.objectID })
+        return groups.values.compactMap { group -> (Date, Message)? in
+            guard let first = group.first, let baby = first.baby, Shifts.thisPhoneIsOn(for: baby, at: now) else { return nil }
+            let text = group.count == 1 ? message(for: first, unit: unit, now: now) : summary(for: group, unit: unit)
+            return (group.compactMap(\.startedAt).max() ?? .distantPast, text)
+        }.sorted { $0.0 > $1.0 }.map { $0.1 }
     }
 
     // MARK: Rate limiting
@@ -170,7 +204,8 @@ final class PartnerAlerts {
 
     /// One line for a batch: "Kiley logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."
     static func summary(for entries: [LogEntry], unit: VolumeUnit) -> Message {
-        let who = entries.compactMap { $0.loggedBy }.first { !$0.isEmpty } ?? "Your partner"
+        let authors = Set(entries.map { $0.loggedBy.flatMap { $0.isEmpty ? nil : $0 } ?? "Your partner" })
+        let who = authors.count > 1 ? "Caregivers" : authors.first ?? "Your partner"
         let baby = entries.first?.baby?.displayName ?? "the baby"
         let sorted = entries.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         let items = sorted.prefix(3).map { $0.title(unit: unit).lowercased() }

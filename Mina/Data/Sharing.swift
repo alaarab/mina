@@ -23,6 +23,8 @@ final class ShareManager: ObservableObject {
 
     @Published var item: Item?
     @Published var error: String?
+    /// Shown over any screen: whoever opens an invitation may still be in setup.
+    @Published var invitationError: String?
 
     let persistence = PersistenceController.shared
     var cloudContainer: CKContainer { CKContainer(identifier: PersistenceController.cloudContainerIdentifier) }
@@ -93,11 +95,16 @@ final class ShareManager: ObservableObject {
 
     func accept(_ metadata: CKShare.Metadata) {
         let id = metadata.share.recordID
-        guard let store = persistence.sharedStore, invitations.begin(id) else { return }
+        guard persistence.loadError == nil, let store = persistence.sharedStore else {
+            invitationError = "Mina couldn't open its storage. Reopen Mina, then open the invitation again."
+            return
+        }
+        guard invitations.begin(id) else { return }
+        invitationError = nil
         persistence.container.acceptShareInvitations(from: [metadata], into: store) { _, error in
             Task { @MainActor in
                 self.invitations.finish(id)
-                if let error { self.error = error.localizedDescription }
+                if let error { self.invitationError = error.localizedDescription }
             }
         }
     }

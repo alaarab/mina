@@ -267,6 +267,7 @@ struct BabyQuery: EntityQuery, EntityStringQuery {
     func suggestedEntities() async throws -> [BabyEntity] { try await all() }
 
     private func all() async throws -> [BabyEntity] {
+        if let error = PersistenceController.shared.loadError { throw error }
         let context = PersistenceController.shared.newBackgroundContext()
         return try await context.perform { try context.fetch(Baby.request()).map(BabyEntity.init) }
     }
