@@ -69,6 +69,7 @@ struct ExtraSheet: View {
                 case .solid:
                     Section("Food") {
                         TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
+                        FoodLines(notices: FoodAdvice.notices(for: food, names: names, birthDate: birthDate, on: start))
                     }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
@@ -91,6 +92,7 @@ struct ExtraSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
+                        FoodLines(notices: [FoodAdvice.honey(inMedicine: medicine, names: names, birthDate: birthDate, on: start)].compactMap { $0 })
                         TextField("Dose", text: $dose)
                     }
                     if logged?.mayBeTwice == true { TwiceSection() }
@@ -132,6 +134,8 @@ struct ExtraSheet: View {
 
     /// The baby on Today, chosen the way RootView chooses it.
     private var shownBaby: Baby? { PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? []) }
+
+    private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
 
     private func suggestMedicine() {
         guard kind == .medicine, suggestedMedicine == nil else { return }
@@ -388,6 +392,25 @@ private struct CallLine: View {
                 do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
                 UIAccessibility.post(notification: .announcement, argument: text)
             }
+    }
+}
+
+/// What to keep from her for now, under the food that was typed. Save stays as it is.
+struct FoodLines: View {
+    let notices: [FoodAdvice.Notice]
+
+    var body: some View {
+        ForEach(notices, id: \.text) { notice in
+            VStack(alignment: .leading, spacing: 6) {
+                Label(notice.text, systemImage: "hand.raised.fill").foregroundStyle(MinaTheme.warningText)
+                // Not in red: it begins with "don't panic".
+                if let call = notice.ifSheHad { Label(call, systemImage: "phone.fill").foregroundStyle(MinaTheme.textSecondary) }
+            }
+            .font(.mina(.footnote))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .saidAloud([notice.text, notice.ifSheHad].compactMap { $0 }.joined(separator: " "))
+        }
     }
 }
 
