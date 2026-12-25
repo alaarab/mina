@@ -18,7 +18,7 @@ final class FullICloudOnTodayTests: XCTestCase {
 
         troubles = SyncTroubles()
         troubles.failed(SyncTroubles.sharedExport, full)
-        XCTAssertEqual(troubles.notSent(inPartnersLog: true)?.title, "Your partner's iCloud storage is full")
+        XCTAssertEqual(troubles.notSent(inPartnersLog: true)?.title, "The iCloud storage of the parent who shared the log is full")
 
         troubles = SyncTroubles()
         troubles.failed("Your log Import", full)

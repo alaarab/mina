@@ -65,6 +65,8 @@ enum AskWords {
         (#"\b(f(e|a)ll(s|en)?|roll(s|ed)?|slid|slipped|tumbled|came|jumped|climbed|knocked) of (the|a|my|our|her|his)\b"#, "$1 off $5"),
         (#"\b(turn\w*|went|goes|going|gone|is|she's|he's|looks?|lips?|face) blew\b"#, "$1 blue"),
         (#"\bsees? ing\b"#, "seizing"),
+        // Said of the loudest screams, and it had the lines on blood.
+        (#"\bbloody murder\b"#, "loudly"),
         (#"\bscold(ed|s)? ((her|his) (\w+ )?(hands?|arms?|legs?|foot|feet|fingers?|mouth|tongue|chest|tummy|face|skin)|(by|with|from|on) (\w+ )?(\w+ )?(water|tea|coffee|kettle|soup|bath|steam))\b"#, "scalded $2"),
     ]
 

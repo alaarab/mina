@@ -59,7 +59,7 @@ final class MergeAnswerTests: XCTestCase {
         answer.merge(offer, in: context, logbook: logbook, backups: backups, troubles: troubles)
         XCTAssertEqual(Prefs.selectedBabyID, offer.local.id)
         XCTAssertEqual(logbook.entries(for: offer.shared, from: .distantPast, in: context).count, 0)
-        XCTAssertEqual(next(answer), .notMerged("Nothing was moved. Your partner's iCloud storage is full, so your entries would be on this phone only. Once there is room, merge in Settings, under Baby."))
+        XCTAssertEqual(next(answer), .notMerged("Nothing was moved. The iCloud storage of the parent who shared the log is full, so your entries would be on this phone only. Once there is room, merge in Settings, under Baby."))
 
         // Their own being full, or being offline for a moment, says nothing about the shared one.
         troubles = SyncTroubles()

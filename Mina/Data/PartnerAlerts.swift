@@ -191,7 +191,9 @@ final class PartnerAlerts {
     /// from 1 to 3 PM, logged at 3:05, still alerts.
     static func isRecent(_ entry: LogEntry, now: Date) -> Bool {
         guard let at = entry.endedAt ?? entry.startedAt else { return false }
-        return now.timeIntervalSince(at) < (mustBeTold(entry) ? mustBeToldWindow : alertWindow) && at <= now.addingTimeInterval(5 * 60)
+        // Ahead of now, it's from a phone whose clock is. She has had the dose all the same.
+        let isDose = mustBeTold(entry), ahead = at.timeIntervalSince(now)
+        return -ahead < (isDose ? mustBeToldWindow : alertWindow) && ahead <= (isDose ? mustBeToldWindow : 5 * 60)
     }
 
     private static let postedKey = "partnerAlerts.posted"
@@ -221,9 +223,9 @@ final class PartnerAlerts {
         let baby = list(sorted.compactMap { $0.baby?.displayName }) ?? "the baby"
         // Three are named, and the Tylenol was in "and 2 more".
         let items = (sorted.filter(mustBeTold) + sorted.filter { !mustBeTold($0) }).prefix(3).map { entry in
-            // No times here, for all of it is recent, but an older dose isn't.
-            let needsTime = mustBeTold(entry) && isOlder(entry.startedAt ?? now, now: now)
-            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (needsTime ? " at \(time(of: entry, now: now))" : "")
+            // No times here, for all of it is recent. But a dose is told of up to a day later, and
+            // again when the log gets here anew: without its time that is a second one.
+            let title = entry.surfaceTitle(unit: unit, now: now).lowercased() + (mustBeTold(entry) ? " at \(time(of: entry, now: now))" : "")
             // With twins, "bottle" alone leaves the other parent guessing whose.
             guard babies.count > 1, let name = entry.baby?.displayName else { return title }
             return "\(name) \(title)"
@@ -234,14 +236,14 @@ final class PartnerAlerts {
     }
 
     /// "2:15 PM", or "8:00 PM yesterday". Just after midnight 11:55 PM is clear enough.
-    private static func time(of entry: LogEntry, now: Date) -> String {
+    static func time(of entry: LogEntry, now: Date) -> String {
         let at = entry.startedAt ?? now
         return Format.time(at) + (isOlder(at, now: now) && at < Calendar.current.startOfDay(for: now) ? " yesterday" : "")
     }
 
     private static func isOlder(_ at: Date, now: Date) -> Bool { now.timeIntervalSince(at) >= alertWindow }
 
-    private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
+    private static func unnamed(_ baby: Baby?) -> String { baby?.unnamedOtherFirst ?? "Your partner" }
 
     /// "Kim", "Kim and Grandma": each name once, or nil when there are none.
     private static func list(_ names: [String]) -> String? {

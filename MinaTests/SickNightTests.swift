@@ -78,7 +78,7 @@ final class SickNightTests: XCTestCase {
         entries += try [-20, -15, -10].map { minutes in try log(.bottle, minutes) { $0.amountML = 90 } }
         let message = PartnerAlerts.summary(for: entries, unit: .milliliters, now: now)
         XCTAssertEqual(message.title, "Dad logged 5 things for Mia")
-        XCTAssertTrue(message.body.hasPrefix("tylenol · 2.5 ml, temperature · "), message.body)
+        XCTAssertTrue(message.body.hasPrefix("tylenol · 2.5 ml at \(Format.time(now.addingTimeInterval(-30 * 60))), temperature · "), message.body)
         XCTAssertTrue(message.body.hasSuffix("bottle · 90 ml and 2 more"), message.body)
 
         // A vitamin and 37 °C can wait their turn.

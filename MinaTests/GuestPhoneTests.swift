@@ -33,6 +33,20 @@ final class GuestPhoneTests: XCTestCase {
         XCTAssertEqual(Invite.steps.enumerated().map { $1.hasPrefix("\($0 + 1). ") }, [true, true, true])
     }
 
+    /// With two phones on the log, the other one was always "your partner's". On the sitter's
+    /// phone that is her employer.
+    func testAGuestIsNotToldOfAPartner() throws {
+        XCTAssertEqual(Baby.unnamedOther(isGuest: true, hasManyPhones: false), "someone else")
+        XCTAssertEqual(Baby.unnamedOther(isGuest: false, hasManyPhones: false), "your partner", "the phone the log is shared from")
+        XCTAssertEqual(Baby.unnamedOther(isGuest: false, hasManyPhones: true), "someone else")
+        var troubles = SyncTroubles()
+        troubles.failed(SyncTroubles.sharedExport, NSError(domain: "CKErrorDomain", code: SyncTrouble.quotaExceeded))
+        let full = try XCTUnwrap(troubles.notSent(inPartnersLog: true)).title
+        for words in [NotificationAsk.Reason.partner.title, NotificationAsk.Reason.partner.message, full, ShiftAlarmGap.off.detail, YourName.takenNotice("Sam"), Shifts.standInNotice] {
+            XCTAssertNil(words.range(of: "partner", options: .caseInsensitive), words)
+        }
+    }
+
     // MARK: The first day
 
     func testTheDayBeginsWhenTheLogIsHere() throws {
