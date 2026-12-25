@@ -42,7 +42,9 @@ struct SettingsView: View {
     @State private var linkingNanit = false
     @State private var exportURL: URL?
     @State private var csvURL: URL?
+    @State private var exportingCSV = false
     @State private var importing = false
+    @State private var pendingImport: Backup.File?
     @State private var backupMessage: String?
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @AppStorage(Prefs.selectedBabyKey, store: Prefs.defaults) private var selectedBabyID = ""
@@ -294,7 +296,8 @@ struct SettingsView: View {
                     if let csvURL {
                         ShareLink(item: csvURL, subject: Text("\(baby.displayName)'s log as CSV")) { Label("Share CSV", systemImage: "tablecells") }
                     }
-                    Button { exportCSV() } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
+                    Button { Task { await exportCSV() } } label: { Label("Export spreadsheet (CSV)", systemImage: "tablecells") }
+                        .disabled(exportingCSV)
                     Button { importing = true } label: { Label("Import from a file", systemImage: "arrow.down.doc") }
                     if let backupMessage { Text(backupMessage).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary) }
                 } header: {
@@ -322,9 +325,16 @@ struct SettingsView: View {
                     guard let url = try result.get().first else { return }
                     let access = url.startAccessingSecurityScopedResource()
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let added = try Backup.importData(try Data(contentsOf: url), into: baby, in: context)
-                    backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
+                    let file = try Backup.decode(Data(contentsOf: url))
+                    if file.needsConfirmation(for: baby) { pendingImport = file } else { restore(file) }
                 } catch { backupMessage = "Import failed: \(error.localizedDescription)" }
+            }
+            .alert("Import into \(baby.displayName)’s log?", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+                   presenting: pendingImport) { file in
+                Button("Import") { restore(file) }
+                Button("Cancel", role: .cancel) {}
+            } message: { file in
+                Text("This file is from another log: \(Self.describe(file.babyName, file.birthDate)). Its entries and photos would be added to \(Self.describe(baby.displayName, baby.birthDate)) and seen by everyone who shares that log.")
             }
             .sheet(item: $sharing.item) { item in
                 CloudSharingView(share: item.share, container: sharing.cloudContainer, title: "\(baby.displayName)'s log")
@@ -340,6 +350,18 @@ struct SettingsView: View {
 
     // MARK: Subviews
 
+    private static func describe(_ name: String, _ birthDate: Date?) -> String {
+        guard let birthDate else { return name }
+        return "\(name), born \(birthDate.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    private func restore(_ file: Backup.File) {
+        do {
+            let added = try Backup.restore(file, into: baby, in: context)
+            backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(added) \(added == 1 ? "entry" : "entries")."
+        } catch { backupMessage = "Import failed: \(error.localizedDescription)" }
+    }
+
     private func export() {
         do {
             let data = try Backup.exportData(baby: baby, in: context)
@@ -350,13 +372,24 @@ struct SettingsView: View {
         } catch { backupMessage = "Export failed: \(error.localizedDescription)" }
     }
 
-    private func exportCSV() {
+    private func exportCSV() async {
+        exportingCSV = true
+        defer { exportingCSV = false }
+        csvURL = nil
+        backupMessage = "Preparing CSV…"
+        let id = baby.objectID
+        let background = persistence.newBackgroundContext()
         do {
-            let data = try Backup.csvData(baby: baby, in: context)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(baby.displayName)-log.csv")
-            try data.write(to: url, options: .atomic)
+            let (url, size) = try await background.perform {
+                try background.setQueryGenerationFrom(.current)
+                guard let child = try background.existingObject(with: id) as? Baby else { throw LogbookError.notSetUp }
+                let data = try Backup.csvData(baby: child, in: background)
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(child.displayName)-log.csv")
+                try data.write(to: url, options: .atomic)
+                return (url, Int64(data.count))
+            }
             csvURL = url
-            backupMessage = "CSV ready: \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)). Photos remain in the JSON backup."
+            backupMessage = "CSV ready: \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)). Photos remain in the JSON backup."
         } catch { backupMessage = "CSV export failed: \(error.localizedDescription)" }
     }
 
@@ -462,7 +495,10 @@ struct ShiftsView: View {
         .minaCanvas()
         .onAppear { blocks = Shifts.blocks(for: baby) }
         .onChange(of: blocks) { _, value in
-            do { try Shifts.save(value, to: baby, in: context) } catch { self.error = error.localizedDescription }
+            do {
+                try Shifts.save(value, to: baby, in: context)
+                FeedAlerts.refresh(for: baby, in: context)
+            } catch { self.error = error.localizedDescription }
         }
         .errorAlert($error)
     }
