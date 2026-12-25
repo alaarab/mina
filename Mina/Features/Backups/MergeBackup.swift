@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import Foundation
 
@@ -55,6 +56,15 @@ enum OwnLog {
         }
         return !Prefs.defaults.bool(forKey: Prefs.ownLogArrivingKey)
     }
+
+    /// Whether what a parent is about to add by hand could come by itself as well.
+    /// iCloud doesn't go by the ids, so she would have it twice, on every phone.
+    /// A phone without an account waits for nothing.
+    static func mayStillCome(_ account: CKAccountStatus, at now: Date = .now) -> Bool {
+        account != .noAccount && account != .restricted && !isHere(at: now)
+    }
+
+    static let mayComeTwice = "iCloud may still be bringing your own log to this phone. What it brings would then be there twice, so first keep Mina open for a few minutes with the phone online."
 
     /// Whether this phone also knows who else has the log. A share made on the
     /// iPad comes with an import like the rest, and without one since Mina was

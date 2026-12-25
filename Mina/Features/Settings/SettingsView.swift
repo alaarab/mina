@@ -506,11 +506,12 @@ struct SettingsView: View {
     }
 
     private func importFile(_ url: URL) {
+        let isArriving = OwnLog.mayStillCome(sync.accountStatus) && !PersistenceController.shared.isShared(baby)
         inBackground("Importing…", failure: "Import failed") { context, baby -> (added: Int, question: ImportQuestion?) in
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let file = try Backup.read(url)
-            if let question = try ImportQuestion(file, into: baby, in: context) { return (added: 0, question: question) }
+            if let question = try ImportQuestion(file, into: baby, in: context, isArriving: isArriving) { return (added: 0, question: question) }
             return (added: try Backup.add(file, to: baby, in: context), question: nil)
         } then: { result in
             guard let question = result.question else { return showImported(result.added) }
