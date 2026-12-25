@@ -60,7 +60,7 @@ final class UpdateOnDiskTests: XCTestCase {
 
     private func rowsReadBy111() throws -> [UUID: [String: NSObject]] {
         var rows: [UUID: [String: NSObject]] = [:]
-        try Phone111.open(files) { context, _ in rows = try self.rows(context) }
+        try UpdateFrom111.open(files) { context, _ in rows = try self.rows(context) }
         return rows
     }
 
@@ -76,7 +76,7 @@ final class UpdateOnDiskTests: XCTestCase {
     func testAllOfItIsThereAndLeftAsItWas() async throws {
         // Large enough that Core Data keeps it in a file of its own.
         let phone = Phone111(now: now), full = Data((0..<600_000).map { UInt8(truncatingIfNeeded: ($0 &* 31) ^ ($0 >> 8)) })
-        try phone.putInPlace(in: folder, defaults: defaults, photo: (full, Data([1, 2, 3])))
+        try UpdateFrom111.put(phone, in: folder, defaults: defaults, photo: (full, Data([1, 2, 3])))
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(ofType: NSSQLiteStoreType, at: files[0])
         XCTAssertTrue(MinaModel.model.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata), "opened as it is, not rewritten")
         let written = try rowsReadBy111()
@@ -99,12 +99,12 @@ final class UpdateOnDiskTests: XCTestCase {
     /// Never over a log that is there, nor over the settings of a phone in use.
     func testAPhoneIsOnlyPutInPlaceWhereThereIsNone() async throws {
         let phone = Phone111(now: now)
-        try phone.putInPlace(in: folder, defaults: defaults)
+        try UpdateFrom111.put(phone, in: folder, defaults: defaults)
         let written = try rowsReadBy111(), settings = defaults.persistentDomain(forName: folder.lastPathComponent)
-        XCTAssertThrowsError(try Phone111().putInPlace(in: folder, defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))) { XCTAssertTrue($0 is Phone111.Taken) }
+        XCTAssertThrowsError(try UpdateFrom111.put(Phone111(), in: folder, defaults: XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))) { XCTAssertTrue($0 is UpdateFrom111.Taken) }
         let empty = folder.appendingPathComponent("empty")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        XCTAssertThrowsError(try Phone111().putInPlace(in: empty, defaults: defaults)) { XCTAssertTrue($0 is Phone111.Taken) }
+        XCTAssertThrowsError(try UpdateFrom111.put(Phone111(), in: empty, defaults: defaults)) { XCTAssertTrue($0 is UpdateFrom111.Taken) }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: empty.path), [])
         XCTAssertEqual(try rowsReadBy111(), written)
         XCTAssertEqual(defaults.persistentDomain(forName: folder.lastPathComponent) as NSDictionary?, settings as NSDictionary?)
@@ -115,7 +115,7 @@ final class UpdateOnDiskTests: XCTestCase {
     /// Puts the invited parent's phone in place, with its settings as this one's.
     private func invitedPhone(now: Date) throws -> Phone111 {
         let phone = Phone111(isInvited: true, now: now)
-        try phone.putInPlace(in: folder, defaults: defaults)
+        try UpdateFrom111.put(phone, in: folder, defaults: defaults)
         for key in Prefs.defaults.dictionaryRepresentation().keys where key.hasPrefix("feedAlarm") || key.hasPrefix("goals.") { Prefs.defaults.removeObject(forKey: key) }
         (Prefs.selectedBabyID, Prefs.shownBabyID) = (nil, nil)
         for (key, value) in defaults.persistentDomain(forName: folder.lastPathComponent) ?? [:] { Prefs.defaults.set(value, forKey: key) }
@@ -226,7 +226,7 @@ final class UpdateOnDiskTests: XCTestCase {
         XCTAssertEqual(read[note]?["photo"] as? Data, Data(repeating: 7, count: 600_000))
         let open = read.values.filter { $0["kindRaw"] as? String == "sleep" && !($0["endedAt"] is Date) }
         XCTAssertEqual(open.count, 1, "she sleeps once")
-        try Phone111.open(files) { context, _ in
+        try UpdateFrom111.open(files) { context, _ in
             XCTAssertEqual(try context.count(for: NSFetchRequest<NSManagedObject>(entityName: "Baby")), 1)
         }
     }

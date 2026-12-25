@@ -30,14 +30,14 @@ struct Phone111 {
         self.now = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
     }
 
-    private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+    fileprivate func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
 
     // MARK: The log
 
     /// Its columns by name, for one entry.
     typealias Row = [String: Any]
 
-    private func row(_ kind: String, _ minutes: Double, by name: String = "Kim", for length: Double? = nil, _ more: Row = [:]) -> Row {
+    fileprivate func row(_ kind: String, _ minutes: Double, by name: String = "Kim", for length: Double? = nil, _ more: Row = [:]) -> Row {
         var row: Row = ["id": UUID(), "kindRaw": kind, "startedAt": ago(minutes), "createdAt": ago(minutes).addingTimeInterval(30),
                         "loggedBy": name, "deviceID": name == "Kim" ? phone : sams]
         if let length { row["endedAt"] = ago(minutes - length) }
@@ -113,38 +113,40 @@ struct Phone111 {
     }
 }
 
-// MARK: Put in place
+// MARK: The update
 
-extension Phone111 {
+/// Puts that phone in place, opens its files as 1.1.1 did, and watches what the first
+/// launch does with them.
+enum UpdateFrom111 {
     struct Taken: Error {}
 
     /// Only on a phone with nothing on it: no file of a log in `folder`, and no phone
     /// that `defaults` are the settings of.
-    func putInPlace(in folder: URL, defaults: UserDefaults, current: String = "", photo: (full: Data, thumb: Data)? = nil) throws {
+    static func put(_ phone: Phone111, in folder: URL, defaults: UserDefaults, current: String = "", photo: (full: Data, thumb: Data)? = nil) throws {
         let files = ["Mina.sqlite", "Mina-shared.sqlite"].map { folder.appendingPathComponent($0) }
         guard !files.contains(where: { FileManager.default.fileExists(atPath: $0.path) }), defaults.object(forKey: "deviceID") == nil else { throw Taken() }
-        try Self.open(files) { context, stores in
-            func insert(_ entity: String, _ row: Row, into store: NSPersistentStore) -> NSManagedObject {
+        try open(files) { context, stores in
+            func insert(_ entity: String, _ row: Phone111.Row, into store: NSPersistentStore) -> NSManagedObject {
                 let object = NSEntityDescription.insertNewObject(forEntityName: entity, into: context)
                 context.assign(object, to: store)
                 for (column, value) in row { object.setValue(value, forKey: column) }
                 return object
             }
-            let born = Calendar.current.startOfDay(for: ago(70 * 1440)), store = stores[isInvited ? 1 : 0]
-            let ada = insert("Baby", ["id": baby, "name": "Ada", "birthDate": born, "shiftsJSON": shifts], into: store)
-            for row in entries(photo: photo) { insert("LogEntry", row, into: store).setValue(ada, forKey: "baby") }
-            if isInvited {
-                let theirs = insert("Baby", ["id": own, "name": "Ada", "birthDate": born], into: stores[0])
-                insert("LogEntry", row("bottle", 9 * 1440, ["amountML": 60.0]), into: stores[0]).setValue(theirs, forKey: "baby")
+            let born = Calendar.current.startOfDay(for: phone.ago(70 * 1440)), store = stores[phone.isInvited ? 1 : 0]
+            let ada = insert("Baby", ["id": phone.baby, "name": "Ada", "birthDate": born, "shiftsJSON": phone.shifts], into: store)
+            for row in phone.entries(photo: photo) { insert("LogEntry", row, into: store).setValue(ada, forKey: "baby") }
+            if phone.isInvited {
+                let theirs = insert("Baby", ["id": phone.own, "name": "Ada", "birthDate": born], into: stores[0])
+                insert("LogEntry", phone.row("bottle", 9 * 1440, ["amountML": 60.0]), into: stores[0]).setValue(theirs, forKey: "baby")
             }
             try context.save()
         }
-        for (key, value) in settings(current: current) { defaults.set(value, forKey: key) }
+        for (key, value) in phone.settings(current: current) { defaults.set(value, forKey: key) }
     }
 
     /// The files as 1.1.1 opened them, but without iCloud, and closed again after `work`.
     static func open(_ files: [URL], _ work: (NSManagedObjectContext, [NSPersistentStore]) throws -> Void) throws {
-        let container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: model)
+        let container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: Phone111.model)
         container.persistentStoreDescriptions = files.map { file in
             let description = NSPersistentStoreDescription(url: file)
             description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
@@ -164,11 +166,7 @@ extension Phone111 {
         container.viewContext.transactionAuthor = "mina"
         try work(container.viewContext, files.compactMap { coordinator.persistentStore(for: $0) })
     }
-}
 
-// MARK: What the first launch does with it
-
-extension Phone111 {
     /// Says in the console what this version saves into the log and into the settings
     /// before anybody has tapped anything. What goes into the log goes to the other phone too.
     static func watch(_ defaults: UserDefaults, suite: String, for seconds: TimeInterval = 15) {

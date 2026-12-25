@@ -47,8 +47,8 @@ enum DebugLaunch {
         _ = began
         guard Phone111.isWanted, let folder = Prefs.freshInstall else { return }
         do {
-            try Phone111().putInPlace(in: folder, defaults: Prefs.defaults, current: Changelog.current, photo: demoPhoto(seed: 2).map { ($0.full, $0.thumb) })
-            Phone111.watch(Prefs.defaults, suite: folder.lastPathComponent)
+            try UpdateFrom111.put(Phone111(), in: folder, defaults: Prefs.defaults, current: Changelog.current, photo: demoPhoto(seed: 2).map { ($0.full, $0.thumb) })
+            UpdateFrom111.watch(Prefs.defaults, suite: folder.lastPathComponent)
             NSLog("update: in place, and Mina's own start begins")
         } catch { NSLog("update: \(error)") }
         began = .now
