@@ -56,10 +56,10 @@ final class BottleOfEachChildTests: XCTestCase {
     /// Nothing for her from this phone: her other parent's last, or the guide's.
     func testUntilThisPhoneHasOneOfHersItIsWhatHerLogSays() throws {
         try bottle(8, for: toddler)
-        XCTAssertEqual(next(newborn), "2 oz", "the guide's at four days")
+        XCTAssertEqual(next(newborn), "1.5 oz", "the guide's at four days")
         try bottle(2.5, for: newborn, hoursAgo: 5, on: "dads-phone")
-        try bottle(1.5, for: newborn, hoursAgo: 2, on: "dads-phone")
-        XCTAssertEqual(next(newborn), "1.5 oz")
+        try bottle(2, for: newborn, hoursAgo: 2, on: "dads-phone")
+        XCTAssertEqual(next(newborn), "2 oz")
         try bottle(1, for: newborn, hoursAgo: 3)
         XCTAssertEqual(next(newborn), "1 oz", "this phone's own, as with one child")
         context.delete(try XCTUnwrap(logbook.lastFeed(for: toddler, in: context)))

@@ -168,6 +168,21 @@ enum LogbookError: Error, LocalizedError, CustomLocalizedStringResourceConvertib
     }
 }
 
+/// This parent's own log couldn't be opened, and one that the other parent
+/// shares could. A new baby would go into that one, and be on their phone.
+struct OwnLogClosed: LocalizedError {
+    /// Tries once more first. Call it on the main thread.
+    static func open(_ persistence: PersistenceController) throws -> NSPersistentStore {
+        if persistence.privateStore == nil { persistence.openMissingStores() }
+        guard let store = persistence.privateStore else { throw OwnLogClosed() }
+        return store
+    }
+
+    var errorDescription: String? {
+        "Mina couldn't open the place on this phone for your own logs, so no log was started. Close Mina in the app switcher and open it again, and check that your phone has free storage. Then try once more. Don't delete Mina: entries that haven't reached iCloud are only on this phone."
+    }
+}
+
 // MARK: Logbook
 
 /// Every write goes through here so the app and Siri agree on how entries are
@@ -210,13 +225,14 @@ final class Logbook: @unchecked Sendable {
     /// `birthDate` is any moment of the day a parent picked on this phone.
     @discardableResult
     func createBaby(name: String, birthDate: Date, in context: NSManagedObjectContext) throws -> Baby {
-        givePhonesGoals(in: context, logOpened: persistence.loadError == nil)   // to a child who is here already, before a new one is picked
+        let store = try OwnLogClosed.open(persistence)
+        givePhonesGoals(in: context)   // to a child who is here already, before a new one is picked
         // The model above names "Baby" as this exact class, so the cast holds.
         let baby = NSEntityDescription.insertNewObject(forEntityName: "Baby", into: context) as! Baby
         baby.id = UUID()
         baby.name = name
         baby.birthDate = ChildAge.birthday(picked: birthDate)
-        if let store = persistence.privateStore { context.assign(baby, to: store) }
+        context.assign(baby, to: store)
         try Self.commit(context)
         Prefs.keepUnits()
         return baby
@@ -608,15 +624,17 @@ final class Logbook: @unchecked Sendable {
 
     /// The daily goals her parents set for this child, and for no other.
     func goals(setFor baby: Baby, in context: NSManagedObjectContext) -> [Goal.Kind: Double] {
-        givePhonesGoals(in: context, logOpened: persistence.loadError == nil)
+        givePhonesGoals(in: context)
         return Goals.custom(for: baby.id)
     }
 
     /// Up to 1.1.1 a phone had one set for every child on it. The first to read
     /// goals after the update, the app, a widget or Siri, gives it to the child
     /// on screen in Mina, whoever was asked about.
-    func givePhonesGoals(in context: NSManagedObjectContext, logOpened isOpen: Bool) {
+    /// `logOpened` is for tests, which can't close a log.
+    func givePhonesGoals(in context: NSManagedObjectContext, logOpened: Bool? = nil) {
         guard Goals.phonesSet != nil, let babies = try? context.fetch(Baby.request()), let shown = persistence.preferredBaby(from: babies) else { return }
+        let isOpen = logOpened ?? (persistence.loadError == nil)
         if let picked = Prefs.selectedBabyID {
             // Hers also while her log isn't on this phone: it may be on its way, and
             // no other child gets her numbers. With one child here they are that one's.
