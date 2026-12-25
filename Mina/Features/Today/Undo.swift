@@ -35,7 +35,7 @@ struct UndoOffer: Identifiable {
             try undo()
             return nil
         } catch {
-            return (error.localizedDescription, error is UndoRefusal ? nil : UndoOffer(message: message, entry: entry, undo: undo))
+            return (SaveTrouble.words(for: error), error is UndoRefusal ? nil : UndoOffer(message: message, entry: entry, undo: undo))
         }
     }
 }
