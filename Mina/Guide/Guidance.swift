@@ -98,8 +98,18 @@ enum Guidance {
         ("AAP: jaundiced newborn", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Jaundiced+Newborn"),
         ("AAP: unusual stool colors", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Stools+-+Unusual+Color"),
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
+        ("AAP: a newborn who gets enough milk", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx"),
+        ("AAP: warning signs in breastfeeding", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Warning-Signs-of-Breastfeeding-Problems.aspx"),
+        ("AAP: weight in the first month", "https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx"),
+        ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
+        ("AAP: starting solid foods", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx"),
+        ("AAP: honey and infant botulism", "https://www.healthychildren.org/English/health-issues/conditions/infections/Pages/Botulism.aspx"),
+        ("AAP: a baby who has eaten honey", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Swallowed+Harmless+Substance"),
+        ("AAP: why not cow's milk yet", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/Why-Formula-Instead-of-Cows-Milk.aspx"),
+        ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/how-to-safely-prepare-formula-with-water.aspx"),
+        ("AAP: preventing choking", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/Choking-Prevention.aspx"),
         ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
     ]
 
@@ -185,6 +195,10 @@ enum Guidance {
         "Sponge baths until the cord stump falls off, then 2–3 baths a week is plenty.",
         "Peeling skin, baby acne and tiny white bumps (milia) in the first weeks clear on their own.",
         "Back to sleep, every sleep, on a firm flat surface with nothing loose. Room-share, don't bed-share, for at least 6 months.",
+        // "Babies in the first 6 months after birth do not need water or other liquids such as juices in addition to formula or breast milk, unless a
+        // pediatrician specifically advises you otherwise."; "Extra water … can lead to major health problems, including seizures. So, always mix formula
+        // as directed by the manufacturer"; "Infant botulism occurs mostly in babies younger than 6 months of age."
+        "Only breast milk or formula for now: no honey or cow's milk, and no water or juice unless her pediatrician tells you to. Mix formula just as its label says: extra water can cause a seizure.",
         "Cluster feeding and fussy evenings are normal, especially weeks 2 through 8.",
         "You can't spoil a newborn. Hold her as much as you like.",
         "Take turns sleeping. A rested parent is part of her care too.",
@@ -195,6 +209,47 @@ enum Guidance {
         "Offer one food at a time at first. Mina can tag the nine common allergens so you can tell the clinician exactly what she tried and when.",
         "Use soft textures and upright, supervised feeding. Ask her clinician about allergen timing, especially with severe eczema or an existing food allergy.",
     ]
+
+    // MARK: Not yet
+
+    // What the AAP's pages say to keep from her, each with its age. The food sheet
+    // and Ask show these lines, picked by `FoodAdvice`. Pages read December 25, 2026.
+
+    // "The American Academy of Pediatrics (AAP) recommends that you do not give honey to a baby younger than 12 months."
+    // "Children under 1 year should not be given honey or liquid honey products."; "Without prompt treatment, botulism can be life-threatening."
+    static let honey = "No honey or honey products before 12 months. They can cause infant botulism, which is rare but can be life-threatening."
+
+    // "If your baby has eaten honey (or another honey product), don't panic!"; "The risk to your baby is very small."; "3-30 days after eating botulinum
+    // spores"; "Usually starts with constipation. Other symptoms are trouble swallowing with lots of drooling and a poor suck. … It can cause weakness such as
+    // a floppy head or limp arms and legs. Your baby may also have droopy eyes, a weak cry and seem more tired. Call your doctor now if your baby has any of these symptoms."
+    static let afterHoney = "If she has had some, don't panic: the risk to her is very small. For the next 30 days, call her pediatrician now if she is constipated, drools a lot, has trouble sucking or swallowing, droopy eyes, a weak cry, a floppy head or limp arms and legs, or seems more tired."
+
+    // "your baby should not receive any cow's milk (or other non-human milk or milk substitute) until they are about 12 months of age unless no alternative is available."
+    // "can stress a newborn's immature kidneys"; "lacks the proper amounts of iron, vitamin C and other nutrients that infants need"
+    static let cowsMilk = "No cow's milk to drink before about 12 months, nor any other milk in place of breast milk or formula: it has too little iron and other nutrients for her, and is hard on her kidneys."
+
+    // "Babies younger than 12 months should not be given juice."
+    // On constipation the same site has: "Age over 1 month old only on breast milk or formula, add fruit juice", as a treatment. So this leaves her pediatrician room.
+    static let juice = "No juice before 12 months, unless her pediatrician has told you to give it, for constipation for instance."
+
+    // "Never give extra water to infants younger than 6 months. Reason: too much water can cause a seizure."
+    // "it is OK to offer a little water when you begin to give your baby solid foods. Use an open, sippy or strawed cup and limit water to no more than 1 cup (8 ounces) each day."
+    static let water = "No water before about 6 months, unless her pediatrician has told you to give it: too much can cause a seizure. Once she eats solids, a little from a cup is fine, up to 8 oz (240 ml) a day."
+
+    // "Foods to avoid under 1 year of age include hot dogs (including meat sticks, or baby food "hot dogs"); nuts and seeds; chunks of meat or cheese; whole grapes;
+    // popcorn; chunks of peanut butter; raw vegetables; fruit chunks, such as apple chunks; and hard, gooey or sticky candy."
+    // "Keep high-risk foods from children until 4 years of age or older … round, firm foods, such as hot dogs or grapes, can be served if completely chopped into tiny pieces."
+    // "Cut food for infants and young children into pieces no larger than one-half inch"
+    static let chokingFoods = "Until she is 4 or older, keep from her what she could choke on: hot dogs, sausages, meat sticks, whole grapes, nuts, seeds, popcorn, marshmallows, chewing gum, hard, gooey or sticky candy, raw vegetables, and chunks of raw fruit, meat, cheese or peanut butter. Grapes, and hot dogs once she is 1, can be served completely chopped into tiny pieces. Cut the rest of her food no bigger than half an inch (1 cm)."
+
+    // "Do not put baby cereal in a bottle because your baby could choke. … However, cereal in a bottle may be recommended if your baby has reflux. Be sure to check with your child's doctor."
+    static let cerealInABottle = "No cereal in her bottle: she could choke. If it's for reflux, ask her pediatrician first."
+
+    /// "Not for her yet", from the first tastes on. Before them, one line of `everyday` has it.
+    static func notYet(_ stage: GuideStage) -> [String] {
+        if stage.id == "month-4" || stage.startMonth == 6 || stage.startMonth == 9 { return [honey, cowsMilk, juice, water, chokingFoods, cerealInABottle] }
+        return stage.startMonth.map { $0 < 48 } ?? false ? [chokingFoods] : []
+    }
 
     static let stages: [GuideStage] = [
         GuideStage(
@@ -216,7 +271,8 @@ enum Guidance {
                 "16–18 hours a day, in 1–3 hour stretches around the clock.",
                 "Always on her back, on a firm flat surface, with nothing loose in the bassinet.",
             ],
-            growth: ["She'll lose up to 7–10% of her birth weight in the first days. That is expected."],
+            // "Lose no more than 8%-10% of their birth weight in the first few days after birth"
+            growth: ["She'll lose up to 8–10% of her birth weight in the first days. That is expected. Any more: call her pediatrician."],
             milestones: [
                 "Rooting and sucking reflexes, tight fists, startles at noise.",
                 "Sees about 8–12 inches, roughly your face while feeding.",
@@ -300,6 +356,7 @@ enum Guidance {
             ],
             checkups: ["1-month visit: weight, length, head size, and the second hepatitis B dose (sometimes at 2 months instead)."],
             watchFor: [
+                "Still under her birth weight.",
                 "Crying that can't be soothed for hours every day: talk to the doctor about colic and reflux.",
                 "Spit-up is normal. Forceful vomiting or green vomit is not.",
             ]

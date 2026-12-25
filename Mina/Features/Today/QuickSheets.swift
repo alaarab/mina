@@ -663,7 +663,10 @@ struct EntryEditor: View {
                         MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
                     }
                 case .solid:
-                    Section("Food") { TextField("Food", text: $solidFood) }
+                    Section("Food") {
+                        TextField("Food", text: $solidFood)
+                        FoodLines(notices: FoodAdvice.notices(for: solidFood, names: names, birthDate: entry.baby?.birthDate, on: start))
+                    }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
                             Toggle(allergen, isOn: Binding(get: { solidAllergens.contains(allergen) }, set: { on in
@@ -674,9 +677,12 @@ struct EntryEditor: View {
                 case .tummyTime:
                     Section("Tummy time") { MinuteStepper(minutes: $minutes, most: 60) }
                 case .medicine:
-                    Section("Medicine") { TextField("Name and dose", text: $draft.label) }
+                    Section("Medicine") {
+                        TextField("Name and dose", text: $draft.label)
+                        FoodLines(notices: [FoodAdvice.honey(inMedicine: draft.label, names: names, birthDate: entry.baby?.birthDate, on: start)].compactMap { $0 })
+                    }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, date: start)
+                    GrowthFields(growth: $growth, birthDate: entry.baby?.birthDate, birth: entry.baby.flatMap { Logbook.shared.birthWeight(for: $0, apartFrom: entry, in: context) }, date: start)
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: growth.unit, opened: openedTemperature, birthDate: entry.baby?.birthDate, date: start)
                 case .milestone:
@@ -725,6 +731,8 @@ struct EntryEditor: View {
         }
         .interactiveDismissDisabled(preparingPhoto || hasUnsaved)
     }
+
+    private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
 
     // MARK: Times
 

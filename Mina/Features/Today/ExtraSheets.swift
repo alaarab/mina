@@ -69,6 +69,7 @@ struct ExtraSheet: View {
                 case .solid:
                     Section("Food") {
                         TextField("Avocado, oatmeal, banana…", text: $food).accessibilityLabel("Food")
+                        FoodLines(notices: FoodAdvice.notices(for: food, names: names, birthDate: birthDate, on: start))
                     }
                     Section("Common allergens") {
                         ForEach(Self.commonAllergens, id: \.self) { allergen in
@@ -78,7 +79,7 @@ struct ExtraSheet: View {
                         }
                     }
                 case .growth:
-                    GrowthFields(growth: $growth, birthDate: birthDate, date: start)
+                    GrowthFields(growth: $growth, birthDate: birthDate, birth: shownBaby.flatMap { Logbook.shared.birthWeight(for: $0, in: context) }, date: start)
                 case .medicine:
                     Section("Medicine") {
                         TextField("Name", text: $medicine)
@@ -92,6 +93,7 @@ struct ExtraSheet: View {
                                 .saidAloud(Spoken.notice(logged, twice: Emergencies.twice(in: .current).title))
                         }
                         if let first = MedicineName.beforeSheIsSeen(medicine, birthDate: birthDate, on: start) { CallLine(text: first) }
+                        FoodLines(notices: [FoodAdvice.honey(inMedicine: medicine, names: names, birthDate: birthDate, on: start)].compactMap { $0 })
                         TextField("Dose", text: $dose)
                     }
                     if logged?.mayBeTwice == true { TwiceSection() }
@@ -133,6 +135,8 @@ struct ExtraSheet: View {
 
     /// The baby on Today, chosen the way RootView chooses it.
     private var shownBaby: Baby? { PersistenceController.shared.preferredBaby(from: (try? context.fetch(Baby.request())) ?? []) }
+
+    private var names: [String] { ((try? context.fetch(Baby.request())) ?? []).compactMap(\.name) }
 
     private func suggestMedicine() {
         guard kind == .medicine, suggestedMedicine == nil else { return }
@@ -330,8 +334,11 @@ struct MeasureRow: View {
 struct GrowthFields: View {
     @Binding var growth: GrowthInput
     let birthDate: Date?
+    let birth: BirthWeight?
     /// When she was measured.
     let date: Date
+    /// The fields once nobody is typing: on the way to 3.4 kg she weighs 3, and has lost far too much.
+    @State private var settled: GrowthInput.Fields?
 
     var body: some View {
         Section("Weight") {
@@ -343,11 +350,28 @@ struct GrowthFields: View {
             } else {
                 row("Weight", .kilograms, $growth.fields.kilograms, opened: growth.shown.kilograms)
             }
+            if settled == growth.fields, let advice {
+                if advice.isCall { CallLine(text: advice.text) } else { LimitNotice(text: advice.text) }
+            }
+        }
+        .task(id: growth.fields) {
+            if growth.fields != growth.shown {
+                // Pounds alone can still be waiting for their ounces.
+                do { try await Task.sleep(for: .seconds(growth.unit.isImperial && growth.fields.ounces == 0 ? 3 : 1)) } catch { return }
+            }
+            settled = growth.fields
         }
         Section("Length and head") {
             row("Length", .length(growth.unit), $growth.fields.length, opened: growth.shown.length)
             row("Head", .head(growth.unit), $growth.fields.head, opened: growth.shown.head)
         }
+    }
+
+    private var advice: WeightAdvice? {
+        // What may be the other unit, or a slip, says so already.
+        guard growth.isWithinLimits, growth.poundsInKilograms(birthDate: birthDate, on: date) == nil,
+              Quantity.kilograms.inOtherUnit(growth.fields.kilograms, opened: growth.shown.kilograms, birthDate: birthDate, on: date) == nil else { return nil }
+        return WeightAdvice(grams: growth.grams, on: date, birth: birth, birthDate: birthDate, unit: growth.unit)
     }
 
     private func row(_ title: String, _ quantity: Quantity, _ value: Binding<Double>, opened: Double) -> MeasureRow {
@@ -369,6 +393,25 @@ private struct CallLine: View {
                 do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
                 UIAccessibility.post(notification: .announcement, argument: text)
             }
+    }
+}
+
+/// What to keep from her for now, under the food that was typed. Save stays as it is.
+struct FoodLines: View {
+    let notices: [FoodAdvice.Notice]
+
+    var body: some View {
+        ForEach(notices, id: \.text) { notice in
+            VStack(alignment: .leading, spacing: 6) {
+                Label(notice.text, systemImage: "hand.raised.fill").foregroundStyle(MinaTheme.warningText)
+                // Not in red: it begins with "don't panic".
+                if let call = notice.ifSheHad { Label(call, systemImage: "phone.fill").foregroundStyle(MinaTheme.textSecondary) }
+            }
+            .font(.mina(.footnote))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .saidAloud([notice.text, notice.ifSheHad].compactMap { $0 }.joined(separator: " "))
+        }
     }
 }
 

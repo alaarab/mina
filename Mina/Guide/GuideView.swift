@@ -62,6 +62,9 @@ struct GuideView: View {
                     if stage.startMonth == 6 || stage.startMonth == 9 {
                         GuideSection(title: "Starting solids", symbol: EntryKind.solid.symbol, color: EntryKind.solid.color, items: Guidance.solids)
                     }
+                    if !Guidance.notYet(stage).isEmpty {
+                        GuideSection(title: "Not for her yet", symbol: "hand.raised.fill", color: MinaTheme.warning, items: Guidance.notYet(stage))
+                    }
                     GuideSection(title: "Diapers", symbol: EntryKind.diaper.symbol, color: MinaTheme.diaper, items: stage.diapers)
                     GuideSection(title: "Sleep", symbol: EntryKind.sleep.symbol, color: MinaTheme.sleep, items: stage.sleep)
                     GuideSection(title: "Growth", symbol: "chart.line.uptrend.xyaxis", color: MinaTheme.accent, items: stage.growth)

@@ -79,6 +79,41 @@ struct EntrySnapshot {
     }
 }
 
+/// Her newest weight, and what she was born with where the log has it.
+struct LoggedWeight: Equatable {
+    let grams: Double
+    let at: Date
+    let birth: BirthWeight?
+}
+
+/// What she weighed at birth, as far as the log says.
+///
+/// Nothing marks an entry as that, so it goes by the day alone: the first weight
+/// from her birthday, or else the first from the day after, for a birth near
+/// midnight and a number written down the next morning. Without either there is
+/// none, and nothing is said: by the third day she has lost some, and held against
+/// that she would seem better off than she is. So can she against one from the day
+/// after, which is why what is shown names the day.
+struct BirthWeight: Equatable {
+    let grams: Double
+    let at: Date
+    let isFromHerBirthday: Bool
+
+    static func find(in entries: [LogEntry], birthDate: Date?, calendar: Calendar = .current) -> BirthWeight? {
+        guard let birthDate else { return nil }
+        let weights = entries.compactMap { entry -> (day: Int, at: Date, grams: Double)? in
+            guard entry.kind == .growth, entry.weightGrams > 0, let at = entry.startedAt else { return nil }
+            return (ChildAge.days(birthDate: birthDate, on: at, calendar: calendar), at, entry.weightGrams)
+        }
+        let first = [0, 1].lazy.compactMap { day in weights.filter { $0.day == day }.min { $0.at < $1.at } }.first
+        return first.map { BirthWeight(grams: $0.grams, at: $0.at, isFromHerBirthday: $0.day == 0) }
+    }
+
+    /// Whether she weighs less. Half an ounce is no loss: that much goes when a
+    /// weight in kilograms is told to a parent in whole ounces.
+    func isMore(than other: Double) -> Bool { grams - other > Measure.gramsPerOunce / 2 }
+}
+
 /// The small, sendable value the app uses to keep a running timer mirrored in
 /// a Live Activity without carrying a managed object across actors.
 struct TimerSnapshot: Sendable {
@@ -551,12 +586,22 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.
-    func latestWeight(for baby: Baby, in context: NSManagedObjectContext) -> (grams: Double, at: Date)? {
+    func latestWeight(for baby: Baby, in context: NSManagedObjectContext) -> LoggedWeight? {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0", baby, EntryKind.growth.rawValue)
         request.fetchLimit = 1
         guard let entry = try? context.fetch(request).first else { return nil }
-        return (entry.weightGrams, entry.startedAt ?? .distantPast)
+        return LoggedWeight(grams: entry.weightGrams, at: entry.startedAt ?? .distantPast, birth: birthWeight(for: baby, in: context))
+    }
+
+    /// `edited` is the entry open in the editor, which can't be held against itself.
+    func birthWeight(for baby: Baby, apartFrom edited: LogEntry? = nil, in context: NSManagedObjectContext) -> BirthWeight? {
+        guard let birthDate = baby.birthDate else { return nil }
+        let request = LogEntry.request()
+        // Wider than the two days, which `find` counts in this phone's time.
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND weightGrams > 0 AND startedAt > %@ AND startedAt < %@", baby, EntryKind.growth.rawValue,
+                                        birthDate.addingTimeInterval(-2 * 86_400) as NSDate, birthDate.addingTimeInterval(4 * 86_400) as NSDate)
+        return BirthWeight.find(in: ((try? context.fetch(request)) ?? []).filter { $0 !== edited }, birthDate: birthDate)
     }
 
     // MARK: Goals

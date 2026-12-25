@@ -108,7 +108,7 @@ private struct TodayContent: View {
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
 
-        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: (grams: Double, at: Date)?, logsDiapers: Bool, sleepBefore: [TimeInterval]?, custom: [Goal.Kind: Double], nextFeed: FeedPrediction?, answered: String, now: Date) {
+        init(entries: FetchedResults<LogEntry>, baby: Baby, weight: LoggedWeight?, logsDiapers: Bool, sleepBefore: [TimeInterval]?, custom: [Goal.Kind: Double], nextFeed: FeedPrediction?, answered: String, now: Date) {
             let all = Array(entries)
             var lastWake: Date?
             // The fetch is newest first, so the first match of each kind is the
@@ -130,7 +130,7 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+            goals = Goals.evaluate(summary: summary, lastFeed: lastFeed?.startedAt, stage: stage, ageDays: ageDays, weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
             sections = TodayLog.days(all, now: now)
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: PersistenceController.shared.isViewOnly(baby), now: now) {
                 questions[question.pair.second.objectID] = question
