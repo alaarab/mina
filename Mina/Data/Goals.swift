@@ -18,6 +18,9 @@ struct Goal: Identifiable, Equatable {
     /// The guide's number for her age while she is short of it, whatever the
     /// target: `Goals.concern` goes by this and never by a parent's own number.
     var guideShortOf: Double? = nil
+    /// She nursed as well, which has no amount. What was in bottles can't be held
+    /// against a goal for all of her milk: "0 of 24 ounces" was a day of eight feeds.
+    var nursedToo = false
 
     var id: String { kind.rawValue }
     var progress: Double { target > 0 ? min(1, value / target) : 0 }
@@ -207,14 +210,13 @@ enum Goals {
             let v = summary.bottleML
             // The grace is one feed, as it is for the feed count: a millilitre
             // of it would call her behind at 1 AM every night.
-            var s = status(v, target, grace: target / max(1, t[.feeds] ?? 8))
+            var s = hasReached(v, target, unit: unit) ? .done : status(v, target, grace: target / max(1, t[.feeds] ?? 8))
             // Nursing has no volume, so a nursed day can't be called short on this.
             if summary.nursingCount > 0, s == .behind || s == .short { s = .onTrack }
-            // Whole ounces read better as a goal than the log's quarter-ounce precision.
-            func whole(_ ml: Double) -> String { "\(VolumeUnit.trim(unit.display(ml: ml).rounded())) \(unit.symbol)" }
-            var detail = "\(whole(v)) of \(whole(target)) · \(word(s))"
-            if summary.nursingCount > 0 { detail = "\(whole(v)) by bottle + \(Format.count(summary.nursingCount, "nursing")) · \(whole(target)) goal" }
-            goals.append(Goal(kind: .volume, title: "Milk", value: v, target: target, unit: unit.symbol, status: s, detail: detail))
+            let shown = milk(v, of: target, unit: unit), had = "\(shown.had) \(unit.symbol)", aim = "\(shown.target) \(unit.symbol)"
+            var detail = "\(had) of \(aim) · \(word(s))"
+            if summary.nursingCount > 0 { detail = "\(had) by bottle + \(Format.count(summary.nursingCount, "nursing")) · \(aim) goal" }
+            goals.append(Goal(kind: .volume, title: "Milk", value: v, target: target, unit: unit.symbol, status: s, detail: detail, nursedToo: summary.nursingCount > 0))
         }
         if let target = t[.wet] {
             let v = Double(summary.wet); let s = noDiapers ? .onTrack : status(v, target)
@@ -264,6 +266,20 @@ enum Goals {
         return goals
     }
 
+    /// The milk she has had and the goal, for Today, the widgets and Siri. Whole ounces
+    /// read better as a goal than the log's quarter-ounce precision. But "24 oz of 24 oz" is
+    /// a goal she has reached: while she hasn't, both are as exact as it takes to say so.
+    static func milk(_ ml: Double, of target: Double, unit: VolumeUnit) -> (had: String, target: String) {
+        let had = unit.display(ml: ml), whole = unit.display(ml: target)
+        let steps = hasReached(ml, target, unit: unit) ? 1 : [1.0, 4, 100].first { (had * $0).rounded() < (whole * $0).rounded() } ?? 1
+        return (VolumeUnit.trim((had * steps).rounded() / steps), VolumeUnit.trim((whole * steps).rounded() / steps))
+    }
+
+    /// To the hundredth: six bottles of 4.5 oz add up to a hair less than 27 oz.
+    private static func hasReached(_ ml: Double, _ target: Double, unit: VolumeUnit) -> Bool {
+        (unit.display(ml: ml) * 100).rounded() >= (unit.display(ml: target) * 100).rounded()
+    }
+
     /// The one-line worry for the day, or nil when there's nothing to say. It is
     /// the guide's, so it names the guide's number, not a goal her parents set.
     static func concern(_ goals: [Goal], ageDays: Int?) -> String? {
@@ -296,11 +312,13 @@ enum Goals {
 
     /// "4 of 6 wet diapers, 5 of 8 feeds, 9 hours of 15 of sleep" for Siri.
     static func spoken(_ goals: [Goal]) -> String {
-        let parts = goals.filter { $0.kind != .feedGap }.map { g -> String in
+        let parts = goals.filter { $0.kind != .feedGap && !$0.nursedToo }.map { g -> String in
             switch g.kind {
             case .sleep where g.value == 0: return "no sleep logged"
             case .sleep: return "\(Format.spokenDuration(g.value * 3600)) of \(VolumeUnit.trim(g.target)) hours of sleep"
-            case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded())) of \(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(Prefs.unit == .ounces ? "ounces" : "milliliters")"
+            case .volume:
+                let shown = milk(g.value, of: g.target, unit: Prefs.unit)
+                return "\(shown.had) of \(shown.target) \(Prefs.unit == .ounces ? "ounces" : "milliliters")"
             default: return "\(Int(g.value)) of \(Int(g.target)) \(g.unit)"
             }
         }

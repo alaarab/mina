@@ -8,6 +8,7 @@ import WidgetKit
 /// Control Center opens on a locked phone, so amounts and times are redacted
 /// there. On and off stay visible: a toggle that hides which
 /// way it is set can't be used in the dark. So does a tap that wasn't saved.
+/// The words are functions so that the Debug app can show them, too (`-open widgets`).
 
 @available(iOS 18.0, *)
 struct ControlProvider: ControlValueProvider {
@@ -33,14 +34,16 @@ struct LogBottleControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetButton(action: WidgetLogBottleIntent(baby: state.tapBaby, milliliters: state.lastBottleML)) {
-                Label("Log bottle", systemImage: "waterbottle.fill")
-                Text(state.bottleValue).privacySensitive(state.problem == nil)
-            }
+            ControlWidgetButton(action: WidgetLogBottleIntent(baby: state.tapBaby, milliliters: state.lastBottleML)) { Self.words(state) }
             .tint(MinaTheme.bottle)
         }
         .displayName("Log bottle")
         .description("Log a bottle at the last amount.")
+    }
+
+    @ViewBuilder static func words(_ state: ControlState) -> some View {
+        Label("Log bottle", systemImage: "waterbottle.fill")
+        Text(state.bottleValue).privacySensitive(state.problem == nil)
     }
 }
 
@@ -51,14 +54,16 @@ struct WetDiaperControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
-            ControlWidgetButton(action: WidgetLogPeeIntent(baby: state.tapBaby)) {
-                Label("Wet diaper", systemImage: "drop.fill")
-                Text(state.wetValue).privacySensitive(state.problem == nil)
-            }
+            ControlWidgetButton(action: WidgetLogPeeIntent(baby: state.tapBaby)) { Self.words(state) }
             .tint(MinaTheme.diaper)
         }
         .displayName("Wet diaper")
         .description("Log a wet diaper.")
+    }
+
+    @ViewBuilder static func words(_ state: ControlState) -> some View {
+        Label("Wet diaper", systemImage: "drop.fill")
+        Text(state.wetValue).privacySensitive(state.problem == nil)
     }
 }
 
@@ -69,14 +74,17 @@ struct NursingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
             ControlWidgetToggle("Nursing", isOn: state.isNursing, action: WidgetSetNursingIntent(baby: state.tapBaby, side: state.suggestedSide)) { isOn in
-                Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart")
-                    .privacySensitive(state.problem == nil)
+                Self.words(state, isOn: isOn)
                     .controlWidgetActionHint(isOn ? "Stop nursing" : "Start nursing")
             }
             .tint(MinaTheme.nursing)
         }
         .displayName("Nursing")
         .description("Start the nursing timer on the suggested side, or stop it.")
+    }
+
+    static func words(_ state: ControlState, isOn: Bool) -> some View {
+        Label(state.nursingValue, systemImage: isOn ? "heart.fill" : "heart").privacySensitive(state.problem == nil)
     }
 }
 
@@ -87,13 +95,16 @@ struct SleepControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
             ControlWidgetToggle("Sleep", isOn: state.isSleeping, action: WidgetSetSleepIntent(baby: state.tapBaby)) { isOn in
-                Label(state.sleepValue, systemImage: isOn ? "moon.zzz.fill" : "sun.max.fill")
-                    .privacySensitive(state.problem == nil)
+                Self.words(state, isOn: isOn)
                     .controlWidgetActionHint(isOn ? "Log that she woke up" : "Start a sleep")
             }
             .tint(MinaTheme.sleep)
         }
         .displayName("Sleep")
         .description("Start a sleep, or log that she woke up.")
+    }
+
+    static func words(_ state: ControlState, isOn: Bool) -> some View {
+        Label(state.sleepValue, systemImage: isOn ? "moon.zzz.fill" : "sun.max.fill").privacySensitive(state.problem == nil)
     }
 }
