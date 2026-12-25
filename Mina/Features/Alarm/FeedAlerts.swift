@@ -97,6 +97,14 @@ enum FeedAlerts {
         wants(baby, among: oneLogEach((try? context.fetch(Baby.request())) ?? [], shown: baby, isShared: logbook.persistence.isShared), now: now)
     }
 
+    /// The switch can be on for the others and off for her. Whether it was.
+    @discardableResult
+    static func turnOnForHer(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
+        guard let id = baby.id?.uuidString, !wants(baby, in: context, logbook: logbook, now: now) else { return false }
+        Prefs.feedAlertChoices[id] = true
+        return true
+    }
+
     /// Whoever kept their own log after accepting the partner's has her twice,
     /// under one name. That is one hungry baby, not twins: the log Today shows
     /// counts, else the shared one.
@@ -217,7 +225,7 @@ enum FeedAlerts {
         await FeedAlarm.update(for: babies, forgetting: gone, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
         await Reminders.noteWhetherRefused()
         // After the alarm: a reminder backs up only where no alarm does.
-        Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
+        await Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
         FeedAlarmSlot.remember(babies, logOpened: logOpened)
         await NextAlarms.look(at: babies)
     }

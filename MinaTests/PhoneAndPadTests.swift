@@ -68,8 +68,8 @@ final class PhoneAndPadTests: XCTestCase {
         XCTAssertEqual(try notice(at: evening).detail, "Your partner's alarm won't ring on time during your shift.")
 
         (baby.onDutyDeviceID, baby.onDutyName) = ("dads-iphone", "Dad")
-        XCTAssertEqual(try notice(at: evening).title(now: evening), "You're on, and the feed alarm is off here")
+        XCTAssertEqual(try notice(at: evening).title(now: evening), "The feed alarm is off here")
         baby.onDutyDeviceID = Prefs.deviceID
-        XCTAssertEqual(try notice(at: evening).title(now: evening), "You're on, and your feed alarm is off")
+        XCTAssertEqual(try notice(at: evening).title(now: evening), "Your feed alarm is off")
     }
 }

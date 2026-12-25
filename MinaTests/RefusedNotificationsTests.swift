@@ -16,7 +16,7 @@ final class RefusedNotificationsTests: XCTestCase {
         XCTAssertEqual(gap(reminders: false, refused: true), .unsupported, "turning it on comes first")
         XCTAssertNil(gap(supported: true, refused: true), "the alarm needs no notifications")
         let now = Date(timeIntervalSince1970: 1_780_000_000)
-        XCTAssertEqual(ShiftAlarmGap.refused.title(turn: now, now: now), "You're on, and notifications are off for Mina")
+        XCTAssertEqual(ShiftAlarmGap.refused.title(turn: now, now: now), "Notifications are off for Mina")
     }
 
     func testQuietHoursSilenceTheReminderToo() {

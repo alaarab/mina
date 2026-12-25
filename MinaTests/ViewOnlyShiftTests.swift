@@ -50,14 +50,14 @@ final class ViewOnlyShiftTests: XCTestCase {
     }
 
     func testTheScheduleIsRefusedAndNotRepairedOnThisPhoneAlone() throws {
-        let block = ShiftBlock(name: "Kiley", deviceID: nil, startMinute: 0, endMinute: 0)
+        let block = ShiftBlock(name: "Kim", deviceID: nil, startMinute: 0, endMinute: 0)
         assertRefused { try Shifts.save([block], to: baby, in: context, checking: refuse) }
         XCTAssertTrue(Shifts.blocks(for: baby).isEmpty)
         XCTAssertEqual(try step(), .keep)
 
-        var kileys = EntryDraft(kind: .diaper)
-        kileys.loggedBy = "Kiley"
-        try logbook.add(kileys, to: baby, in: context).deviceID = "kileys-phone"
+        var kims = EntryDraft(kind: .diaper)
+        kims.loggedBy = "Kim"
+        try logbook.add(kims, to: baby, in: context).deviceID = "kims-phone"
         baby.shiftsJSON = String(data: try JSONEncoder().encode([block]), encoding: .utf8)
         try context.save()
         assertRefused { try Shifts.repairOwners(for: baby, in: context, checking: refuse) }

@@ -74,13 +74,15 @@ enum Quiet {
 
     /// The banner text, or nil when this phone is not quiet right now.
     static func label(now: Date = .now, calendar: Calendar = .current) -> String? {
-        if let until, until > now {
-            return until == .distantFuture ? "Quiet until you turn it back on" : "Quiet until \(Format.time(until))"
-        }
-        if inHours(now, calendar: calendar) {
-            return "Quiet hours until \(Format.time(hoursEnd(after: now, calendar: calendar)))"
-        }
-        return nil
+        guard let end = end(now: now, calendar: calendar) else { return nil }
+        if end == .distantFuture { return "Quiet until you turn it back on" }
+        return "\(end == until ? "Quiet" : "Quiet hours") until \(Format.time(end))"
+    }
+
+    /// When the quiet there is now ends, or nil when there is none.
+    static func end(now: Date = .now, calendar: Calendar = .current) -> Date? {
+        if let until, until > now { return until }
+        return inHours(now, calendar: calendar) ? hoursEnd(after: now, calendar: calendar) : nil
     }
 
     private static func hoursEnd(after now: Date, calendar: Calendar) -> Date {

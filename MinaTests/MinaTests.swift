@@ -823,12 +823,12 @@ final class PartnerAlertBatchingTests: XCTestCase {
         var entries: [LogEntry] = []
         for (i, kind) in [EntryKind.bottle, .diaper, .sleep, .note].enumerated() {
             var d = EntryDraft(kind: kind, startedAt: Date.now.addingTimeInterval(Double(-i * 600)))
-            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kiley"; d.note = "hi"
+            d.amountML = 120; d.diaper = .wet; d.loggedBy = "Kim"; d.note = "hi"
             if kind == .sleep { d.endedAt = d.startedAt.addingTimeInterval(1800) }
             entries.append(try logbook.add(d, to: baby, in: context))
         }
         let summary = PartnerAlerts.summary(for: entries, unit: .ounces)
-        XCTAssertEqual(summary.title, "Kiley logged 4 things for Mina")
+        XCTAssertEqual(summary.title, "Kim logged 4 things for Mina")
         XCTAssertTrue(summary.body.contains("and 1 more"), summary.body)
         Prefs.defaults.removeObject(forKey: "partnerAlerts.posted")
         for _ in 0..<PartnerAlerts.maxAlertsPerHour { PartnerAlerts.recordAlertPosted(now: .now) }

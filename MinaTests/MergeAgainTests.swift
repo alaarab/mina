@@ -39,13 +39,13 @@ final class MergeAgainTests: XCTestCase {
 
     /// Else each could move everything into the other's log and delete their own.
     func testOfTwoPhonesThatEachSharedALogOnlyOneMayMerge() throws {
-        let alas = try baby("Mina"), kileys = try baby("Mina")
-        let onAlasPhone = MergeOffer(local: alas, shared: kileys), onKileysPhone = MergeOffer(local: kileys, shared: alas)
-        XCTAssertNotEqual(onAlasPhone.isPartnersToMerge(partnerIsOnMine: true), onKileysPhone.isPartnersToMerge(partnerIsOnMine: true))
-        XCTAssertFalse(onAlasPhone.isPartnersToMerge(partnerIsOnMine: false), "nobody else is in the log that goes")
-        XCTAssertFalse(onKileysPhone.isPartnersToMerge(partnerIsOnMine: false))
-        kileys.id = nil
-        XCTAssertTrue(onAlasPhone.isPartnersToMerge(partnerIsOnMine: true), "can't tell whose turn it is: then not here")
+        let sams = try baby("Mina"), kims = try baby("Mina")
+        let onSamsPhone = MergeOffer(local: sams, shared: kims), onKimsPhone = MergeOffer(local: kims, shared: sams)
+        XCTAssertNotEqual(onSamsPhone.isPartnersToMerge(partnerIsOnMine: true), onKimsPhone.isPartnersToMerge(partnerIsOnMine: true))
+        XCTAssertFalse(onSamsPhone.isPartnersToMerge(partnerIsOnMine: false), "nobody else is in the log that goes")
+        XCTAssertFalse(onKimsPhone.isPartnersToMerge(partnerIsOnMine: false))
+        kims.id = nil
+        XCTAssertTrue(onSamsPhone.isPartnersToMerge(partnerIsOnMine: true), "can't tell whose turn it is: then not here")
     }
 
     /// Each has joined the other's log, and neither phone has heard yet. Going by
@@ -69,7 +69,7 @@ final class MergeAgainTests: XCTestCase {
         XCTAssertTrue(words.contains("Your own log is removed afterwards, and"), words)
         XCTAssertFalse(words.contains("lost"), words)
         let both = offer.question(entries: 2, partnerIsOnMine: true)
-        XCTAssertTrue(both.contains("on your partner's phone too"), both)
+        XCTAssertTrue(both.contains("on every phone that has it"), both)
         // What that phone hasn't sent yet has no log to go to, and 1.1.1 asks there too.
         XCTAssertTrue(both.contains("would be lost"), both)
         XCTAssertTrue(both.contains("Keep both"), both)

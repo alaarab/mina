@@ -30,13 +30,13 @@ extension MergeOffer {
     static func partnerMayBeOn(_ people: [ShareManager.Participant]) -> Bool { people.contains { !$0.isOwner } }
 
     func question(entries: Int, partnerIsOnMine: Bool) -> String {
-        "You already had a log for \(local.displayName) with \(Format.count(entries, "entry", "entries")) on this phone. Move them into the log your partner shared\(local.displayName.lowercased() == shared.displayName.lowercased() ? "" : " for \(shared.displayName)")? "
-            + "Your own log is removed afterwards\(partnerIsOnMine ? ", on your partner's phone too" : ""), and the two can't be separated again."
+        "You already had a log for \(local.displayName) with \(Format.count(entries, "entry", "entries")) on this phone. Move them into the log that was shared with you\(local.displayName.lowercased() == shared.displayName.lowercased() ? "" : " for \(shared.displayName)")? "
+            + "Your own log is removed afterwards\(partnerIsOnMine ? ", on every phone that has it" : ""), and the two can't be separated again."
             + (local.displayName.lowercased() == shared.displayName.lowercased() ? "" : " Only merge them if both are for the same child.")
             // In this order: what they log after switching goes to the log that
             // stays. "Showing" and "shared" are what 1.1.1 has there as well.
-            + (partnerIsOnMine ? "\n\nFirst, on your partner's phone: look at the latest entry, then open Settings and, under Baby, set “Showing” to the log not marked “shared”. Merge once that entry is here, or it would be lost. If it asks to merge there too, choose Keep both." : "")
+            + (partnerIsOnMine ? "\n\nFirst, on the other parent's phone: look at the latest entry, then open Settings and, under Baby, set “Showing” to the log not marked “shared”. Merge once that entry is here, or it would be lost. If it asks to merge there too, choose Keep both." : "")
     }
 
-    static let partnersTurn = "Each of you has shared a log with the other. If you both merged, both logs would be removed, so only one phone can do it, and here that is your partner's: in Mina's Settings, under Baby. If it isn't there, update Mina on that phone. If your partner never joined your log, stop sharing it, and you can merge here."
+    static let partnersTurn = "Each of you has shared a log with the other. If you both merged, both logs would be removed, so only one phone can do it, and here that is the other parent's: in Mina's Settings, under Baby. If it isn't there, update Mina on that phone. If they never joined your log, stop sharing it, and you can merge here."
 }
