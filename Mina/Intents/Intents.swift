@@ -74,7 +74,7 @@ struct LogBottleIntent: AppIntent {
     @Parameter(title: "Amount", requestValueDialog: "How much did she drink?")
     var amount: FeedAmount
 
-    static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$amount) bottle") }
+    static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$amount) bottle") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let milliliters = amount.milliliters
@@ -105,7 +105,7 @@ struct LogNursingIntent: AppIntent {
     @Parameter(title: "Minutes")
     var minutes: Int?
 
-    static var parameterSummary: some ParameterSummary { Summary("Log nursing on the \(\.$side) for \(\.$minutes) minutes") }
+    static var parameterSummary: some ParameterSummary { Summary("Log nursing on the \(\.$side) for \(\.$minutes) minutes") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let side = side
@@ -166,7 +166,7 @@ struct LogDiaperIntent: AppIntent {
     @Parameter(title: "Diaper", requestValueDialog: "Wet, dirty, or both?")
     var kind: DiaperKind
 
-    static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$kind) diaper") }
+    static var parameterSummary: some ParameterSummary { Summary("Log a \(\.$kind) diaper") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         .result(dialog: "\(try await logDiaper(kind, baby: baby))")
@@ -220,7 +220,7 @@ struct LogPumpingIntent: AppIntent {
     @Parameter(title: "Amount", requestValueDialog: "How much did you pump?")
     var amount: FeedAmount
 
-    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$amount) pumped") }
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$amount) pumped") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let milliliters = amount.milliliters
@@ -293,7 +293,7 @@ struct LogWeightIntent: AppIntent {
     @Parameter(title: "Weight", requestValueDialog: "How much does she weigh?")
     var weight: BabyWeight
 
-    static var parameterSummary: some ParameterSummary { Summary("Log a weight of \(\.$weight)") }
+    static var parameterSummary: some ParameterSummary { Summary("Log a weight of \(\.$weight)") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let grams = weight.grams
@@ -327,7 +327,7 @@ struct LogTummyTimeIntent: AppIntent {
     @Parameter(title: "Minutes", inclusiveRange: (1, 60), requestValueDialog: "How many minutes?")
     var minutes: Int
 
-    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$minutes) minutes of tummy time") }
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$minutes) minutes of tummy time") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let minutes = minutes

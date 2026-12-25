@@ -77,3 +77,11 @@ goals = [(path, line.strip()) for folder in ("Mina", "MinaWidgets") for path in 
 without = [f"{path.name}: {line}" for path, line in goals if "birth: weight?.birth" not in line]
 assert len(goals) >= 4 and not without, "goals that leave out what she was born with:\n" + "\n".join(without)
 print(f"Goals: all {len(goals)} go by her birth weight, too")
+
+# Once an action has a sentence, Shortcuts shows what is in it or listed after it,
+# and nothing else: with twins, a choice that isn't there can't be made.
+actions = [part for name in ("Intents", "Entities") for part in re.split(r"\n(?=struct )", (repo / f"Mina/Intents/{name}.swift").read_text())
+           if "var baby: BabyEntity?" in part and "parameterSummary" in part]
+hidden = [part.split(":")[0].split()[-1] for part in actions if not re.search(r"parameterSummary.*\\\.\$baby", part)]
+assert len(actions) >= 7 and not hidden, "Shortcuts can't choose the baby in: " + ", ".join(hidden)
+print(f"Shortcuts: all {len(actions)} actions with a sentence let her parents choose the baby")
