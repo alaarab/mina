@@ -129,27 +129,34 @@ struct TrendsView: View {
         let average = DayAverages(Array(stats.dropLast().suffix(7)))
         let recent = stats.suffix(8)
         let longest = recent.map(\.longestSleep).max() ?? 0
-        let showsFood = recent.contains(where: { $0.summary.foods > 0 })
+        let tiles = TrendWords.tiles(recent, isToddler: (baby.guideStage()?.startMonth ?? 0) >= 12)
         func value(_ number: Double) -> String { average.days > 0 ? String(format: "%.1f", number) : "–" }
         /// "0.0 wet" for a family that writes down no diapers is none of hers.
         func logged(_ number: Double) -> String { number > 0 ? value(number) : "–" }
         func detail(_ text: String) -> String { average.days > 0 ? text : "no full day yet" }
+        func none(_ count: (DaySummary) -> Int) -> String { recent.contains { count($0.summary) > 0 } ? "none before today" : "none logged" }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Last 7 days, per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
-            StatTiles(columns: showsFood ? 4 : 3) {
-                if showsFood {
+            StatTiles(columns: tiles.count) {
+                if tiles.contains(.food) {
                     NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                        StatTile(title: "Food", value: logged(average.foods), color: MinaTheme.diaperDirtyText, detail: detail(average.foods == 0 ? "none before today" : "meals & snacks"))
+                        StatTile(title: "Food", value: logged(average.foods), color: MinaTheme.diaperDirtyText, detail: detail(average.foods == 0 ? none(\.foods) : "meals & snacks"))
                     }
                 }
-                NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
-                    StatTile(title: "Feeds", value: logged(average.feeds), color: MinaTheme.bottleText, detail: detail(average.feeds == 0 ? "none logged" : average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"))
+                if tiles.contains(.feeds) {
+                    NavigationLink { HistoryView(baby: baby, filter: .feeds) } label: {
+                        StatTile(title: "Feeds", value: logged(average.feeds), color: MinaTheme.bottleText, detail: detail(average.feeds == 0 ? none(\.feeds) : average.bottleML > 0 ? "\(unit.format(ml: average.bottleML)) by bottle" : "no bottles"))
+                    }
                 }
-                NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
-                    StatTile(title: "Diapers", value: logged(average.diapers), color: MinaTheme.diaperText, detail: detail(average.diapers == 0 ? "none logged" : String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)))
+                if tiles.contains(.diapers) {
+                    NavigationLink { HistoryView(baby: baby, filter: .diapers) } label: {
+                        StatTile(title: "Diapers", value: logged(average.diapers), color: MinaTheme.diaperText, detail: detail(average.diapers == 0 ? none(\.diapers) : String(format: "%.1f wet · %.1f dirty", average.wet, average.dirty)))
+                    }
                 }
-                NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
-                    StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged")
+                if tiles.contains(.sleep) {
+                    NavigationLink { HistoryView(baby: baby, filter: .sleep) } label: {
+                        StatTile(title: "Sleep", value: average.sleepSeconds > 0 ? Format.duration(average.sleepSeconds) : "–", color: MinaTheme.sleepText, detail: longest > 0 ? "longest \(Format.duration(longest))" : "no sleep logged")
+                    }
                 }
             }
             if let averages = TrendWords.averages(average) {

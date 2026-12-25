@@ -123,7 +123,7 @@ final class UpdateOnDiskTests: XCTestCase {
     }
 
     /// Every question to the log is for the entries of one baby, and each file numbers
-    /// its babies from one: here she is the first in both.
+    /// its babies from one: here she is the first in both. The simulator has shown it (iOS 26.5).
     func testNeitherLogAnswersForTheOther() async throws {
         let phone = try invitedPhone(now: .now), logbook = launch(), context = logbook.persistence.container.viewContext
         for baby in try context.fetch(Baby.request()) {

@@ -243,7 +243,7 @@ final class PartnerAlerts {
 
     private static func isOlder(_ at: Date, now: Date) -> Bool { now.timeIntervalSince(at) >= alertWindow }
 
-    private static func unnamed(_ baby: Baby?) -> String { baby?.hasManyPhones == true ? "Someone else" : "Your partner" }
+    private static func unnamed(_ baby: Baby?) -> String { baby?.unnamedOtherFirst ?? "Your partner" }
 
     /// "Kim", "Kim and Grandma": each name once, or nil when there are none.
     private static func list(_ names: [String]) -> String? {

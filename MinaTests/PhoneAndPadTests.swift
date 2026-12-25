@@ -62,10 +62,10 @@ final class PhoneAndPadTests: XCTestCase {
         }
         try plan(for: "dads-iphone")
         XCTAssertTrue(try notice(at: evening).title(now: evening).hasSuffix(", and the feed alarm is off here"))
-        XCTAssertEqual(try notice(at: evening).detail, "That's fine if your other phone rings. Your partner's alarm won't ring on time during your shift.")
+        XCTAssertEqual(try notice(at: evening).detail, "That's fine if your other phone rings. Nobody else's alarm rings on time during your shift.")
         try plan(for: Prefs.deviceID)
         XCTAssertTrue(try notice(at: evening).title(now: evening).hasSuffix(", and your feed alarm is off"))
-        XCTAssertEqual(try notice(at: evening).detail, "Your partner's alarm won't ring on time during your shift.")
+        XCTAssertEqual(try notice(at: evening).detail, "Nobody else's alarm rings on time during your shift.")
 
         (baby.onDutyDeviceID, baby.onDutyName) = ("dads-iphone", "Dad")
         XCTAssertEqual(try notice(at: evening).title(now: evening), "The feed alarm is off here")

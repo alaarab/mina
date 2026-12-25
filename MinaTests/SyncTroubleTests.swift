@@ -33,7 +33,7 @@ final class SyncTroubleTests: XCTestCase {
         let own = try XCTUnwrap(line { $0.failed("Your log Export", full) })
         XCTAssertTrue(own.hasPrefix("Your iCloud storage is full"), own)
         let partners = try XCTUnwrap(line { $0.failed("Shared log Export", full) })
-        XCTAssertTrue(partners.hasPrefix("Your partner's iCloud storage is full"), partners)
+        XCTAssertTrue(partners.hasPrefix("The iCloud storage of the parent who shared the log is full"), partners)
     }
 
     /// One bad minute on the hospital's Wi-Fi, and the line said "Synced just
