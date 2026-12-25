@@ -54,10 +54,15 @@ enum FeedAlerts {
     struct Outlook {
         var babyID = ""
         var babyName = ""
+        /// With more than two phones there is no "your partner" to name.
+        var hasManyPhones = false
         var alarm = FeedAlarmPlan.Need()
         var reminder: FeedPrediction?
         /// The same questions as for the alarm, at the predicted time.
         var reminderNeed = FeedAlarmPlan.Need()
+
+        /// Empty reads as "your partner".
+        var unnamedOther: String { hasManyPhones ? "someone else" : "" }
     }
 
     /// One for each baby on this phone, the one Today shows first. Nil when the
@@ -105,6 +110,7 @@ enum FeedAlerts {
         let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), now: now)
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
+        outlook.hasManyPhones = baby.hasManyPhones
         outlook.alarm.feed = feeds.first
         outlook.alarm.entry = recent.first?.id?.uuidString
         outlook.alarm.hands = Shifts.hands(for: baby)
@@ -117,6 +123,7 @@ enum FeedAlerts {
         let backup = FeedAlarmPlan.Backup(takenOverSince: baby.onDutyDeviceID != nil && loggedAt <= baby.onDutySince ?? .distantFuture,
                                           loggedHere: loggedHere, onDutyNow: onDutyNow,
                                           onDutyWhenFed: feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false)
+        let unnamed = outlook.unnamedOther
         func ask(_ need: inout FeedAlarmPlan.Need, due: Date) {
             need.due = due
             need.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
@@ -131,7 +138,7 @@ enum FeedAlerts {
                 need.hasPartner = logbook.persistence.isShared(baby) || hasPartner(baby) || Shifts.hasPartner(for: baby, in: context, now: now)
             }
             guard !need.onDutyThen else { return }
-            need.partner = name ?? ""
+            need.partner = name.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed
             need.backup = backup
         }
         outlook.reminderNeed = outlook.alarm
@@ -156,6 +163,12 @@ enum FeedAlerts {
         return share?.participants.contains { $0.role != .owner && $0.acceptanceStatus == .accepted } ?? false
     }
 
+    /// This parent too, and nobody who hasn't accepted.
+    private static func peopleOnShare(_ baby: Baby) -> Int {
+        let share = (try? PersistenceController.shared.container.fetchShares(matching: [baby.objectID]))?[baby.objectID]
+        return share?.participants.filter { $0.role == .owner || $0.acceptanceStatus == .accepted }.count ?? 1
+    }
+
     private static func reconcile(settingsChanged: Bool) async {
         // Every save asks for this, a test's too. The app's own log is empty
         // then, and it would clear the alarms the test had just set.
@@ -169,6 +182,7 @@ enum FeedAlerts {
         let isHere = await MainActor.run { OwnLog.isHere() }
         guard var babies = await context.perform({ () -> [Outlook]? in
             SharingEnded.check(in: context, isHere: isHere)
+            Prefs.manyPhones = ((try? context.fetch(Baby.request())) ?? []).filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
             return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
         }) else { return }
         if await MainActor.run(body: { UIApplication.shared.applicationState == .active }) {
@@ -183,5 +197,6 @@ enum FeedAlerts {
         // After the alarm: a reminder backs up only where no alarm does.
         Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
         FeedAlarmSlot.remember(babies, logOpened: logOpened)
+        await NextAlarms.look(at: babies)
     }
 }

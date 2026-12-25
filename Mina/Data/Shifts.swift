@@ -39,6 +39,17 @@ enum Shifts {
 
     static func isMine(_ block: ShiftBlock) -> Bool { isMe(block.deviceID, block.name) }
 
+    /// Logged here, or on this parent's iPad.
+    static func isMine(_ entry: LogEntry) -> Bool { isMe(entry.deviceID, entry.loggedBy ?? "") }
+
+    /// Whether this parent's turn at `date` belongs to another phone of theirs,
+    /// or to the one they had before.
+    static func isOnOtherPhone(for baby: Baby, at date: Date, calendar: Calendar = .current) -> Bool {
+        let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+        guard let phone = baby.onDutyDeviceID ?? blocks(for: baby).first(where: { isMine($0) && $0.contains(minute) })?.deviceID else { return false }
+        return phone != Prefs.deviceID
+    }
+
     /// This parent tapped "I'm on", here or on another phone of theirs. By name
     /// too, like the blocks: tapped on a phone since replaced, it rang nowhere.
     static func tookOver(_ baby: Baby) -> Bool {
@@ -78,7 +89,16 @@ enum Shifts {
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
-        onDutyName(for: baby, at: date).map { $0.isEmpty ? "Your partner" : $0 }
+        onDutyName(for: baby, at: date).map { $0.isEmpty ? (baby.hasManyPhones ? "Someone else" : "Your partner") : $0 }
+    }
+
+    /// A sitter who left without "Hand off" is still on the next day, and "since
+    /// 6 PM" sounds like tonight.
+    static func since(_ tapped: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = Format.time(tapped)
+        guard now.timeIntervalSince(tapped) > 18 * 3600 else { return "since \(time)" }
+        let day = Format.dayTitle(tapped, now: now, calendar: calendar)
+        return "since \(day == "Yesterday" ? "yesterday" : day), \(time)"
     }
 
     /// Who is on: nil for nobody, and empty for another phone without a name.
@@ -96,6 +116,22 @@ enum Shifts {
     /// How long a phone that logs nothing is still taken for a parent's.
     private static let partnerSpan: TimeInterval = 14 * 86_400
 
+    /// Whether more than two phones have her log: `people` are on the share, this
+    /// parent too, or two others log for her.
+    static func areManyPhones(for baby: Baby, people: Int, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        if people > 2 { return true }
+        var known = [Prefs.deviceID] + SharingEnded.phones(without: baby)
+        for _ in 0..<2 {
+            let request = LogEntry.request()
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "baby == %@ AND deviceID != nil AND startedAt >= %@", baby, now.addingTimeInterval(-partnerSpan) as NSDate)]
+                + known.map { NSPredicate(format: "deviceID != %@", $0) })
+            request.fetchLimit = 1
+            guard let phone = (try? context.fetch(request))?.first?.deviceID else { return false }
+            known.append(phone)
+        }
+        return true
+    }
+
     /// Whether her log shows a second parent. This one's old phone isn't one.
     static func hasPartner(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
         if blocks(for: baby).contains(where: { !isMine($0) }) { return true }
@@ -104,6 +140,6 @@ enum Shifts {
                                         baby, Prefs.deviceID, now.addingTimeInterval(-partnerSpan) as NSDate)
         request.fetchLimit = 50
         let gone = SharingEnded.phones(without: baby)
-        return ((try? context.fetch(request)) ?? []).contains { !isMe($0.deviceID, $0.loggedBy ?? "") && !gone.contains($0.deviceID ?? "") }
+        return ((try? context.fetch(request)) ?? []).contains { !isMine($0) && !gone.contains($0.deviceID ?? "") }
     }
 }
