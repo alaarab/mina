@@ -92,15 +92,15 @@ enum FeedAlerts {
         return isPastOne(baby) != true || !babies.contains { isPastOne($0) == false }
     }
 
-    /// The same for the baby on screen, with the others looked up.
-    static func wants(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
-        wants(baby, among: oneLogEach((try? context.fetch(Baby.request())) ?? [], shown: baby, isShared: logbook.persistence.isShared), now: now)
+    /// Those to ask `wants` about, with this one on screen.
+    static func children(shown baby: Baby, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> [Baby] {
+        oneLogEach((try? context.fetch(Baby.request())) ?? [], shown: baby, isShared: logbook.persistence.isShared)
     }
 
     /// The switch can be on for the others and off for her. Whether it was.
     @discardableResult
     static func turnOnForHer(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
-        guard let id = baby.id?.uuidString, !wants(baby, in: context, logbook: logbook, now: now) else { return false }
+        guard let id = baby.id?.uuidString, !wants(baby, among: children(shown: baby, logbook: logbook, in: context), now: now) else { return false }
         Prefs.feedAlertChoices[id] = true
         return true
     }

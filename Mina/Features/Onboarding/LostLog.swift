@@ -84,6 +84,11 @@ extension AutoBackup {
     ///
     /// Each gets an id of its own. Should the old log turn up after all, two
     /// with one id couldn't be told apart, and each phone could log to another.
+    ///
+    /// Known and left: put back on an iPhone and an iPad within the minutes an
+    /// upload takes, she has two whole logs, and only the words on the button's
+    /// card ask to do it on one. Merging those two by itself could delete the
+    /// one that has meanwhile been shared, with the partner on it.
     func putBack(_ logs: [LostLog], logbook: Logbook = .shared, in context: NSManagedObjectContext) throws -> String? {
         guard try context.count(for: Baby.request()) == 0 else { return LostLogWords.anotherCameFirst }
         guard let store = logbook.persistence.privateStore else { throw OwnLogClosed() }
@@ -145,7 +150,7 @@ enum LostLogWords {
         switch step {
         case .checking: return "Looking in iCloud first, in case the log is still there…"
         case .signIn: return "This phone isn't signed in to iCloud. Sign in first, at the top of the phone's own Settings app: the log may come back by itself, and with the backup you'd have it twice."
-        case .ready: return "Shifts and sharing aren't in the backup. Set those up again in Settings afterwards."
+        case .ready: return "Do this on one device only. Your others get the log from iCloud. Shifts and sharing aren't in the backup, so set those up again in Settings afterwards."
         case .unanswered: return "iCloud hasn't answered. If the log is still there, it comes back by itself once this phone is online, and with the backup you'd have it twice. If you know it's gone, put the backup back now."
         }
     }

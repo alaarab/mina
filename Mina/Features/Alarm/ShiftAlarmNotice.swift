@@ -264,6 +264,8 @@ struct NextAlarmLine: View {
 struct ShiftAlarmNotice: View {
     @ObservedObject var baby: Baby
     let now: Date
+    /// See `FeedAlerts.wants`.
+    let children: [Baby]
 
     @AppStorage(FeedAlarm.onKey, store: Prefs.defaults) private var isOn = false
     @AppStorage(FeedAlarm.blockedKey, store: Prefs.defaults) private var isBlocked = false
@@ -279,7 +281,7 @@ struct ShiftAlarmNotice: View {
     var body: some View {
         OtherBabyAlarmPrompt(shown: baby, now: now)
         if let notice = ShiftAlarmGap.onToday(for: baby, now: now, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused,
-                                              isForHer: choiceTick >= 0 && FeedAlerts.wants(baby, in: context, now: now),
+                                              isForHer: choiceTick >= 0 && FeedAlerts.wants(baby, among: children, now: now),
                                               dismissed: dismissed, blockedDismissed: blockedDismissed) {
             StatusRow(symbol: "alarm", color: MinaTheme.warning) {
                 VStack(alignment: .leading, spacing: 2) {

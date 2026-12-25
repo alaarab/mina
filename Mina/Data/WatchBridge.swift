@@ -14,6 +14,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// Taps are logged one at a time in the order they were made: a queued
     /// "asleep" and "awake" arrive together.
     private nonisolated let taps = SerialTasks()
+    private nonisolated let statuses = SerialTasks()
     private nonisolated let kept = KeptTaps()
     private nonisolated let awake = BackgroundTime("Logging a tap from the watch")
     private let changes = Throttle(interval: 1)
@@ -35,22 +36,27 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         session.activate()
     }
 
-    func refresh(for baby: Baby? = nil, in suppliedContext: NSManagedObjectContext? = nil) {
+    /// Off the screen's thread: this follows every save and every setting that is
+    /// written, and looks through all of her entries three times. One at a time,
+    /// or the older of two could be sent last.
+    func refresh(for baby: Baby? = nil) {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
-        let context = suppliedContext ?? PersistenceController.shared.container.viewContext
         let babyID = baby?.objectID
-        context.perform { [kept] in
-            let requestedBaby: Baby? = babyID.flatMap { id in
-                (try? context.existingObject(with: id)) as? Baby
+        statuses.enqueue { [kept] in
+            let context = PersistenceController.shared.newBackgroundContext()
+            await context.perform {
+                let requestedBaby: Baby? = babyID.flatMap { id in
+                    (try? context.existingObject(with: id)) as? Baby
+                }
+                let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context)
+                // A log that can't be opened yet still has its baby. The watch goes on
+                // showing her, not the one whose log did open.
+                guard baby != nil || PersistenceController.shared.loadError == nil, Logbook.shared.knowsWhichBaby(in: context) else { return }
+                let waiting = kept.isEmpty ? [] : kept.update(handled: Self.handled)
+                try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context, kept: waiting))
             }
-            let baby = requestedBaby ?? Logbook.shared.currentBaby(in: context)
-            // A log that can't be opened yet still has its baby. The watch goes on
-            // showing her, not the one whose log did open.
-            guard baby != nil || PersistenceController.shared.loadError == nil, Logbook.shared.knowsWhichBaby(in: context) else { return }
-            let waiting = kept.isEmpty ? [] : kept.update(handled: Self.handled)
-            try? WCSession.default.updateApplicationContext(Logbook.shared.watchStatus(for: baby, in: context, kept: waiting))
         }
     }
 
@@ -78,7 +84,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         taps.enqueue {
             await self.logKept()
             await self.refresh()
-            self.awake.end()
+            self.statuses.enqueue { self.awake.end() }
         }
     }
 

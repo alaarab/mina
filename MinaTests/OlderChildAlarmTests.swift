@@ -82,7 +82,7 @@ final class OlderChildAlarmTests: XCTestCase {
     /// With nobody on, Today promised that both phones ring, also for the one they don't.
     func testTodayPromisesNoAlarmForTheOther() {
         func nobodyOn(_ baby: Baby, on: Bool = true, reminders: Bool = false) -> String {
-            ShiftAlarmGap.nobodyOn(isSupported: on, isOn: on, isBlocked: false, remindersOn: reminders, isRefused: false, isForHer: FeedAlerts.wants(baby, in: context, logbook: logbook, now: now))
+            ShiftAlarmGap.nobodyOn(isSupported: on, isOn: on, isBlocked: false, remindersOn: reminders, isRefused: false, isForHer: FeedAlerts.wants(baby, among: FeedAlerts.children(shown: baby, logbook: logbook, in: context), now: now))
         }
         XCTAssertEqual(nobodyOn(newborn), "Alarms and alerts go to both phones")
         XCTAssertEqual(nobodyOn(newborn, on: false, reminders: true), "Reminders and alerts go to both phones")
@@ -92,7 +92,7 @@ final class OlderChildAlarmTests: XCTestCase {
     /// Nor does a parent with a shift for her find out in the morning.
     func testAShiftForHerIsAskedAbout() {
         func notice(_ baby: Baby, blocked: Bool = false) -> ShiftAlarmGap.Notice? {
-            ShiftAlarmGap.onToday(turn: now, now: now, isSupported: true, isOn: true, isBlocked: blocked, remindersOn: true, isForHer: FeedAlerts.wants(baby, in: context, logbook: logbook, now: now),
+            ShiftAlarmGap.onToday(turn: now, now: now, isSupported: true, isOn: true, isBlocked: blocked, remindersOn: true, isForHer: FeedAlerts.wants(baby, among: FeedAlerts.children(shown: baby, logbook: logbook, in: context), now: now),
                                   isQuiet: { _ in false }, dismissed: false, blockedDismissed: false)
         }
         XCTAssertNil(notice(newborn))
