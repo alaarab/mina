@@ -94,7 +94,7 @@ final class ThreePhonesTests: XCTestCase {
 
     func testNobodyOnIsEveryPhone() async throws {
         XCTAssertEqual(ShiftAlarmGap.nobodyOn(isSupported: true, isOn: true, isBlocked: false, remindersOn: false, isRefused: false, hasManyPhones: true), "Alarms and alerts go to every phone")
-        XCTAssertEqual(ShiftAlarmGap.off.detail(hasManyPhones: true), "Nobody else's alarm rings on time during your shift.")
+        XCTAssertEqual(ShiftAlarmGap.off.detail, "Nobody else's alarm rings on time during your shift.")
     }
 
     /// The sitter went home without "Hand off".

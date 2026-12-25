@@ -10,7 +10,7 @@ what an attacker gets in the three cases worth worrying about.
 | --- | --- |
 | Entries, baby name and birthday | `Mina.sqlite` / `Mina-shared.sqlite` in the App Group container `group.com.alaarab.mina`, and in the user's own iCloud (CloudKit container `iCloud.com.alaarab.mina`). Mina doesn't leave these files or its settings out of the iPhone's own backups, so iCloud Backup or a backup on a computer has them, too |
 | Photos on notes and milestones | The same stores (the full picture as an external file next to the SQLite, the thumbnail in the row) and the same private or shared CloudKit database, where the full picture is a `CKAsset` |
-| Settings: units, your name, partner alerts on/off, device id, last bottle, each child's daily goals and whether the feed alarm is for her, the ids of the children removed on this phone, shifts from a backup until they are used again, iCloud's names for the people on a share, the names of the logs shared with this phone, and ids and times that keep the alarm, the alerts and the timers in order | `UserDefaults` in the same App Group, and the device id once more in a file there |
+| Settings: units, your name, partner alerts on/off, device id, last bottle, each child's daily goals and whether the feed alarm is for her, the ids of the children removed on this phone, shifts from a backup until they are used again, iCloud's names for the people on a share, the names of the logs shared with this phone, when a shared log first came to this phone, when anybody last had a shift, and ids and times that keep the alarm, the alerts and the timers in order | `UserDefaults` in the same App Group, and the device id once more in a file there |
 | What the Apple Watch app shows: the baby's name and id, the last feed, when a sleep began, last bottle size and unit, whether this phone may only view the log, and whether a tap on the watch wasn't saved because of that | The latest snapshot, passed phone to watch by WatchConnectivity. The watch keeps no log of its own; a tap made out of reach waits there until the phone is near |
 | Search index, iOS 18 and later: the last 300 entries' titles (for a note, its text), times and photo thumbnails, and her name if there is more than one baby | The phone's own Spotlight index, which takes in or out what a change is about, and once a day all of it |
 | Automatic backups: a daily copy of the entries and the shifts (names, times and the phones' ids) for about five weeks, and one copy of each picture. Only of this parent's own log, never of one shared with this phone | `Backups` in the app's own Application Support folder, on this phone only: `NSFileProtectionComplete`, left out of iPhone backups, never sent anywhere. A deleted entry or picture stays in them for some weeks. The copies of a log that is no longer on the phone, such as one merged into the partner's or removed in Settings, stay until deleted. Settings can delete them all at once |
@@ -26,11 +26,13 @@ It is also why the store is not inside the app's own sandbox directory.
 ## Who can read it
 
 - **Both parents**, through CloudKit sharing. The owner creates a `CKShare` on
-  the baby record; the share sheet offers read-write and private-only
-  (`availablePermissions = [.allowReadWrite, .allowPrivate]`), so there is no
-  public "anyone with the link" mode and the invitee must be a specific Apple
-  Account. Either parent can see the other's entries, names and notes. That is
-  the point of the app.
+  the baby record; the share sheet is private-only (`.allowPrivate` is in every
+  `availablePermissions`, and the share's `publicPermission` is never set), so
+  there is no public "anyone with the link" mode and the invitee must be a
+  specific Apple Account. Either parent can see the other's entries, names and
+  notes. That is the point of the app.
+- **Whoever else a parent invites**, a grandparent or a sitter: to make changes,
+  as the other parent, or to view only. Who can only view sees all of it too.
 - **Apple**, to the extent that iCloud holds the records. Mina uses the private
   and shared CloudKit databases, not the public one.
 - **Nanit**, for the account the user connects: the sign-in, and requests for the

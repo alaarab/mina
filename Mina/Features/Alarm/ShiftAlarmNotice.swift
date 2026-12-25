@@ -41,10 +41,8 @@ enum ShiftAlarmGap: Equatable {
 
     static let blockedDetail = "Alarms are off for Mina in this iPhone's settings."
 
-    var detail: String { detail(hasManyPhones: false) }
-
-    func detail(hasManyPhones: Bool) -> String {
-        let others = hasManyPhones ? "Nobody else's alarm rings on time during your shift" : "Your partner's alarm won't ring on time during your shift"
+    var detail: String {
+        let others = "Nobody else's alarm rings on time during your shift"
         switch self {
         case .off, .quiet: return "\(others)."
         case .blocked: return "\(Self.blockedDetail) \(others)."
@@ -87,22 +85,21 @@ enum ShiftAlarmGap: Equatable {
         let turn: Date?
         /// This parent may have an iPad, and only one of the two is to ring.
         var hasOtherPhone = false
-        var hasManyPhones = false
 
         func title(now: Date) -> String { turn.map { gap.title(turn: $0, now: now, hasOtherPhone: hasOtherPhone) } ?? "Your feed alarm can't ring" }
         var detail: String {
             if turn == nil { return ShiftAlarmGap.blockedDetail }
-            return (hasOtherPhone ? "That's fine if your other phone rings. " : "") + gap.detail(hasManyPhones: hasManyPhones)
+            return (hasOtherPhone ? "That's fine if your other phone rings. " : "") + gap.detail
         }
     }
 
     /// An alarm that is on but that iOS doesn't let ring is said without a turn
     /// coming up as well: with no shifts, everybody's phone is to ring.
-    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, hasManyPhones: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused,
+    static func onToday(turn: Date?, now: Date, hasOtherPhone: Bool = false, isSupported: Bool, isOn: Bool, isBlocked: Bool, remindersOn: Bool, isRefused: Bool = Reminders.areRefused,
                         isForHer: Bool = true, isQuiet: (Date) -> Bool, dismissed: Bool, blockedDismissed: Bool) -> Notice? {
         if !dismissed, let turn, turn.timeIntervalSince(now) < notice,
            let gap = find(isSupported: isSupported, isOn: isOn && isForHer, isBlocked: isBlocked, remindersOn: remindersOn && isForHer, isRefused: isRefused, isQuiet: isQuiet(turn)) {
-            return Notice(gap: gap, turn: turn, hasOtherPhone: hasOtherPhone, hasManyPhones: hasManyPhones)
+            return Notice(gap: gap, turn: turn, hasOtherPhone: hasOtherPhone)
         }
         return isSupported && isOn && isBlocked && !blockedDismissed ? Notice(gap: .blocked, turn: nil) : nil
     }
@@ -110,7 +107,7 @@ enum ShiftAlarmGap: Equatable {
     static func onToday(for baby: Baby, now: Date, isOn: Bool = FeedAlarm.isOn, isBlocked: Bool = Prefs.defaults.bool(forKey: FeedAlarm.blockedKey),
                         remindersOn: Bool = Reminders.feedRemindersOn, isRefused: Bool = Reminders.areRefused, isForHer: Bool, dismissed: Bool, blockedDismissed: Bool) -> Notice? {
         let turn = Shifts.nextTurn(for: baby, from: now)
-        return onToday(turn: turn, now: now, hasOtherPhone: turn.map { Shifts.isOnOtherPhone(for: baby, at: $0) } ?? false, hasManyPhones: baby.hasManyPhones,
+        return onToday(turn: turn, now: now, hasOtherPhone: turn.map { Shifts.isOnOtherPhone(for: baby, at: $0) } ?? false,
                        isSupported: FeedAlarm.isSupported, isOn: isOn, isBlocked: isBlocked, remindersOn: remindersOn, isRefused: isRefused,
                        isForHer: isForHer, isQuiet: { Quiet.isQuiet(at: $0) }, dismissed: dismissed, blockedDismissed: blockedDismissed)
     }

@@ -96,7 +96,7 @@ enum Shifts {
     }
 
     static func onDutyLabel(for baby: Baby, at date: Date = .now) -> String? {
-        onDutyName(for: baby, at: date).map { $0.isEmpty ? (baby.hasManyPhones ? "Someone else" : "Your partner") : $0 }
+        onDutyName(for: baby, at: date).map { $0.isEmpty ? baby.unnamedOtherFirst : $0 }
     }
 
     /// Under who is on: since when, or until when the schedule has them.

@@ -69,7 +69,7 @@ eight seconds, and iCloud mostly takes longer.)
 
 **5. Both can write.** On the phone that shared the log, look at **Settings → Sharing**.
 - *Must:* next to the other parent it says **can make changes**.
-- *If not:* tap **Let everyone make changes**. Until then the other phone says **You can
+- *If not:* tap **Let … make changes** under their name. Until then the other phone says **You can
   only view this log**, and saves nothing.
 
 **6. The watch, away from the phone.** ✎ In A's own Settings app, turn off Bluetooth and
