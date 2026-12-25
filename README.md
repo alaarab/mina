@@ -100,6 +100,13 @@ second asks "Did you both log this?". Nothing is deleted without an answer. For 
 medicine that isn't a vitamin it also says whom to call if she had it twice, and it
 asks "One dose or two?" when the two are up to an hour apart or the amounts differ.
 
+**One question a visit.** That one about a medicine comes at once. Everything else
+Mina would like to know by itself (two logs to merge, a sleep that is too long to be
+true, "Did you both log this?", your name, the feed alarm, the Lock Screen timer) comes
+one at a time, one each time you open it. From 10 PM to 6 AM, and the first time after
+an update, it asks none of them. What's new is a line under Today's log buttons, by
+day, until it was read or waved away.
+
 Every entry can be opened from any list to fix the amount, the time (with
 ±5/15/30 minute nudges), the side, or delete it.
 

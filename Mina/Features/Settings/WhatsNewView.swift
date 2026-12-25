@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The changelog, parsed from CHANGELOG.md in the bundle. Shown once after an
-/// update (the newest section only) and any time from Settings (all of it).
+/// The changelog, parsed from CHANGELOG.md in the bundle. After an update a line
+/// on Today offers the newest section; Settings has all of it at any time.
 struct ChangelogSection: Identifiable {
     let id: String          // "0.0.16"
     let version: String     // same
@@ -34,19 +34,62 @@ enum Changelog {
 
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
-    /// True the first time this version runs, when there is something to show.
-    static var shouldShow: Bool {
-        guard let newest = sections.first, newest.version == current else { return false }
-        return isDue(seen: Prefs.defaults.string(forKey: seenKey), current: current, at: .now)
-    }
+    /// Whether there is anything to read about this version.
+    static let hasCurrent = sections.first?.version == current
 
-    /// Not at night: a phone that updated itself would open on a page to read,
-    /// in the middle of a feed. The first launch by day shows it.
+    /// Until the page was opened or waved away, and not at night: it can wait
+    /// for the morning.
     static func isDue(seen: String?, current: String, at date: Date, calendar: Calendar = .current) -> Bool {
         seen != current && !NightMode.isActive(at: date, calendar: calendar, enabled: true)
     }
 
     static func markSeen() { Prefs.defaults.set(current, forKey: seenKey) }
+}
+
+/// On Today in place of the idea of the day, so below the log buttons. The page
+/// itself used to open over Today at the first launch after an update, which on
+/// most mornings is for a feed.
+struct WhatsNewLine: View {
+    /// Not a sheet of this line's own, which would go with it once a feed is overdue.
+    @Environment(\.showWhatsNew) private var show
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            Button(action: show) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "gift").accessibilityHidden(true)
+                    Text("What's new in Mina \(Changelog.current)").multilineTextAlignment(.leading)
+                }
+                .font(.mina(.footnote))
+                .foregroundStyle(MinaTheme.textSecondary)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("whats-new")
+            Button { Changelog.markSeen() } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(MinaTheme.textMuted)
+            .accessibilityLabel("Dismiss what's new")
+            .accessibilityHint("It stays in Settings")
+        }
+        .padding(.leading, 4)
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens the page over the tabs. It counts as seen once it is closed.
+    var showWhatsNew: () -> Void {
+        get { self[ShowWhatsNewKey.self] }
+        set { self[ShowWhatsNewKey.self] = newValue }
+    }
+}
+
+private struct ShowWhatsNewKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
 }
 
 struct WhatsNewView: View {
