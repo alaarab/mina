@@ -21,7 +21,7 @@ final class WidgetPicturesUITests: XCTestCase {
             let tooLong = cut.exists ? cut.label : ""
             guard next.exists else {
                 // The last page is there to show that this can find anything at all.
-                XCTAssertEqual(tooLong, "one line: cut off; all lines: cut off; larger than its place: too large")
+                XCTAssertEqual(tooLong, "one line: cut off; small letters: cut off; all lines: cut off; larger than its place: too large; light by day: can't be read")
                 break
             }
             XCTAssertEqual(tooLong, "", "doesn't fit on \(name)")
@@ -37,18 +37,22 @@ final class WidgetPicturesUITests: XCTestCase {
         XCTExpectFailure("only for the pictures", options: .nonStrict()) {
             let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             func point(_ x: Double, _ y: Double) -> XCUICoordinate { phone.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-            func picture(_ name: String) {
-                RunLoop.current.run(until: .now.addingTimeInterval(1.5))
+            func picture(_ name: String, after seconds: Double = 1.5) {
+                RunLoop.current.run(until: .now.addingTimeInterval(seconds))
                 keep(XCUIScreen.main.screenshot(), "By iOS, \(name)")
             }
-            XCUIDevice.shared.press(.home)
-            picture("Dynamic Island")
-            point(0.5, 0.035).press(forDuration: 1.2)
-            picture("Dynamic Island, opened")
             XCUIDevice.shared.press(.home)
             // Notification Center has the card the Lock Screen has.
             point(0.15, 0.001).press(forDuration: 0.1, thenDragTo: point(0.15, 0.9))
             picture("Lock Screen card")
+            // Asked under the first one. Before anyone had answered, the island was an empty black shape.
+            let allow = phone.buttons["Allow"]
+            if allow.waitForExistence(timeout: 5) { allow.tap() }
+            picture("Lock Screen card, allowed")
+            XCUIDevice.shared.press(.home)
+            picture("Dynamic Island", after: 5)
+            point(0.5, 0.035).press(forDuration: 1.2)
+            picture("Dynamic Island, opened", after: 3)
             XCUIDevice.shared.press(.home)
         }
     }

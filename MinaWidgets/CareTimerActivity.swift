@@ -7,7 +7,7 @@ import WidgetKit
 struct CareTimerActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CareTimerAttributes.self) { context in
-            CareTimerFace(context).lockScreen.activityBackgroundTint(MinaTheme.card)
+            CareTimerFace(context).lockScreen
         } dynamicIsland: { context in
             let face = CareTimerFace(context)
             return DynamicIsland {
@@ -24,6 +24,23 @@ struct CareTimerActivity: Widget {
             }
             .keylineTint(face.color)
         }
+    }
+}
+
+/// The card on the Lock Screen, dark whatever the phone is set to. iOS writes on it as in the
+/// dark, but took the background as the phone is set: white words on a white card, by day.
+/// So neither is left to it. And at 3 AM a light card would glare.
+enum ActivityCard {
+    static let tint = Color(hex: TextShade.card.dark)
+    static let words = Color(hex: 0xF4ECE6)
+}
+
+extension View {
+    func onActivityCard() -> some View {
+        foregroundStyle(ActivityCard.words)
+            .environment(\.colorScheme, .dark)
+            .activityBackgroundTint(ActivityCard.tint)
+            .activitySystemActionForegroundColor(ActivityCard.words)
     }
 }
 
@@ -56,11 +73,13 @@ struct CareTimerActivity: Widget {
         .padding(.vertical, 14)
         // iOS cuts off what is taller than 160 points, and the buttons are at the bottom.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .onActivityCard()
     }
 
     // MARK: Dynamic Island
 
-    var leading: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true) }
+    // Its places stay as they are however large the text is: without a limit the symbols lost their edges.
+    var leading: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
     var center: some View { Text(title).fitted(lines: 2).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
@@ -77,20 +96,23 @@ struct CareTimerActivity: Widget {
     }
 
     /// Beside the camera, and all there is while another app has the island.
-    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title) }
+    var symbolAlone: some View { Image(systemName: symbol).foregroundStyle(color).accessibilityLabel(title).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 
-    @ViewBuilder var compactTrailing: some View {
-        if state.logged != nil {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-        } else if isStale {
-            // The other half of the island says what it is about.
-            Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
-        } else {
-            Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
-                .font(.system(size: 12, weight: .medium)).monospacedDigit()
-                // Apple gives this side 52 points on most iPhones.
-                .fitted(to: 0.7).frame(width: 50)
+    var compactTrailing: some View {
+        Group {
+            if state.logged != nil {
+                Image(systemName: "checkmark").accessibilityHidden(true)
+            } else if isStale {
+                // The other half of the island says what it is about.
+                Image(systemName: "clock.badge.questionmark").accessibilityHidden(true)
+            } else {
+                Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: true)
+                    .font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    // Apple gives this side 52 points on most iPhones.
+                    .fitted(to: 0.7).frame(width: 50)
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     // MARK: Words
@@ -153,7 +175,7 @@ private struct TimerButton<Intent: AppIntent>: View {
     var body: some View {
         Button(intent: intent) {
             Text(title).font(.subheadline.weight(.semibold)).fitted(to: 0.7)
-                .foregroundStyle(isMain ? MinaTheme.onFill : MinaTheme.text)
+                .foregroundStyle(isMain ? MinaTheme.onFill : ActivityCard.words)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(isMain ? color : color.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .contentShape(Rectangle())

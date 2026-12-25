@@ -21,9 +21,9 @@ extension View {
 /// through it. The sizes are Apple's for a screen of 393 by 852 points.
 ///
 /// These are the views iOS draws, given their size and their numbers by hand. What iOS
-/// adds is not in here: the tint and glass of the Lock Screen, where exactly the island's
-/// parts go, the shape of a control. Only the Debug app has this screen: the release
-/// leaves out this code and, in project.yml, the widgets' own files.
+/// adds is not in here: the glass of the Lock Screen, where exactly the island's parts go,
+/// the shape of a control. Only the Debug app has this screen: the release leaves out this
+/// code and, in project.yml, the widgets' own files.
 private struct WidgetGallery: View {
     @State private var number = 0
     /// Kept, or the times would start again with each page.
@@ -36,6 +36,7 @@ private struct WidgetGallery: View {
 
         static let light = Look(name: "light"), dark = Look(name: "dark", scheme: .dark)
         static let large = Look(name: "largest ordinary text", text: .xxxLarge)
+        static let largeInDark = Look(name: "largest ordinary text", scheme: .dark, text: .xxxLarge)
         static let largest = Look(name: "largest accessibility text", scheme: .dark, text: .accessibility5)
     }
 
@@ -48,7 +49,7 @@ private struct WidgetGallery: View {
         var looks: [Look] {
             switch self {
             // On a dark background whatever the phone is set to.
-            case .lockScreen, .island: return [.dark, .large, .largest]
+            case .lockScreen, .island: return [.dark, .largeInDark, .largest]
             case .controls: return [.light, .dark]
             case .tooLong: return [.light]
             default: return [.light, .dark, .large, .largest]
@@ -152,8 +153,10 @@ private struct WidgetGallery: View {
             VStack(spacing: 6) {
                 Tile(name: "fits", width: 158, height: 158) { Text("Fed").fitted() }
                 Tile(name: "one line", width: 158, height: 158) { Text("Nobody can read the end of this line on a small widget.").fitted() }
+                Tile(name: "small letters", width: 156, height: 30, margin: 0) { Text("12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h").font(.caption2).fitted() }
                 Tile(name: "all lines", width: 158, height: 158) { Text(longest() + " " + longest()).font(.title3).fitted(lines: nil) }
                 Tile(name: "larger than its place", width: 158, height: 72) { Color.gray.frame(width: 100, height: 100) }
+                Card(name: "light by day", fill: MinaTheme.card) { Text("Nursing Mina").padding() }
             }
         }
     }
@@ -180,9 +183,13 @@ private struct WidgetGallery: View {
                     }
                 }
             }
-            VStack(spacing: 1) {
-                ForEach(states, id: \.name) { state in
-                    Tile(name: state.name, width: 234, height: 22, margin: 0, radius: 4, fill: .black) { StatusWidgetView(entry: entry(state), size: .accessoryInline).lineLimit(1) }
+            // Above the clock. Apple doesn't say whether this line grows with the parent's text,
+            // and nobody can tell from here, so only the size it has by default is looked at.
+            if Self.pictures[number].look.text == .large {
+                VStack(spacing: 1) {
+                    ForEach(states, id: \.name) { state in
+                        Tile(name: state.name, width: 234, height: 22, margin: 0, radius: 4, fill: .black) { StatusWidgetView(entry: entry(state), size: .accessoryInline).lineLimit(1) }
+                    }
                 }
             }
         }
@@ -194,9 +201,8 @@ private struct WidgetGallery: View {
     /// Either side of the camera, as wide as Apple gives for this screen.
     private func compact(_ name: String, _ leading: some View, _ trailing: some View) -> some View {
         Tile(name: name, width: 230.66, height: 36.67, margin: 0, radius: 18, fill: .black) {
-            HStack(spacing: 126) { leading.frame(width: 52.33); trailing.frame(width: 52.33) }
+            HStack(spacing: 126) { leading.frame(width: 52.33); trailing.frame(width: 52.33) }.environment(\.colorScheme, .dark)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     private func opened(_ name: String, _ face: CareTimerFace) -> some View {
@@ -211,7 +217,6 @@ private struct WidgetGallery: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
-        .environment(\.colorScheme, .dark)
     }
 
     @available(iOS 18.0, *) private var controls: some View {
@@ -229,6 +234,8 @@ private struct WidgetGallery: View {
 
     private typealias Example = (name: String, snapshot: MinaSnapshot)
     private let longName = "Alexandra-Rose"
+    /// As `Logbook.shortNameToShow` has it.
+    private let shortName = "Alexa"
 
     private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
     private func entry(_ state: Example) -> MinaEntry { MinaEntry(date: now, snapshot: state.snapshot) }
@@ -261,7 +268,7 @@ private struct WidgetGallery: View {
         metric.goalLine = "12/8 feeds · 1040/900 ml · 10/6 wet · 14h 45m/16h"
 
         var twins = metric
-        (twins.babyName, twins.name) = (longName, longName)
+        (twins.babyName, twins.name) = (longName, shortName)
         (twins.lastFeedAt, twins.lastFeedTitle) = (ago(0.76), "Nursed · right · 1h 14m")
 
         var old = afternoon
@@ -288,10 +295,10 @@ private struct WidgetGallery: View {
         (busy.nursingSince, busy.nursingSide, busy.sleepingSince) = (ago(0.2), .left, ago(0.75))
 
         var twins = busy
-        (twins.name, twins.unit, twins.lastBottleML) = (longName, .milliliters, 180)
+        (twins.name, twins.unit, twins.lastBottleML) = (shortName, .milliliters, 180)
 
         var notSaved = awake
-        notSaved.problem = WidgetTap.words(for: LogbookError.viewOnly)
+        notSaved.problem = "Not saved"
 
         return [("afternoon", awake), ("nursing, asleep", busy), ("two children", twins), ("tap not saved", notSaved)]
     }
@@ -331,15 +338,27 @@ private struct Tile<Content: View>: View {
     }
 }
 
-/// A Live Activity: as tall as it wants to be, up to 160 points.
+/// A Live Activity: as tall as it wants to be, up to 160 points. As iOS does it, its words
+/// are in the dark whatever the phone is set to, and its background is as the phone is set.
 private struct Card<Content: View>: View {
     let name: String
-    var fill = MinaTheme.card
+    var fill = ActivityCard.tint
     var radius: CGFloat = 24
     @ViewBuilder let content: Content
+    @Environment(\.self) private var phone
+
+    private var canBeRead: Bool { contrast(ActivityCard.words.resolve(in: phone), fill.resolve(in: phone)) >= 4.5 }
+
+    /// WCAG's, from 1 to 21.
+    private func contrast(_ a: Color.Resolved, _ b: Color.Resolved) -> Float {
+        func light(_ color: Color.Resolved) -> Float { 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue }
+        return (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)
+    }
 
     var body: some View {
         content
+            .environment(\.colorScheme, .dark)
+            .background { Color.clear.preference(key: CutOff.self, value: canBeRead ? [] : ["can't be read"]) }
             .marksTooLarge(for: CGSize(width: 371, height: 160))
             .frame(width: 371)
             .frame(maxHeight: 160, alignment: .top)
@@ -348,17 +367,25 @@ private struct Card<Content: View>: View {
     }
 }
 
-/// Only its words and symbols: iOS alone draws a control.
+/// Only its words and symbols: iOS alone draws a control. How much room it gives them
+/// Apple doesn't say. 90 points beside the symbol is a guess.
 private struct Control<Content: View>: View {
     let name: String
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) { content }
+            .labelStyle(SymbolBeside())
             .font(.system(size: 13)).lineLimit(1)
-            .frame(width: 136, height: 56, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(width: 90, height: 56, alignment: .leading)
+            .padding(.leading, 50).padding(.trailing, 16).padding(.vertical, 8)
             .framed(name, fill: Color(uiColor: .systemBackground), radius: 30)
+    }
+
+    private struct SymbolBeside: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.title.overlay(alignment: .leading) { configuration.icon.frame(width: 30).offset(x: -36) }
+        }
     }
 }
 

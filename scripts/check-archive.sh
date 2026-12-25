@@ -76,6 +76,10 @@ for type in StatusWidgetView IdeaWidgetView CareTimerActivity LogBottleControl; 
     ! has "$app_program" "$type" || fail "$app_program has $type, which only the Debug app may"
 done
 ! has "$app_program" WidgetGallery || fail "$app_program has WidgetGallery, which only the Debug app may"
+# Nor what makes up a phone with 1.1.1's log and settings. Its argument would be found as
+# a key of the settings is.
+has "$app_program" whatsNew.seenVersion || fail "$app_program has no whatsNew.seenVersion, so nothing can be said about its other words"
+! has "$app_program" update-from-1.1.1 || fail "$app_program has -update-from-1.1.1, which only the Debug app may"
 
 printf 'Archive %s (%s): app, widget, watch, encryption and privacy manifests pass\n' \
     "$marketing_version" "$build_version"

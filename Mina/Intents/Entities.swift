@@ -330,10 +330,10 @@ struct OpenEntryIntent: OpenIntent {
 
 /// Spotlight and Siri semantic search over recent entries (iOS 18+).
 ///
-/// A refresh reads 300 entries and, if anything about them is new, rewrites the
-/// whole index, so it is both coalesced and serialised: a burst of saves rebuilds
-/// once a few seconds later, and two rebuilds never interleave (one's delete landing
-/// after the other's write would leave Spotlight empty).
+/// A refresh reads 300 entries and gives the index what is new about them, so it is
+/// both coalesced and serialised: a burst of saves does it once a few seconds later,
+/// and two never interleave (one's delete landing after the other's write would leave
+/// an entry out of Spotlight).
 enum EntryIndex {
     private static let rebuilds = SerialTasks()
     private static let coalesce = Throttle(interval: 5)
@@ -356,42 +356,70 @@ enum EntryIndex {
     @available(iOS 18.0, *)
     private static func rebuild() async {
         let note = SearchNote(), index = CSSearchableIndex.default()
-        guard let entities = await LogEntryEntity.forSearch(), !note.says(entities) else { return }
-        note.forget()   // ended halfway, it is to be done again
-        let wasEmptied = (try? await index.deleteAllSearchableItems()) != nil
-        let wasFilled = entities.isEmpty ? true : (try? await index.indexAppEntities(entities)) != nil
-        if wasEmptied && wasFilled { note.keep(entities) }
+        guard let entities = await LogEntryEntity.forSearch(), let work = note.work(for: entities) else { return }
+        note.forget()   // ended halfway, or turned down, all of it is to be done again
+        var isDone = true
+        if work.isAll {
+            isDone = (try? await index.deleteAllSearchableItems()) != nil
+        } else if !work.out.isEmpty {
+            isDone = (try? await index.deleteAppEntities(identifiedBy: work.out, ofType: LogEntryEntity.self)) != nil
+        }
+        if !work.new.isEmpty, (try? await index.indexAppEntities(work.new)) == nil { isDone = false }
+        if isDone { note.keep(entities, filledAt: work.filledAt) }
     }
 }
 
-/// What the index was last given, for the next launch: nearly every one finds the
-/// log as it was left.
+/// What the index was last given, for the next launch, which mostly finds the log as
+/// it was left, and for the next entry, the only one of 300 that is new then.
 struct SearchNote {
     /// Not among what a new phone gets from a backup. Its index starts out empty.
     var file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("search-index")
     var version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
 
-    /// Whether these are in the index. iOS can lose it without a word, so after a
-    /// day all of it goes in again.
-    func says(_ entities: [LogEntryEntity], now: Date = .now) -> Bool {
-        guard let kept = try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date,
-              (-1..<86_400).contains(now.timeIntervalSince(kept)) else { return false }
-        return (try? String(contentsOf: file, encoding: .utf8)) == mark(entities)
+    /// What is to be done to the index, in this order.
+    struct Work {
+        /// Everything out first, not only what is in `out`.
+        var isAll = false
+        /// What is gone, and what is changed: an entry that lost its picture must not
+        /// keep it in Search, whatever iOS makes of a second one with the same id.
+        var out: [UUID] = []
+        var new: [LogEntryEntity] = []
+        /// When all of it last went in.
+        var filledAt: Date
     }
 
-    func keep(_ entities: [LogEntryEntity]) { try? mark(entities).write(to: file, atomically: true, encoding: .utf8) }
+    private struct Kept: Codable {
+        var version: String
+        var filledAt: Date
+        var marks: [UUID: UInt64]
+    }
+
+    /// Nil when these are in the index as they are. iOS can lose it without a word, so
+    /// all of it goes in again once a day, however much was logged since.
+    func work(for entities: [LogEntryEntity], now: Date = .now) -> Work? {
+        guard let kept = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(Kept.self, from: $0) }),
+              kept.version == version, (-1..<86_400).contains(now.timeIntervalSince(kept.filledAt)) else { return Work(isAll: true, new: entities, filledAt: now) }
+        let marks = marks(entities), out = kept.marks.filter { marks[$0.key] != $0.value }.map(\.key), new = entities.filter { kept.marks[$0.id] != marks[$0.id] }
+        return out.isEmpty && new.isEmpty ? nil : Work(out: out, new: new, filledAt: kept.filledAt)
+    }
+
+    func keep(_ entities: [LogEntryEntity], filledAt: Date) {
+        try? JSONEncoder().encode(Kept(version: version, filledAt: filledAt, marks: marks(entities))).write(to: file, options: .atomic)
+    }
     func forget() { try? FileManager.default.removeItem(at: file) }
 
+    private func marks(_ entities: [LogEntryEntity]) -> [UUID: UInt64] {
+        Dictionary(entities.map { ($0.id, mark($0)) }) { $0 &+ $1 }
+    }
+
     /// Swift's own hashes are others in every launch.
-    private func mark(_ entities: [LogEntryEntity]) -> String {
+    private func mark(_ entity: LogEntryEntity) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325   // FNV-1a
         func add(_ bytes: some Sequence<UInt8>) { for byte in bytes { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 } }
-        for entity in entities {
-            add("\(entity.id)|\(entity.summary)|\(entity.searchDescription)|\(entity.searchKeywords)|\(entity.time.timeIntervalSince1970)|".utf8)
-            add("\(entity.ended?.timeIntervalSince1970 ?? 0)|\(entity.milliliters)|\(entity.loggedBy ?? "")|".utf8)
-            add(entity.thumbnail ?? Data())
-        }
-        return "\(version) \(entities.count) \(hash)"
+        add("\(entity.summary)|\(entity.searchDescription)|\(entity.searchKeywords)|\(entity.time.timeIntervalSince1970)|".utf8)
+        add("\(entity.ended?.timeIntervalSince1970 ?? 0)|\(entity.milliliters)|\(entity.loggedBy ?? "")|".utf8)
+        add(entity.thumbnail ?? Data())
+        return hash
     }
 }
 

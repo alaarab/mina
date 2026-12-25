@@ -51,6 +51,7 @@ SIMULATOR_ONLY = {
     'MinaTests/StoreRetryTests.swift': 'opens a store file',
     'MinaTests/SyncTroubleTests.swift': {'func testTheNumbersAreCloudKitsOwn(': "compares with CloudKit's own"},
     'MinaTests/UpdateFrom111Tests.swift': {'func testAnswersAreStillReadAloud(': 'asks the voice'},
+    'MinaTests/UpdateOnDiskTests.swift': 'opens a store file',
 }
 
 repo = Path(__file__).resolve().parent.parent
