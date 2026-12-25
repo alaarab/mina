@@ -313,9 +313,7 @@ enum WidgetTap {
             Logbook.widgetsChanged()   // the reload that came with the save may have read it still
         } catch {
             NSLog("widget tap: \(error)")
-            var viewOnly = false
-            if case LogbookError.viewOnly = error { viewOnly = true }
-            Prefs.defaults.set(["at": now, "viewOnly": viewOnly] as [String: Any], forKey: key)
+            Prefs.defaults.set(["at": now, "viewOnly": isViewOnly(error)] as [String: Any], forKey: key)
             Logbook.widgetsChanged()
         }
     }
@@ -325,7 +323,16 @@ enum WidgetTap {
         guard let stored = Prefs.defaults.dictionary(forKey: key), let at = stored["at"] as? Date else { return nil }
         let until = at.addingTimeInterval(length)
         guard date >= at, date < until else { return nil }
-        return (stored["viewOnly"] as? Bool == true ? "Not saved. You can only view this log." : "Not saved. Open Mina.", until)
+        return (words(viewOnly: stored["viewOnly"] as? Bool == true), until)
+    }
+
+    static func words(for error: Error) -> String { words(viewOnly: isViewOnly(error)) }
+
+    private static func words(viewOnly: Bool) -> String { viewOnly ? "Not saved. You can only view this log." : "Not saved. Open Mina." }
+
+    private static func isViewOnly(_ error: Error) -> Bool {
+        if case LogbookError.viewOnly = error { return true }
+        return false
     }
 }
 

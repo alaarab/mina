@@ -11,3 +11,8 @@ enum FeedAlerts {
     static func settle() async {}
 }
 
+enum CareTimerActivities {
+    static func settle() async {}
+    static func tapped(_ timer: UUID, _ work: @MainActor () -> TimerTap.Answer) async {}
+}
+
