@@ -20,6 +20,8 @@ struct ControlState: Equatable {
     var nursingSide: NursingSide?
     var nursingSideSince: Date?
     var sleepingSince: Date?
+    /// Within a day.
+    var lastWetAt: Date?
     var lastBottleML = Prefs.lastBottleML
     var unit = Prefs.unit
     /// Nil when nobody knows where she finished last, as on Today. The timer then
@@ -48,6 +50,8 @@ struct ControlState: Equatable {
                 state.nursingSideSince = Self.lastSwitch(of: nursing)
             }
             state.sleepingSince = logbook.currentSleep(for: baby, at: now, in: context)?.startedAt
+            state.lastWetAt = logbook.entries(for: baby, from: now.addingTimeInterval(-86_400), in: context)
+                .filter { $0.kind == .diaper && $0.diaper != .dirty }.compactMap(\.startedAt).max()
         }
         return state
     }
@@ -85,6 +89,13 @@ struct ControlState: Equatable {
         }
         if viewOnly { return Self.named(Self.onlyView, name) }
         return Self.named(suggestedSide.map { "Start on the \($0.title.lowercased())" } ?? "Start nursing", name)
+    }
+
+    /// "Last 2:15 AM": the time tells that the tap was logged.
+    var wetValue: String {
+        if let problem { return problem }
+        guard hasBaby else { return Self.noLog }
+        return Self.named(viewOnly ? Self.onlyView : lastWetAt.map { "Last \(Format.time($0))" } ?? "Log it now", name)
     }
 
     /// "Asleep since 2:15 PM" or "Awake".
