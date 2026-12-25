@@ -107,20 +107,17 @@ struct ExtraSheet: View {
                     EmptyView()
                 }
                 Section {
-                    DatePicker(kind == .tummyTime ? "Started" : "When", selection: Binding(get: { start }, set: { chosen = $0 }),
-                               in: ...Date.now.addingTimeInterval(-length), displayedComponents: [.date, .hourAndMinute])
+                    let started = Binding(get: { start }, set: { chosen = $0 }), latest = Date.now.addingTimeInterval(-length)
+                    DatePicker(kind == .tummyTime ? "Started" : "When", selection: started, in: ...latest, displayedComponents: [.date, .hourAndMinute])
+                    TimeChips(date: started, range: .distantPast ... latest)
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
                     StoolLines(note: note, date: start)
                 }
             }
+            .showsNewLines()
+            .safeAreaInset(edge: .bottom) { SaveButton(kind: kind, action: save).disabled(!canSave).background(.bar) }
             .sheetTitle(kind.title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.fontWeight(.semibold)
-                        .disabled(!canSave)
-                }
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .keyboardDoneButton()
             .errorAlert($error)
         }
@@ -389,11 +386,8 @@ struct CallLine: View {
         Label(text, systemImage: "phone.fill")
             .font(.mina(.footnote)).foregroundStyle(MinaTheme.dangerText)
             .fixedSize(horizontal: false, vertical: true)
-            .task(id: text) {
-                // It comes up, and changes, while a number is typed, and VoiceOver said only the digits.
-                do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
-                UIAccessibility.post(notification: .announcement, argument: text)
-            }
+            // It comes up, and changes, while a number is typed, and VoiceOver said only the digits.
+            .saidAloud(text)
     }
 }
 

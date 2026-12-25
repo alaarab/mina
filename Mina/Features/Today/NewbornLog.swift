@@ -24,7 +24,7 @@ struct NewbornLog {
 
     var lastWet: Date? { diapers.first { $0.kind != .dirty }?.at }
 
-    // MARK: Under the goals
+    // MARK: What is worth a call
 
     /// The day's one message: what `Goals.concern` says, and what else is worth a call, a line each.
     func message(_ goals: [Goal], summary: DaySummary, weight: LoggedWeight? = nil, birthDate: Date? = nil, ageDays: Int?, calendar: Calendar = .current) -> String? {

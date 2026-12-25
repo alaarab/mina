@@ -37,6 +37,15 @@ extension XCTestCase {
         XCTFail("tapped \(element), and nothing came of it", file: file, line: line)
     }
 
+    /// Types over the number in a field that already has the keyboard.
+    func replace(_ field: XCUIElement, with number: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Behind the last digit, which is where deleting has to start.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        let old = (field.value as? String ?? "").count
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old) + number)
+        XCTAssertEqual(field.value as? String, number, file: file, line: line)
+    }
+
     func keep(_ screenshot: XCUIScreenshot, _ name: String) {
         let image = XCTAttachment(screenshot: screenshot)
         image.name = name

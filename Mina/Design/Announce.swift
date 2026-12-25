@@ -23,11 +23,40 @@ enum Announce {
 
 extension View {
     /// For a line that turns up under what is being typed. A second after the last
-    /// change, or it would comment on a number digit by digit.
-    func saidAloud(_ words: String) -> some View {
-        task(id: words) {
-            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-            Announce.say(words, firmly: false)
-        }
+    /// change, or it would comment on a number digit by digit. By then it is also
+    /// scrolled to in a `showsNewLines` form.
+    func saidAloud(_ words: String) -> some View { modifier(NewLine(words: words)) }
+
+    /// For a form whose keyboard, with Save on top of it, leaves a small phone too
+    /// little room: whom to call about a fever could come up behind them.
+    func showsNewLines() -> some View {
+        ScrollViewReader { form in environment(\.showLine, { form.scrollTo($0) }) }
+    }
+}
+
+private struct NewLine: ViewModifier {
+    let words: String
+    @Environment(\.showLine) private var showLine
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .id(words)
+            .task(id: words) {
+                guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                withAnimation(reduceMotion ? nil : .default) { showLine(words) }
+                Announce.say(words, firmly: false)
+            }
+    }
+}
+
+private struct ShowLineKey: EnvironmentKey {
+    static let defaultValue: (String) -> Void = { _ in }
+}
+
+private extension EnvironmentValues {
+    var showLine: (String) -> Void {
+        get { self[ShowLineKey.self] }
+        set { self[ShowLineKey.self] = newValue }
     }
 }
