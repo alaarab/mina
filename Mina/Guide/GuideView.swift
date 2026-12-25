@@ -273,7 +273,7 @@ struct GuideSectionContent: View {
 }
 
 /// A card in the Guide that opens another screen.
-private struct GuideLinkCard: View {
+struct GuideLinkCard: View {
     let title: String
     let detail: String
     let symbol: String

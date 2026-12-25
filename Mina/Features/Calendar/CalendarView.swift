@@ -88,6 +88,7 @@ struct CalendarView: View {
     @FetchRequest(fetchRequest: Baby.request(), animation: .default) private var babies: FetchedResults<Baby>
     @State private var shown = MonthGrid.Day(.now)
     @State private var showingHistory = DebugLaunch.argument("-open") == "history"
+    @State private var showingMoments = DebugLaunch.argument("-open") == "moments"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The arrow just tapped, by the months it moves. A new month is a new section,
@@ -119,12 +120,16 @@ struct CalendarView: View {
             .minaCanvas()
             .navigationTitle(baby.title("Calendar", of: babies.count))
             .navigationDestination(isPresented: $showingHistory) { HistoryView(baby: baby) }
+            .navigationDestination(isPresented: $showingMoments) { MomentsView(baby: baby) }
             .onAppear {
                 if let back = DebugLaunch.argument("-months-back").flatMap(Int.init), back > 0 { shift(-back) }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink { HistoryView(baby: baby) } label: { Label("History", systemImage: "magnifyingglass") }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { MomentsView(baby: baby) } label: { Label("Moments", systemImage: "photo") }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Today") { jumpToToday() }
