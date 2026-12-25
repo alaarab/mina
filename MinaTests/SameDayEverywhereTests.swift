@@ -175,7 +175,7 @@ final class SameDayEverywhereTests: XCTestCase {
             check("A shortcut", "numbers", "\(said.feeds) \(said.wet) \(said.dirty) \(said.bottleText)", "\(is_.feeds) \(is_.wet) \(is_.dirty) \(unit.format(ml: is_.milk))", text(day(back)))
         }
         let is_ = truth.day(today)
-        if is_.feeds + is_.diapers > 0 { spoken("Siri's last feed", FeedStatusIntent.today(tiles, unit: unit), is_, unit: unit, text(today)) }
+        if is_.feeds + is_.diapers > 0 { spoken("Siri's last feed", SpokenStatus(now: now, unit: unit, summary: tiles).today, is_, unit: unit, text(today)) }
 
         // Ask, as the model gets it.
         let custom = logbook.goals(setFor: baby, in: context)

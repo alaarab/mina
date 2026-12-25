@@ -49,3 +49,100 @@ extension BabyChoice {
         catch LogbookError.ambiguous { return try await ask(babies) }
     }
 }
+
+// MARK: How she is doing
+
+/// The answer to "When did Mina last eat" and to every other question about today.
+struct SpokenStatus {
+    var name = ""
+    var now = Date.now
+    var unit = VolumeUnit.ounces
+    /// From her first birthday a meal counts, as on Today.
+    var isToddler = false
+    var nursingNow: (since: Date, side: NursingSide?)?
+    var milk: EntrySnapshot?
+    var nextSide: NursingSide?
+    /// When she last had something else. What it was a parent typed, and it isn't read out.
+    var food: Date?
+    var lastPoop: Date?
+    var summary = DaySummary()
+    var goals: [Goal] = []
+    var longSleep = ""
+
+    /// At 3 AM the day is three hours old, and "1 of 8 feeds" tells nobody anything.
+    private var isNight: Bool { Calendar.current.component(.hour, from: now) < 5 }
+    private var since: String { isNight ? "Since midnight" : "Today" }
+    private var isEmpty: Bool { summary.feeds + summary.foods + summary.diapers == 0 && summary.sleepSeconds == 0 }
+
+    /// Which of eight questions it was, Siri doesn't tell. Most ask for the first sentence.
+    var lastMealAndToday: String {
+        var said = [lastMeal]
+        if let lastPoop { said.append("Last poop\(now.timeIntervalSince(lastPoop) < 86_400 ? "" : " logged") \(ago(lastPoop)).") }
+        if !isEmpty { said.append(today + longSleep) }
+        else if milk != nil || food != nil { said.append(isNight ? "Nothing logged since midnight." : "Nothing logged today yet.") }
+        return said.joined(separator: " ")
+    }
+
+    /// "How much did Mina eat today", "How did Mina sleep today".
+    var wholeDay: String {
+        guard !isEmpty else { return isNight ? "Nothing logged for \(name) since midnight." : "Nothing logged for \(name) today yet." }
+        return "\(since) \(name) has had \((eaten + slept + changed).joined(separator: ", "))." + (slept.isEmpty ? " No sleep was logged." : longSleep)
+    }
+
+    var today: String { "\(since): \((eaten + changed + slept).joined(separator: ", "))." }
+
+    // MARK: The last meal
+
+    private var lastMeal: String {
+        if let nursingNow {
+            return "\(name) is nursing now, \(Format.spokenDuration(now.timeIntervalSince(nursingNow.since))) so far" + (nursingNow.side.map { ", \($0.spoken)" } ?? "") + "."
+        }
+        guard let newest = [milk?.startedAt, food].compactMap({ $0 }).max() else { return "No feeds logged for \(name) yet." }
+        // "Last ate 9 days ago" is what a phone says that nobody logs on.
+        if now.timeIntervalSince(newest) >= 86_400 { return "The last \(isToddler ? "meal" : "feed") in \(name)'s log was \(ago(newest))." }
+        guard let milk, milk.startedAt == newest || !isToddler && now.timeIntervalSince(milk.startedAt) < 86_400 else {
+            return "\(name) last ate \(ago(newest)), at \(Format.time(newest))."
+        }
+        let when = "\(ago(milk.startedAt)), \(what(milk)) at \(Format.time(milk.startedAt))"
+        let next = milk.kind == .nursing ? nextSide.map { " Next side: \($0.title.lowercased())." } ?? "" : ""
+        // Under one, milk is what counts. After a spoon of banana it still said when she last had any.
+        guard let food, food > milk.startedAt else { return "\(name) last ate \(when).\(next)" }
+        return "\(name) last had milk \(when), and solid food \(ago(food)).\(next)"
+    }
+
+    private func what(_ milk: EntrySnapshot) -> String {
+        if milk.kind == .nursing { return "nursing" + (milk.side.map { " \($0.spoken)" } ?? "") }
+        return milk.amountML > 0 ? unit.format(ml: milk.amountML) : "a bottle"
+    }
+    private func ago(_ date: Date) -> String { Format.spokenAgo(from: date, to: now) }
+
+    // MARK: The day
+
+    /// "3 of 8 feeds" is both how many she had and how many it should be: they were said one after the other.
+    private func progress(_ kind: Goal.Kind) -> String? {
+        guard !isNight, let goal = goals.first(where: { $0.kind == kind }) else { return nil }
+        let said = Goals.spoken([goal])
+        return said.isEmpty ? nil : said
+    }
+
+    private var eaten: [String] {
+        var parts: [String] = []
+        // None logged is not none.
+        if summary.feeds > 0 { parts.append(progress(.feeds) ?? Format.count(summary.feeds, "feed")) }
+        else if summary.foods == 0 { parts.append("no feeds logged") }
+        if summary.bottleML > 0 { parts.append(progress(.volume) ?? "\(unit.format(ml: summary.bottleML)) by bottle") }
+        if summary.foods > 0 { parts.append(Format.count(summary.foods, "food entry", "food entries")) }
+        return parts
+    }
+
+    private var changed: [String] {
+        // A toddler on the potty has none, and nobody asks.
+        guard summary.diapers > 0 else { return isToddler ? [] : ["no diapers logged"] }
+        let wet = progress(.wet), dirty = progress(.dirty)
+        // Pluralised on the day's total, not the dirty count: "1 wet and 0 dirty diaper".
+        let noun = summary.diapers == 1 && wet == nil && dirty == nil ? "diaper" : "diapers"
+        return ["\(wet ?? "\(summary.wet) wet") and \(dirty ?? "\(summary.dirty) dirty") \(noun)"]
+    }
+
+    private var slept: [String] { summary.sleepSeconds > 0 ? ["\(Format.spokenDuration(summary.sleepSeconds)) of sleep"] : [] }
+}

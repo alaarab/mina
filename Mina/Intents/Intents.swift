@@ -414,49 +414,37 @@ struct FeedStatusIntent: AppIntent {
     var day: RelativeDay?
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        if let day, day == .yesterday {
-            let entity = try await BabyChoice.named($baby) { try await DaySummaryEntity.load(day: day.date(), babyID: $0) }
+        let day = day
+        if day == .yesterday {
+            let entity = try await BabyChoice.named($baby) { try await DaySummaryEntity.load(day: RelativeDay.yesterday.date(), babyID: $0) }
             return .result(dialog: "Yesterday, \(entity.spoken)")
         }
-        let now = Date.now
-        let (name, last, lastPoop, summary, goals) = try await BabyChoice.perform(for: $baby) { context, baby -> (String, EntrySnapshot?, Date?, DaySummary, [Goal]) in
-            let last = Logbook.shared.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
-            let lastPoop = Logbook.shared.lastDirtyDiaper(for: baby, in: context)?.startedAt
-            let start = Calendar.current.startOfDay(for: now)
-            let entries = Logbook.shared.entries(for: baby, from: Calendar.current.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
-            let summary = DaySummary(entries: entries, day: now, now: now), weight = Logbook.shared.latestWeight(for: baby, in: context)
-            let goals = Goals.evaluate(summary: summary, lastFeed: last?.startedAt, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
-                                       nurses: Logbook.shared.mostlyNurses(baby, now: now, in: context), logsDiapers: Logbook.shared.logsDiapers(for: baby, now: now, in: context), custom: Logbook.shared.goals(setFor: baby, in: context), now: now)
-            return (baby.displayName, last, lastPoop, summary, goals)
-        }
-        let unit = Prefs.unit
-        var text: String
-        if let last {
-            text = "\(name) last ate \(Format.spokenAgo(from: last.startedAt, to: now))"
-            if last.kind == .bottle, last.amountML > 0 { text += ", a \(unit.format(ml: last.amountML)) bottle" }
-            else if last.kind == .nursing { text += ", nursing" + (last.side.map { " \($0.spoken)" } ?? "") }
-            text += " at \(Format.time(last.startedAt))."
-        } else {
-            text = "No feeds logged for \(name) yet."
-        }
-        text += Self.today(summary, unit: unit)
-        if summary.foods > 0 { text += " Food today: \(Format.count(summary.foods, "entry", "entries"))." }
-        if let lastPoop { text += " Last poop \(Format.spokenAgo(from: lastPoop, to: now))." }
-        let progress = Goals.spoken(goals)
-        if !progress.isEmpty { text += " Goals: \(progress)." }
-        return .result(dialog: "\(text)")
+        let status = try await BabyChoice.perform(for: $baby) { context, baby in SpokenStatus(of: baby, in: context) }
+        return .result(dialog: "\(day == .today ? status.wholeDay : status.lastMealAndToday)")
     }
 }
 
-extension FeedStatusIntent {
-    /// Said with the first diaper of the day too, before any feed: "how many
-    /// diapers today" was left without an answer until she had eaten.
-    static func today(_ summary: DaySummary, unit: VolumeUnit) -> String {
-        guard summary.feeds > 0 || summary.diapers > 0 else { return "" }
-        var text = " Today: \(Format.count(summary.feeds, "feed"))"
-        if summary.bottleML > 0 { text += ", \(unit.format(ml: summary.bottleML)) by bottle" }
-        // Pluralised on the day's total, not the dirty count: "1 wet and 0 dirty diaper".
-        return text + ", \(summary.wet) wet and \(summary.dirty) dirty \(summary.diapers == 1 ? "diaper" : "diapers")."
+extension SpokenStatus {
+    init(of baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) {
+        let calendar = Calendar.current, start = calendar.startOfDay(for: now), stage = baby.guideStage(on: now)
+        let entries = logbook.entries(for: baby, from: calendar.date(byAdding: .day, value: -1, to: start) ?? start, in: context)
+        (name, self.now, unit) = (baby.displayName, now, Prefs.unit)
+        isToddler = TodayLayout(months: stage?.startMonth) { [] }.isToddler
+        if let timer = logbook.ongoingNursing(for: baby, in: context), let since = timer.startedAt, since <= now, now.timeIntervalSince(since) < CareTimerPolicy.maximumAge {
+            nursingNow = (since, Logbook.sideLog(of: timer).last?.side ?? timer.side)
+        }
+        milk = logbook.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
+        nextSide = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
+        let meals = LogEntry.request()
+        meals.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.solid.rawValue)
+        meals.fetchLimit = 1
+        food = (try? context.fetch(meals))?.first?.startedAt
+        lastPoop = logbook.lastDirtyDiaper(for: baby, in: context)?.startedAt
+        summary = DaySummary(entries: entries, day: now, now: now)
+        let weight = logbook.latestWeight(for: baby, in: context)
+        goals = Goals.evaluate(summary: summary, lastFeed: milk?.startedAt, stage: stage, ageDays: baby.ageDays(on: now), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth,
+                               nurses: logbook.mostlyNurses(baby, now: now, in: context), logsDiapers: logbook.logsDiapers(for: baby, now: now, in: context), custom: logbook.goals(setFor: baby, in: context), now: now)
+        longSleep = LongSleep.spoken(in: entries, birthDate: baby.birthDate, from: start, to: calendar.date(byAdding: .day, value: 1, to: start) ?? now, now: now)
     }
 }
 

@@ -104,10 +104,10 @@ final class SiriReplyTests: XCTestCase {
     }
 
     func testCountsTodaysDiapersBeforeTheFirstFeed() throws {
-        XCTAssertEqual(FeedStatusIntent.today(DaySummary(entries: [], day: now, now: now), unit: .ounces), "")
+        XCTAssertEqual(SpokenStatus(name: "Olivia", now: now).lastMealAndToday, "No feeds logged for Olivia yet.")
         var diaper = EntryDraft(kind: .diaper, startedAt: now)
         diaper.diaper = .wet
         let entry = try logbook.add(diaper, to: baby, in: context)
-        XCTAssertEqual(FeedStatusIntent.today(DaySummary(entries: [entry], day: now, now: now), unit: .ounces), " Today: 0 feeds, 1 wet and 0 dirty diaper.")
+        XCTAssertEqual(SpokenStatus(now: now, summary: DaySummary(entries: [entry], day: now, now: now)).today, "Today: no feeds logged, 1 wet and 0 dirty diaper.")
     }
 }
