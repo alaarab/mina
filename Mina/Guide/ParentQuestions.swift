@@ -1,6 +1,6 @@
 import Foundation
 
-/// What parents ask their pediatrician that the rest of the Guide leaves open, twelve answers behind one
+/// What parents ask their pediatrician that the rest of the Guide leaves open, twenty answers behind one
 /// card. Which questions those are comes from what the AAP and the CDC put in front of parents: Ask the
 /// Pediatrician, the symptom checker, the pages for each age and the CDC's for parents of children up to 3.
 ///
@@ -31,11 +31,11 @@ enum ParentQuestions {
     /// The pages without an age of their own speak of children, and of cold medicine up to 6 years.
     static let anyAge = 0..<72
 
-    /// For her age. When it gets too much for a parent comes first, then what is asked for only a few months, then what is asked for years.
+    /// For her age. When it gets too much for a parent comes first, then her crying, then what is asked for only a few months, then what is asked for years.
     static func at(months: Int) -> [Question] {
         let fitting = all.filter { $0.months.contains(months) }
         /// The first number that differs decides.
-        func place(_ offset: Int, _ question: Question) -> (Int, Int, Int) { (question.id == tooMuch.id ? 0 : 1, question.months.count, offset) }
+        func place(_ offset: Int, _ question: Question) -> (Int, Int, Int) { (question.id == tooMuch.id ? 0 : question.id == calming.id ? 1 : 2, question.months.count, offset) }
         return fitting.enumerated().sorted { place($0.offset, $0.element) < place($1.offset, $1.element) }.map(\.element)
     }
 
@@ -45,7 +45,8 @@ enum ParentQuestions {
         return topics.prefix(1).uppercased() + topics.dropFirst() + " and more"
     }
 
-    static let all = [tooMuch, calming, outside, shots, cold, constipation, diaperRash, cradleCap, teething, tantrums, picky, toilet]
+    static let all = [tooMuch, calming, outside, shots, cold, constipation, diaperRash, cradleCap, teething, tantrums, picky, toilet,
+                      diarrhea, temperature, pacifier, eyes, thrush, flatHead, separation, visitors]
 
     // MARK: Safety first
 
@@ -292,10 +293,162 @@ enum ParentQuestions {
         ("AAP: potty training", aap + "ages-stages/toddler/toilet-training/Pages/the-right-age-to-toilet-train.aspx"), ("AAP: accidents again", aap + "ages-stages/toddler/toilet-training/Pages/Regression.aspx"),
     ])
 
+    // MARK: The second set
+
+    // From the CDC, the National Institutes of Health (NICHD's Safe to Sleep) and the Canadian Paediatric Society's statements in the NIH's library. Pages read December 25, 2026.
+    // Fever limits, when to call 911 and two refused feeds are repeated from the Guide, whose sources they have.
+
+    static let diarrhea = Question(id: "diarrhea", title: "What do I do about diarrhea?", topic: "diarrhea", months: anyAge, written: [
+        // "A child has diarrhea if there are more bowel movements than usual, and if the stools are less formed and more watery than usual." (Canadian Paediatric Society: diarrhea). The second is the Guide's own.
+        Line(text: "Diarrhea is more stools than she usually has, and more watery ones. Breastfed stools are loose and yellow; that's not diarrhea.", months: 0..<6),
+        Line(text: "Diarrhea is more stools than she usually has, and more watery ones.", months: 6..<72),
+        // "Infants should be offered more frequent breast or bottle feedings, and older children should be given more fluids."; "Full-strength formula usually is tolerated"; "medical practice has often favored
+        // beginning feedings with diluted (e.g., half- or quarter-strength) formula … unnecessary" (CDC: treating diarrhea)
+        Line(text: "Nurse her or give her the bottle more often than usual. Mix her formula as always, not thinner.", months: 0..<6),
+        // "Children receiving semisolid or solid foods should continue to receive their usual diet"; "the BRAT diet is unnecessarily restrictive" (CDC: treating diarrhea)
+        Line(text: "Give her usual milk and food, and more to drink. A diet of only bananas, rice, applesauce and toast has too little in it for her.", months: 6..<72),
+        // "your child has diarrhea and is less than six months of age", under when to call (Canadian Paediatric Society: diarrhea). The CDC has a rehydration solution at every age, and leaves out that call.
+        // In her first month it is a sign of illness, and a call now: `Emergencies`, "newborn".
+        Line(text: "In her first month, call her pediatrician now about any diarrhea, and ask whether she needs an oral rehydration solution such as Pedialyte.", months: 0..<1),
+        Line(text: "Before 6 months, call her pediatrician about any diarrhea, and ask whether she needs an oral rehydration solution such as Pedialyte.", months: 1..<6),
+        // "Give children with diarrhea or vomiting extra fluids, such as Pedialyte or oral rehydration salts." (CDC: dehydration); "limited volumes of ORS (5 mL) are administered every 5 minutes, with a gradual
+        // increase"; "Although producing a homemade solution … is possible, serious errors can occur" (CDC: treating diarrhea)
+        Line(text: "An oral rehydration solution such as Pedialyte puts back what she loses. If she throws up, give a teaspoon (5 ml) every 5 minutes, then slowly more. Buy it: mixing your own can go wrong.", months: 6..<72),
+        // "substantial amounts of carbonated soft drinks, juice, gelatin desserts, and other highly sugared liquids should be avoided"; "Antidiarrheal medications are not recommended for infants and children"
+        // (CDC: treating diarrhea)
+        Line(text: "No juice, soda or other sweet drinks, which can make it worse, and no medicine to stop it."),
+        // "bloody diarrhea, body temperature 38.5°C (>101.3°F), or persistent vomiting"; "irritability or lethargy, markedly decreased urine output, dry mucous membranes … and a sunken fontanelle" (CDC: children
+        // who travel); "Diarrhea or vomiting lasting more than 2 days"; "crying without tears" (CDC: dehydration). 911 is the Guide's own, and it calls about any fever.
+        Line(text: "Call now if there is blood in it, she has a fever or keeps vomiting, or she is drying out: fewer wet diapers, a dry mouth, no tears, a sunken soft spot. With sunken eyes or lethargy, call 911.", months: 0..<6),
+        Line(text: "Call her pediatrician about blood in it, a fever, vomiting that goes on, or more than 2 days of it. Call now if she pees less, has a dry mouth or a sunken soft spot, or cries without tears. With sunken eyes or lethargy, call 911.", months: 6..<24),
+        Line(text: "Call her pediatrician about blood in it, a fever, vomiting that goes on, or more than 2 days of it. Call now if she pees less, has a dry mouth or cries without tears. With sunken eyes or lethargy, call 911.", months: 24..<72),
+    ], sources: [
+        ("CDC: treating diarrhea", cdc + "mmwr/preview/mmwrhtml/rr5216a1.htm"), ("CDC: dehydration", cdc + "salmonella/signs-symptoms/index.html"),
+        ("CDC: children who travel", cdc + "yellow-book/hcp/family-travel/traveling-safely-with-infants-and-children.html"), ("Canadian Paediatric Society: diarrhea", pmc + "PMC2791660/"),
+    ])
+
+    /// Which way at which age, and what counts as a fever. How deep a thermometer goes and how long it stays is on no page that could be read for this, so it isn't said.
+    static let temperature = Question(id: "temperature", title: "How do I take her temperature?", topic: "taking a temperature", months: anyAge, written: [
+        // "axillary temperature is recommended by the American Academy of Pediatrics as a screening test for fever in neonates because of the risk of rectal perforation" (Canadian Paediatric Society: temperature)
+        Line(text: "In her first month, start under her arm: a thermometer in her bottom (rectal) could injure her. Have her pediatrician's office show you how to do that safely.", months: 0..<1),
+        // "Birth to 2 years: Rectal (definitive), Axillary (screening)"; "low sensitivity and specificity in detecting fever", of the armpit; "Rectal perforation has been described" (Canadian Paediatric Society: temperature)
+        Line(text: "Until she is 2, the rectal reading, in her bottom, is the exact one. Under her arm is a first check, and can miss a fever.", months: 0..<1),
+        Line(text: "Until she is 2, the rectal reading, in her bottom, is the exact one. Under her arm is a first check, and can miss a fever. If you haven't taken it in her bottom before, have her pediatrician's office show you.", months: 1..<24),
+        // "the average diameter of the meatus in young children (4 mm at birth, 5 mm at two years of age) can cause complications"; "it can produce an erroneously low reading"
+        // (Canadian Paediatric Society: temperature)
+        Line(text: "Not in her ear yet: it is so narrow that the reading can come out too low.", months: 0..<24),
+        // "Over 2 years to 5 years: Rectal, Tympanic, Axillary"; "it has been found to be the worst estimate of core temperature in children", of the armpit (Canadian Paediatric Society: temperature)
+        Line(text: "From 2 years on, an ear thermometer works too. Under her arm is easiest, and the least exact.", months: 24..<60),
+        // "Older than 5 years: Oral, Tympanic, Axillary"; "easily influenced by the recent ingestion of food or drink"; "relies on the mouth remaining sealed" (Canadian Paediatric Society: temperature)
+        Line(text: "From 5 years on, under her tongue, with her mouth closed and not right after food or a drink, or in her ear. Under her arm is the least exact.", months: 60..<72),
+        // The limits and whom to call are the Guide's own: `Guidance.feverUnderThreeMonths`, `armpitFeverUnderThreeMonths`, `feverFromThreeMonths` and `olderCallTheDoctor`. "a temperature of 38°C (100°F) or
+        // greater, as measured by a rectal thermometer, represents a fever"; "35.8°C to 38°C", what is normal in the ear, and "35.5°C to 37.5°C (95.9°F to 99.5°F)" in the mouth (Canadian Paediatric Society: temperature)
+        Line(text: "A fever is 100.4°F (38°C) or higher in her bottom, or 99°F (37.2°C) or higher under her arm. Before 3 months, call her pediatrician right away, day or night, and give no fever medicine first.", months: 0..<3),
+        Line(text: "A fever is 100.4°F (38°C) or higher in her bottom, or 99°F (37.2°C) or higher under her arm. Before 6 months, call her pediatrician within 24 hours; over 104°F (40°C), call now.", months: 3..<6),
+        Line(text: "A fever is 100.4°F (38°C) or higher in her bottom, or 99°F (37.2°C) or higher under her arm. Call her pediatrician about it; over 104°F (40°C), call now.", months: 6..<24),
+        Line(text: "A fever is 100.4°F (38°C) or higher in her bottom or ear, or 99°F (37.2°C) or higher under her arm. Call her pediatrician about it; over 104°F (40°C), call now.", months: 24..<60),
+        Line(text: "A fever is 100.4°F (38°C) or higher in her ear, or over 99.5°F (37.5°C) under her tongue. Call her pediatrician about it; over 104°F (40°C), call now.", months: 60..<72),
+    ], sources: [("Canadian Paediatric Society: temperature", pmc + "PMC2819918/")])
+
+    static let pacifier = Question(id: "pacifier", title: "Is a pacifier or her thumb all right?", topic: "pacifiers", months: 0..<60, written: [
+        // "Think about giving your baby a pacifier for naps and nighttime sleep to reduce the risk of SIDS. Wait until breastfeeding is well established (often by 3 to 4 weeks)" (NIH: a safe room);
+        // "If not breastfeeding, offer baby a pacifier as soon as you like." (NIH: reducing the risk of SIDS); "at nap time and bedtime" (CDC: safe sleep)
+        Line(text: "Offer her a pacifier for naps and at night: it lowers the risk of SIDS. If she nurses, wait until that goes well, often after 3 to 4 weeks.", months: 0..<12),
+        // "If the pacifier falls out of baby's mouth, you don't need to put it back in."; "don't force baby to take it" (NIH: reducing the risk of SIDS)
+        Line(text: "She doesn't have to take it. If it falls out while she sleeps, leave it out.", months: 0..<12),
+        // "it is easier to wean a child's sucking habit from a pacifier than from a thumb"; "a sucking habit should stop before the permanent teeth erupt" (Canadian Paediatric Society: pacifiers)
+        Line(text: "A pacifier is easier to give up than a thumb. Either habit should end before her adult teeth come.", months: 12..<60),
+        // "To reduce the risk of strangulation, choking, and suffocation, do not attach the pacifier to clothing, stuffed toys, blankets, or other items."; "Do not coat the pacifier with anything, such as a
+        // sweetened liquid or honey." (NIH: reducing the risk of SIDS); "They advise against putting sugar, honey or corn syrup on a soother"; "a clean, unsweetened one" (Canadian Paediatric Society: pacifiers)
+        Line(text: "Never tie it to her clothes, a toy or a blanket: it could strangle or choke her. Keep it clean, with nothing on it: no sugar, honey or syrup."),
+        // "Infants and children with chronic or recurrent otitis media should be restricted in their use of a pacifier" (Canadian Paediatric Society: pacifiers)
+        Line(text: "If she gets one ear infection after another, use it less, and ask her pediatrician about it."),
+    ], sources: [
+        ("NIH: reducing the risk of SIDS", nichd + "reduce"), ("NIH: a safe room", nichd + "safe-sleep-environment/room/room_txt_alternative"),
+        ("CDC: safe sleep", cdc + "sudden-infant-death/sleep-safely/index.html"), ("Canadian Paediatric Society: pacifiers", pmc + "PMC2791559/"),
+    ])
+
+    static let eyes = Question(id: "eyes", title: "What if her eye is red, puffy or gooey?", topic: "sore eyes", months: anyAge, written: [
+        // "Newborns with pink eye develop drainage from the eyes within a few days to several weeks after birth. Their eyelids become puffy, red, and tender."; "caused by infection, irritation, or a blocked tear
+        // duct"; "The cause of newborn pink eye is often difficult to determine"; "can cause serious health problems for newborns if it's not treated" (CDC: pink eye in newborns)
+        Line(text: "This early it can be a blocked tear duct or an irritation, but also an infection that can harm her, and it is often hard to tell which.", months: 0..<3),
+        // "Newborns should be seen by a doctor right away if they have pink eye symptoms." (CDC: pink eye in newborns). It says "several weeks"; three months is the more careful reading.
+        Line(text: "Call her pediatrician now, so that she is seen right away.", months: 0..<3),
+        // "Mild bacterial pink eye may get better without antibiotic treatment"; "usually clears up in 7 to 14 days without treatment", of a virus; "Antibiotics will NOT improve viral pink eye"; "Use cold
+        // compresses" (CDC: treating pink eye)
+        Line(text: "Pink eye often clears up by itself, within 2 weeks for most. A cold, damp compress can ease it. An antibiotic does nothing if a virus causes it.", months: 3..<72),
+        // "wash any discharge from around your eyes several times a day using a clean, wet washcloth or fresh cotton ball"; "Wash your hands after contact with an infected person or items they use."; "Do not share
+        // personal items, like pillows, washcloths, towels" (CDC: preventing pink eye)
+        Line(text: "Wipe the goo away with a clean, wet washcloth or cotton ball. It spreads easily: wash your hands each time, and give her a towel and washcloth of her own.", months: 3..<72),
+        // "See a healthcare provider if you have pink eye along with": "Eye pain", "Light sensitivity", "Intense eye redness", "Symptoms that get worse or do not improve"; "Antibiotics may be necessary … With
+        // discharge (pus)" (CDC: treating pink eye)
+        Line(text: "Call her pediatrician if there is pus, her eye hurts or is very red, light bothers her, or it gets worse or doesn't get better.", months: 3..<72),
+    ], sources: [
+        ("CDC: pink eye in newborns", cdc + "conjunctivitis/newborns/index.html"), ("CDC: treating pink eye", cdc + "conjunctivitis/treatment/index.html"),
+        ("CDC: preventing pink eye", cdc + "conjunctivitis/prevention/index.html"),
+    ])
+
+    static let thrush = Question(id: "thrush", title: "What are the white patches in her mouth?", topic: "thrush", months: anyAge, written: [
+        // "White patches on inner cheeks, tongue, roof of the mouth, and throat." (CDC: thrush)
+        Line(text: "White patches on her tongue, inside her cheeks or on the roof of her mouth can be thrush, which comes from a yeast."),
+        // "Treatment for most infections include an antifungal oral gel applied inside the mouth for 7-14 days." (CDC: treating thrush)
+        Line(text: "A medicine against yeast treats it, most often put inside her mouth for 1 to 2 weeks. Her pediatrician picks which."),
+        // "painful swallowing" (CDC: thrush); two feeds is the Guide's own.
+        Line(text: "Call her pediatrician if you see them, and now if she refuses two feeds in a row."),
+    ], sources: [("CDC: thrush", cdc + "candidiasis/signs-symptoms/index.html"), ("CDC: treating thrush", cdc + "candidiasis/treatment/index.html")])
+
+    static let flatHead = Question(id: "flat-head", title: "What about a flat head, or her soft spot?", topic: "a flat head", months: 0..<12, written: [
+        // "Such flat spots are usually not dangerous and typically go away on their own once baby starts sitting up. The flat spots are not linked to long-term problems with head shape." (NIH: back sleeping)
+        Line(text: "Flat spots from lying on her back are usually not dangerous, and typically go away once she sits up. She still sleeps on her back."),
+        // "Change the direction baby lies in the crib from one week to the next."; "Change the location of baby's crib in the room every few weeks." (NIH: preventing flat spots)
+        Line(text: "Each week, lay her down with her head at the other end of the crib, so that she looks the other way."),
+        // "Hold baby upright when they are not sleeping"; "Limit the amount of time baby spends in car seats, bouncers, swings, and carriers where their head is against a surface." (NIH: preventing flat spots)
+        Line(text: "When she's awake, give her tummy time and hold her upright. Keep her time in car seats, bouncers and swings short."),
+        // "Verifying the range of active and passive motion of the neck is important"; "when there is worsening of head shape at an age when PP would be expected to improve" (Canadian Paediatric Society: flat heads);
+        // "a sunken fontanelle", under signs of dehydration (CDC: children who travel). A swollen one is on the Guide's list for a newborn.
+        Line(text: "Call her pediatrician if the shape gets worse, or she always turns her head the same way. Call now if her soft spot is sunken or swollen."),
+    ], sources: [
+        ("NIH: back sleeping", nichd + "back-sleeping"), ("NIH: preventing flat spots", nichd + "tummy-time"), ("Canadian Paediatric Society: flat heads", pmc + "PMC3202394/"),
+        ("CDC: children who travel", cdc + "yellow-book/hcp/family-travel/traveling-safely-with-infants-and-children.html"),
+    ])
+
+    static let separation = Question(id: "separation", title: "Why does she cry when I leave?", topic: "crying when you leave", months: 6..<48, written: [
+        // By 9 months: "Is shy, clingy, or fearful around strangers"; "Reacts when you leave (looks, reaches for you, or cries)" (CDC: milestones)
+        Line(text: "By 9 months most babies react when you leave, and are shy or clingy around strangers. It's part of growing up.", months: 6..<12),
+        // "toddlers can often become very distressed about being away from their parents, even if they are safe and cared for" (CDC: anxiety)
+        Line(text: "Toddlers are often very upset about being away from their parents, even where they are safe and looked after.", months: 12..<48),
+        // "Say a quick and cheerful goodbye instead of sneaking away so your baby knows you are leaving, even if he cries. He will learn to calm himself and what to expect. Let him know when you return";
+        // "Play games, such as peek-a-boo." (CDC: milestones)
+        Line(text: "Say a quick, cheerful goodbye instead of sneaking away, even if she cries. She learns to calm herself, and what to expect. Tell her when you're back."),
+        // By 3 years: "Calms down within 10 minutes after you leave her, like at a childcare drop off" (CDC: milestones)
+        Line(text: "By 3 years most calm down within 10 minutes after you leave, at daycare for example.", months: 24..<48),
+        // "persistent or extreme forms of fear and sadness could be due to anxiety or depression" (CDC: anxiety)
+        Line(text: "Talk with her pediatrician if her fear is extreme or doesn't ease with time."),
+    ], sources: [("CDC: milestones", cdc + "act-early/media/pdfs/2025/10/cdc-milestone-checklists-ltsae-english-508.pdf"), ("CDC: anxiety", cdc + "children-mental-health/about/about-anxiety-and-depression-in-children.html")])
+
+    static let visitors = Question(id: "visitors", title: "Can people visit her in the first weeks?", topic: "visitors", months: 0..<3, written: [
+        // "Stay home and away from others … These symptoms can include fever, chills, fatigue, cough, runny nose, and headache" (CDC: when someone is sick), which lets them out again after 24 hours; "Babies younger
+        // than 6 months are at high risk of serious flu complications" (CDC: family and caregivers); "usually causes mild, cold-like symptoms in most people, but it is the leading cause of infant hospitalization" (CDC: RSV in babies)
+        Line(text: "Yes, if they are well. Anyone with a cough, a runny nose or a fever stays away until it's over: what is a cold for them can make her very ill."),
+        // "Anyone who needs the whooping cough or flu vaccines should get them at least two weeks before meeting the baby"; "they do not start getting their own whooping cough vaccines until they are 2 months old";
+        // "siblings and parents as the most common sources of whooping cough infection in young infants" (CDC: family and caregivers)
+        Line(text: "Whoever is around her should be up to date on whooping cough and flu shots, at least 2 weeks before they meet her. That goes for parents, brothers and sisters most of all."),
+        // "practicing hand hygiene before and after handling the newborn", of a hospital's staff (CDC: flu and newborns); "Scrub your hands for at least 20 seconds." (CDC: washing hands)
+        Line(text: "Everyone washes their hands with soap for 20 seconds before they hold her."),
+        // "Seek medical attention if your child is having difficulty breathing, not drinking enough fluids, or experiencing worsening symptoms."; "Apnea (pauses in breathing for more than 10 seconds)" (CDC: RSV in
+        // babies). The fever and 911 are the Guide's own.
+        Line(text: "A fever of 100.4°F (38°C) or higher before 3 months: call her pediatrician right away, day or night. Also if she drinks less. Trouble breathing, or pauses in it: call 911."),
+    ], sources: [
+        ("CDC: family and caregivers", cdc + "vaccines-pregnancy/about/vaccines-family-caregivers.html"), ("CDC: when someone is sick", cdc + "respiratory-viruses/prevention/precautions-when-sick.html"),
+        ("CDC: washing hands", cdc + "clean-hands/about/index.html"), ("CDC: flu and newborns", cdc + "flu/hcp/infection-control/peri-post-settings.html"), ("CDC: RSV in babies", cdc + "rsv/infants-young-children/index.html"),
+    ])
+
     // MARK: Pages
 
     private static let aap = "https://www.healthychildren.org/English/"
     private static let pmc = "https://pmc.ncbi.nlm.nih.gov/articles/"
+    private static let cdc = "https://www.cdc.gov/"
+    private static let nichd = "https://safetosleep.nichd.nih.gov/reduce-risk/"
     private static let checker = aap + "tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom="
     private static let calmingPage = aap + "ages-stages/baby/crying-colic/Pages/Calming-A-Fussy-Baby.aspx"
     private static let colicPage = aap + "ages-stages/baby/crying-colic/Pages/Colic.aspx"

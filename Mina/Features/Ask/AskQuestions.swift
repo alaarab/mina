@@ -32,7 +32,7 @@ enum AskQuestions {
 
     private static func matches(_ pattern: String, _ asked: String) -> Bool { AskPatterns.matches(pattern, in: asked) }
 
-    private static let asks = #"^\W*((so|and|but|also|hi|hey|ok|okay) )?(will|would|can|could|should|may|is|are|do|does|what|how|when|where|why|which)\b"#
+    private static let asks = #"^\W*((so|and|but|also|hi|hey|ok|okay) )?(will|would|can|could|should|may|is|are|do|does|what|how|when|where|why|which|who)\b"#
     /// "How many times did she spit up" and "when were her last shots" are for the log, not "why did she bite me".
     static let forTheLog = #"(?<!\bwhy )\bdid \w+|\bhow (much|many|often|long) (has|have|had|was|were)\b|\bhow (much|many)\b.*\b(today|yesterday|so far|last (night|week)|this (week|month))\b|\bwhen (was|were)\b|\b(average|trends?|trending|logged|on the log)\b"#
 
@@ -54,7 +54,7 @@ enum AskQuestions {
     private static let words: [String: [String]] = [
         "too-much": cantTakeIt + [
             AskEmergencies.shaken, #"\bshak(e|ing) (a baby|babies|"# + her + #")\b(?! (?!when|if|because|to|and|or|so|hard|really|a (bit|little)|by|once|even)\w)|\bshaken baby\b"#,
-            #"\b(walk|walking|step|stepping) away\b.{0,40}\b(cr(y|ies|ying)|scream\w*)\b|\bcr(y|ies|ying)\b.{0,40}\b(walk|walking|step|stepping) away\b|\b(leave|leaving) "# + her + #" (alone )?(to |when (she|he)('s| is) )?cry(ing)?\b"#,
+            #"\b(walk|walking|step|stepping) away\b.{0,40}\b(cr(y|ies|ying)|scream\w*)\b|\bcr(y|ies|ying)\b.{0,40}(?<!\b(when|if|whenever|time|once) i )\b(walk|walking|step|stepping) away\b|\b(leave|leaving) "# + her + #" (alone )?(to |when (she|he)('s| is) )?cry(ing)?\b"#,
         ],
         "calming": [
             #"\b(calm|sooth|settl|comfort|consol|quiet)(e|es|ed|ing|s)? (down )?("# + her + #"|a (\w+ )?(baby|newborn|infant)|(the|a|her|his) (cry\w*|fuss\w*))\b"#,
@@ -106,6 +106,39 @@ enum AskQuestions {
         "potty": [
             #"\bpott(y|ies)\b|\btoilet (train\w*|learn\w*)\b|\b(use|using|sit\w* on|scared of|afraid of) the toilet\b|\bout of diapers\b|\bstop(ping)? (using )?diapers\b|\b(big[- ](kid|girl|boy)|training) (underwear|pants|undies)\b|\bpull[- ]?ups\b"#,
             #"\baccidents? (again|at (daycare|school|night)|in (her|his) (pants|underwear|bed))\b|\b(having|started having|has|had|have) (\w+ )?accidents\b|\bwet(s|ting)? (the|her|his) (bed|pants)\b"#,
+        ],
+        "diarrhea": [
+            // Hers, not "I have diarrhea, can I nurse her".
+            #"^(?!.*\b(i|we|i've|we've|my (husband|wife|partner)) (have|has|had|got) (\w+ )?(diarrhea|a (\w+ )?(stomach|tummy|bug|virus))\b).*(\bdiarr?h?o?ea\b|\b(watery|runny|liquid) (\w+ )?(poops?|poo|stools?|diapers?|bowel movements?)\b|\b(poops?|poo|stools?|diapers?)\b.{0,20}\b(watery|runny|liquid|like water)\b|\b(stomach|tummy) (bug|flu|virus)\b|\b(rota|noro)virus\b(?! (vaccin\w*|shots?|drops|doses?)))"#,
+            #"^(?!.*\b(had|drank|took|gave|given)\b.*\bat \d).*(\bpedialyte\b|\brehydrat\w*\b|\belectrolytes?\b)"#,
+        ],
+        "temperature": [
+            // How to take it, not what it was: that has the Guide's limits. Nor that of a bath or a bottle.
+            #"^(?!.*\b(bath\w*|water|milk|bottle|formula|room|nursery|oven|food|outside|weather|batter(y|ies)|mercury|broke\w*|swallow\w*)\b)(?!.*\b(9\d|1[01]\d|3[5-9]|4[0-2])(\.\d)?\b).*(\b(take|taking|check|checking|measure|measuring|get|getting)\b.{0,25}\b(temps?|temperature)\b|\bthermometers?\b|\b(temps?|temperature)\b.{0,30}\b(rectal\w*|bottom|armpit|under (the|her|his) arm|in (the|her|his) (ear|mouth)|forehead)\b|\brectal temp\w*\b)"#,
+        ],
+        "pacifier": [
+            #"\bpacifiers?\b|\bpac(i|y)(s|es)?\b|\bbink(y|ies|ie)\b|\bdumm(y|ies)\b|\bsoothers?\b|\bthumb[- ]?suck\w*\b"#,
+            // Her fist and fingers are how she says she is hungry.
+            #"^(?!.*\bhungry\b).*(\bsuck\w*\b.{0,15}\bthumbs?\b|\bthumbs?\b.{0,20}\bsuck\w*\b)"#,
+        ],
+        "eyes": [
+            // Not one with something in it, or yellow: those have their own.
+            #"^(?!.*\b(bleach|cleaners?|detergent|soap|shampoo|chemicals?|spray\w*|sanitizer|sunscreen|sand|perfume|glue|pok(e|ed|ing)|scratch\w*|hit|whites|jaundice)\b).*(\b(eyes?|eyelids?|eyelashes)\b.{0,30}\b(goop\w*|goo|gooey|gunk\w*|crust\w*|discharge|pus|sticky|stuck|glued|red|pink|puffy|swollen|watery|water(s|ing)|runny|teary|leak\w*|drain\w*|ooz\w*)\b|\b(goop\w*|goo|gooey|gunk\w*|crust\w*|discharge|pus|sticky|red|pink|puffy|swollen|watery|runny)\b.{0,25}\b(eyes?|eyelids?)\b)"#,
+            #"\bpink ?eye\b|\bconjunctivitis\b|\btear ducts?\b"#,
+        ],
+        "thrush": [
+            #"\bthrush\b|\bwhite (\w+ )?(patch\w*|spots?|stuff|coating|film|tongue)\b.{0,25}\b(mouth|tongue|cheeks?)\b|\b(mouth|tongue|cheeks)\b.{0,20}\b(white|milky)\b(?! teeth)|\bwhite (tongue|mouth)\b|\byeast\b.{0,20}\b(mouth|tongue)\b"#,
+        ],
+        "flat-head": [
+            #"\bflat\w*\b.{0,30}\bhead\b|\bhead\b.{0,25}\b(flat\w*|lopsided|misshap\w*|uneven|asymmetric\w*|(funny|weird|odd|normal) shape|shape)\b|\bflat spots?\b|\bplagiocephaly\b|^(?!.*\b(bikes?|biking|bicycle|scooter|trike|tricycle|skat\w*|ski\w*|ride|riding)\b).*\bhelmets?\b|\bsoft ?spots?\b|\bfontanel\w*\b"#,
+        ],
+        "separation": [
+            #"\bseparation (anxiety|issues)\b|\b(stranger anxiety|strangers?)\b.{0,25}\b(cr(y|ies|ying)|afraid|scared|shy|normal)\b|\b(afraid|scared|shy|cr(y|ies|ying)) (of|around|with|at|near) (strangers|new people|other people|everyone|people)\b|\bcling(y|s|ing)\b|\bdrop[- ]?offs?\b"#,
+            #"\b(cr(y|ies|ying)|scream(s|ing)?)\b.{0,25}\b(when|whenever|every time|if|as soon as|once|after|because) (i|we|mom\w*|mum\w*|dad\w*|my (husband|wife|partner)|(her|his) (mom|mum|dad)) (\w+ )?(leave|leaves|left|go|goes|walk|walks|step|steps|disappear|disappears|am gone|is gone)\b(?! (her|him|the baby) (in|to))|\b(leave|leaves|leaving)\b.{0,20}\b(daycare|with (the|a) (sitter|babysitter|nanny))\b.{0,20}\bcr(y|ies|ying)\b|\b(daycare|preschool)\b.{0,25}\bcr(y|ies|ying)\b|\bcr(y|ies|ying)\b.{0,25}\b(at|to) (daycare|preschool)\b"#,
+        ],
+        "visitors": [
+            #"\bvisitors?\b|\b(people|family|friends?|relatives|guests?|company|grandparents?|grandma|grandpa|in-laws|parents|everyone|someone|somebody|siblings?|cousins?) (\w+ )?(visit\w*|come over|coming over|meet\w*|hold\w*|be around)\b.{0,12}\b(her|him|us|(the |my |our )?(baby|newborn))\b"#,
+            #"\bwash\w* (their|his|her) hands\b.{0,25}\b(hold\w*|touch\w*|visit\w*)\b|\b(who|people|everyone|family) (\w+ )?(needs?|gets?|should get|to get) (\w+ ){0,3}(tdap|whooping cough|flu) (shot|vaccine)\b|\bcocoon\w*\b"#,
         ],
     ]
 }
