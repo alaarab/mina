@@ -298,7 +298,8 @@ func logFromWidget(_ draft: EntryDraft, baby carried: String? = nil, logbook: Lo
             if draft.kind == .bottle, draft.amountML <= 0 { draft.amountML = logbook.bottleML(for: baby, in: context) }
             // Nothing moves on the widget until Mina has started, so the button is
             // easily tapped twice. The sheets and the watch hold theirs meanwhile.
-            let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), in: context).contains {
+            // From both sides: one logged while the clock was ahead is not a tap before this.
+            let isSecondHalf = logbook.entries(for: baby, from: draft.startedAt.addingTimeInterval(-doubleTap), to: draft.startedAt.addingTimeInterval(doubleTap), in: context).contains {
                 $0.kind == draft.kind && $0.amountML == draft.amountML && $0.diaper == draft.diaper && $0.deviceID == Prefs.deviceID
             }
             if !isSecondHalf { try logbook.add(draft, to: baby, in: context) }
