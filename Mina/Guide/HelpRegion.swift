@@ -58,6 +58,13 @@ enum HelpRegion: CaseIterable {
         /// For a poison, where the US line can't be reached.
         var poison: String? = nil
         let note: String
+
+        /// An iPad calls through the iPhone of the same Apple Account, once both are set up
+        /// for that. Until then a tap on "Call 911" may do nothing.
+        /// https://support.apple.com/en-us/102405
+        func note(onPad isPad: Bool) -> String {
+            isPad && !calls.isEmpty ? note + " If this iPad can't call, use a phone." : note
+        }
     }
 
     func numbers(poison: Bool) -> Numbers {
