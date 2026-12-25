@@ -304,7 +304,7 @@ private struct TodayContent: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let who = Shifts.onDutyLabel(for: baby, at: now) {
                             Text(Shifts.thisPhoneIsOn(for: baby, at: now) ? "You're on" : "\(who) is on").font(.mina(.headline))
-                            Text(baby.onDutyDeviceID != nil ? "since \(Format.time(baby.onDutySince ?? now))" : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                            Text(baby.onDutyDeviceID != nil ? Shifts.since(baby.onDutySince ?? now, now: now) : "by schedule").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
                         } else {
                             NobodyIsOn(hasManyPhones: baby.hasManyPhones)
                         }

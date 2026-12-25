@@ -97,6 +97,14 @@ final class ThreePhonesTests: XCTestCase {
         XCTAssertEqual(ShiftAlarmGap.off.detail(hasManyPhones: true), "Nobody else's alarm rings on time during your shift.")
     }
 
+    /// The sitter went home without "Hand off".
+    func testSomebodyOnSinceTheDayBeforeIsSaidWithTheDay() async throws {
+        let six = at(18)
+        XCTAssertEqual(Shifts.since(six, now: at(1)), "since \(Format.time(six))", "one evening, though past midnight")
+        XCTAssertEqual(Shifts.since(six, now: six.addingTimeInterval(23 * 3600)), "since yesterday, \(Format.time(six))")
+        XCTAssertEqual(Shifts.since(six, now: six.addingTimeInterval(3 * 86_400)), "since \(Format.dayTitle(six, now: six.addingTimeInterval(3 * 86_400))), \(Format.time(six))")
+    }
+
     // MARK: A night with three alarms
 
     private let calendar = Calendar.current

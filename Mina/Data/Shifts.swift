@@ -92,6 +92,15 @@ enum Shifts {
         onDutyName(for: baby, at: date).map { $0.isEmpty ? (baby.hasManyPhones ? "Someone else" : "Your partner") : $0 }
     }
 
+    /// A sitter who left without "Hand off" is still on the next day, and "since
+    /// 6 PM" sounds like tonight.
+    static func since(_ tapped: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = Format.time(tapped)
+        guard now.timeIntervalSince(tapped) > 18 * 3600 else { return "since \(time)" }
+        let day = Format.dayTitle(tapped, now: now, calendar: calendar)
+        return "since \(day == "Yesterday" ? "yesterday" : day), \(time)"
+    }
+
     /// Who is on: nil for nobody, and empty for another phone without a name.
     static func onDutyName(for baby: Baby, at date: Date = .now) -> String? {
         if let device = baby.onDutyDeviceID { return name(baby.onDutyName ?? "", on: device) }
