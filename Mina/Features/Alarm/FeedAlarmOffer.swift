@@ -30,6 +30,15 @@ enum FeedAlarmOffer {
         isSupported && alarm == nil && !remindersOn && !answered
     }
 
+    /// Whether the row below is on Today, unless who is on stands there instead.
+    @MainActor
+    static func isUp(isForHer: Bool, visit: TodayVisit = .shared) -> Bool {
+        isForHer && visit.hasRoom && visit.offersAlarm && isOpen(
+            alarm: Prefs.defaults.object(forKey: FeedAlarm.onKey) as? Bool,
+            remindersOn: Prefs.defaults.bool(forKey: Reminders.feedKey),
+            answered: Prefs.defaults.bool(forKey: answeredKey))
+    }
+
     static var detail: String {
         "It rings \(Format.duration(Double(FeedAlarm.gapMinutes) * 60)) after the last feed, through silent mode, and moves with every feed you log. It's in Settings, under Notifications."
     }
