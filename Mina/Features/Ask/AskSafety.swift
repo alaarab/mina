@@ -86,6 +86,12 @@ enum AskSafety {
         return help.isEmpty && emergencies.isEmpty && mayNeedHelp(question) ? [ifWorried] : help
     }
 
+    /// Something in it may mean that she is ill, whatever else is asked.
+    static func hasSigns(_ question: String, stage: GuideStage?, in region: HelpRegion) -> Bool {
+        let asked = AskWords.aboutHer(question)
+        return !help(for: question, stage: stage, in: region).isEmpty || AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked)
+    }
+
     /// Everything but what is plainly ordinary. No list of signs is ever whole: of 236
     /// phrases written by somebody who hadn't seen the ones here, 66 matched nothing.
     private static func mayNeedHelp(_ question: String) -> Bool {
