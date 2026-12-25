@@ -58,7 +58,8 @@ final class FeedAlarmPlanTests: XCTestCase {
         let snoozing = after(185)
         XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing), .keep)
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.due = self.after(200) }, armed: armed, now: snoozing), .keep, "even as the prediction moves")
-        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing, isQuiet: { $0 == snoozing }), .clear)
+        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing, isQuiet: { $0 < self.after(240) }), .clear, "paused by hand")
+        XCTAssertEqual(FeedAlarmPlan.step(for: need(), armed: armed, now: snoozing, isQuiet: { $0 >= snoozing }), .keep, "Quiet hours began after it rang")
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.onDutyThen = false }, armed: armed, now: snoozing), .clear)
         XCTAssertEqual(FeedAlarmPlan.step(for: need { $0.feed = snoozing; $0.due = self.after(365) }, armed: armed, now: snoozing), .arm(after(365)))
     }

@@ -223,6 +223,7 @@ enum FeedAlerts {
         }
         let gone = FeedAlarmSlot.gone(from: babies, logOpened: logOpened)
         await FeedAlarm.update(for: babies, forgetting: gone, settingsChanged: settingsChanged, logOpened: logOpened, now: now)
+        await MissingAlarm.look(at: babies, forgetting: gone, now: now)
         await Reminders.noteWhetherRefused()
         // After the alarm: a reminder backs up only where no alarm does.
         await Reminders.scheduleFeeds(babies, forgetting: gone, now: now)
