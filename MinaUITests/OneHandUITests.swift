@@ -48,6 +48,17 @@ final class OneHandUITests: XCTestCase {
         XCTAssertTrue(color.waitForExistence(timeout: 10))
         wait("the line about the color is clear of Save") { color.frame.maxY <= milk.frame.minY }
         keep(app.screenshot(), "Save, a note's line, keyboard")
+
+        // Cancel is the other thing at hand, and took the note with it.
+        let cancel = app.buttons["Cancel"].firstMatch, keepOn = app.buttons["Keep editing"].firstMatch
+        tap(cancel, in: app) { keepOn.exists }
+        keep(app.screenshot(), "Cancel asks")
+        tap(keepOn, in: app) { !keepOn.exists }
+        XCTAssertEqual(note.value as? String, "white poop")
+        tap(cancel, in: app) { keepOn.exists }
+        tap(app.buttons["Discard"].firstMatch, in: app) { !milk.exists }
+        tap(bottle, in: app) { milk.exists }
+        tap(cancel, in: app) { !milk.exists }
     }
 
     /// The warning alone is taller than what the keyboard leaves of a small phone.

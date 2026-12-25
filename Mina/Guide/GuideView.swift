@@ -115,7 +115,7 @@ struct GuideView: View {
                 let tick = done[item]
                 MilestoneRow(title: item, tick: tick, advice: SwaddleAdvice.line(under: item, isTicked: tick != nil, birthDate: baby.birthDate)) {
                     if let tick { editing = tick.entry; return }
-                    do { try Logbook.shared.tickMilestone(item, for: baby, in: context) } catch { self.error = error.localizedDescription }
+                    do { try Logbook.shared.tickMilestone(item, for: baby, in: context) } catch { self.error = SaveTrouble.words(for: error) }
                 }
             }
         }

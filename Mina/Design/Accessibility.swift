@@ -107,7 +107,7 @@ enum Spoken {
     /// "Bottle, 4 ounces, by Mom, 10:00 AM"; a finished sleep adds "to 11:20 AM".
     static func entry(_ entry: LogEntry, unit: VolumeUnit, facts: TodayFacts) -> String {
         let title = facts.title(of: entry, unit: unit)
-        var parts: [String?] = [entry.kind == .growth ? measures(title) : title, facts.line(under: entry)?.text, entry.subtitle]
+        var parts: [String?] = [entry.kind == .growth ? measures(title) : title, facts.line(under: entry)?.text, facts.subtitle(of: entry)]
         if entry.hasPhoto { parts.append("has a photo") }
         parts.append(Format.time(entry.startedAt ?? facts.now))
         if entry.kind == .sleep, let endedAt = entry.endedAt { parts.append("to \(Format.time(endedAt))") }
