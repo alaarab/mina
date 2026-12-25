@@ -20,6 +20,13 @@ final class AskFirstWeeksTests: XCTestCase {
         XCTAssertFalse(help("she hasn't pooped today", day: 13).contains { $0.contains("24 hours") })
     }
 
+    func testASpotOfBloodInTheFirstWeek() {
+        for question in ["there is a spot of blood in her diaper", "is a little blood in the diaper normal", "blood from her vagina"] {
+            XCTAssertEqual(help(question, day: 4).first, Guidance.spotOfBlood, question)
+            XCTAssertFalse(help(question, day: 8).contains(Guidance.spotOfBlood), question)
+        }
+    }
+
     func testWeight() {
         for question in ["she lost 9% of her weight", "is it normal that she lost weight", "her weight dropped", "she's 9 percent down in weight", "she's below her birth weight"] {
             XCTAssertEqual(help(question, day: 3), Guidance.stage(forAgeDays: 2).growth, question)

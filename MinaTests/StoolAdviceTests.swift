@@ -77,10 +77,20 @@ final class StoolAdviceTests: XCTestCase {
     func testBloodInAnyDiaperAfterTheFirstWeek() {
         for (note, diaper) in [("a spot of blood", DiaperKind.wet), ("blood in her diaper", nil), ("bloody diaper", nil)] {
             XCTAssertEqual(lines(note, diaper, days: 7), blood, note)
-            XCTAssertEqual(lines(note, diaper, days: 6), [], note)
+            for day in 0...6 { XCTAssertEqual(lines(note, diaper, days: day), [Guidance.spotOfBlood], "\(note), day \(day + 1)") }
         }
         XCTAssertEqual(lines("blood in her poop", days: 2), blood)
         XCTAssertEqual(lines("diaper rash, a little blood", .wet), [])
+    }
+
+    /// In stool it is no spot from her mother's hormones, on any day, and from a sore or the cord it is neither.
+    func testTheSpotOfTheFirstWeekIsNotEveryBlood() {
+        XCTAssertEqual(lines("a spot of blood", .dirty, days: 2), blood)
+        XCTAssertEqual(lines("a little blood from her vagina", days: 4), [Guidance.spotOfBlood])
+        for note in ["a bit of blood from the cord stump", "no blood in her diaper", "blood test this morning"] { XCTAssertEqual(lines(note, .wet, days: 4), [], note) }
+        XCTAssertEqual(lines("a spot of blood", days: 4), [], "not said where")
+        for age in [2, 6] { XCTAssertTrue(Guidance.stage(forAgeDays: age).diapers.contains(Guidance.spotOfBlood)) }
+        XCTAssertFalse(Guidance.stage(forAgeDays: 7).diapers.contains(Guidance.spotOfBlood))
     }
 
     /// From six months the Guide has its own lines on both.

@@ -48,6 +48,7 @@ enum AskSafety {
         // The later stage's count is in "When to get help" already.
         if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") || $0.contains("wet diapers on day 4") }.map(worthACall) }
         if matches(noStool, in: asked) { lines += stage.watchFor.filter { $0.hasPrefix("No stool") }.map(worthACall) }
+        if matches(spotOfBlood, in: asked) { lines += stage.diapers.filter { $0 == Guidance.spotOfBlood } }
         // "Her weight dropped" is taken out of `asked`, where it can't be a fall.
         if matches(lostWeight, in: AskWords.read(question)) { lines += stage.growth + stage.watchFor.filter { $0.contains("birth weight") }.map(worthACall) }
         if matches(longWithoutFeed, in: asked) { lines += stage.feeding.filter { matches(#"\b(wake|waking) her\b"#, in: $0) } }
@@ -57,6 +58,7 @@ enum AskSafety {
     private static func worthACall(_ line: String) -> String { "Worth a call: " + line.prefix(1).lowercased() + line.dropFirst() }
     private static let fewWet = #"\b(wet|pee|peed|peeing|urine)\b|\bdry diaper"#
     private static let noStool = #"\b(no|without|hasn't|hasnt|haven't|not|didn't|didnt|doesn't|doesnt|stopped|isn't|isnt)\b.{0,20}\b(poop\w*|poo|stools?|dirty|bowel movements?)\b|\bconstipat\w*"#
+    private static let spotOfBlood = #"\bblood\w*\b.{0,30}\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b|\b(diapers?|napp(y|ies)|vagina\w*|vulva|labia)\b.{0,30}\bblood|\bspots? of blood\b"#
     private static let lostWeight = #"\b(lost|losing|lose|loses|loss|drop\w*|fell|down|under|below|not gain\w*|(isn't|hasn't|isnt|hasnt) (\w+ )?gain\w*)\b.{0,30}(\b(weight|percent|ounces|oz|pounds|lbs?|grams)\b|%)|\bweight\b.{0,20}\b(loss|lost|down|dropp\w*|fell|low|falling)\b|\bbirth ?weight\b"#
     private static let longWithoutFeed = #"\b(wak(e|ing) (her|him)( up)?|let (her|him) sleep)\b.{0,25}\b(feed|feeds|feeding|eat|nurse|bottle)\b|\bhow long\b.{0,30}\b(without|between)\b.{0,12}\b(eat\w*|feed\w*|food|milk|bottles?)\b|\b(once|one|1|two|2) (feeds?|feedings?|bottles?) in\b|\b(hasn't|hasnt|has not|not|didn't|didnt) (\w+ )?(eaten|ate|eat|fed|nursed) (in|for|since)\b"#
 
@@ -156,7 +158,7 @@ enum AskSafety {
     }
 
     /// Every pattern above, to have them ready before the first question.
-    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, lostWeight, longWithoutFeed] }
+    static var patterns: [String] { topics.flatMap { [$0.asked, $0.guide] } + [seemsWrong, underArm, reading, rectal, fewWet, noStool, spotOfBlood, lostWeight, longWithoutFeed] }
 
     private static func matches(_ pattern: String, in text: String) -> Bool { AskPatterns.matches(pattern, in: text) }
 }

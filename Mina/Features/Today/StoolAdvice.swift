@@ -18,11 +18,14 @@ enum StoolAdvice {
         let hasColor = has(pale, in: note, isAboutStool) || !isOlder && has(paleYellow, in: note, isAboutStool) || has(red, in: note, isAboutStool, then: "|" + traces) || !isMeconium && has(black, in: note, isAboutStool)
         // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth"; "After that time, however,
         // the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your pediatrician should be notified."
-        let isAboutDiaper = isAboutStool || !(ageDays.map { $0 < 7 } ?? false) && (diaper != nil || matches(#"\bdiapers?\b"#, note))
-        let hasBlood = matches(bloodInStool, note) || isAboutDiaper && matches(blood, note) && !matches(elsewhere, note)
-        return region.whenToGetHelp(stage).filter { line in
+        let isFirstWeek = ageDays.map { $0 < 7 } ?? false, isAboutDiaper = diaper != nil || matches(#"\bdiapers?\b"#, note)
+        let hasBlood = matches(bloodInStool, note) || (isAboutStool || !isFirstWeek && isAboutDiaper) && matches(blood, note) && !matches(elsewhere, note)
+        let lines = region.whenToGetHelp(stage).filter { line in
             hasColor && line.contains("light gray") || hasBlood && matches(#"\bblood in ((the|her) )?stool"#, line)
         }
+        // Not beside a line that says to call now.
+        guard lines.isEmpty, isFirstWeek, matches(blood, note), matches(girls, note) || isAboutDiaper && !matches(elsewhere, note) else { return lines }
+        return [region.text(Guidance.spotOfBlood)]
     }
 
     /// The color as the stool's, said in front of it, after it, or by itself in a dirty diaper's note.
@@ -57,6 +60,8 @@ enum StoolAdvice {
     private static let bloodInStool = blood + #"( [\w']+){0,5} "# + stool + "|" + stool + #"( [\w']+){0,6} "# + blood
     /// Where a red or bloody spot can be, other than in what she passed.
     private static let elsewhere = #"\b(rash\w*|bottom|bum|butt|tush\w*|skin|sore|raw|irritat\w*|cheeks|genitals?|vagina\w*|vulva|labia|penis|circumcis\w*|scrotum|cord|stump|belly|nose|mouth|gums?|spit\w*|vomit\w*|nipples?|cream|ointment)\b"#
+
+    private static let girls = #"\b(vagina\w*|vulva|labia)\b"#
 
     /// "Gray had a big one", for a boy called Gray.
     private static func withoutNames(_ names: [String], in note: String) -> String {

@@ -219,6 +219,11 @@ enum Guidance {
         "Use soft textures and upright, supervised feeding. Ask her clinician about allergen timing, especially with severe eczema or an existing food allergy.",
     ]
 
+    // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth; this blood is caused by the birth parent's hormones
+    // affecting the baby's uterus. After that time, however, the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your
+    // pediatrician should be notified." (AAP: a newborn's diapers) The symptom checker has it start "any time from 2-10 days of life"; this goes by the stricter page.
+    static let spotOfBlood = "Newborn girls may have a small spot of blood in the diaper, usually in the first week, from their birth parent's hormones. Blood in her stool, or any in her diaper after that week: call her pediatrician."
+
     // MARK: Safe sleep
 
     // The AAP's page on safe sleep, read December 25, 2026. "Unless mentioned otherwise, all these recommendations are for babies up to 1 year of age."
@@ -323,6 +328,7 @@ enum Guidance {
                 "Day 1: at least 1 wet and 1 stool. Day 2: 2 wet. Day 3: 3 wet.",
                 "First stools are meconium: black, sticky and tar-like. Normal.",
                 "By day 3–4 stools turn green, then yellow.",
+                spotOfBlood,
             ],
             sleep: [
                 "16–18 hours a day, in 1–3 hour stretches around the clock.",
@@ -365,6 +371,7 @@ enum Guidance {
                 // "at least 3 to 4 of these per day" (AAP: a newborn who gets enough milk); "If your baby is formula-fed, they should have at least one bowel movement a day." (AAP: a newborn's diapers)
                 "Stools turn mustard-yellow and seedy (breastfed) or tan and pastier (formula). 3–4 or more a day is typical; on formula, at least 1.",
                 "Pink or orange 'brick dust' in the diaper in the first days is urate crystals. Mention it if it lasts past day 4.",
+                spotOfBlood,
             ],
             sleep: ["16–18 hours a day in short stretches. Day and night are the same to her for now."],
             growth: ["Weight loss should stop around day 5 and start turning around."],
