@@ -141,6 +141,7 @@ struct LogNursingIntent: AppIntent {
     /// Minutes said out loud beat the timer's, which may have been started late
     /// or left on; its start, and the sides tapped on it, stay.
     static func record(side: NursingSide, minutes: Int?, for baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) throws -> (EntrySnapshot, stoppedTimer: Bool) {
+        if let minutes, Double(minutes) * 60 > CareTimerPolicy.maximumAge { throw TooLongError(minutes: minutes) }
         if let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
             if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
                 var end = now
@@ -160,6 +161,13 @@ struct LogNursingIntent: AppIntent {
         draft.endedAt = now
         return (EntrySnapshot(entry: try logbook.add(draft, to: baby, in: context)), false)
     }
+}
+
+/// A shortcut that hands on seconds: twenty minutes were logged as 1200, and her last feed was then 20 hours ago.
+struct TooLongError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
+    let minutes: Int
+    var errorDescription: String? { "\(minutes) minutes is too long for one feed, so nothing was logged." }
+    var localizedStringResource: LocalizedStringResource { "\(minutes) minutes is too long for one feed, so nothing was logged." }
 }
 
 struct LogDiaperIntent: AppIntent {
