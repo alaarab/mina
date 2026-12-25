@@ -86,6 +86,7 @@ enum Guidance {
         ("AAP: how much formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/amount-and-schedule-of-formula-feedings.aspx"),
         ("CDC: developmental checklists", "https://www.cdc.gov/act-early/milestones/index.html"),
         ("AASM: sleep duration", "https://aasm.org/recharge-with-sleep-pediatric-sleep-recommendations-promoting-optimal-health/"),
+        ("AAP: swaddling", "https://www.healthychildren.org/English/ages-stages/baby/diapers-clothing/Pages/Swaddling-Is-it-Safe.aspx"),
         ("AAP: well-child visits", "https://www.aap.org/periodicityschedule"),
         ("HealthyChildren: breathing trouble", "https://www.healthychildren.org/English/tips-tools/symptom-checker/IFrame/Pages/symptomviewer.aspx?symptom=Breathing+Trouble"),
         ("AAP: when to call emergency services", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/When-to-Call-Emergency-Medical-Services-EMS.aspx"),
@@ -246,6 +247,10 @@ enum Guidance {
     // "When your baby looks like they're trying to roll over, you should stop swaddling them. The risk of suffocation is higher if your baby rolls to their stomach
     // while they're swaddled. Rolling over usually happens around 3 to 4 months, but it can happen earlier."
     static let stopSwaddling = "Stop swaddling her once she looks like she's trying to roll, usually around 3 to 4 months or sooner."
+
+    // Said once it is ticked that she rolls. The AAP's page on swaddling: "Stop swaddling as soon as your baby shows any signs of trying to roll over."
+    // "Sleep sacks that do not swaddle and allow the baby to move freely can be used as long as you want."
+    static let noMoreSwaddling = "Now that she rolls, no more swaddling: on her tummy in a swaddle, she could suffocate. A sleep sack she can move freely in is fine."
 
     // "Don't smoke anywhere near your baby, even if you're outside. This includes vaping"
     static let noSmoke = "No smoking or vaping anywhere near her, outside too."
