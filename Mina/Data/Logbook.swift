@@ -84,6 +84,12 @@ struct LoggedWeight: Equatable {
     let grams: Double
     let at: Date
     let birth: BirthWeight?
+
+    /// As `Logbook.latestWeight`, for a screen that has all of them, newest first.
+    static func newest(of entries: [LogEntry], birthDate: Date?) -> LoggedWeight? {
+        guard let entry = entries.first(where: { $0.kind == .growth && $0.weightGrams > 0 }) else { return nil }
+        return LoggedWeight(grams: entry.weightGrams, at: entry.startedAt ?? .distantPast, birth: BirthWeight.find(in: entries, birthDate: birthDate))
+    }
 }
 
 /// What she weighed at birth, as far as the log says.

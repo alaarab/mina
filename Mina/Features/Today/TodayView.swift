@@ -32,6 +32,7 @@ struct TodayView: View {
             switch sheet {
             case .bottle: BottleSheet(unit: unit, birthDate: baby.birthDate, lastML: Logbook.shared.bottleML(for: baby, in: context)) { try save($0) }.minaSheet()
             case .nursing: NursingSheet(onStart: startNursing) { try save($0) }.minaSheet()
+            case .nursed: NursingSheet(alreadyDone: true, onStart: startNursing) { try save($0) }.minaSheet()
             case .note: NoteSheet { try save($0) }.minaSheet()
             case .extra(let kind): ExtraSheet(kind: kind, unit: unit, birthDate: baby.birthDate) { try save($0) }.minaSheet()
             }
@@ -107,6 +108,8 @@ private struct TodayContent: View {
         var feedPrediction: FeedPrediction?
         var napPrediction: NapPrediction?
         var goals: [Goal] = []
+        /// Whom to call and why, under the goals.
+        var concern: String?
         var sections: [(day: Date, entries: [LogEntry], summary: DaySummary)] = []
         var questions: [NSManagedObjectID: DuplicateQuestion] = [:]
         var longSleep: LongSleep?
@@ -135,7 +138,9 @@ private struct TodayContent: View {
             stage = baby.guideStage(on: now)
             feedPrediction = facts.nextFeed
             napPrediction = sleeping == nil ? Predictor.nextNap(lastWake: lastWake, ageDays: ageDays, now: now, stage: stage) : nil
-            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, custom: custom)
+            let newborn = NewbornLog(all, now: now)
+            goals = facts.goals(for: summary, lastFeed: lastFeed?.startedAt, newborn: newborn, custom: custom)
+            concern = facts.concern(goals, summary: summary, newborn: newborn)
             sections = TodayLog.days(all, now: now)
             longSleep = LongSleep.find(in: all, birthDate: baby.birthDate, from: TodayLog.firstDay(now: now, calendar: .current), answered: longSleepsAnswered, now: now).first
             for question in DuplicateQuestion.open(in: all, answered: answered, isViewOnly: facts.isViewOnly, now: now) {
@@ -323,17 +328,16 @@ private struct TodayContent: View {
             if dismissedPromptTick >= 0, let dismissed = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) {
                 Divider()
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
-                        Text("Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Feed alarm went off \(Format.ago(from: dismissed, to: now))").font(.mina(.headline))
+                            Text("Did she eat?").font(.mina(.subheadline)).foregroundStyle(MinaTheme.textSecondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Did she eat?")
+                        if !isViewOnly { sheAte(TodayLog.answers(lastFeed: day.lastFeed?.kind)) }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Feed alarm went off \(Spoken.text(Format.ago(from: dismissed, to: now))). Did she eat?")
                 } trailing: {
-                    if !isViewOnly {
-                        Button { sheet = .bottle } label: { Text("Log it").fillLabel() }.buttonStyle(.borderedProminent).tint(MinaTheme.bottle).font(.mina(.subheadline, weight: .semibold))
-                            .accessibilityLabel("Log a bottle").accessibilityInputLabels(["Log it", "Log a bottle"])
-                    }
                     Button {
                         once {
                             FeedAlarm.pendingDismissal = nil
@@ -366,12 +370,12 @@ private struct TodayContent: View {
                     if isViewOnly {
                         EmptyView()
                     } else if Shifts.tookOver(baby) {
-                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } }
+                        Button("Hand off") { once { do { try Shifts.handOff(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", SaveTrouble.words(for: error)) } } }
                             .buttonStyle(.bordered).tint(MinaTheme.textSecondary).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Alarms and alerts go back to \(baby.hasManyPhones ? "every phone" : "both phones")")
                     } else {
                         // On by schedule, the same tap keeps this phone on past the end of it.
-                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", error.localizedDescription) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
+                        Button { once { do { try Shifts.takeOver(baby, in: context); Announce.say(Spoken.whoIsOn(for: baby), after: Announce.afterATap) } catch { fail("Couldn't save", SaveTrouble.words(for: error)) } } } label: { Text(who != nil && isOn ? "Stay on" : "I'm on").fillLabel() }
                             .buttonStyle(.borderedProminent).tint(MinaTheme.diaper).font(.mina(.subheadline, weight: .semibold))
                             .accessibilityHint("Only this phone rings the alarm and gets partner alerts")
                     }
@@ -498,10 +502,10 @@ private struct TodayContent: View {
     /// those would be a swipe away, and this is not to be missed.
     @ViewBuilder
     private func concern(_ day: Day) -> some View {
-        if let concern = Goals.concern(day.goals, ageDays: baby.ageDays(on: now)) {
+        if let concern = day.concern {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(MinaTheme.warning).accessibilityHidden(true)
-                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                Text(concern).font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary).accessibilityLabel(Spoken.text(concern))
                 Spacer(minLength: 0)
             }
             .minaCard(padding: 12)
@@ -533,6 +537,23 @@ private struct TodayContent: View {
                          expect: stage.flatMap { $0.expectation.sleepHours == nil ? nil : "expect \($0.expectation.sleepText())" })
             }
         }
+    }
+
+    /// The answers to "Did she eat?", the likely one filled in.
+    private func sheAte(_ answers: [EntryKind]) -> some View {
+        HStack(spacing: 10) {
+            ForEach(answers) { kind in
+                let title = kind == .nursing ? "Nursed" : "Bottle", action = { sheet = kind == .nursing ? .nursed : .bottle }
+                if kind == answers.first {
+                    Button(action: action) { Text(title).fillLabel() }.buttonStyle(.borderedProminent).tint(kind.color)
+                        .accessibilityLabel(kind == .nursing ? "Log nursing" : "Log a bottle").accessibilityInputLabels([title, "Log it"])
+                } else {
+                    Button(title, action: action).buttonStyle(.bordered).tint(MinaTheme.textSecondary)
+                        .accessibilityLabel(kind == .nursing ? "Log nursing" : "Log a bottle").accessibilityInputLabels([title])
+                }
+            }
+        }
+        .font(.mina(.subheadline, weight: .semibold))
     }
 
     /// Between the tile and the ring, which both count it. The timeline's
@@ -596,7 +617,7 @@ private struct TodayContent: View {
                     }
                 }
             } label: {
-                Label("Food, milk stash, growth and more", systemImage: "plus.circle").pillLabel()
+                Label("Medicine, temperature, food and more", systemImage: "plus.circle").pillLabel()
             }
             .accessibilityIdentifier("quick-log-more")
         }
@@ -628,7 +649,7 @@ private struct TodayContent: View {
                     } else {
                         HStack(alignment: .firstTextBaseline) { title; Spacer(); recap.multilineTextAlignment(.trailing) }.padding(.horizontal, 4)
                     }
-                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 },
+                    EntryList(entries: dayEntries, unit: unit, facts: day.facts, onEdit: { editing = $0 },
                               onDelete: day.facts.isViewOnly ? nil : delete,
                               questions: day.questions, onAsk: { asked = $0 })
                 }
@@ -643,7 +664,7 @@ private struct TodayContent: View {
         let isAlarmWaiting = FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) != nil
             || FeedAlarmSlot.known.contains { $0 != baby.id?.uuidString && FeedAlarmSlot(babyID: $0).dismissedAt != nil }
         // The next feed isn't shown while she sleeps past it.
-        if DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
+        if day.concern == nil, DailyIdea.hasRoom(isAlarmWaiting: isAlarmWaiting, feedDue: day.sleeping == nil ? day.feedPrediction?.expectedAt : nil,
                              goals: day.goals, entries: Array(entries), now: now) {
             DailyIdeaLine(baby: baby, now: now, children: day.facts.children) {
                 offerUndo("Idea of the day turned off") { Prefs.defaults.set(true, forKey: DailyIdea.onKey) }
@@ -779,7 +800,7 @@ private struct TodayContent: View {
         do {
             try work()
             tapped &+= 1
-        } catch { fail("Couldn't save", error.localizedDescription) }
+        } catch { fail("Couldn't save", SaveTrouble.words(for: error)) }
     }
 
     private func fail(_ title: String, _ reason: String) {

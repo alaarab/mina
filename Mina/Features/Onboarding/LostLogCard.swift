@@ -46,11 +46,11 @@ struct LostLogCard: View {
             if isWorking || step == .checking {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text(isWorking ? "Putting it back…" : LostLogWords.explanation(step))
+                    Text(isWorking ? "Putting it back…" : LostLogWords.explanation(step, hasShifts: chosen.contains(where: \.hasShifts)))
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                Text(LostLogWords.explanation(step))
+                Text(LostLogWords.explanation(step, hasShifts: chosen.contains(where: \.hasShifts)))
                 if step != .signIn {
                     Button { putBack() } label: {
                         Text(LostLogWords.button(chosen.isEmpty ? logs : chosen)).font(.mina(.headline)).frame(maxWidth: .infinity).fillLabel()

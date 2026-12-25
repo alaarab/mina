@@ -106,6 +106,7 @@ enum RemoveBaby {
         Prefs.feedAlertChoices[id.uuidString] = nil
         if !Goals.custom(for: id).isEmpty { Goals.setCustom([:], for: id) }
         SharingEnded.forget(id)
+        ShiftsFromBackup.forget(id)
         Prefs.defaults.removeObject(forKey: declined)
         // Alarm, reminders, digest, widgets, watch and Search all go by who is here.
         logbook.didChangeEntries(for: next, in: context)

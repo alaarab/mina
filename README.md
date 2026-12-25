@@ -87,8 +87,9 @@ partner a little later than one logged in the app or by Siri.
 Bottle (typed or stepped, every millilitre), nursing (a live timer: pick the
 side, switch sides, stop; or enter minutes after the fact), pumping (amount +
 side), diaper (wet/dirty/both), sleep (running timer), notes, and under the
-more menu: growth (weight, length, head), medicine (starts with the
-last one's name, never a dose, and shows when it was last logged), tummy time, bath,
+more menu: growth (weight, length, head), medicine (starts with the name
+of the one she gets, or a choice of those given lately, never a dose, and shows when it
+was last logged), tummy time, bath,
 temperature (with what the Guide says about a fever at her age). Weight, length and temperature have their own unit setting (pounds and
 ounces, inches and °F; or kg, cm and °C), separate from bottle amounts (ounces or
 milliliters). A new install starts in US units in the United States and metric
@@ -232,7 +233,9 @@ backups can put it back as a log of its own. The only baby can't be removed
 
 Settings → Backups of the log exports every entry as a JSON file (AirDrop it, keep it in
 Files) and imports one back, adding only entries that aren't already there, so
-importing twice or importing a partner's file never duplicates. Do this before
+importing twice or importing a partner's file never duplicates. The shifts are in
+the file too; in a new log they are offered again under Shifts, once everyone in
+them has logged something there. Do this before
 switching between a development build and a TestFlight build: they use
 different iCloud environments and don't see each other's data. Photos go in the
 file too, as base64 JPEGs, so a log with pictures makes a file of megabytes
@@ -277,7 +280,7 @@ AAP and AASM sources. Visits & vaccines includes the 30-month and 3-year visits.
 Correcting her birthday updates the stage and care reminder dates without changing
 entries, milestone dates or sharing.
 
-Food is available under Today → Food, milk stash, growth and more. Log meals,
+Food is available under Today → Medicine, temperature, food and more. Log meals,
 snacks and common allergens; food entries have their own Today total, Trends chart,
 weekly digest count and report rows. Milk feeds stay separate. Use notes for toilet
 learning, routines and questions for visits.

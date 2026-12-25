@@ -37,6 +37,13 @@ enum EntryInput {
         return (text, value)
     }
 
+    /// What there is, and what counts already. Milk logged under Pump and then added here
+    /// again was in the stash twice, and nothing in the sheet said so.
+    static func stash(ml: Double, unit: VolumeUnit) -> String {
+        (ml == 0 ? "The stash is empty." : "In the stash now: \(unit.format(ml: ml)).")
+            + " What you log under Pump goes in by itself. Bottles don't take any out, so log what you use here."
+    }
+
     // MARK: Temperature
 
     /// The tenth of a degree on screen. Stepping by 0.1 drifts, so 98.6 stepped

@@ -8,13 +8,15 @@ import Foundation
 /// 11 ms apiece and 40 together, in SQLite alone, and Today asked again whenever
 /// anything on it was drawn: for a tap, before the button moved.
 ///
-/// Anything new that Today's body needs from the store goes in here.
+/// Anything new that Today's body needs from the store goes in here. The rows of
+/// an entry have it too, wherever they are shown, and so has the growth sheet.
 final class TodayFacts {
     let baby: Baby
     let now: Date
     private let logbook: Logbook
     private let context: NSManagedObjectContext
     private var titles: [String: String] = [:]
+    private var births: [NSManagedObjectID?: BirthWeight?] = [:]
 
     init(baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) {
         (self.baby, self.now, self.logbook, self.context) = (baby, now, logbook, context)
@@ -35,14 +37,33 @@ final class TodayFacts {
 
     /// Asked here, not in the view, where no test would notice that the weight she
     /// was born with, say, was left out.
-    func goals(for summary: DaySummary, lastFeed: Date?, custom: [Goal.Kind: Double]) -> [Goal] {
+    func goals(for summary: DaySummary, lastFeed: Date?, newborn: NewbornLog? = nil, custom: [Goal.Kind: Double]) -> [Goal] {
         Goals.evaluate(summary: summary, lastFeed: lastFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
-                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: mostlyNurses, logsDiapers: logsDiapers, sleepBefore: sleepBefore, custom: custom, now: now)
+                       weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: mostlyNurses, logsDiapers: logsDiapers, sleepBefore: sleepBefore,
+                       lastWet: newborn?.lastWet, onlyBottles: newborn?.onlyBottles ?? false, custom: custom, now: now)
+    }
+
+    func concern(_ goals: [Goal], summary: DaySummary, newborn: NewbornLog) -> String? {
+        newborn.message(goals, summary: summary, weight: weight, birthDate: baby.birthDate, ageDays: baby.ageDays(on: now))
+    }
+
+    /// What a row says under a weight. Only a weight looks anything up.
+    func line(under entry: LogEntry) -> (text: String, isCall: Bool)? {
+        guard entry.kind == .growth, entry.weightGrams > 0 else { return nil }
+        return WeightAdvice.line(for: entry, newest: weight, birthDate: baby.birthDate, now: now)
+    }
+
+    /// What the weight being typed is held against; `edited` as in `Logbook.birthWeight`.
+    func birthWeight(apartFrom edited: LogEntry?) -> BirthWeight? {
+        if let known = births[edited?.objectID] { return known }
+        let birth = logbook.birthWeight(for: baby, apartFrom: edited, in: context)
+        births.updateValue(birth, forKey: edited?.objectID)
+        return birth
     }
 
     /// An open timer looks up what came after it to say how long it ran.
     func title(of entry: LogEntry, unit: VolumeUnit) -> String {
-        guard entry.endedAt == nil, let id = entry.id?.uuidString else { return entry.title(unit: unit, now: now) }
+        guard entry.isOngoingSleep || entry.isOngoingNursing, let id = entry.id?.uuidString else { return entry.title(unit: unit, now: now) }
         let key = id + unit.rawValue
         if let title = titles[key] { return title }
         let title = entry.title(unit: unit, now: now)

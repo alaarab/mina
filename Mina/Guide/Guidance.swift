@@ -102,6 +102,8 @@ enum Guidance {
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
         ("AAP: a newborn who gets enough milk", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx"),
         ("AAP: warning signs in breastfeeding", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Warning-Signs-of-Breastfeeding-Problems.aspx"),
+        ("AAP: breastfeeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Breast-Feeding+Questions"),
+        ("AAP: how often and how much", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/How-Often-and-How-Much-Should-Your-Baby-Eat.aspx"),
         ("AAP: weight in the first month", "https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx"),
         ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
@@ -121,6 +123,7 @@ enum Guidance {
         ("AAP: water and formula", "https://www.healthychildren.org/English/ages-stages/baby/formula-feeding/Pages/how-to-safely-prepare-formula-with-water.aspx"),
         ("AAP: preventing choking", "https://www.healthychildren.org/English/health-issues/injuries-emergencies/Pages/Choking-Prevention.aspx"),
         ("AAP: safe sleep", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/A-Parents-Guide-to-Safe-Sleep.aspx"),
+        ("AAP: questions about SIDS", "https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/Sleep-Position-Why-Back-is-Best.aspx"),
         ("AAP: hepatitis A and jaundice", "https://www.healthychildren.org/English/health-issues/vaccine-preventable-diseases/Pages/Hepatitis-A.aspx"),
     ]
 
@@ -154,6 +157,9 @@ enum Guidance {
         // "Jaundice (yellow discoloration of the skin and the white of the eyes)"
         // "Call your pediatrician if your child develops any of the symptoms associated with hepatitis, including jaundice"
         "Yellow skin, or yellow in the whites of her eyes: call her pediatrician.",
+        // "Stool is light gray or white and occurs 2 or more times"; "Strange color without a cause lasts more than 24 hours. Exception: green stools."
+        // "90% of red stools are not caused by blood"; under "Call Doctor or Seek Care Now": "Tarry or black-colored stool (not dark green)"; "Medicines. Iron"
+        "White or light gray stool more than once, or red stool for over a day that no food, drink or medicine explains: call her pediatrician. Black or tarry stool (not dark green), if she takes no iron: call her pediatrician now.",
     ]
 
     static let disclaimer = "These are general ranges drawn from pediatric guidance. Every baby is different; her pediatrician knows her, this app does not. Not medical advice."
@@ -198,7 +204,8 @@ enum Guidance {
         "Yellow skin that deepens or reaches her belly, arms or legs, yellow in the whites of her eyes, or any yellow in her first 24 hours: call her pediatrician now. If she also feeds poorly or is hard to wake: emergency department now.",
         // "Tarry or black-colored stool (not dark green)"; "Stool is light gray or white and occurs 2 or more times"
         // White and gray are "during office hours" on the page. "Now" is ours: the same page names liver disease, and it's one line for all of them.
-        "White, light gray, red, or black (not dark green) stool after the first meconium days: call her pediatrician now.",
+        // "Liver disease. Babies with blocked bile ducts have stools that are light gray or pale yellow." What is usual: "runny, mustard-colored"; on formula "tan or yellow"
+        "White, light gray, red, or black (not dark green) stool after the first meconium days, or a pale yellow instead of mustard or tan: call her pediatrician now.",
         // "Nonstop crying lasts more than 2 hours. Your baby can't be consoled"; "Change in cry, such as weak cry or strange cry"
         // The second is under "Go to ER Now" on the page for the first month.
         // "Cries when you touch, move or hold your baby" is under "Call Doctor or Seek Care Now" before 3 months,
@@ -242,6 +249,11 @@ enum Guidance {
         "Offer her a cup at meals from the start.",
     ]
 
+    // "Newborn girls may have a small spot of blood in the diaper, also usually in the first week after birth; this blood is caused by the birth parent's hormones
+    // affecting the baby's uterus. After that time, however, the presence of actual blood in the urine or a bloody spot on the diaper is never normal, and your
+    // pediatrician should be notified." (AAP: a newborn's diapers) The symptom checker has it start "any time from 2-10 days of life"; this goes by the stricter page.
+    static let spotOfBlood = "Newborn girls may have a small spot of blood in the diaper, usually in the first week, from their birth parent's hormones. Blood in her stool, or any in her diaper after that week: call her pediatrician."
+
     // MARK: Safe sleep
 
     // The AAP's page on safe sleep, read December 25, 2026. "Unless mentioned otherwise, all these recommendations are for babies up to 1 year of age."
@@ -260,7 +272,7 @@ enum Guidance {
     // "If you bring your baby into your bed to feed or comfort them, place them back in their own sleep space before you go to sleep."
     // "If there is any possibility that you might fall asleep while your baby is in your bed, remove pillows, blankets, sheets and other items that could cover
     // your baby's face, head or neck or lead to overheating. If you do fall asleep, be sure to move your baby back to their own sleep space as soon as you wake up."
-    // On another page: "there is no safe way to sleep with your baby on the same bed, chair, couch or other surface."
+    // "the AAP states unequivocally that there is no safe way to sleep with your baby on the same bed, chair, couch or other surface." (AAP: questions about SIDS)
     static let herOwnBed = "In your room for at least her first 6 months, but never in your bed: there is no safe way to share it. If you feed her there, put her back in her own before you go to sleep. In case you nod off all the same, first take away pillows, blankets, sheets and anything else that could cover her or make her too hot, and move her back as soon as you wake."
 
     // "Avoid falling asleep with your baby in other spots, too. The risk of sleep-related infant death is up to 67 times higher when infants sleep with someone
@@ -355,6 +367,7 @@ enum Guidance {
                 "Day 1: at least 1 wet and 1 stool. Day 2: 2 wet. Day 3: 3 wet.",
                 "First stools are meconium: black, sticky and tar-like. Normal.",
                 "By day 3–4 stools turn green, then yellow.",
+                spotOfBlood,
             ],
             sleep: [
                 "16–18 hours a day, in 1–3 hour stretches around the clock.",
@@ -394,8 +407,10 @@ enum Guidance {
             ],
             diapers: [
                 "Day 4: 4 wet. From day 5: 6 or more pale-yellow wet diapers a day.",
-                "Stools turn mustard-yellow and seedy (breastfed) or tan and pastier (formula). 3–4 or more a day is typical.",
+                // "at least 3 to 4 of these per day" (AAP: a newborn who gets enough milk); "If your baby is formula-fed, they should have at least one bowel movement a day." (AAP: a newborn's diapers)
+                "Stools turn mustard-yellow and seedy (breastfed) or tan and pastier (formula). 3–4 or more a day is typical; on formula, at least 1.",
                 "Pink or orange 'brick dust' in the diaper in the first days is urate crystals. Mention it if it lasts past day 4.",
+                spotOfBlood,
             ],
             sleep: ["16–18 hours a day in short stretches. Day and night are the same to her for now."],
             growth: ["Weight loss should stop around day 5 and start turning around."],
@@ -403,6 +418,10 @@ enum Guidance {
             checkups: ["First pediatrician visit: weight, jaundice check, feeding review. Bring this log."],
             watchFor: [
                 "Fewer than 6 wet diapers after day 5.",
+                // "3 wet diapers per day can be normal while milk is coming in. Wet diapers should start increasing by day 5 of life."; "In the first few days
+                // after birth, a baby should have 2 to 3 wet diapers each day." (AAP: breastfeeding questions; how often and how much)
+                "Fewer than 3 wet diapers on day 4 or 5.",
+                // Under "Contact Doctor Within 24 Hours": "Day 2-4 of life and no stool in more than 24 hours" (AAP: breastfeeding questions)
                 "No stool in 24 hours during the first week.",
                 "Fever of 100.4°F (38°C) or higher means a call, at this age always.",
             ]
@@ -419,7 +438,7 @@ enum Guidance {
                 "Keep waking her if she goes past 4 hours, until she's regained her birth weight.",
                 "A growth spurt around 7–10 days: she seems hungrier for a day or two, then settles.",
             ],
-            diapers: ["6+ wet and 3–4+ dirty a day. Breastfed stools are loose and yellow; that's not diarrhea."],
+            diapers: ["6+ wet and 3–4+ dirty a day; on formula, at least 1 dirty. Breastfed stools are loose and yellow; that's not diarrhea."],
             sleep: ["15–17 hours in 2–4 hour stretches. The longest stretch, often at night, is 3–4 hours."],
             growth: ["Back to birth weight by 10–14 days, then gaining about 5–7 oz (150–200 g) a week."],
             milestones: ["Lifts her head briefly in tummy time, follows a face slowly, hands mostly fisted."],
@@ -557,7 +576,7 @@ enum Guidance {
             expectation: Expectation(sleepHours: 12...16),
             feeding: [
                 // "Breast milk and/or infant formula continues to be the main source of nutrition for your child from 6 to 12 months." (CDC: food and feeding routines)
-                "Breast milk or infant formula remains the main nutrition through the first year. Record foods, textures and allergens alongside milk feeds.",
+                "Breast milk or infant formula remains the main nutrition through the first year.",
                 // "By 6 months: Your baby will consume 6 to 8 ounces (180–240 mL) at each of 4 or 5 feedings in 24 hours." (AAP: how much formula)
                 "At 6 months, a bottle is often 6–8 oz (180–240 ml), 4 or 5 times a day. Watch hunger and fullness cues, and ask her clinician about amounts; Mina no longer sets a milk target.",
                 vitaminD,
@@ -587,7 +606,7 @@ enum Guidance {
             headline: "More foods and more ways to play. Keep the details both parents need.",
             expectation: Expectation(sleepHours: 12...16),
             feeding: [
-                "Keep breast milk or infant formula alongside foods through the first year. Use Food for meals and snacks, and notes for reactions or questions.",
+                "Keep breast milk or infant formula alongside foods through the first year.",
                 // "At this age, give 3 meals and 2–3 snacks each day." (AAP: the 9-month checkup); "about 400 to 500 [calories] should come from breast milk or formula … roughly 24 ounces (720 mL) a day"
                 // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Sample-One-Day-Menu-for-an-8-to-12-Month-Old.aspx
                 "About 3 meals and 2–3 snacks a day, with roughly 24 oz (720 ml) of breast milk or formula.",
@@ -620,13 +639,13 @@ enum Guidance {
             feeding: [
                 // "three meals and two snacks per day"; "the eating habits of toddlers are erratic and unpredictable from one day to the next"
                 // https://www.healthychildren.org/English/ages-stages/toddler/nutrition/Pages/Feeding-and-Nutrition-Your-One-Year-Old.aspx
-                "Three meals and two snacks a day. How much she eats can change a lot from one day to the next. Food logs can capture what she tried and common allergens.",
+                "Three meals and two snacks a day. How much she eats can change a lot from one day to the next.",
                 // The table for 12 to 24 months has 16 oz a day, 2 cups. "Children ages 12-24 months are advised to drink whole milk" (AAP: what to drink before 5)
                 // "limit your child to no more than 24 ounces of milk a day. Milk is low in iron and can make children feel full" (AAP: iron and anemia)
-                "Whole cow's milk can take the place of formula: about 16 oz (480 ml) a day, and no more than 24 oz (720 ml). It's low in iron and fills her up, so more leaves less room for foods with iron. You can go on nursing for as long as you both like; Mina sets no milk target.",
+                "Whole cow's milk can take the place of formula: about 16 oz (480 ml) a day, and no more than 24 oz (720 ml). More leaves less room for foods with iron. Nurse for as long as you both like.",
                 // "completing the transition sometime between 12 and 18 months"
                 // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Discontinuing-the-Bottle.aspx
-                "Go from bottles to cups, and be done with bottles by 18 months.",
+                "Be done with bottles by 18 months.",
                 // "with 600 IU (15 mcg) per day for children over one year" (AAP: vitamin D and iron)
                 // "continue to give vitamin D drops (600 IU per day after age one) if taking less than 32 ounces of milk per day"
                 // https://www.healthychildren.org/English/ages-stages/toddler/nutrition/Pages/Dietary-Supplements-for-Toddlers.aspx
@@ -646,7 +665,7 @@ enum Guidance {
             headline: "Keep track of meals, sleep and the moments you want to remember.",
             expectation: Expectation(sleepHours: 11...14),
             feeding: [
-                "Offer meals and snacks at regular times, with textures appropriate for her. Record foods and questions rather than judging the day by bottle totals.",
+                "Offer meals and snacks at regular times, with textures appropriate for her.",
                 // As from her first birthday.
                 "Whole milk until she's 2: about 16 oz (480 ml) a day, and no more than 24 oz (720 ml), from a cup.",
             ],

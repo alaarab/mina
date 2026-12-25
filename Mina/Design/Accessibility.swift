@@ -94,9 +94,7 @@ enum Spoken {
     }
 
     /// A dose found in the log while its name is typed, and that there is more below.
-    static func notice(_ found: MedicineName.Notice, twice title: String) -> String {
-        text(found.text) + (found.mayBeTwice ? " \(title): whom to call is below." : "")
-    }
+    static func notice(_ found: MedicineName.Notice, twice title: String) -> String { text(found.words(twice: title)) }
 
     /// "Save" is enough for Voice Control, whatever the button says it saves.
     static func names(ofSave title: String) -> [String] { [title, "Save"] }
@@ -107,11 +105,11 @@ enum Spoken {
     }
 
     /// "Bottle, 4 ounces, by Mom, 10:00 AM"; a finished sleep adds "to 11:20 AM".
-    static func entry(_ entry: LogEntry, unit: VolumeUnit, now: Date) -> String {
-        let title = entry.title(unit: unit, now: now)
-        var parts: [String?] = [entry.kind == .growth ? measures(title) : title, WeightAdvice.line(for: entry, now: now)?.text, entry.subtitle]
+    static func entry(_ entry: LogEntry, unit: VolumeUnit, facts: TodayFacts) -> String {
+        let title = facts.title(of: entry, unit: unit)
+        var parts: [String?] = [entry.kind == .growth ? measures(title) : title, facts.line(under: entry)?.text, entry.subtitle]
         if entry.hasPhoto { parts.append("has a photo") }
-        parts.append(Format.time(entry.startedAt ?? now))
+        parts.append(Format.time(entry.startedAt ?? facts.now))
         if entry.kind == .sleep, let endedAt = entry.endedAt { parts.append("to \(Format.time(endedAt))") }
         return sentence(parts)
     }

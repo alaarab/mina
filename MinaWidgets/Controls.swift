@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Control Center: a bottle at the last amount, the nursing timer, and sleep.
+/// Control Center: a bottle at the last amount, a wet diaper, the nursing timer, and sleep.
 /// Add them from Control Center → + → Mina. Each reads the shared store the
 /// way the widgets do and reloads when the app or a widget logs something.
 /// Control Center opens on a locked phone, so amounts and times are redacted
@@ -41,6 +41,24 @@ struct LogBottleControl: ControlWidget {
         }
         .displayName("Log bottle")
         .description("Log a bottle at the last amount.")
+    }
+}
+
+/// The one step of an ordinary night that had no button outside a phone that is unlocked.
+@available(iOS 18.0, *)
+struct WetDiaperControl: ControlWidget {
+    static let kind = "com.alaarab.mina.control.wet"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind, provider: ControlProvider()) { state in
+            ControlWidgetButton(action: WidgetLogPeeIntent(baby: state.tapBaby)) {
+                Label("Wet diaper", systemImage: "drop.fill")
+                Text(state.wetValue).privacySensitive(state.problem == nil)
+            }
+            .tint(MinaTheme.diaper)
+        }
+        .displayName("Wet diaper")
+        .description("Log a wet diaper.")
     }
 }
 
