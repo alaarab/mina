@@ -142,6 +142,9 @@ private extension MinaSnapshot {
         return Text(ControlState.named("No feeds yet", name))
     }
 
+    /// "8 feeds" for a day of nursing, as in the app: "8 feeds · 0 oz" was a day without milk.
+    var fed: String { Format.count(feeds, "feed") + (bottleML > 0 ? " · \(unit.format(ml: bottleML))" : "") }
+
     /// The last feed. While she sleeps the headline doesn't say when that was,
     /// which is what a parent checks before the next one.
     var feedLine: Text? {
@@ -239,7 +242,7 @@ struct StatusWidgetView: View {
                 if let notSince = snap.notSince {
                     Text(notSince).font(.mina(.caption2)).foregroundStyle(MinaTheme.textSecondary).lineLimit(2).minimumScaleFactor(0.6)
                 } else if snap.hasBaby {
-                    Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))")
+                    Text(snap.fed)
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
                     Text("\(snap.wet) wet · \(snap.dirty) dirty · \(Format.sleepTotal(snap.sleepSeconds))")
                         .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted).fitted()
@@ -267,7 +270,7 @@ struct QuickLogWidgetView: View {
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
                 } else if snap.hasBaby {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("\(Format.count(snap.feeds, "feed")) · \(snap.unit.format(ml: snap.bottleML))").fitted()
+                        Text(snap.fed).fitted()
                         Text("\(snap.wet) wet · \(snap.dirty) dirty").fitted()
                     }
                     .font(.mina(.caption2)).foregroundStyle(MinaTheme.textMuted)

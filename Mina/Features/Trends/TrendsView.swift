@@ -178,7 +178,7 @@ struct TrendsView: View {
                     .foregroundStyle(shade(MinaTheme.bottle, stat))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
-                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([unit.format(ml: stat.summary.bottleML), Format.count(stat.summary.feeds, "feed")]))
+                    .accessibilityValue(stat.summary.feeds == 0 ? "no feeds logged" : Spoken.sentence([stat.summary.bottleML > 0 ? unit.format(ml: stat.summary.bottleML) : "no bottles", Format.count(stat.summary.feeds, "feed")]))
                 // The counts above the bars collide once text is large; the bars stand alone then.
                 if stat.summary.feeds > 0, !dynamicTypeSize.isAccessibilitySize {
                     PointMark(x: .value("Day", stat.day, unit: .day), y: .value(unit.symbol, unit.display(ml: stat.summary.bottleML)))
