@@ -365,8 +365,13 @@ struct SettingsView: View {
         } header: {
             Text("Siri")
         } footer: {
-            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(VolumeUnit(rawValue: unitRaw) ?? .ounces)).” No setup needed.")
+            Text("“Hey Siri, my baby ate \(SiriExamples.bottle(VolumeUnit(rawValue: unitRaw) ?? .ounces)).” No setup needed.\(Self.controlsHint)")
         }
+    }
+
+    private static var controlsHint: String {
+        guard #available(iOS 18.0, *) else { return "" }
+        return "\n\nMina's buttons in Control Center work without unlocking the phone too. Open Control Center, tap +, then Add a Control, and pick Mina's Sleep, Nursing, Wet diaper or Log bottle."
     }
 
     private var nanitSection: some View {
