@@ -54,6 +54,14 @@ enum VisitQuestion {
         guard let birthDate, let earliest = calendar.date(byAdding: .day, value: -14, to: calendar.startOfDay(for: now)) else { return nil }
         return CareSchedule.items.first { $0.kind == .checkup && $0.due(from: birthDate, calendar: calendar) >= earliest && !isDone($0) }
     }
+
+    /// Today's line on the day of a visit in the log. `entries` are Today's own, so the
+    /// questions are only counted on a day that has one.
+    static func todaysLine(among entries: [LogEntry], now: Date, calendar: Calendar = .current, count: () -> Int) -> String? {
+        guard let visit = entries.last(where: { $0.kind == .checkup && $0.startedAt.map { calendar.isDate($0, inSameDayAs: now) } ?? false }) else { return nil }
+        let questions = count()
+        return questions == 0 ? nil : "\(visit.title(unit: .ounces)) today: \(Format.count(questions, "question")) for the pediatrician"
+    }
 }
 
 extension Logbook {

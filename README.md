@@ -253,7 +253,10 @@ are only on that phone, and a log somebody shared with you is not copied.
   routine rather than a newborn wake-window estimate.
 - **Trends** tab: 14-day charts for bottle volume and feed count, sleep with the longest
   stretch, wet/dirty diapers and food entries; 7-day averages; growth entries. **Report for the
-  pediatrician** opens a one-page PDF with the week, growth, visits and notes, to read and then share.
+  pediatrician** opens a one-page PDF with the questions for the visit, the week, growth, visits and notes, to read and then share.
+- **Questions for the pediatrician**: switch on "For the next visit" on any note. They are first in the
+  report, under the next visit in the Guide (Visits & vaccines), and on Today on the day of a visit in the log; a tap
+  marks one as answered, with room for what the doctor said. Both parents see the same list.
 - **History** (Calendar → magnifier): every entry, searchable, filtered by feeds, diapers, sleep, health or notes, grouped by day; the month title jumps to any of the last 24 months.
 - **Nursing timer**: tap Nurse, pick the side (it suggests the one she didn't finish on), switch sides or stop from Today; the split is saved on the entry.
 - **Milestones**: in the Guide, tap a milestone when she does it; it's logged with the date

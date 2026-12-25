@@ -53,6 +53,12 @@ final class TodayFacts {
         titles[key] = title
         return title
     }
+
+    /// The questions for the pediatrician, on the day of a visit. `entries` are Today's.
+    func visitLine(among entries: [LogEntry]) -> String? {
+        VisitQuestion.todaysLine(among: entries, now: now) { openQuestions }
+    }
+    private lazy var openQuestions = (try? context.count(for: VisitQuestion.request(for: baby, marked: [.open]))) ?? 0
 }
 
 /// Keeps the facts from one redraw to the next, for as long as they are true:

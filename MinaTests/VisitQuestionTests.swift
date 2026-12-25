@@ -182,6 +182,31 @@ final class VisitQuestionTests: XCTestCase {
         XCTAssertNil(VisitQuestion.nextVisit(birthDate: try at(1, 0, month: 6), now: try at(1, 0, month: 6).addingTimeInterval(5 * 365 * 86_400)) { _ in false })
     }
 
+    func testTodayHasALineOnTheDayOfTheVisitOnly() throws {
+        let now = try at(20, 15)
+        func line() -> String? {
+            TodayFacts(baby: baby, now: now, logbook: logbook, in: context).visitLine(among: logbook.entries(for: baby, from: calendar.startOfDay(for: now).addingTimeInterval(-86_400), in: context))
+        }
+        let question = try ask("Is the rash normal?", at(2, 3))
+        XCTAssertNil(line())
+        try log(.checkup, at(19, 10), label: "Weight check")
+        XCTAssertNil(line(), "that was yesterday")
+        try log(.checkup, at(20, 10), label: "4-month checkup")
+        XCTAssertEqual(line(), "4-month checkup today: 1 question for the pediatrician")
+        try ask("Vitamin D?", at(20, 9))
+        XCTAssertEqual(line(), "4-month checkup today: 2 questions for the pediatrician")
+        for entry in try open() { try logbook.setAnswered(true, entry, in: context) }
+        XCTAssertNil(line())
+        XCTAssertEqual(question.visitMark, .answered)
+    }
+
+    /// Two years of log would otherwise be searched on every day without a visit.
+    func testNothingIsCountedOnADayWithoutAVisit() throws {
+        try log(.bottle, at(20, 10))
+        let entries = logbook.entries(for: baby, from: .distantPast, in: context)
+        XCTAssertNil(VisitQuestion.todaysLine(among: entries, now: try at(20, 15), calendar: calendar) { XCTFail("counted"); return 1 })
+    }
+
     // MARK: A partner on 1.1.1
 
     /// Copies of what 1.1.1 (31d8d35) does when a note is saved in its editor: `EntryDraft.init(entry:)`
