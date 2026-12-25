@@ -108,6 +108,8 @@ enum Guidance {
         ("AAP: crying from 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Child+-+3+Months+and+Older"),
         ("AAP: starting solid foods", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Starting-Solid-Foods.aspx"),
         ("AAP: when to introduce allergens", "https://www.healthychildren.org/English/healthy-living/nutrition/Pages/when-to-introduce-egg-peanut-butter-and-other-common-food-allergens-to-your-baby-food-allergy-prevention-tips.aspx"),
+        ("AAP: her first tooth", "https://www.healthychildren.org/English/ages-stages/baby/teething-tooth-care/Pages/Babys-First-Tooth-Facts-Parents-Should-Know.aspx"),
+        ("AAP: fluoride", "https://www.healthychildren.org/English/healthy-living/oral-health/Pages/FAQ-Fluoride-and-Children.aspx"),
         ("CDC: starting solid foods", "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/when-what-and-how-to-introduce-solid-foods.html"),
         ("AAP: vitamin D and iron", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Vitamin-Iron-Supplements.aspx"),
         ("AAP: iron and anemia", "https://www.healthychildren.org/English/health-issues/conditions/chronic/Pages/Anemia-and-Your-Child.aspx"),
@@ -325,6 +327,11 @@ enum Guidance {
     // commercial formula" (AAP: vitamin D and iron)
     private static let vitaminD = "Vitamin D: 400 IU a day until she's 1, unless she has over 27 oz (800 ml) of formula a day."
 
+    // "Try to make your baby's first dental appointment after the eruption of the first tooth and by his or her first birthday." (AAP: her first tooth)
+    // "If it does not have fluoride or you have well water that does not contain fluoride, ask your pediatrician or dentist"
+    // (AAP: fluoride)
+    private static let firstDentist = "First dentist visit: once her first tooth is through, and by her first birthday. Ask there whether your water has enough fluoride."
+
     static let stages: [GuideStage] = [
         GuideStage(
             id: "days-1-3", title: "Days 1–3", ageDays: 0...2,
@@ -538,24 +545,62 @@ enum Guidance {
             id: "months-6-8", title: "Months 6–8", ageDays: 183...273,
             headline: "Food joins the log. Milk feeds and family routines still matter.",
             expectation: Expectation(sleepHours: 12...16),
-            feeding: ["Breast milk or infant formula remains the main nutrition through the first year. Record foods, textures and allergens alongside milk feeds.", "Watch hunger and fullness cues. Agree on feeding amounts with her clinician; Mina no longer sets a milk-volume target from weight.", vitaminD],
+            feeding: [
+                // "Breast milk and/or infant formula continues to be the main source of nutrition for your child from 6 to 12 months." (CDC: food and feeding routines)
+                "Breast milk or infant formula remains the main nutrition through the first year. Record foods, textures and allergens alongside milk feeds.",
+                // "By 6 months: Your baby will consume 6 to 8 ounces (180–240 mL) at each of 4 or 5 feedings in 24 hours." (AAP: how much formula)
+                "At 6 months, a bottle is often 6–8 oz (180–240 ml), 4 or 5 times a day. Watch hunger and fullness cues, and ask her clinician about amounts; Mina no longer sets a milk target.",
+                vitaminD,
+            ],
             diapers: ["Record changes from her usual wet and stool pattern; food can change stools."],
-            sleep: ["The AASM sleep range for 4–12 months is 12–16 hours in 24 hours, including naps. Log nights and naps together.", "Follow her sleep cues and logged routine; Mina stops its newborn nap-window estimate at six months."],
+            sleep: [
+                "The AASM sleep range for 4–12 months is 12–16 hours in 24 hours, including naps. Log nights and naps together.",
+                "Follow her sleep cues and logged routine; Mina stops its newborn nap-window estimate at six months.",
+                // "It is normal for a 6-month-old to wake up during the night and then go back to sleep after a few minutes."
+                // https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/Getting-Your-Baby-to-Sleep.aspx
+                "Waking at night and going back to sleep after a few minutes is normal at 6 months.",
+            ],
             growth: ["Keep measurements dated so you can review the pattern with her clinician."],
             milestones: ["By 6 months: takes turns making sounds with you.", "By 6 months: reaches for a wanted toy.", "By 6 months: supports sitting by leaning on her hands."],
-            checkups: ["Review the 6-month visit and upcoming 9-month developmental screening in Visits & vaccines."],
+            checkups: [
+                "Review the 6-month visit and upcoming 9-month developmental screening in Visits & vaccines.",
+                // "the third doses of the following vaccines"; "seasonal influenza vaccine (flu shot) for children 6 months of age and older"; "getting their flu shot for the first time
+                // may need two doses, given at least four weeks apart"
+                // https://www.healthychildren.org/English/ages-stages/Your-Childs-Checkups/Pages/Your-Checkup-Checklist-6-months-old.aspx
+                "6-month visit: the next doses of her first vaccines, and the first flu vaccine, which can take two doses at least 4 weeks apart. After that, one every year.",
+                firstDentist,
+            ],
             watchFor: olderWatchFor, startMonth: 6
         ),
         GuideStage(
             id: "months-9-11", title: "Months 9–11", ageDays: 274...364,
             headline: "More foods and more ways to play. Keep the details both parents need.",
             expectation: Expectation(sleepHours: 12...16),
-            feeding: ["Keep breast milk or infant formula alongside foods through the first year. Use Food for meals and snacks, and notes for reactions or questions.", vitaminD],
+            feeding: [
+                "Keep breast milk or infant formula alongside foods through the first year. Use Food for meals and snacks, and notes for reactions or questions.",
+                // "At this age, give 3 meals and 2–3 snacks each day." (AAP: the 9-month checkup); "about 400 to 500 [calories] should come from breast milk or formula … roughly 24 ounces (720 mL) a day"
+                // https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/Sample-One-Day-Menu-for-an-8-to-12-Month-Old.aspx
+                "About 3 meals and 2–3 snacks a day, with roughly 24 oz (720 ml) of breast milk or formula.",
+                vitaminD,
+            ],
             diapers: ["Compare with her own usual pattern rather than a newborn diaper quota."],
-            sleep: ["12–16 hours per 24 hours, including naps, is the AASM range. Use the log to share her current routine."],
-            growth: ["Measurements and dated notes help with the 9- and 12-month visits."],
+            sleep: [
+                "12–16 hours per 24 hours, including naps, is the AASM range. Use the log to share her current routine.",
+                // "Beginning in the second half of a child's first year, separation anxiety can cause many nights with disrupted sleep. During this stage (which can last for several months)"
+                // https://www.healthychildren.org/English/healthy-living/sleep/Pages/separation-anxiety-and-sleeping.aspx
+                "Missing you can wake her several times a night now, for months even. It's a stage.",
+            ],
+            // "By their first birthday, the average child has tripled their birth weight"
+            // https://www.healthychildren.org/English/ages-stages/baby/Pages/Physical-Appearance-and-Growth-8-to-12-Months.aspx
+            growth: ["By her first birthday, the average baby has tripled her birth weight.", "Measurements and dated notes help with the 9- and 12-month visits."],
             milestones: ["By 9 months: looks toward you when called by name.", "By 9 months: sits with no support.", "By 9 months: moves an object between her hands."],
-            checkups: ["9-month developmental screening; plan the 12-month visit with her clinician."],
+            checkups: [
+                "9-month developmental screening; plan the 12-month visit with her clinician.",
+                // "should be screened for iron deficiencies starting at about 9 to 12 months for babies that mostly consume breast milk and 15 to 18 months for babies who mostly consume
+                // infant formula" (AAP: iron and anemia, June 2026)
+                "Ask when her iron is checked: from 9 to 12 months if she mostly has breast milk, from 15 to 18 if it's mostly formula.",
+                firstDentist,
+            ],
             watchFor: olderWatchFor, startMonth: 9
         ),
         GuideStage(

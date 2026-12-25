@@ -67,4 +67,24 @@ final class GuideOlderMonthsTests: XCTestCase {
     func testFirstFoodsHaveIron() {
         XCTAssertTrue(Guidance.solids.contains { $0.contains("foods with iron") && $0.contains("meat") && $0.contains("cereal") })
     }
+
+    // MARK: 6 to 11 months
+
+    func testMilkAndMealsHaveNumbers() throws {
+        XCTAssertTrue(try text(\.feeding, "months-6-8").contains("6–8 oz (180–240 ml), 4 or 5 times a day"))
+        XCTAssertTrue(try text(\.feeding, "months-9-11").contains("3 meals and 2–3 snacks"))
+        XCTAssertTrue(try text(\.feeding, "months-9-11").contains("24 oz (720 ml)"))
+    }
+
+    func testTheFirstFluVaccineCanTakeTwoDoses() throws {
+        XCTAssertTrue(try text(\.checkups, "months-6-8").contains("two doses at least 4 weeks apart"))
+    }
+
+    func testTheFirstDentistVisitIsByHerFirstBirthday() throws {
+        for id in ["months-6-8", "months-9-11"] { XCTAssertTrue(try text(\.checkups, id).contains("by her first birthday"), id) }
+    }
+
+    func testTripledByHerFirstBirthday() throws {
+        XCTAssertTrue(try text(\.growth, "months-9-11").contains("tripled her birth weight"))
+    }
 }
