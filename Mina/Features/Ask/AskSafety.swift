@@ -46,7 +46,7 @@ enum AskSafety {
         guard let stage, stage.ageDays.upperBound < 14 else { return [] }
         var lines: [String] = []
         // The later stage's count is in "When to get help" already.
-        if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") }.map(worthACall) }
+        if matches(fewWet, in: asked) { lines += stage.watchFor.filter { $0.contains("wet diapers than her age") || $0.contains("wet diapers on day 4") }.map(worthACall) }
         if matches(noStool, in: asked) { lines += stage.watchFor.filter { $0.hasPrefix("No stool") }.map(worthACall) }
         // "Her weight dropped" is taken out of `asked`, where it can't be a fall.
         if matches(lostWeight, in: AskWords.read(question)) { lines += stage.growth + stage.watchFor.filter { $0.contains("birth weight") }.map(worthACall) }

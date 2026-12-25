@@ -8,7 +8,9 @@ final class AskFirstWeeksTests: XCTestCase {
     /// "After day 5, fewer than 6 wet diapers a day" was all there was, to a parent on day 3.
     func testFewWetDiapersInTheFirstDays() {
         for day in 1...3 { XCTAssertEqual(help("she only had 2 wet diapers today", day: day).first, "Worth a call: fewer wet diapers than her age in days (day 2 with only 1 wet).", "day \(day)") }
-        for day in [5, 8, 13] { XCTAssertEqual(help("she only had 2 wet diapers today", day: day), Guidance.callTheDoctor.filter { $0.contains("After day 5") }) }
+        let later = Guidance.callTheDoctor.filter { $0.contains("After day 5") }
+        XCTAssertEqual(help("she only had 2 wet diapers today", day: 5), ["Worth a call: fewer than 3 wet diapers on day 4 or 5."] + later)
+        for day in [8, 13] { XCTAssertEqual(help("she only had 2 wet diapers today", day: day), later) }
     }
 
     func testNoStoolInTheFirstWeek() {

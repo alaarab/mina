@@ -102,6 +102,8 @@ enum Guidance {
         ("AAP: bronchiolitis", "https://www.healthychildren.org/English/health-issues/conditions/chest-lungs/Pages/Bronchiolitis.aspx"),
         ("AAP: a newborn who gets enough milk", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/How-to-Tell-if-Baby-is-Getting-Enough-Milk.aspx"),
         ("AAP: warning signs in breastfeeding", "https://www.healthychildren.org/English/ages-stages/baby/breastfeeding/Pages/Warning-Signs-of-Breastfeeding-Problems.aspx"),
+        ("AAP: breastfeeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Breast-Feeding+Questions"),
+        ("AAP: how often and how much", "https://www.healthychildren.org/English/ages-stages/baby/feeding-nutrition/Pages/How-Often-and-How-Much-Should-Your-Baby-Eat.aspx"),
         ("AAP: weight in the first month", "https://www.healthychildren.org/English/ages-stages/baby/Pages/First-Month-Physical-Appearance-and-Growth.aspx"),
         ("AAP: formula-feeding questions", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Bottle-Feeding+(Formula)+Questions"),
         ("AAP: crying before 3 months", "https://www.healthychildren.org/English/tips-tools/symptom-checker/Pages/symptomviewer.aspx?symptom=Crying+Baby+-+Before+3+Months+Old"),
@@ -365,6 +367,10 @@ enum Guidance {
             checkups: ["First pediatrician visit: weight, jaundice check, feeding review. Bring this log."],
             watchFor: [
                 "Fewer than 6 wet diapers after day 5.",
+                // "3 wet diapers per day can be normal while milk is coming in. Wet diapers should start increasing by day 5 of life."; "In the first few days
+                // after birth, a baby should have 2 to 3 wet diapers each day." (AAP: breastfeeding questions; how often and how much)
+                "Fewer than 3 wet diapers on day 4 or 5.",
+                // Under "Contact Doctor Within 24 Hours": "Day 2-4 of life and no stool in more than 24 hours" (AAP: breastfeeding questions)
                 "No stool in 24 hours during the first week.",
                 "Fever of 100.4°F (38°C) or higher means a call, at this age always.",
             ]
