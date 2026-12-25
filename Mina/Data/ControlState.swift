@@ -242,6 +242,19 @@ extension LogEntry {
         guard !timed, isRunning(at: now) else { return title(unit: unit, now: now) }
         return kind == .sleep ? "Sleeping" : title(unit: unit, now: startedAt ?? now)
     }
+
+    /// The same without a length, for each date of a widget's timeline. An open
+    /// timer looks through all of her entries for what came after it, and over a
+    /// timeline the answer changes once: when the timer counts as forgotten.
+    func surfaceTitles(unit: VolumeUnit, at dates: [Date]) -> [String] {
+        var titles: [Bool: String] = [:]
+        return dates.map { date in
+            let isForgotten = Logbook.isForgotten(startedAt, at: date)
+            let title = titles[isForgotten] ?? surfaceTitle(unit: unit, now: date, timed: false)
+            titles[isForgotten] = title
+            return title
+        }
+    }
 }
 
 /// The widget's sleep button and the Control Center toggle. They ask for the

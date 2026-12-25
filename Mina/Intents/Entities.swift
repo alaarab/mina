@@ -23,12 +23,12 @@ struct LogEntryEntity: AppEntity, Identifiable {
     @Property(title: "Logged by") var loggedBy: String?
     /// The row thumbnail, for Spotlight only; the full picture never leaves the store.
     let thumbnail: Data?
-    /// Whose it is, for Spotlight, on a phone with more than one baby.
+    /// Whose it is, on a phone with more than one baby.
     var babyName: String?
 
-    var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(summary)", subtitle: "\(time.formatted(date: .abbreviated, time: .shortened))")
-    }
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(summary)", subtitle: "\(subtitle)") }
+
+    var subtitle: String { (babyName.map { "\($0), " } ?? "") + time.formatted(date: .abbreviated, time: .shortened) }
 
     init(entry: LogEntry, unit: VolumeUnit) {
         id = entry.id ?? UUID()
@@ -83,28 +83,32 @@ struct LogEntryEntity: AppEntity, Identifiable {
 
 struct LogEntryQuery: EntityQuery, EntityStringQuery {
     func entities(for identifiers: [UUID]) async throws -> [LogEntryEntity] {
-        try await fetch { request in request.predicate = NSPredicate(format: "id IN %@", identifiers) }
+        try await Self.entries(where: NSPredicate(format: "id IN %@", identifiers))
     }
 
     func entities(matching string: String) async throws -> [LogEntryEntity] {
-        let all = try await fetch { $0.fetchLimit = 300 }
-        return all.filter { $0.matches(string) }
+        try await Self.entries(newest: 300).filter { $0.matches(string) }
     }
 
-    func suggestedEntities() async throws -> [LogEntryEntity] {
-        try await fetch { $0.fetchLimit = 10 }
-    }
+    func suggestedEntities() async throws -> [LogEntryEntity] { try await Self.entries(newest: 10) }
 
-    private func fetch(_ configure: @escaping (NSFetchRequest<LogEntry>) -> Void) async throws -> [LogEntryEntity] {
-        let unit = Prefs.unit
-        return try await Logbook.shared.perform { context, baby in
-            let request = LogEntry.request()
-            request.predicate = NSPredicate(format: "baby == %@", baby)
-            configure(request)
-            if let extra = request.predicate, !(extra.predicateFormat.contains("baby")) {
-                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "baby == %@", baby), extra])
-            }
-            return try context.fetch(request).map { LogEntryEntity(entry: $0, unit: unit) }
+    /// Every child's here, not only those of the one picked: with Ada picked, a
+    /// shortcut that held on to Ben's bottle found nothing.
+    static func entries(where condition: NSPredicate? = nil, newest limit: Int = 0, logbook: Logbook = .shared) async throws -> [LogEntryEntity] {
+        let unit = Prefs.unit, persistence = logbook.persistence, context = persistence.newBackgroundContext()
+        return try await context.perform {
+            let children = BabyQuery.one(ofEach: try context.fetch(Baby.request()), persistence: persistence)
+            guard !children.isEmpty else { throw LogbookError.notSetUp }
+            return try children.flatMap { baby in
+                let request = LogEntry.request()
+                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "baby == %@", baby)] + [condition].compactMap { $0 })
+                request.fetchLimit = limit
+                return try context.fetch(request).map { entry in
+                    var entity = LogEntryEntity(entry: entry, unit: unit)
+                    if children.count > 1 { entity.babyName = baby.displayName }
+                    return entity
+                }
+            }.sorted { $0.time > $1.time }
         }
     }
 }
@@ -130,7 +134,8 @@ struct DaySummaryEntity: AppEntity, Identifiable {
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Day summary")
     static var defaultQuery = DaySummaryQuery()
 
-    let id: String
+    /// The day and whose it is. See `parts`.
+    var id: String
     @Property(title: "Day") var day: Date
     @Property(title: "Feeds") var feeds: Int
     @Property(title: "Bottle total (ml)") var bottleML: Double
@@ -146,9 +151,9 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         DisplayRepresentation(title: "\(day.formatted(date: .abbreviated, time: .omitted))", subtitle: "\(spoken)")
     }
 
-    init(day: Date, summary: DaySummary, unit: VolumeUnit, babyName: String, calendar: Calendar = .current) {
+    init(day: Date, summary: DaySummary, unit: VolumeUnit, babyName: String, babyID: UUID? = nil, calendar: Calendar = .current) {
         let start = calendar.startOfDay(for: day)
-        id = ISO8601DateFormatter().string(from: start)
+        id = ISO8601DateFormatter().string(from: start) + (babyID.map { "|\($0.uuidString)" } ?? "")
         self.day = start
         feeds = summary.feeds
         bottleML = summary.bottleML
@@ -171,33 +176,50 @@ struct DaySummaryEntity: AppEntity, Identifiable {
         spoken = "\(babyName) had " + parts.joined(separator: ", ") + "." + (summary.sleepSeconds > 0 ? "" : " No sleep was logged.")
     }
 
-    static func load(day: Date, babyID: UUID? = nil, now: Date = .now) async throws -> DaySummaryEntity {
+    /// What an id says. A shortcut saved before it said whose day it is has only
+    /// the day in it, and goes on meaning the baby picked in Mina.
+    static func parts(of id: String) -> (day: Date, babyID: UUID?)? {
+        let parts = id.split(separator: "|").map(String.init)
+        guard let first = parts.first, let day = ISO8601DateFormatter().date(from: first) else { return nil }
+        guard parts.count > 1 else { return (day, nil) }
+        return UUID(uuidString: parts[1]).map { (day, $0) }
+    }
+
+    static func load(day: Date, babyID: UUID? = nil, now: Date = .now, logbook: Logbook = .shared) async throws -> DaySummaryEntity {
         let unit = Prefs.unit
-        return try await Logbook.shared.perform(babyID: babyID) { context, baby in
+        return try await logbook.perform(babyID: babyID) { context, baby in
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: day)
             let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start
             // The day after too: a timer nobody stopped ends where the next one starts.
             let to = calendar.date(byAdding: .day, value: 2, to: start) ?? start
-            let entries = Logbook.shared.entries(for: baby, from: from, to: to, in: context)
-            return DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName)
+            let entries = logbook.entries(for: baby, from: from, to: to, in: context)
+            return DaySummaryEntity(day: start, summary: DaySummary(entries: entries, day: start, now: now), unit: unit, babyName: baby.displayName, babyID: baby.id)
         }
     }
 }
 
 struct DaySummaryQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [DaySummaryEntity] {
+    func entities(for identifiers: [String]) async throws -> [DaySummaryEntity] { try await Self.days(identifiers) }
+
+    static func days(_ identifiers: [String], logbook: Logbook = .shared) async throws -> [DaySummaryEntity] {
         var result: [DaySummaryEntity] = []
         for identifier in identifiers {
-            if let day = ISO8601DateFormatter().date(from: identifier) {
-                result.append(try await DaySummaryEntity.load(day: day))
-            }
+            guard let (day, babyID) = DaySummaryEntity.parts(of: identifier) else { continue }
+            var entity = try await DaySummaryEntity.load(day: day, babyID: babyID, logbook: logbook)
+            entity.id = identifier   // iOS looks for the one it asked for, also after a merge
+            result.append(entity)
         }
         return result
     }
 
+    /// Today, of each child here.
     func suggestedEntities() async throws -> [DaySummaryEntity] {
-        [try await DaySummaryEntity.load(day: .now)]
+        let babies = try await BabyQuery().suggestedEntities()
+        guard babies.count > 1 else { return [try await DaySummaryEntity.load(day: .now)] }
+        var result: [DaySummaryEntity] = []
+        for baby in babies { result.append(try await DaySummaryEntity.load(day: .now, babyID: baby.id)) }
+        return result
     }
 }
 
@@ -212,10 +234,14 @@ struct DaySummaryIntent: AppIntent {
     @Parameter(title: "Day", kind: .date)
     var day: Date
 
-    static var parameterSummary: some ParameterSummary { Summary("Summary for \(\.$day)") }
+    /// Left empty, as in every shortcut from before it was asked for, it is the one picked in Mina.
+    @Parameter(title: "Baby")
+    var baby: BabyEntity?
+
+    static var parameterSummary: some ParameterSummary { Summary("Summary for \(\.$day)") { \.$baby } }
 
     func perform() async throws -> some IntentResult & ReturnsValue<DaySummaryEntity> & ProvidesDialog {
-        let entity = try await DaySummaryEntity.load(day: day, babyID: BabyChoice.resolve(nil))
+        let entity = try await DaySummaryEntity.load(day: day, babyID: BabyChoice.resolve(self.baby))
         return .result(value: entity, dialog: "\(entity.spoken)")
     }
 }
@@ -228,10 +254,13 @@ struct RecentEntriesIntent: AppIntent {
     @Parameter(title: "How many", default: 10)
     var count: Int
 
+    @Parameter(title: "Baby")
+    var baby: BabyEntity?
+
     func perform() async throws -> some IntentResult & ReturnsValue<[LogEntryEntity]> {
         let unit = Prefs.unit
         let count = max(1, min(count, 200))
-        let entries = try await Logbook.shared.perform(babyID: BabyChoice.resolve(nil)) { context, baby in
+        let entries = try await Logbook.shared.perform(babyID: BabyChoice.resolve(self.baby)) { context, baby in
             let request = LogEntry.request()
             request.predicate = NSPredicate(format: "baby == %@", baby)
             request.fetchLimit = count

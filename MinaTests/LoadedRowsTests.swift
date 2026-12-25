@@ -52,7 +52,10 @@ final class LoadedRowsTests: XCTestCase {
         }
         try count("Today") {
             _ = try $0.fetch(TodayLog.request(for: $1, now: now))
-            _ = TodayLog.nextFeed(for: $1, now: now, logbook: logbook, in: $0)
+            // All of them, and a second redraw, which asks for nothing.
+            let lookups = TodayLookups(), facts = lookups.facts(for: $1, now: now, logbook: logbook, in: $0)
+            _ = (facts.weight, facts.logsDiapers, facts.sleepBefore, facts.nextFeed, facts.bottleML, facts.stashML, facts.noFeedTitle, facts.isNew, facts.children)
+            XCTAssertTrue(lookups.facts(for: $1, now: now, logbook: logbook, in: $0) === facts)
         }
         try count("a nap", adds: true) {
             try logbook.startSleep(for: $1, at: now, in: $0)

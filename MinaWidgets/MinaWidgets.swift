@@ -59,7 +59,8 @@ struct MinaSnapshot {
             let custom = Logbook.shared.goals(setFor: baby, in: context)
             let start = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: first)) ?? first
             let entries = Logbook.shared.entries(for: baby, from: start, in: context)
-            return dates.map { date in
+            let feedTitles = feed?.surfaceTitles(unit: Prefs.unit, at: dates)
+            return dates.enumerated().map { index, date in
                 var snapshot = MinaSnapshot()
                 snapshot.hasBaby = true
                 snapshot.babyName = baby.displayName
@@ -70,7 +71,7 @@ struct MinaSnapshot {
                 snapshot.notSince = WidgetTimeline.notSince(first, at: date)
                 snapshot.notice = WidgetTap.problem(at: date)?.text
                 snapshot.lastFeedAt = feed?.startedAt
-                snapshot.lastFeedTitle = feed?.surfaceTitle(unit: snapshot.unit, now: date, timed: false) ?? ""
+                snapshot.lastFeedTitle = feedTitles?[index] ?? ""
                 let summary = DaySummary(entries: entries, day: date, now: date)
                 snapshot.feeds = summary.feeds
                 snapshot.bottleML = summary.bottleML
