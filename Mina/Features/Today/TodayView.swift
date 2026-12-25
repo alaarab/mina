@@ -310,10 +310,11 @@ private struct TodayContent: View {
             let showsWhoIsOn = TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared)
             // She is at it now: "Fed 12m ago" says no more than the timer does.
             let isNursing = day.nursing != nil && day.nursing == day.lastFeed
+            let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
             // First, whatever else there is to say: at 3 AM it is what Mina is opened for.
             VStack(alignment: .leading, spacing: 8) {
                 if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
-                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn)
+                NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn, asksIfSheAte: stopped != nil)
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
                 Divider()
@@ -330,7 +331,6 @@ private struct TodayContent: View {
                     }
                 }
             }
-            let stopped = dismissedPromptTick >= 0 ? FeedAlarm.unansweredDismissal(lastFeed: day.lastFeed?.startedAt) : nil
             if let dismissed = stopped {
                 Divider()
                 StatusRow(symbol: "alarm.fill", color: MinaTheme.warning) {

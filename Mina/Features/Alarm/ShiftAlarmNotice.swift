@@ -212,6 +212,8 @@ struct NextAlarmLine: View {
     @ObservedObject var baby: Baby
     let now: Date
     let isAlone: Bool
+    /// "Did she eat?" is up, after this phone's alarm was stopped.
+    let asksIfSheAte: Bool
     @ObservedObject private var alarms = NextAlarms.shared
     @AppStorage(ShiftAlarmGap.dismissedKey, store: Prefs.defaults) private var dismissed = false
     @AppStorage(FeedAlarm.blockedDismissedKey, store: Prefs.defaults) private var blockedDismissed = false
@@ -227,7 +229,7 @@ struct NextAlarmLine: View {
         var isForHer = true
         if case .none(.offForHer, _) = next { isForHer = false }
         let hasNotice = ShiftAlarmGap.onToday(for: baby, now: now, isForHer: isForHer, dismissed: dismissed, blockedDismissed: blockedDismissed) != nil
-        return next.isSaid(byNotice: hasNotice, quietUntil: Quiet.end(now: now)) ? nil : next
+        return next.isSaid(byNotice: hasNotice, quietUntil: Quiet.end(now: now), asksIfSheAte: asksIfSheAte) ? nil : next
     }
 
     var body: some View {
