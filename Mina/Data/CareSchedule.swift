@@ -106,7 +106,7 @@ enum CareSchedule {
         guard remindersOn, let birthDate = baby.birthDate else { return [] }
         return upcoming(birthDate: birthDate, now: now).filter { !isDone($0.item, baby: baby, in: context) }.map { item, fire in
             let content = UNMutableNotificationContent()
-            content.title = "\(item.title) is coming up"
+            content.title = "\(item.title) \(item.kind == .vaccine ? "are" : "is") coming up"
             content.body = "For \(baby.displayName): \(item.detail). Confirm timing with her clinician."
             content.sound = .default
             content.threadIdentifier = "care"
