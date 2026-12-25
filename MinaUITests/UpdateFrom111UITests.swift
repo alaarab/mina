@@ -78,7 +78,7 @@ final class UpdateFrom111UITests: XCTestCase {
         // The next visit by day has room for one question.
         app.tabBars.buttons["Today"].tap()
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 20) || app.state == .runningBackground)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
         app.activate()
         let both = app.buttons.matching(identifier: "duplicate-question")
         XCTAssertTrue(both.firstMatch.waitForExistence(timeout: 30), "whether both logged the same diaper")
