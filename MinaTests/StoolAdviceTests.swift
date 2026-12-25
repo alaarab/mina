@@ -27,6 +27,16 @@ final class StoolAdviceTests: XCTestCase {
         }
     }
 
+    /// "Babies with blocked bile ducts have stools that are light gray or pale yellow."
+    func testPaleYellow() {
+        for note in ["pale yellow poop", "poop was pale yellow", "Poop is a pale, yellowish color", "pale yellow stool again"] { XCTAssertEqual(lines(note), colors, note) }
+        for note in ["pale yellow", "Pale yellow and runny"] {
+            XCTAssertEqual(lines(note, .dirty), colors, note)
+            XCTAssertEqual(lines(note, .wet), [], "\(note): \"nearly colorless or pale yellow urine\"")
+        }
+        XCTAssertTrue(colors.allSatisfy { $0.contains("pale yellow instead of mustard or tan") })
+    }
+
     func testAColorByItselfInADirtyDiapersNote() {
         for note in ["White", "very white, runny", "light gray", "almost black", "it was white", "Big one. Black and sticky", "red streaks", "looked pale"] {
             XCTAssertEqual(lines(note, .dirty), colors, note)
@@ -39,7 +49,7 @@ final class StoolAdviceTests: XCTestCase {
     /// Two weeks of ordinary notes, and colors of everything else.
     func testAColorOfSomethingElseIsNothing() {
         for note in ["white noise", "White noise helped, then a big poop", "red blanket", "red bottom", "a bit of a red bum, used the white cream", "diaper rash, still red", "poop all over her white onesie", "poop on the black car seat",
-                     "blowout, changed into the red sleeper", "poop, then white noise and a nap", "yellow and seedy", "white curds in her poop", "poop with white seeds", "green poop", "dark green, sticky", "mustard yellow", "pale yellow poop",
+                     "blowout, changed into the red sleeper", "poop, then white noise and a nap", "yellow and seedy", "white curds in her poop", "poop with white seeds", "green poop", "dark green, sticky", "mustard yellow", "yellow poop", "light yellow blanket", "pale yellow pee",
                      "no more white poop", "poop wasn't white", "not black any more", "brick red dust", "red cheeks", "black cat in the crib", "tan", "pooped twice", "orange stain", ""] {
             XCTAssertEqual(lines(note), [], note)
             XCTAssertEqual(lines(note, .dirty), [], note)
@@ -67,18 +77,32 @@ final class StoolAdviceTests: XCTestCase {
     func testBloodInAnyDiaperAfterTheFirstWeek() {
         for (note, diaper) in [("a spot of blood", DiaperKind.wet), ("blood in her diaper", nil), ("bloody diaper", nil)] {
             XCTAssertEqual(lines(note, diaper, days: 7), blood, note)
-            XCTAssertEqual(lines(note, diaper, days: 6), [], note)
+            for day in 0...6 { XCTAssertEqual(lines(note, diaper, days: day), [Guidance.spotOfBlood], "\(note), day \(day + 1)") }
         }
         XCTAssertEqual(lines("blood in her poop", days: 2), blood)
         XCTAssertEqual(lines("diaper rash, a little blood", .wet), [])
     }
 
-    /// From six months the Guide has a line on blood, and none on color.
+    /// In stool it is no spot from her mother's hormones, on any day, and from a sore or the cord it is neither.
+    func testTheSpotOfTheFirstWeekIsNotEveryBlood() {
+        XCTAssertEqual(lines("a spot of blood", .dirty, days: 2), blood)
+        XCTAssertEqual(lines("a little blood from her vagina", days: 4), [Guidance.spotOfBlood])
+        for note in ["a bit of blood from the cord stump", "no blood in her diaper", "blood test this morning"] { XCTAssertEqual(lines(note, .wet, days: 4), [], note) }
+        XCTAssertEqual(lines("a spot of blood", days: 4), [], "not said where")
+        for age in [2, 6] { XCTAssertTrue(Guidance.stage(forAgeDays: age).diapers.contains(Guidance.spotOfBlood)) }
+        XCTAssertFalse(Guidance.stage(forAgeDays: 7).diapers.contains(Guidance.spotOfBlood))
+    }
+
+    /// From six months the Guide has its own lines on both.
     func testLaterItIsTheLaterListsLines() {
-        XCTAssertEqual(lines("white poop", days: 250), [])
-        let later = lines("blood in her poop", days: 250)
-        XCTAssertEqual(later, Guidance.olderCallTheDoctor.filter { $0.contains("stool") })
-        XCTAssertFalse(later.isEmpty)
+        let colors = Guidance.olderCallTheDoctor.filter { $0.contains("light gray stool") }
+        XCTAssertEqual(colors.count, 1)
+        for days in [184, 250, 900] {
+            for note in ["white poop", "red poop after the beets", "black poop", "tarry stool"] { XCTAssertEqual(lines(note, days: days), colors, "\(note), \(days) days") }
+            for note in ["pale yellow poop", "green poop", "white onesie, big poop"] { XCTAssertEqual(lines(note, days: days), [], "\(note), \(days) days") }
+        }
+        XCTAssertEqual(lines("blood in her poop", days: 250), Guidance.olderCallTheDoctor.filter { $0.contains("blood in stool") || $0.contains("blood in her stool") })
+        XCTAssertEqual(lines("blood in her poop", days: 250).count, 2)
         XCTAssertEqual(lines("fell off the stool and there was blood", days: 500), [])
     }
 
