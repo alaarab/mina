@@ -188,6 +188,7 @@ extension View {
         ViewThatFits(in: .vertical) {
             self
             dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            dynamicTypeSize(...DynamicTypeSize.xxLarge)
             dynamicTypeSize(...DynamicTypeSize.xLarge)
             dynamicTypeSize(...DynamicTypeSize.large)
         }
@@ -359,6 +360,9 @@ struct QuickLogWidgetView: View {
                     WidgetButton(intent: WidgetToggleSleepIntent(asleep: snap.sleepingSince == nil, baby: snap.tapBaby), title: snap.sleepingSince == nil ? "Sleep" : "Awake",
                                  symbol: snap.sleepingSince == nil ? "moon.zzz.fill" : "sun.max.fill", color: MinaTheme.sleep)
                 }
+                // All as tall as the tallest wants to be. With half of the widget, and the lines
+                // above with the other half, they made their own words smaller.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .largestTextThatFits()
@@ -381,8 +385,8 @@ private struct WidgetButton<Intent: AppIntent>: View {
                 // The colors are 2:1 to 3:1 on the card in light mode, too faint for words.
                 Text(title).font(.mina(.caption2, weight: .semibold)).foregroundStyle(MinaTheme.text).fitted()
             }
-            .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
