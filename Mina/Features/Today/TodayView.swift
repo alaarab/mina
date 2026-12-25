@@ -632,7 +632,7 @@ private struct TodayContent: View {
                     } else {
                         HStack(alignment: .firstTextBaseline) { title; Spacer(); recap.multilineTextAlignment(.trailing) }.padding(.horizontal, 4)
                     }
-                    EntryList(entries: dayEntries, unit: unit, now: now, onEdit: { editing = $0 },
+                    EntryList(entries: dayEntries, unit: unit, facts: day.facts, onEdit: { editing = $0 },
                               onDelete: day.facts.isViewOnly ? nil : delete,
                               questions: day.questions, onAsk: { asked = $0 })
                 }

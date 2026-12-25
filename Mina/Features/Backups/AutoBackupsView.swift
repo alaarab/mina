@@ -170,12 +170,14 @@ struct AutoBackupsView: View {
     /// put back. Then it is about what is missing there, like any other backup.
     private func look(in copy: AutoBackup.Copy, of log: LostLog) {
         run(copy, "Reading the backup…") {
-            let home = try await Logbook.shared.perform(babyID: baby.id) { context, _ in try AutoBackup().home(of: copy, in: context).map { (id: $0.id, name: $0.displayName) } }
+            let (home, hasShifts) = try await Logbook.shared.perform(babyID: baby.id) { context, _ in
+                (try AutoBackup().home(of: copy, in: context).map { (id: $0.id, name: $0.displayName) }, AutoBackup().hasShifts(copy))
+            }
             if let home {
                 guard home.id == baby.id else { throw LogIsHere(name: home.name) }
                 return try await findMissing(in: copy)
             }
-            let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy), canAdd = !RemovedLogs.contains(log.id)
+            let tapped = LostLog(id: log.id, name: log.name, birthDate: log.birthDate, copy: copy, hasShifts: hasShifts), canAdd = !RemovedLogs.contains(log.id)
             found = Found(copy: copy, question: LostLogWords.question(tapped, besides: baby.displayName, canAdd: canAdd), count: copy.entries, log: tapped, canAdd: canAdd)
             return nil
         }

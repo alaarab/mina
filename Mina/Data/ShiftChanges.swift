@@ -13,6 +13,7 @@ extension Shifts {
         try checking(baby)
         try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
         SharingEnded.planned(baby)
+        baby.id.map(ShiftsFromBackup.forget)
     }
 
     private static func store(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext) throws {
@@ -52,7 +53,7 @@ extension Shifts {
 
     /// The phone that last logged under this name. That can be this one, under
     /// the name it had before, but not one that has lost the log since.
-    private static func phone(goingBy name: String, for baby: Baby, in context: NSManagedObjectContext) -> String? {
+    static func phone(goingBy name: String, for baby: Baby, in context: NSManagedObjectContext) -> String? {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return nil }
         let request = LogEntry.request()

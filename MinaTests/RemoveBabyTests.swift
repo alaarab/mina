@@ -154,8 +154,11 @@ final class RemoveBabyTests: XCTestCase {
         Prefs.feedAlertChoices = [id.uuidString: true, minasID.uuidString: false]
         Goals.setCustom([.feeds: 9], for: id)
         Goals.setCustom([.feeds: 7], for: minasID)
+        for baby in [olivia, mina] { ShiftsFromBackup.keep([ShiftBlock(name: "Kim", startMinute: 0, endMinute: 60)], for: try XCTUnwrap(baby)) }
+        defer { ShiftsFromBackup.forget(minasID) }
 
         try await remove(olivia)
+        XCTAssertEqual(Prefs.defaults.dictionary(forKey: "shifts.fromBackup").map { Array($0.keys) }, [minasID.uuidString])
         XCTAssertEqual(try babies(), ["Mina"])
         XCTAssertEqual(try ids(mina), Set(others))
         XCTAssertEqual(try context.count(for: LogEntry.request()), 4, "none of hers is left without a baby")

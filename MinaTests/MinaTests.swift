@@ -979,13 +979,14 @@ final class SpokenTests: XCTestCase {
         draft.amountML = 4 * VolumeUnit.millilitersPerOunce
         draft.loggedBy = "Mom"
         let bottle = try logbook.add(draft, to: baby, in: context)
-        XCTAssertEqual(Spoken.entry(bottle, unit: .ounces, now: start), "Bottle, 4 ounces, by Mom, \(Format.time(start))")
+        let facts = TodayFacts(baby: baby, now: start, logbook: logbook, in: context)
+        XCTAssertEqual(Spoken.entry(bottle, unit: .ounces, facts: facts), "Bottle, 4 ounces, by Mom, \(Format.time(start))")
 
         var sleep = EntryDraft(kind: .sleep, startedAt: start)
         sleep.endedAt = start.addingTimeInterval(80 * 60)
         sleep.loggedBy = ""
         let nap = try logbook.add(sleep, to: baby, in: context)
-        XCTAssertEqual(Spoken.entry(nap, unit: .ounces, now: start), "Sleep, 1 hour 20 minutes, \(Format.time(start)), to \(Format.time(sleep.endedAt!))")
+        XCTAssertEqual(Spoken.entry(nap, unit: .ounces, facts: facts), "Sleep, 1 hour 20 minutes, \(Format.time(start)), to \(Format.time(sleep.endedAt!))")
 
         let goal = Goal(kind: .feeds, title: "Feeds", value: 5, target: 8, unit: "feeds", status: .onTrack, detail: "5 of 8 · on track")
         XCTAssertEqual(Spoken.goal(goal), "Feeds, 5 of 8, on track")
