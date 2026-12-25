@@ -744,6 +744,7 @@ private struct TodayContent: View {
         let groups = day.sections, current = question(day)
         let questions = day.questions.filter { $0.value.isUrgent || current == .loggedTwice($0.value.id) }
         return VStack(alignment: .leading, spacing: 18) {
+            TimesHereLine(baby: baby, entries: Array(entries), now: now)
             if groups.isEmpty {
                 let isNew = day.facts.isNew
                 VStack(spacing: 6) {

@@ -264,6 +264,7 @@ final class Logbook: @unchecked Sendable {
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try Self.commit(context)
+        Self.loggedHere?(entry, context)
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
         return entry
@@ -987,6 +988,9 @@ final class Logbook: @unchecked Sendable {
     /// Installed by the app at launch: re-arms the feed alarm after a feed is
     /// logged from any phone or intent. Widgets leave it nil.
     static var feedLogged: ((Baby, NSManagedObjectContext) -> Void)?
+    /// Installed by the app: one entry a parent has just made on this phone, by hand, by
+    /// voice or on the watch.
+    static var loggedHere: ((LogEntry, NSManagedObjectContext) -> Void)?
     /// Installed by the app: refreshes the weekly digest after any entry.
     static var anyEntryLogged: ((Baby, NSManagedObjectContext) -> Void)?
     /// Installed by the app to mirror nursing/sleep timers on the Lock Screen.

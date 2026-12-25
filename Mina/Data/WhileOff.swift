@@ -19,6 +19,10 @@ struct WhileOff: Codable, Equatable {
         /// When that was noted, and the hours and shifts there were.
         var at: Date
         var plan: String
+        /// The time zones the hours and the shifts went by then. After a flight last night's
+        /// quiet hours were still those of the evening before.
+        var zone: String?
+        var herZone: String?
     }
 
     /// Each twin has her own shifts. By her id.
@@ -87,15 +91,22 @@ struct WhileOff: Codable, Equatable {
     /// then, or it would be off for good.
     mutating func look(at baby: Baby, isViewOnly: Bool = false, now: Date, calendar: Calendar = .current) {
         guard let id = baby.id?.uuidString else { return }
-        let old = notes[id], plan = Self.plan(for: baby, isViewOnly: isViewOnly)
+        let old = notes[id], plan = Self.plan(for: baby, isViewOnly: isViewOnly), blocks = Shifts.blocks(for: baby)
+        func clock(_ zone: String?, else other: Calendar) -> Calendar {
+            guard let zone = zone.flatMap({ TimeZone(identifier: $0) }) else { return other }
+            var clock = calendar
+            clock.timeZone = zone
+            return clock
+        }
+        let here = clock(old?.zone, else: calendar), hers = clock(old?.herZone, else: Shifts.clock(for: blocks, else: here))
         // Hours that were changed since say nothing about last night, nor does a clock that was set back.
         let isSamePlan = old.map { $0.plan == plan && $0.at <= now.addingTimeInterval(120) } ?? false
         var last = isSamePlan ? old?.last : nil
         // Twice as far as is told, for one that began before that.
         let earliest = now.addingTimeInterval(-2 * Self.reach), start = isSamePlan ? min(now, max(old?.at ?? now, earliest)) : earliest
         var at = start
-        for edge in Self.turns(for: baby, from: start, to: now, calendar: calendar) + [now] where edge > at {
-            if Self.wasOff(baby, at: at.addingTimeInterval(edge.timeIntervalSince(at) / 2), isViewOnly: isViewOnly, calendar: calendar) {
+        for edge in Self.turns(for: baby, from: start, to: now, here: here, hers: hers) + [now] where edge > at {
+            if Self.wasOff(baby, at: at.addingTimeInterval(edge.timeIntervalSince(at) / 2), isViewOnly: isViewOnly, here: here, hers: hers) {
                 if !Self.goesOn(last) { last = isSamePlan ? next(from: at, after: last) : Stretch(from: at) }
             } else if Self.goesOn(last) {
                 // Ended by a tap that is gone, some time since the last look.
@@ -109,12 +120,13 @@ struct WhileOff: Codable, Equatable {
             if Self.goesOn(known), !Self.goesOn(last) { last = next(from: known?.from ?? now, after: last) }
         }
         // Whatever led to it, this is what is true now.
-        let isOff = Quiet.isQuiet(at: now, calendar: calendar) || (isViewOnly ? Self.isPlannedOff(baby, at: now, calendar: calendar) : !Shifts.thisPhoneIsOn(for: baby, at: now))
+        let isOff = Quiet.isQuiet(at: now, calendar: calendar) || (isViewOnly ? Shifts.scheduled(for: baby, at: now, calendar: calendar).map { !Shifts.isMine($0) } ?? false : !Shifts.thisPhoneIsOn(for: baby, at: now, calendar: calendar))
         if isOff, !Self.goesOn(last) { last = next(from: now, after: last) }
         if !isOff, Self.goesOn(last) { last?.to = now }
         // Not at every look: whatever shows it would be drawn again.
-        if let old, isSamePlan, old.last == last, now.timeIntervalSince(old.at) < 3600 { return }
-        notes[id] = Note(last: last, at: now, plan: plan)
+        let zones: (String?, String?) = (calendar.timeZone.identifier, Shifts.clock(for: blocks, else: calendar).timeZone.identifier)
+        if let old, isSamePlan, old.last == last, now.timeIntervalSince(old.at) < 3600, (old.zone, old.herZone) == zones { return }
+        notes[id] = Note(last: last, at: now, plan: plan, zone: zones.0, herZone: zones.1)
     }
 
     private static func goesOn(_ stretch: Stretch?) -> Bool { stretch.map { $0.to == nil } ?? false }
@@ -128,25 +140,22 @@ struct WhileOff: Codable, Equatable {
 
     /// What was true at a time since the last look. Who had tapped "I'm on" before the one
     /// who did last isn't known any more; then it's the schedule.
-    private static func wasOff(_ baby: Baby, at date: Date, isViewOnly: Bool, calendar: Calendar) -> Bool {
-        if let from = Quiet.pausedAt, let until = Quiet.until, from <= date, date < until { return true }
-        if Quiet.inHours(date, calendar: calendar) { return true }
+    private static func wasOff(_ baby: Baby, at date: Date, isViewOnly: Bool, here: Calendar, hers: Calendar) -> Bool {
+        if let from = Quiet.pausedAt, let until = Quiet.until(calendar: here), from <= date, date < until { return true }
+        if Quiet.inHours(date, calendar: here) { return true }
         if !isViewOnly, baby.onDutyDeviceID != nil, date >= baby.onDutySince ?? .distantPast { return !Shifts.tookOver(baby) }
-        return isPlannedOff(baby, at: date, calendar: calendar)
-    }
-
-    private static func isPlannedOff(_ baby: Baby, at date: Date, calendar: Calendar) -> Bool {
-        Shifts.scheduled(for: baby, at: date, calendar: calendar).map { !Shifts.isMine($0) } ?? false
+        return Shifts.block(among: Shifts.blocks(for: baby), at: date, by: hers).map { !Shifts.isMine($0) } ?? false
     }
 
     /// Every time in between when that can have changed.
-    private static func turns(for baby: Baby, from start: Date, to now: Date, calendar: Calendar) -> [Date] {
-        var minutes = Set(Shifts.blocks(for: baby).flatMap { [$0.startMinute, $0.endMinute] })
-        if Quiet.hoursOn { minutes.formUnion([Quiet.hoursStart, Quiet.hoursEnd]) }
-        var turns: [Date?] = [Quiet.pausedAt, Quiet.until, Quiet.hoursSkippedUntil, baby.onDutySince]
-        for back in 0...2 {
-            guard let day = calendar.date(byAdding: .day, value: -back, to: now) else { continue }
-            turns += minutes.map { calendar.date(bySettingHour: $0 / 60 % 24, minute: $0 % 60, second: 0, of: day) }
+    private static func turns(for baby: Baby, from start: Date, to now: Date, here: Calendar, hers: Calendar) -> [Date] {
+        var turns: [Date?] = [Quiet.pausedAt, Quiet.until(calendar: here), Quiet.hoursSkippedUntil, baby.onDutySince]
+        for (clock, minutes) in [(hers, Shifts.blocks(for: baby).flatMap { [$0.startMinute, $0.endMinute] }), (here, Quiet.hoursOn ? [Quiet.hoursStart, Quiet.hoursEnd] : [])] {
+            // Her date can be the next one already.
+            for back in -1...2 {
+                guard let day = clock.date(byAdding: .day, value: -back, to: now) else { continue }
+                turns += Set(minutes).map { clock.date(bySettingHour: $0 / 60 % 24, minute: $0 % 60, second: 0, of: day) }
+            }
         }
         return Set(turns.compactMap { $0 }).filter { $0 > start && $0 < now }.sorted()
     }

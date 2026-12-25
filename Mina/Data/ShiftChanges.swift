@@ -11,7 +11,10 @@ extension Shifts {
 
     static func save(_ blocks: [ShiftBlock], to baby: Baby, in context: NSManagedObjectContext, checking: AccessCheck = requireWriteAccess) throws {
         try checking(baby)
-        try store(blocks.map { withOwner($0, baby: baby, in: context) }, to: baby, in: context)
+        // One clock for all of them, and a shift added on a trip is on the one the others are on.
+        // Without one there it stays so: whoever types a schedule needn't be with her.
+        let zone = Shifts.blocks(for: baby).lazy.compactMap(\.zone).first
+        try store(blocks.map { withOwner($0, baby: baby, in: context).by(zone ?? $0.zone) }, to: baby, in: context)
         SharingEnded.planned(baby)
         baby.id.map(ShiftsFromBackup.forget)
     }
@@ -36,6 +39,23 @@ extension Shifts {
         baby.onDutyName = nil
         baby.onDutySince = nil
         try Logbook.commit(context)
+    }
+
+    // MARK: Whose clock
+
+    /// Whoever has just fed or changed her is with her, so her shifts go by the clock of that
+    /// phone from then on: home while only Kim is away, London once they are all there. The
+    /// log has no place for a time zone, except in the schedule itself.
+    static func follow(_ entry: LogEntry, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current, checking: AccessCheck = requireWriteAccess) {
+        guard let baby = entry.baby, entry.kind.isDoneWithHer, !entry.isFromCamera, isMine(entry),
+              [entry.startedAt, entry.endedAt].contains(where: { $0.map { abs(now.timeIntervalSince($0)) < 3600 } ?? false }) else { return }
+        let blocks = blocks(for: baby), here = calendar.timeZone
+        // Toronto's is New York's: a change for nothing goes to every phone.
+        guard !blocks.isEmpty, blocks.contains(where: { $0.zone == nil }) || clock(for: blocks, else: calendar).timeZone.secondsFromGMT(for: now) != here.secondsFromGMT(for: now) else { return }
+        do {
+            try checking(baby)
+            try store(blocks.map { $0.by(here.identifier) }, to: baby, in: context)
+        } catch { NSLog("shifts: \(error)") }
     }
 
     // MARK: Whose block
@@ -102,4 +122,17 @@ extension Shifts {
         try checking(baby)
         try store(repaired, to: baby, in: context)
     }
+}
+
+private extension ShiftBlock {
+    func by(_ zone: String?) -> ShiftBlock {
+        var block = self
+        block.zone = zone
+        return block
+    }
+}
+
+private extension EntryKind {
+    /// Not a note, and not milk that was pumped: a mother away from her pumps too.
+    var isDoneWithHer: Bool { isCounted || [.tummyTime, .bath, .temperature, .medicine, .growth].contains(self) }
 }
