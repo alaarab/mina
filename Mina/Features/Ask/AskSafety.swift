@@ -45,8 +45,8 @@ enum AskSafety {
         return help.isEmpty && emergencies.isEmpty && mayNeedHelp(question) ? [ifWorried] : help
     }
 
-    /// Everything but what is plainly ordinary. No list of signs is ever whole: of new
-    /// ways to say that something is wrong, the ones here miss four in ten.
+    /// Everything but what is plainly ordinary. No list of signs is ever whole: of 236
+    /// phrases written by somebody who hadn't seen the ones here, 66 matched nothing.
     private static func mayNeedHelp(_ question: String) -> Bool {
         let asked = AskWords.aboutHer(question)
         return AskDevelopment.mayBeUnwell(asked) || matches(seemsWrong, in: asked) || !AskOrdinary.isOrdinary(question)
