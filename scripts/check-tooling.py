@@ -152,7 +152,16 @@ for path in (repo / "README.md", *sorted((repo / "docs").glob("*.md")), *sorted(
     said += [(path.name, " ".join(re.sub(r"<[^>]+>|\*\*|`", "", part).split()).replace("&amp;", "&")) for part in re.split(r"\n\s*\n|</(?:p|li|h\d)>", path.read_text())]
 places = [text for _, text in said if re.search(r"Settings →|under [“A-Z]|[Tt]ap “", text)]
 lost = sorted({f"{name}: {place}" for name, text in said for place in missing(text)})
+# "Words in **bold** are on the screen", says the checklist for two phones. Its steps are numbered.
+checklist = " ".join((repo / "docs/two-phones.md").read_text().split())
+bold = {word.rstrip(".") for words in re.findall(r"\*\*(.+?)\*\*", checklist) if not re.match(r"\d\. ", words)
+        for word in words.split(" → ")} - {"A", "B", "bold", "Share JSON backup"}  # the last is a button of 1.1.1
+screens = [re.compile(".+".join(map(re.escape, " ".join(text.split()).split("…")))) for text in anywhere if len(text.replace("…", "")) > 5]
+written = " ".join(" ".join(text.split()) for text in anywhere)
+unseen = sorted(word for word in bold if word not in written and not any(screen.match(word + " 1:00") for screen in screens))
+assert len(bold) > 20 and not unseen, "two-phones.md says that these are on the screen: " + ", ".join(unseen)
+
 assert not missing("Settings → Backups of the log, or under Baby in Settings → Baby → Add another baby. Tap Sleep on Today."), "what is there"
 assert all(map(missing, ("Settings → Sirens.", "Settings → Baby → Sirens.", "Pick her in Settings, under Sirens.", "Tap “Send sirens”.", "Tap Sirens on Today."))), "what isn't"
 assert len(places) > 30 and not lost, "no such place in Mina:\n" + "\n".join(lost)
-print(f"Places: all {len(places)} texts that send a parent somewhere name a place that is there")
+print(f"Places: all {len(places)} texts that send a parent somewhere name a place that is there, and the checklist's {len(bold)} words are on a screen")
