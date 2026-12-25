@@ -97,4 +97,28 @@ final class SameDayCasesTests: XCTestCase {
         XCTAssertEqual(DaySummary(entries: logbook.entries(for: baby, from: at(23, 0), in: context), day: now, now: now).sleepSeconds, 3600, "the widgets and Siri")
         XCTAssertEqual(TodayLog.days(shown, now: now).map { $0.summary.sleepSeconds / 3600 }, [1, 24])
     }
+
+    private func milk(_ ml: Double, goal: Double, unit: VolumeUnit = .ounces) throws -> Goal {
+        var summary = DaySummary()
+        (summary.feeds, summary.bottleML) = (6, ml)
+        return try XCTUnwrap(Goals.evaluate(summary: summary, lastFeed: now, stage: nil, ageDays: 70, custom: [.volume: goal], unit: unit, now: at(24, 22)).first)
+    }
+
+    /// "24 oz of 24 oz · short today", and Siri said 24 of 24 ounces. She was three quarters of an ounce short.
+    func testMilkShortOfItsGoalIsNotTheWholeGoal() throws {
+        let ounce = VolumeUnit.millilitersPerOunce
+        XCTAssertEqual(try milk(23.5 * ounce, goal: 24.25 * ounce).detail, "23.5 oz of 24.25 oz · short today")
+        XCTAssertEqual(try milk(24.25 * ounce, goal: 24.25 * ounce).detail, "24 oz of 24 oz · done")
+        XCTAssertEqual(try milk(22 * ounce, goal: 24.25 * ounce).detail, "22 oz of 24 oz · short today")
+        XCTAssertEqual(try milk(23.7 * ounce, goal: 23.8 * ounce).detail, "23.7 oz of 23.8 oz · short today")
+        XCTAssertEqual(try milk(599.6, goal: 600, unit: .milliliters).detail, "599.5 ml of 600 ml · short today")
+        XCTAssertEqual(Goals.milk(23.5 * ounce, of: 24.25 * ounce, unit: .ounces).had, "23.5", "for the widgets and Siri")
+    }
+
+    /// Added up, six bottles of 4.5 oz are less than 27 oz by a hair, and that goal was never reached.
+    func testSixBottlesOfFourAndAHalfAreTwentySeven() throws {
+        let ounce = VolumeUnit.millilitersPerOunce, all = (0..<6).reduce(0) { sum, _ in sum + 4.5 * ounce }
+        XCTAssertLessThan(all, 27 * ounce, "or this says nothing")
+        XCTAssertEqual(try milk(all, goal: 27 * ounce).detail, "27 oz of 27 oz · done")
+    }
 }

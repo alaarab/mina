@@ -84,7 +84,9 @@ struct MinaSnapshot {
                 snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty }.map { g in
                     switch g.kind {
                     case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
-                    case .volume: return "\(VolumeUnit.trim(Prefs.unit.display(ml: g.value).rounded()))/\(VolumeUnit.trim(Prefs.unit.display(ml: g.target).rounded())) \(g.unit)"
+                    case .volume:
+                        let shown = Goals.milk(g.value, of: g.target, unit: Prefs.unit)
+                        return "\(shown.had)/\(shown.target) \(g.unit)"
                     default: return "\(Int(g.value))/\(Int(g.target)) \(g.unit)"
                     }
                 }.joined(separator: " · ")
