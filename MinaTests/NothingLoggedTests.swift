@@ -53,4 +53,27 @@ final class NothingLoggedTests: XCTestCase {
         XCTAssertEqual(lines.dropFirst().map { $0.components(separatedBy: ",")[column] }.sorted(), ["", "both", "wet", "wet"])
         XCTAssertEqual(today.wet, 3)
     }
+
+    /// Today: "none logged yet · goal of 6". Siri and the widget said 0 of 6 wet, every day, of a family that logs only feeds.
+    func testSiriHasNoDiaperGoalWhereNobodyLogsDiapers() throws {
+        try log(.bottle, at(24, 8), ml: 100)
+        func goals() -> [Goal] {
+            Goals.evaluate(summary: today, lastFeed: at(24, 8), stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now), logsDiapers: logbook.logsDiapers(for: baby, now: now, in: context), unit: .ounces, now: now)
+        }
+        XCTAssertEqual(goals().filter(\.noneLogged).map(\.kind), [.wet])
+        XCTAssertFalse(Goals.spoken(goals()).contains("wet"), Goals.spoken(goals()))
+        XCTAssertTrue(Goals.spoken(goals()).hasPrefix("1 of "), Goals.spoken(goals()))
+        // One, days ago, and it is a goal again.
+        try log(.diaper, at(19, 8))
+        XCTAssertEqual(goals().filter(\.noneLogged), [])
+        XCTAssertTrue(Goals.spoken(goals()).contains("0 of 6 wet"), Goals.spoken(goals()))
+    }
+
+    /// In her first two weeks it is said either way: then it may be about her.
+    func testANewbornsDiapersAreAlwaysSaid() throws {
+        let stage = Guidance.stage(forAgeDays: 9)
+        let goals = Goals.evaluate(summary: today, lastFeed: nil, stage: stage, ageDays: 9, logsDiapers: false, unit: .ounces, now: now)
+        XCTAssertEqual(goals.filter(\.noneLogged), [])
+        XCTAssertTrue(Goals.spoken(goals).contains("0 of 6 wet"), Goals.spoken(goals))
+    }
 }

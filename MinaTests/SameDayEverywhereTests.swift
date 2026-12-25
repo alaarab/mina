@@ -29,6 +29,8 @@ import XCTest
 /// - Food is never one of the feeds. Every place names it apart.
 /// - A day she nursed is never short of milk. Today and the widget have what was in bottles
 ///   without a verdict, and Siri leaves the goal out.
+/// - From two weeks on, a family that logged no diaper in a week has "none logged yet" on Today, and
+///   no goal for them with Siri or in a widget.
 /// - The spreadsheet has the entries as written: no end for a timer nobody stopped.
 @MainActor
 final class SameDayEverywhereTests: XCTestCase {
@@ -256,7 +258,7 @@ final class SameDayEverywhereTests: XCTestCase {
         /// As the widgets and Siri ask.
         func elsewhere(_ summary: DaySummary, at date: Date, nurses: Bool) -> [Goal] {
             Goals.evaluate(summary: summary, lastFeed: logbook.lastFeed(for: baby, in: context)?.startedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at,
-                           birth: weight?.birth, nurses: nurses, custom: custom, now: date)
+                           birth: weight?.birth, nurses: nurses, logsDiapers: logbook.logsDiapers(for: baby, now: date, in: context), custom: custom, now: date)
         }
         let siri = Goals.spoken(elsewhere(tiles, at: now, nurses: logbook.mostlyNurses(baby, now: now, in: context))).components(separatedBy: ", ")
         let targets = ask.first { $0.hasPrefix("Targets for a whole day: ") } ?? ""
@@ -264,7 +266,7 @@ final class SameDayEverywhereTests: XCTestCase {
             let word = [Goal.Kind.feeds: "feeds", .volume: unit == .ounces ? "ounces" : "milliliters", .wet: "wet", .dirty: "dirty", .sleep: "sleep"][goal.kind]!
             let said = siri.first { $0.hasSuffix(word) || $0 == "no sleep logged" && goal.kind == .sleep }
             // What is in bottles can't be held against a goal for all of her milk. Today has "+ 3 nursings" then.
-            check("Siri", "\(goal.kind) goal", said == nil ? "no goal" : "a goal", goal.kind == .volume && tiles.nursingCount > 0 ? "no goal" : "a goal", name)
+            check("Siri", "\(goal.kind) goal", said == nil ? "no goal" : "a goal", goal.kind == .volume && tiles.nursingCount > 0 || goal.detail.hasPrefix("none logged yet") && goal.unit != "h" ? "no goal" : "a goal", name)
             guard let said, goal.kind != .sleep, let part = number("[0-9.]+(?= of)", in: said), let whole = number("(?<=of )[0-9.]+", in: said) else { continue }
             // "24 of 24" is a goal she has reached.
             check("Today and Siri", "\(goal.kind) goal reached", Double(part)! >= Double(whole)! ? "reached: \(said)" : "not reached: \(said)", goal.status == .done ? "reached: \(said)" : "not reached: \(said)", "\(goal.detail), \(name)")

@@ -82,8 +82,8 @@ struct MinaSnapshot {
                 snapshot.diapers = summary.diapers
                 snapshot.sleepSeconds = summary.sleepSeconds
                 snapshot.sleepingSince = Logbook.isForgotten(sleepingSince, at: date) ? nil : sleepingSince
-                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.mostlyNurses(entries, now: date), custom: custom, now: date)
-                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty && !($0.nursedToo && $0.value == 0) }.map { g -> String in
+                let goals = Goals.evaluate(summary: summary, lastFeed: snapshot.lastFeedAt, stage: baby.guideStage(on: date), ageDays: baby.ageDays(on: date), weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: Logbook.mostlyNurses(entries, now: date), logsDiapers: Logbook.shared.logsDiapers(for: baby, now: date, in: context), custom: custom, now: date)
+                snapshot.goalLine = goals.filter { $0.kind != .feedGap && $0.kind != .dirty && !$0.noneLogged && !($0.nursedToo && $0.value == 0) }.map { g -> String in
                     switch g.kind {
                     case .sleep: return "\(Format.sleepProgress(g.value * 3600))/\(VolumeUnit.trim(g.target))h"
                     case .volume:
