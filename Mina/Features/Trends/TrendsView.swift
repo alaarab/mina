@@ -220,7 +220,7 @@ struct TrendsView: View {
             Text("Sleep hours per day").font(.mina(.headline)).accessibilityAddTraits(.isHeader)
             Chart(stats) { stat in
                 BarMark(x: .value("Day", stat.day, unit: .day), y: .value("Hours", stat.summary.sleepSeconds / 3600))
-                    .foregroundStyle(shade(MinaTheme.sleep.opacity(0.45), stat))
+                    .foregroundStyle(Color.adaptive(Calendar.current.isDateInToday(stat.day) ? TextShade.sleepBarToday : TextShade.sleepBar))
                     .cornerRadius(4)
                     .accessibilityLabel(spokenDay(stat))
                     .accessibilityValue(stat.summary.sleepSeconds > 0
@@ -229,7 +229,7 @@ struct TrendsView: View {
                 // A day without a finished sleep has no longest one; drawn as zero it would look like a sleepless night.
                 if stat.longestSleep > 0 {
                     LineMark(x: .value("Day", stat.day, unit: .day), y: .value("Longest", stat.longestSleep / 3600))
-                        .foregroundStyle(MinaTheme.sleep)
+                        .foregroundStyle(Color.adaptive(TextShade.sleepLine))
                         .interpolationMethod(.catmullRom)
                         .symbol(.circle)
                         .accessibilityHidden(true)
