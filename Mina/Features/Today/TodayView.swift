@@ -89,6 +89,8 @@ private struct TodayContent: View {
     @AppStorage(Reminders.feedKey, store: Prefs.defaults) private var remindersOn = false
     /// Looked up once a minute: asking for the share reads the store.
     @State private var isShared = false
+    /// By somebody else, with this phone.
+    @State private var hasJoined = false
     /// A grandparent may only be allowed to look. No button for what can't be saved.
     @State private var isViewOnly = false
     @StateObject private var lookups = TodayLookups()
@@ -193,8 +195,8 @@ private struct TodayContent: View {
                                 statusCard(day)
                                 statsRow(day)
                                 concern(day)
-                                if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
-                                if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                                if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                                logging(day)
                                 YourNameCard(baby: baby, name: $typedName)
                                 longSleep(day)
                                 goalsCard(day)
@@ -212,8 +214,8 @@ private struct TodayContent: View {
                             statusCard(day)
                             statsRow(day)
                             concern(day)
-                            if let visit = day.visitLine { VisitTodayLine(baby: baby, text: visit) }
-                            if isViewOnly { viewOnlyLine } else { quickLog(day) }
+                            if let visit = day.visitLine, !isViewOnly { VisitTodayLine(baby: baby, text: visit) }
+                            logging(day)
                             YourNameCard(baby: baby, name: $typedName)
                             longSleep(day)
                             goalsCard(day)
@@ -269,7 +271,8 @@ private struct TodayContent: View {
             .environment(\.todaysQuestion, question(day))
             .onAppear { FeedAlerts.refresh() }
             .onChange(of: now, initial: true) { _, _ in
-                isShared = PersistenceController.shared.isShared(baby) || ShareManager.shared.existingShare(for: baby) != nil
+                hasJoined = PersistenceController.shared.isShared(baby)
+                isShared = hasJoined || ShareManager.shared.existingShare(for: baby) != nil
                 isViewOnly = PersistenceController.shared.isViewOnly(baby)
                 TodayLog.noteShift(isSomebodyOn: Shifts.onDutyName(for: baby, at: now) != nil, now: now)
             }
@@ -288,18 +291,23 @@ private struct TodayContent: View {
 
     private func showsWhoIsOn(_ day: Day) -> Bool {
         TodayLog.showsWhoIsOn(for: baby, entries: Array(entries), isShared: isShared,
-                              isOver: TodayLog.areShiftsOver(isToddler: day.facts.layout.isToddler, rings: rings(day), now: now))
+                              isOver: isViewOnly && !rings(day) || TodayLog.areShiftsOver(isToddler: day.facts.layout.isToddler, rings: rings(day), now: now))
     }
 
-    /// Past her first birthday nobody is asked whether Mina shall wake them for the next feed.
-    private func offersAlarm(_ day: Day) -> Bool { !day.facts.layout.isToddler && !showsWhoIsOn(day) }
+    private var isNewHere: Bool {
+        Invite.isNewHere(isShared: hasJoined, isViewOnly: isViewOnly, joinedAt: Prefs.defaults.double(forKey: Invite.joinedKey), now: now)
+    }
+
+    /// Past her first birthday nobody is asked whether Mina shall wake them for the next feed,
+    /// and a guest never is.
+    private func offersAlarm(_ day: Day) -> Bool { !day.facts.layout.isToddler && !hasJoined && !showsWhoIsOn(day) }
 
     /// What Today would like to ask. A visit lets one of them through, and at night none.
     private func question(_ day: Day) -> TodayVisit.Question? {
         let offersAlarm = self.offersAlarm(day) && FeedAlarmOffer.isUp(isForHer: FeedAlerts.wants(baby, among: day.facts.children, now: now))
         let timer = isViewOnly ? nil : day.nursing ?? day.sleeping
         var due: [TodayVisit.Question] = []
-        if let sleep = day.longSleep { due.append(.longSleep(sleep.id)) }
+        if let sleep = day.longSleep, !isViewOnly { due.append(.longSleep(sleep.id)) }
         due += DuplicateQuestion.due(among: day.questions.values)
         if YourNameCard.isDue(for: baby) { due.append(.name) }
         if offersAlarm { due.append(.alarm) }
@@ -332,7 +340,7 @@ private struct TodayContent: View {
                 if isNursing, let nursing = day.nursing { nursingRow(nursing) } else { lastFeedRow(day) }
                 // Off, it is in Settings from her first birthday on, and nothing Today has to say.
                 if !day.facts.layout.isToddler || rings(day) {
-                    NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn, asksIfSheAte: stopped != nil)
+                    NextAlarmLine(baby: baby, now: now, isAlone: !showsWhoIsOn || isNewHere, asksIfSheAte: stopped != nil)
                 }
             }
             if quietTick >= 0, let quiet = Quiet.label(now: now) {
@@ -632,8 +640,15 @@ private struct TodayContent: View {
     @ViewBuilder
     private func longSleep(_ day: Day) -> some View {
         if let sleep = day.longSleep, question(day) == .longSleep(sleep.id) {
-            LongSleepNotice(sleep: sleep, now: now, canEdit: !isViewOnly) { editing = sleep.entry }
+            LongSleepNotice(sleep: sleep, now: now, canEdit: true) { editing = sleep.entry }
         }
+    }
+
+    /// What can be logged, and for whoever has just come in whom to call.
+    @ViewBuilder
+    private func logging(_ day: Day) -> some View {
+        if isViewOnly { viewOnlyLine } else { quickLog(day) }
+        if isNewHere { EmergenciesLine(baby: baby, now: now, name: day.facts.children.count > 1 ? baby.displayName : nil) }
     }
 
     private var viewOnlyLine: some View {
@@ -728,7 +743,7 @@ private struct TodayContent: View {
                 VStack(spacing: 6) {
                     Text(isNew ? "Nothing logged yet" : "Nothing logged today or yesterday")
                         .font(.mina(.headline))
-                    Text(!isNew ? "Everything from before is in Calendar." : isViewOnly ? "What is logged comes up here." : "To log together, share this with your partner in Settings.")
+                    Text(!isNew ? "Everything from before is in Calendar." : isViewOnly || isShared ? "What is logged comes up here." : "To log together, share this with your partner in Settings.")
                         .font(.mina(.subheadline))
                         .foregroundStyle(MinaTheme.textMuted)
                         .multilineTextAlignment(.center)

@@ -10,6 +10,15 @@ enum Invite {
     /// "I'm joining a log" was tapped: the first screen shows how, not a form.
     static let waitingKey = "onboarding.waitingForInvite"
 
+    /// When a log last came with an invite.
+    static let joinedKey = "onboarding.joinedAt"
+
+    /// Whether this is the phone of somebody who has just come in, or can only look. Mina
+    /// says then where to find whom to call, and nothing of an alarm that is off here.
+    static func isNewHere(isShared: Bool, isViewOnly: Bool, joinedAt: Double, now: Date = .now) -> Bool {
+        isShared && (isViewOnly || (0..<86_400).contains(now.timeIntervalSince1970 - joinedAt))
+    }
+
     /// The logs that were shared with this phone when it was opened.
     static let sharedBeforeKey = "onboarding.inviteSharedBefore"
 
@@ -46,6 +55,7 @@ enum Invite {
         let before = defaults.stringArray(forKey: sharedBeforeKey) ?? []
         guard let id = babies.first(where: { isShared($0) && !before.contains($0.id?.uuidString ?? "") })?.id else { return }
         defaults.removeObject(forKey: openedKey)
+        defaults.set(now.timeIntervalSince1970, forKey: joinedKey)
         Prefs.selectedBabyID = id
     }
 

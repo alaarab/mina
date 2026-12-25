@@ -11,7 +11,7 @@ final class GuestPhoneTests: XCTestCase {
     override func setUp() { logbook = Logbook(persistence: PersistenceController(inMemory: true)) }
 
     override func tearDown() {
-        for key in [Invite.waitingKey, Invite.openedKey, Invite.sharedBeforeKey, SharedLogs.key] { Prefs.defaults.removeObject(forKey: key) }
+        for key in [Invite.waitingKey, Invite.openedKey, Invite.sharedBeforeKey, Invite.joinedKey, SharedLogs.key] { Prefs.defaults.removeObject(forKey: key) }
         Prefs.selectedBabyID = nil
         logbook = nil
     }
@@ -31,6 +31,31 @@ final class GuestPhoneTests: XCTestCase {
     func testTheStepsNameNoButtonThatMayNotBeThere() {
         XCTAssertFalse(Invite.steps.joined().contains("“"))
         XCTAssertEqual(Invite.steps.enumerated().map { $1.hasPrefix("\($0 + 1). ") }, [true, true, true])
+    }
+
+    // MARK: The first day
+
+    func testTheDayBeginsWhenTheLogIsHere() throws {
+        let mina = try logbook.createBaby(name: "Mina", birthDate: now, in: logbook.persistence.container.viewContext)
+        Invite.opened(at: now)
+        Invite.arrived([], isShared: { _ in true }, now: now.addingTimeInterval(20))
+        XCTAssertEqual(Prefs.defaults.double(forKey: Invite.joinedKey), 0)
+        Invite.arrived([mina], isShared: { _ in true }, now: now.addingTimeInterval(60))
+        XCTAssertEqual(Prefs.defaults.double(forKey: Invite.joinedKey), now.timeIntervalSince1970 + 60)
+        Invite.arrived([mina], isShared: { _ in true }, now: now.addingTimeInterval(9000))
+        XCTAssertEqual(Prefs.defaults.double(forKey: Invite.joinedKey), now.timeIntervalSince1970 + 60, "only once")
+    }
+
+    func testWhomToCallIsOnTodayThatDayAndForWhoeverOnlyLooks() {
+        func isNew(shared: Bool = true, viewOnly: Bool = false, hoursAgo: Double?) -> Bool {
+            Invite.isNewHere(isShared: shared, isViewOnly: viewOnly, joinedAt: hoursAgo.map { now.timeIntervalSince1970 - $0 * 3600 } ?? 0, now: now)
+        }
+        XCTAssertTrue(isNew(hoursAgo: 0))
+        XCTAssertTrue(isNew(hoursAgo: 23))
+        XCTAssertFalse(isNew(hoursAgo: 25))
+        XCTAssertFalse(isNew(hoursAgo: nil), "a parent who joined before this version")
+        XCTAssertFalse(isNew(shared: false, hoursAgo: 1), "the sitter's own child")
+        XCTAssertTrue(isNew(viewOnly: true, hoursAgo: nil))
     }
 
     // MARK: Settings
