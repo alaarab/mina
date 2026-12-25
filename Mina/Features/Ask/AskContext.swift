@@ -71,7 +71,7 @@ enum AskContext {
         let weight = weight(log, birthDate: birthDate, now: now)
         lines += weight
         lines += estimates(log, stage: stage, ageDays: ageDays, now: now)
-        lines += totals(log, unit: unit, now: now, everyDay: development == nil)
+        lines += totals(log, birthDate: birthDate, unit: unit, now: now, everyDay: development == nil)
         lines += tummyTime(log, now: now)
 
         func section(_ title: String, _ kinds: Set<EntryKind>?, limit: Int, length: Int) {
@@ -263,7 +263,7 @@ enum AskContext {
         return lines
     }
 
-    private static func totals(_ log: [LogEntry], unit: VolumeUnit, now: Date, everyDay: Bool) -> [String] {
+    private static func totals(_ log: [LogEntry], birthDate: Date?, unit: VolumeUnit, now: Date, everyDay: Bool) -> [String] {
         let stats = TrendMath.stats(entries: log, days: days + 1, now: now)
         guard let today = stats.last, let first = stats.firstIndex(where: hasEntries) else {
             return ["Nothing has been logged in the last \(days) days."]
@@ -280,8 +280,10 @@ enum AskContext {
         lines.append("Today so far, \(day(today.day)), which began \(Format.ago(from: today.day, to: now)): \(hasEntries(today) ? row(today, unit: unit) : "nothing logged yet")")
         lines.append("This week, the 7 days before today: \(average(before.suffix(7), unit: unit) ?? "no fully logged day, so no average").")
         if let average = average(before.dropLast(7), unit: unit) { lines.append("Last week, the 7 days before those: \(average).") }
+        let long = LongSleep.find(in: log, birthDate: birthDate, from: before.suffix(7).first?.day ?? today.day, answered: Prefs.defaults.string(forKey: LongSleep.answeredKey) ?? "", now: now)
         if let longest = stats.suffix(8).filter({ $0.longestSleep > 0 }).max(by: { $0.longestSleep < $1.longestSleep }) {
-            lines.append("Longest single sleep in that week and today: \(Format.duration(longest.longestSleep)), starting \(day(longest.day)).")
+            lines.append("Longest single sleep in that week and today: \(Format.duration(longest.longestSleep)), starting \(day(longest.day))."
+                + (long.contains { $0.length >= longest.longestSleep } ? " Very long for one sleep: its timer may have run on." : ""))
         }
         if stats.contains(where: { $0.summary.nursingCount > 0 }) {
             lines.append("Nursing has no measured amount, so bottle totals are not all the milk she had.")
