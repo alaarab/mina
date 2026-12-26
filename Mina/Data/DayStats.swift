@@ -52,7 +52,8 @@ enum TrendMath {
             // that crosses midnight. Reading the whole log once per day would
             // make a longer chart cost its length squared.
             let previous = calendar.startOfDay(for: day.start.addingTimeInterval(-1))
-            let nearby = dated[index(of: previous)..<index(of: next.end)].map(\.entry)
+            let through = max(next.end, day.end.addingTimeInterval(OpenTimers.forgottenAfter))
+            let nearby = dated[index(of: previous)..<index(of: through)].map(\.entry)
             let all = dated[index(of: day.start)..<index(of: day.end)].map(\.entry)
             let onDay = all.filter(\.kind.isCounted)
             let longest = stretches(in: nearby, now: now).filter { $0.from >= day.start && $0.from < day.end }.map { $0.to.timeIntervalSince($0.from) }.max() ?? 0

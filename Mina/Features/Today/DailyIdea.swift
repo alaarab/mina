@@ -16,7 +16,7 @@ extension DailyIdea {
         if isAlarmWaiting || goals.contains(where: { $0.status == .short || $0.guideShortOf != nil }) { return false }
         // As late as this the next feed turns to the warning color.
         if let feedDue, feedDue < now.addingTimeInterval(-15 * 60) { return false }
-        return !entries.contains { $0.kind == .temperature && EntryInput.isFever($0.temperatureC, imperial: false) }
+        return !entries.contains { $0.kind == .temperature && EntryInput.isFever(celsius: $0.temperatureC) }
     }
 }
 

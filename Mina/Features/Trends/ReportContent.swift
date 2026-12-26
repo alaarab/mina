@@ -140,8 +140,14 @@ struct ReportContent: Equatable {
         // A vitamin and a reflux medicine fill the list in a week. A fever stays on
         // the page, and so does the last dose of each medicine.
         let doses = entries.filter { $0.kind == .medicine || $0.kind == .temperature }
-        func name(_ dose: LogEntry) -> String { (dose.label ?? "").components(separatedBy: " · ")[0].trimmingCharacters(in: .whitespaces).lowercased() }
-        let lastDoses = Dictionary(doses.filter { $0.kind == .medicine }.map { (name($0), $0) }, uniquingKeysWith: { newest, _ in newest })
+        var seen = Set<String>(), lastDoses = Set<LogEntry>()
+        for dose in doses where dose.kind == .medicine {
+            let label = dose.label ?? ""
+            let name = label.components(separatedBy: " · ")[0].trimmingCharacters(in: .whitespaces).lowercased()
+            var keys = Medicines.named(in: label).map { $0.names[0] }
+            if keys.isEmpty || Medicines.named(in: name).isEmpty { keys.append(name) }
+            for key in keys where seen.insert(key).inserted { lastDoses.insert(dose) }
+        }
         let since = entries.last?.startedAt.map { ", since \(date($0))" } ?? ""
         let birthWeight = BirthWeight.find(in: growth, birthDate: birthDate, calendar: calendar)
         self.questions = VisitQuestion.reportSection(questions)
@@ -158,7 +164,7 @@ struct ReportContent: Equatable {
                 return "\(moment(entry)): \(text(entry, allergens.isEmpty ? [] : [allergens.joined(separator: ", ")]))"
             },
             section("Medicine and temperature\(since)", doses, limit: 20, stays: {
-                $0.kind == .temperature ? EntryInput.isFever($0.temperatureC, imperial: false) : lastDoses[name($0)] === $0
+                $0.kind == .temperature ? EntryInput.isFever(celsius: $0.temperatureC) : lastDoses.contains($0)
             }) { "\(moment($0)): \(text($0))" },
             section("Checkups and vaccines\(since)", visits.filter { copies($0).last === $0 }, limit: 20) { visit in
                 return "\(date(visit.startedAt)): \(([visit.title(unit: unit)] + written(copies(visit))).joined(separator: " · "))"

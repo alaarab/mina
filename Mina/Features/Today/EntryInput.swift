@@ -52,12 +52,25 @@ enum EntryInput {
 
     /// A stored temperature the way a thermometer showed it; zero when there is none.
     static func reading(celsius: Double, imperial: Bool) -> Double {
-        celsius > 0 ? tenths(imperial ? celsius * 9 / 5 + 32 : celsius) : 0
+        celsius > 0 ? Measure.temperatureValue(celsius: celsius, imperial: imperial) : 0
     }
 
     private static let feverC = 38.0
-    /// Lowest stored value that rounds up to the line at one decimal place.
-    static let minimumFeverC = feverC - 0.05
+
+    static func isFever(celsius: Double, unit: BodyUnit = Prefs.bodyUnit) -> Bool {
+        isFever(reading(celsius: celsius, imperial: unit.isImperial), imperial: unit.isImperial)
+    }
+
+    /// First stored Double that displays as a fever, including rounding in the conversion to °F.
+    static var minimumFeverC: Double {
+        let unit = Prefs.bodyUnit
+        var low = feverC - 1, high = feverC
+        for _ in 0..<Double.significandBitCount {
+            let middle = (low + high) / 2
+            if isFever(celsius: middle, unit: unit) { high = middle } else { low = middle }
+        }
+        return high
+    }
 
     /// Whether the reading on screen is at the guide's line for a call to the
     /// doctor: 100.4 °F or 38 °C, as in `Guidance`.

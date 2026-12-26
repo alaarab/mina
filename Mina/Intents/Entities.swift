@@ -76,8 +76,15 @@ struct LogEntryEntity: AppEntity, Identifiable {
 
     fileprivate func matches(_ terms: [HistorySearch.Term]) -> Bool {
         let title = summary.lowercased(), type = kind.lowercased()
-        return terms.allSatisfy { term in
-            title.contains(term.text) || type.contains(term.text)
+        return terms.indices.allSatisfy { index in
+            let term = terms[index]
+            if index + 1 < terms.count, Double(term.text) != nil,
+               ["oz", "ml", "lb", "kg", "in", "cm", "°f", "°c", "mg", "mcg", "iu"].contains(terms[index + 1].text) {
+                let words = title.split(whereSeparator: \.isWhitespace)
+                return zip(words, words.dropFirst()).contains { $0 == term.text && $1 == terms[index + 1].text }
+            }
+            return title.contains(term.text) || type.contains(term.text)
+                || loggedBy?.range(of: term.text, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 || !term.medicine.isEmpty && Medicines.named(in: summary).contains { term.medicine.contains($0.names[0]) }
         }
     }

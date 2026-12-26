@@ -79,9 +79,16 @@ extension Shifts {
         let request = LogEntry.request()
         let match = NSPredicate(format: "baby == %@ AND deviceID != nil AND loggedBy ==[c] %@", baby, name)
         let exclusions = SharingEnded.phones(without: baby).map { NSPredicate(format: "deviceID != %@", $0) }
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [match] + exclusions)
         request.fetchLimit = 1
-        return (try? context.fetch(request))?.first?.deviceID
+        func newest(_ condition: NSPredicate, by key: String) -> LogEntry? {
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [match, condition] + exclusions)
+            request.sortDescriptors = [NSSortDescriptor(key: key, ascending: false)]
+            return (try? context.fetch(request))?.first
+        }
+        let dated = newest(NSPredicate(format: "createdAt != nil"), by: "createdAt")
+        let legacy = newest(NSPredicate(format: "createdAt == nil"), by: "startedAt")
+        if let created = dated?.createdAt, created >= (legacy?.startedAt ?? .distantPast) { return dated?.deviceID }
+        return legacy?.deviceID
     }
 
     /// Whoever corrects the name of this phone corrects it on this phone's own

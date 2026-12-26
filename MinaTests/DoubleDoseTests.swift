@@ -96,6 +96,14 @@ final class DoubleDoseTests: XCTestCase {
         MedicineName.notice(name, at: at(minutes), for: baby, in: context, now: at(now ?? minutes))
     }
 
+    func testAnAccentedAliasWarnsAboutTheNearbyDose() throws {
+        try log("Tylenol", minutes: -600)
+        try log("Paracétamol", minutes: -375)
+        let warning = try XCTUnwrap(notice("acetaminophen", at: -360))
+        XCTAssertTrue(warning.mayBeTwice)
+        XCTAssertTrue(warning.text.contains("Paracétamol, today at \(Format.time(at(-375)))"), warning.text)
+    }
+
     func testADoseBesideAnotherOneSaysSo() throws {
         let theirs = try log("Tylenol · 2.5 ml")
         let logged = "Tylenol · 2.5 ml, today at \(Format.time(theirs.startedAt!)) by Dad"
@@ -135,6 +143,42 @@ final class DoubleDoseTests: XCTestCase {
         let last = try XCTUnwrap(notice("acetaminophen", at: 0))
         XCTAssertFalse(last.mayBeTwice)
         XCTAssertTrue(last.text.contains("Last logged 100 days ago: Tylenol"), last.text)
+    }
+
+    @MainActor func testSavingBeforeTheNameChangeIsHandledShowsTheWarningFirst() async throws {
+        try log("Tylenol", minutes: 15)
+        let lookup = MedicineName.Lookup()
+        lookup.update("acet", at: evening, for: baby, in: context, now: evening)
+        let search = try XCTUnwrap(lookup.history)
+        XCTAssertFalse(lookup.canSave("acetaminophen", at: evening, for: baby, in: context, showing: nil, now: evening))
+        XCTAssertTrue(search.isCancelled)
+        XCTAssertEqual(lookup.notice?.mayBeTwice, true)
+        XCTAssertFalse(lookup.canSave("acetaminophen", at: evening, for: baby, in: context, showing: nil, now: evening))
+        XCTAssertTrue(lookup.canSave("acetaminophen", at: evening, for: baby, in: context, showing: lookup.notice, now: evening))
+    }
+
+    @MainActor func testBackgroundLookupFindsAnOlderDoseBeyondTheSuggestions() async throws {
+        try log("Panadol", minutes: -101 * 1440)
+        for day in 1...100 {
+            var draft = EntryDraft(kind: .medicine, startedAt: at(-Double(day) * 1440))
+            draft.label = "Vitamin D"
+            try logbook.add(draft, to: baby, in: context, save: false)
+        }
+        try context.save()
+        let lookup = MedicineName.Lookup()
+        let main = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        main.persistentStoreCoordinator = context.persistentStoreCoordinator
+        main.retainsRegisteredObjects = true
+        let child = try XCTUnwrap(main.fetch(Baby.request()).first)
+        lookup.update("Tylenol", at: evening, for: child, in: main, now: evening)
+        let search = try XCTUnwrap(lookup.history)
+        defer { lookup.cancel() }
+        let finished = expectation(description: "The older dose was looked up")
+        Task { await search.value; finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(lookup.notice?.mayBeTwice, false)
+        XCTAssertTrue(lookup.notice?.text.contains("Panadol") == true)
+        XCTAssertFalse(main.registeredObjects.contains { $0 is LogEntry })
     }
 
     func testVitaminDIsShownWithoutAnAlarm() throws {

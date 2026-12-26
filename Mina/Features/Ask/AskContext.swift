@@ -261,8 +261,9 @@ enum AskContext {
     private static func fever(_ log: [LogEntry], now: Date) -> String {
         let readings = log.filter { $0.kind == .temperature && $0.temperatureC > 0 }
         guard !readings.isEmpty else { return "No temperature is logged." }
-        guard let last = readings.first(where: { EntryInput.isFever($0.temperatureC, imperial: false) }), let at = last.startedAt else { return "No logged temperature is a fever." }
-        return "Last temperature that is a fever: \(Measure.temperature(celsius: last.temperatureC)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
+        let unit = Prefs.bodyUnit
+        guard let last = readings.first(where: { EntryInput.isFever(celsius: $0.temperatureC, unit: unit) }), let at = last.startedAt else { return "No logged temperature is a fever." }
+        return "Last temperature that is a fever: \(Measure.temperature(celsius: last.temperatureC, unit: unit)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
     }
 
     /// What Today predicts, from the same feeds and sleeps, so the two agree.

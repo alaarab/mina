@@ -32,7 +32,7 @@ struct ExtraSheet: View {
     /// The name filled in when the sheet opened.
     @State private var suggestedMedicine: String?
     /// What the log has of the medicine typed. In words, or a delete on the other phone would take it away underneath.
-    @State private var logged: MedicineName.Notice?
+    @StateObject private var lookup = MedicineName.Lookup()
     @State private var dose = ""
     @State private var stashAdding = true
     @State private var food = ""
@@ -53,6 +53,7 @@ struct ExtraSheet: View {
     }
 
     var body: some View {
+        let logged = lookup.notice
         NavigationStack {
             // No heading over a section that would only say the title of the sheet again.
             Form {
@@ -133,7 +134,7 @@ struct ExtraSheet: View {
                 }
             }
             .showsNewLines()
-            .safeAreaInset(edge: .bottom) { SaveButton(kind: kind, action: save).disabled(!canSave).background(.bar) }
+            .safeAreaInset(edge: .bottom) { SaveButton(kind: kind) { save(showing: logged) }.disabled(!canSave).background(.bar) }
             .sheetTitle(kind.title)
             .cancelButton(asksIf: isTyped) { dismiss() }
             .keyboardDoneButton()
@@ -141,6 +142,7 @@ struct ExtraSheet: View {
             .milkStorageButton(for: kind, birthDate: birthDate)
         }
         .onAppear(perform: suggestMedicine)
+        .onDisappear { lookup.cancel() }
         .onChange(of: medicine) { lookUpMedicine() }
         .onChange(of: chosen) { lookUpMedicine() }
         // Left open when the phone was put down, "2h ago" is no longer true.
@@ -169,8 +171,9 @@ struct ExtraSheet: View {
 
     private func lookUpMedicine() {
         guard kind == .medicine, !saved else { return }
-        logged = MedicineName.notice(medicine, at: start, for: shownBaby, in: context)
-        if !given.isEmpty { given = MedicineName.updated(given, for: shownBaby, in: context) }
+        let baby = shownBaby
+        lookup.update(medicine, at: start, for: baby, in: context)
+        if !given.isEmpty { given = MedicineName.updated(given, for: baby, in: context) }
         lookedUp = .now
     }
 
@@ -190,7 +193,7 @@ struct ExtraSheet: View {
         }
     }
 
-    private func save() {
+    private func save(showing logged: MedicineName.Notice?) {
         guard !saved else { return }
         var draft = EntryDraft(kind: kind, startedAt: start)
         draft.note = note
@@ -207,6 +210,7 @@ struct ExtraSheet: View {
             draft.lengthCM = growth.lengthCM
             draft.headCM = growth.headCM
         case .medicine:
+            guard lookup.canSave(medicine, at: draft.startedAt, for: shownBaby, in: context, showing: logged) else { return }
             draft.label = [medicine, dose].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .tummyTime:
             draft.endedAt = start.addingTimeInterval(length)
@@ -328,23 +332,74 @@ enum MedicineName {
         func words(twice title: String) -> String { mayBeTwice ? "\(text) \(title): whom to call is below." : text }
     }
 
+    @MainActor
+    final class Lookup: ObservableObject {
+        @Published private(set) var notice: Notice? = nil
+        private(set) var history: Task<Void, Never>?
+
+        func cancel() {
+            history?.cancel()
+            history = nil
+        }
+
+        func update(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) {
+            cancel()
+            notice = nearby(name, at: start, for: baby, in: context, now: now)
+            guard notice == nil, !name.isEmpty, let id = baby?.objectID, !id.isTemporaryID else { return }
+            let worker = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+            worker.persistentStoreCoordinator = context.persistentStoreCoordinator
+            history = Task { [weak self] in
+                guard !Task.isCancelled, let job = self?.history else { return }
+                let result = await worker.perform { () -> Notice? in
+                    guard let child = try? worker.existingObject(with: id) as? Baby else { return nil }
+                    return last(name, for: child, in: worker, now: now, job: job)
+                }
+                guard !Task.isCancelled else { return }
+                self?.notice = result
+            }
+        }
+
+        func canSave(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, showing shown: Notice?, now: Date = .now) -> Bool {
+            cancel()
+            guard let current = nearby(name, at: start, for: baby, in: context, now: now),
+                  current.mayBeTwice, current != shown else { return true }
+            notice = current
+            return false
+        }
+    }
+
     /// The entry within an hour of `start`, before or after, or else the newest one.
     ///
     /// The hour is `LikelyDuplicate.quiet`, where one dose logged twice and two doses
     /// look the same. It is no rule about how soon, and nothing on screen says it.
     static func notice(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> Notice? {
+        nearby(name, at: start, for: baby, in: context, now: now) ?? last(name, for: baby, in: context, now: now)
+    }
+
+    private static func nearby(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, now: Date) -> Notice? {
         func distance(_ entry: LogEntry) -> TimeInterval { abs((entry.startedAt ?? .distantPast).timeIntervalSince(start)) }
         guard let baby, !name.isEmpty else { return nil }
         let near = LogEntry.request()
         near.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt > %@ AND startedAt < %@", baby, EntryKind.medicine.rawValue,
                                      start.addingTimeInterval(-LikelyDuplicate.quiet) as NSDate, start.addingTimeInterval(LikelyDuplicate.quiet) as NSDate)
         let beside = (try? context.fetch(near))?.filter { Medicines.isAbout(name, in: $0.label ?? "") }.min { distance($0) < distance($1) }
-        guard let entry = beside ?? entries(of: name, for: baby, in: context).first, let at = entry.startedAt else { return nil }
+        guard let beside else { return nil }
+        return describe(beside, name: name, near: start, now: now)
+    }
+
+    private static func last(_ name: String, for baby: Baby?, in context: NSManagedObjectContext, now: Date, job: Task<Void, Never>? = nil) -> Notice? {
+        guard !name.isEmpty, let entry = entries(of: name, for: baby, in: context, job: job).first else { return nil }
+        return describe(entry, name: name, near: nil, now: now)
+    }
+
+    private static func describe(_ entry: LogEntry, name: String, near start: Date?, now: Date) -> Notice? {
+        guard let at = entry.startedAt else { return nil }
         let day = Format.dayTitle(at, now: now), when = Calendar.current.isDate(at, inSameDayAs: now) || day == "Yesterday" ? day.lowercased() : day
         let label = entry.label ?? "", who = entry.loggedBy.flatMap { $0.isEmpty ? nil : " by \($0)" } ?? ""
         let logged = "\(label), \(when) at \(Format.time(at))\(who)", isVitamin = [name, label].allSatisfy(Medicines.isPlainlyAVitamin)
-        guard beside != nil else { return Notice(text: "Last logged \(Format.spokenAgo(from: at, to: now)): \(logged).", isVitamin: isVitamin, mayBeTwice: false) }
-        let apart = distance(entry) < 60 ? "at the same time as" : "\(Format.spokenDuration(distance(entry))) \(at < start ? "before" : "after")"
+        guard let start else { return Notice(text: "Last logged \(Format.spokenAgo(from: at, to: now)): \(logged).", isVitamin: isVitamin, mayBeTwice: false) }
+        let distance = abs(at.timeIntervalSince(start))
+        let apart = distance < 60 ? "at the same time as" : "\(Format.spokenDuration(distance)) \(at < start ? "before" : "after")"
         return Notice(text: "Already logged: \(logged), \(apart) this one.", isVitamin: isVitamin, mayBeTwice: !isVitamin)
     }
 
@@ -354,8 +409,8 @@ enum MedicineName {
     }
 
     /// Suggestions use the first page. A named medicine can be further back.
-    static func entries(of name: String? = nil, for baby: Baby?, in context: NSManagedObjectContext) -> [LogEntry] {
-        guard let baby else { return [] }
+    static func entries(of name: String? = nil, for baby: Baby?, in context: NSManagedObjectContext, job: Task<Void, Never>? = nil) -> [LogEntry] {
+        guard let baby, job?.isCancelled != true else { return [] }
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue)
         let pageSize = 100
@@ -364,13 +419,13 @@ enum MedicineName {
         guard let name else { return recent }
         func matches(_ entry: LogEntry) -> Bool { Medicines.isAbout(name, in: entry.label ?? "") }
         let found = recent.filter(matches)
-        guard found.isEmpty, recent.count == pageSize else { return found }
+        guard found.isEmpty, recent.count == pageSize, job?.isCancelled != true else { return found }
         request.fetchLimit = 0
         let count = (try? context.count(for: request)) ?? 0
         request.fetchLimit = pageSize
         for offset in stride(from: pageSize, to: count, by: pageSize) {
             request.fetchOffset = offset
-            guard let page = try? context.fetch(request), !page.isEmpty else { return [] }
+            guard job?.isCancelled != true, let page = try? context.fetch(request), !page.isEmpty else { return [] }
             let older = page.filter(matches)
             if !older.isEmpty { return older }
         }
