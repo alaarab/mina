@@ -5,6 +5,21 @@ import Foundation
 enum EntryInput {
     // MARK: Numbers
 
+    struct Volume {
+        let unit: VolumeUnit
+        let stored: Double
+        var shown: Double { unit.display(ml: stored) }
+
+        init(ml: Double, unit: VolumeUnit = Prefs.unit) {
+            self.unit = unit
+            stored = abs(ml)
+        }
+
+        func milliliters(_ value: Double) -> Double {
+            value == shown ? stored : unit.milliliters(fromDisplay: value)
+        }
+    }
+
     /// Reads what the decimal pad types in any region: "4.5", "4,5", "٤٫٥".
     /// Nil when it isn't one plain number, zero for a lone separator on the
     /// way to ".5".
@@ -86,6 +101,21 @@ enum EntryInput {
 
     // MARK: Times
 
+    struct FinishedSession {
+        var chosen: Date?
+        private(set) var minutes: Int
+        var length: TimeInterval { Double(minutes) * 60 }
+
+        mutating func setMinutes(_ value: Int, now: Date) {
+            minutes = value
+            if let chosen { self.chosen = finishedStart(chosen, length: length, now: now) }
+        }
+
+        func start(opened: Date, now: Date) -> Date {
+            finishedStart(chosen, length: length, now: chosen == nil ? opened : now)
+        }
+    }
+
     /// When a session of this length started, given that it is already over.
     /// No chosen start means "she just finished", so it counts back from now.
     static func finishedStart(_ chosen: Date?, length: TimeInterval, now: Date) -> Date {
@@ -128,6 +158,13 @@ enum EntryInput {
 // MARK: Two phones, one entry
 
 extension EntryDraft {
+    /// The picker can show a later wake time just because bedtime moved.
+    /// Leave an untouched end for the merge to put in order.
+    mutating func editSleep(ongoing: Bool, wake: Date?, latest: Date) {
+        if ongoing { endedAt = nil }
+        else if let wake { endedAt = min(wake, latest) }
+    }
+
     /// A picture added or replaced since the editor opened. One taken with the
     /// camera is nowhere else yet, not even in Photos.
     func hasNewPhoto(since opened: EntryDraft) -> Bool { photo != nil && photo?.thumb != opened.photo?.thumb }

@@ -178,6 +178,7 @@ private struct HistoryList: View {
         // Index ranges, not arrays: the section headers must not undo the
         // batched fetch by pulling every entry into memory.
         let groups = DayGrouping.dayRuns(entries.prefix(shown))
+        let repeated = Logbook.repeatedIDs(entries.prefix(shown).compactMap(\.id))
         let facts = lookups.facts(for: baby, now: now, in: context)
         return List {
             if entries.isEmpty {
@@ -194,17 +195,24 @@ private struct HistoryList: View {
                     // By entry, not by its place in the list: when the partner logs
                     // something, an open photo or swipe would pass to the entry above.
                     ForEach(entries[group.range], id: \.objectID) { entry in
-                        EntryRow(entry: entry, unit: unit, facts: facts)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
-                            .listRowBackground(MinaTheme.card)
-                            .onTapGesture { editing = entry }
-                            .accessibilityAction { editing = entry }
-                            .swipeActions(edge: .trailing) {
-                                if let onDelete {
-                                    Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
-                                    Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
-                                }
+                        VStack(alignment: .leading, spacing: 0) {
+                            EntryRow(entry: entry, unit: unit, facts: facts)
+                            if let id = entry.id, repeated.contains(id) {
+                                Label("Did you log this twice?", systemImage: "questionmark.circle")
+                                    .font(.mina(.footnote)).foregroundStyle(MinaTheme.textSecondary)
+                                    .padding([.horizontal, .bottom], 12)
                             }
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 8))
+                        .listRowBackground(MinaTheme.card)
+                        .onTapGesture { editing = entry }
+                        .accessibilityAction { editing = entry }
+                        .swipeActions(edge: .trailing) {
+                            if let onDelete {
+                                Button(role: .destructive) { onDelete(entry) } label: { Label("Delete", systemImage: "trash") }
+                                Button { editing = entry } label: { Label("Edit", systemImage: "pencil") }.tint(MinaTheme.accent)
+                            }
+                        }
                     }
                 } header: {
                     Text(MonthGrid.title(of: group.day, now: now))

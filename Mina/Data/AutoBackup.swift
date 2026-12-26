@@ -248,10 +248,26 @@ struct AutoBackup {
         return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries)
     }
 
-    /// The log's entries as a copy made now would have them: a file has times to
-    /// the second.
-    static func asSaved(_ baby: Baby, in context: NSManagedObjectContext) throws -> Set<Backup.Entry> {
-        Set(try Backup.decode(try Backup.encode(try Backup.makeFile(baby: baby, in: context, pictures: false), as: [])).entries)
+    /// The file has times to the second. Only the picture filenames say which
+    /// version of each attachment would come back.
+    func covers(_ baby: Baby, in context: NSManagedObjectContext, saved: Set<Backup.Entry>) throws -> Bool {
+        let file = try Backup.makeFile(baby: baby, in: context, pictures: false)
+        let entries = Set(try Backup.decode(try Backup.encode(file, as: [])).entries)
+        // Restore can put back only one version of an entry with the same id.
+        guard Set(entries.map(\.id)).count == entries.count, Set(saved.map(\.id)).count == saved.count,
+              entries.isSubset(of: saved) else { return false }
+        if file.photoCount == 0 { return true }
+        guard let id = baby.id else { return false }
+        let names = Dictionary(grouping: pictures(in: folder(id)), by: Self.entryID(ofPicture:))
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND photoThumb != nil", baby)
+        let attached = try context.fetch(request)
+        return attached.count == file.photoCount && attached.allSatisfy { entry in
+            guard let key = entry.id?.uuidString, let thumb = entry.photoThumb else { return false }
+            // One that never came with its full picture has nothing more to save.
+            guard let saved = names[key] else { return entry.photo == nil }
+            return saved.map(\.lastPathComponent) == [Self.pictureName(key, thumb)]
+        }
     }
 
     /// Whether the last copy already says all this. While the phone is locked
@@ -300,6 +316,12 @@ struct AutoBackup {
 
     // MARK: Pictures
 
+    private static func pictureName(_ id: String, _ thumb: Data) -> String {
+        // FNV-1a, because `hashValue` is different at every launch.
+        let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        return "\(id)-\(String(hash, radix: 16)).jpg"
+    }
+
     /// Adds the ones that aren't here yet, while there is room for them. Named
     /// after the entry and its thumbnail, so a changed picture is a new file.
     /// With `all`, one there is no room for is an error, and only the room the
@@ -317,9 +339,7 @@ struct AutoBackup {
         for entry in try context.fetch(request) {
             guard all || (room > 0 && Date.now < deadline) else { return }
             guard let id = entry.id?.uuidString, let thumb = entry.photoThumb else { continue }
-            // FNV-1a, because `hashValue` is different at every launch.
-            let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
-            let name = "\(id)-\(String(hash, radix: 16)).jpg"
+            let name = Self.pictureName(id, thumb)
             guard !names.contains(name) else { continue }
             // One in memory at a time.
             try autoreleasepool {

@@ -59,6 +59,15 @@ final class SharedEditTests: XCTestCase {
         XCTAssertEqual([entry.startedAt, entry.endedAt], [at(30), at(30)], "never over before it began")
     }
 
+    func testMovingBedtimePastTheOldWakeTimeKeepsTheNewOne() throws {
+        let entry = try add(.sleep, minutes: 30)
+        try edit(entry) { $0.endedAt = at(90) } _: {
+            $0.startedAt = at(45)
+            $0.editSleep(ongoing: false, wake: nil, latest: at(120))
+        }
+        XCTAssertEqual([entry.startedAt, entry.endedAt], [at(45), at(90)])
+    }
+
     /// Fixing when she fell asleep must not wake her, or put her back to sleep.
     func testASleepEndedMeanwhileStaysEnded() throws {
         let entry = try add(.sleep)
@@ -94,6 +103,21 @@ final class SharedEditTests: XCTestCase {
             try edit(entry) { $0.startedAt = at(0); $0.endedAt = at(20) } _: { $0.endedAt = at(5) }
             XCTAssertEqual([entry.startedAt, entry.endedAt], [at(0), at(10)], "\(kind)")
         }
+    }
+
+    func testMovingTummyTimeRefusesAMergedEndInTheFuture() throws {
+        let entry = try add(.tummyTime, minutes: 5)
+        let opened = EntryDraft(entry: entry)
+        var edited = opened
+        edited.startedAt = at(20)
+        edited.endedAt = at(25)
+        entry.endedAt = at(25)
+        try context.save()
+        XCTAssertThrowsError(try logbook.update(entry, from: opened, to: edited, in: context, now: at(30))) {
+            XCTAssertEqual(SaveTrouble.words(for: $0), UndoRefusal.changedSince.errorDescription)
+        }
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual([entry.startedAt, entry.endedAt], [at(0), at(25)])
     }
 
     func testAFoodAndItsAllergensAreTwoFields() throws {
@@ -135,6 +159,31 @@ final class SharedEditTests: XCTestCase {
     }
 
     // MARK: Pictures
+
+    @MainActor func testRemovingAPhotoCancelsTheReplacementBeforeItReturns() async throws {
+        let entry = try add(.note) {
+            $0.note = "First smile"
+            $0.photo = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
+        }
+        let opened = EntryDraft(entry: entry)
+        var edited = opened, preparing = true
+        let finished = expectation(description: "Replacement returned")
+        var job: Task<Void, Never>?
+        job = Task {
+            defer { finished.fulfill() }
+            await PhotoAttachment.load {
+                await Task.yield()
+                PhotoAttachment.remove(job, photo: &edited.photo, preparing: &preparing)
+                return EntryPhoto(full: Data([3, 4]), thumb: Data([3]))
+            } apply: { edited.photo = $0 }
+        }
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertFalse(preparing)
+        XCTAssertNil(edited.photo)
+        try logbook.update(entry, from: opened, to: edited, in: context)
+        XCTAssertNil(entry.photo)
+        XCTAssertNil(entry.photoThumb)
+    }
 
     func testThePartnersPictureStaysAndSoDoesOneStillComing() throws {
         let photo = EntryPhoto(full: Data([1, 2, 3, 4]), thumb: Data([1, 2]))

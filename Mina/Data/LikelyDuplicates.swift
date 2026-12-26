@@ -13,6 +13,15 @@ struct LikelyDuplicate {
     /// logged it should offer to delete it: with both offline, each parent
     /// could otherwise delete the other's, and the event would be gone.
     let second: LogEntry
+    let firstShown: EntryDraft
+    let secondShown: EntryDraft
+
+    init(first: LogEntry, second: LogEntry) {
+        self.first = first
+        self.second = second
+        firstShown = EntryDraft(entry: first)
+        secondShown = EntryDraft(entry: second)
+    }
 
     /// How far apart two people put the start of the same thing. The halves of
     /// a split bottle, or a second diaper, are mostly further apart.

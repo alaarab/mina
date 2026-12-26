@@ -162,6 +162,20 @@ final class DuplicateQuestionTests: XCTestCase {
 
     // MARK: When things moved on
 
+    func testADoseCorrectedWhileTheQuestionIsOpenNeedsAnotherLook() throws {
+        let first = try log(.medicine, 0, by: "partner") { $0.label = "Tylenol · 2.5 ml" }
+        let second = try log(.medicine, 3, by: mine) { $0.label = "Tylenol · 2.5 ml" }
+        for entry in [second, first] {
+            let question = try XCTUnwrap(asked().first)
+            entry.label = "Tylenol · 5 ml"
+            try context.save()
+            XCTAssertThrowsError(try logbook.keepFirst(of: question.pair, in: context)) { XCTAssertTrue($0 is DuplicateChanged) }
+            XCTAssertEqual(all, [second, first])
+            XCTAssertEqual(entry.label, "Tylenol · 5 ml")
+            XCTAssertEqual(try XCTUnwrap(asked().first).pair.amountsDiffer, entry == second)
+        }
+    }
+
     /// The partner deletes theirs while the question is open: ours is the feed.
     func testTheOnlyOneLeftIsNeverDeleted() throws {
         let theirs = try log(.bottle, 0, by: "Dad"), ours = try log(.bottle, 3, by: mine)

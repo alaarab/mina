@@ -106,6 +106,20 @@ final class EntryInputTests: XCTestCase {
 
     // MARK: Times
 
+    func testALongerSessionKeepsTheStartItMovedToYesterday() {
+        let midnight = Calendar.current.startOfDay(for: now)
+        let opened = midnight.addingTimeInterval(6 * 60)
+        var session = EntryInput.FinishedSession(minutes: 5)
+        session.chosen = midnight
+        XCTAssertEqual(session.start(opened: opened, now: opened), midnight)
+        session.setMinutes(10, now: opened)
+        let shown = session.start(opened: opened, now: opened)
+        XCTAssertEqual(shown, midnight.addingTimeInterval(-4 * 60))
+        let saved = session.start(opened: opened, now: midnight.addingTimeInterval(12 * 60))
+        XCTAssertEqual(saved, shown)
+        XCTAssertEqual(saved.addingTimeInterval(session.length), opened)
+    }
+
     func testAFinishedSessionCountsBackFromNow() {
         XCTAssertEqual(EntryInput.finishedStart(nil, length: 15 * 60, now: now), now.addingTimeInterval(-15 * 60))
     }

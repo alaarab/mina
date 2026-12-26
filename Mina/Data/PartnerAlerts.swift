@@ -162,6 +162,16 @@ final class PartnerAlerts {
                 }
                 Task { @MainActor in CareTimerActivities.refresh() }
             }
+            let incoming = Set(history.inserted).union(history.updated.subtracting(local)).subtracting(history.deleted)
+            if persistence.cloud, !incoming.isEmpty {
+                // A correction arriving during comparison must stop the deletion.
+                context.mergePolicy = NSErrorMergePolicy
+                do {
+                    try Logbook.shared.reconcileRestores(incoming, in: context) {
+                        persistence.container.recordID(for: $0)?.recordName
+                    }
+                } catch { NSLog("Couldn't reconcile restored entries: \(error)") }
+            }
             // A feed from the other phone moves the alarm, even if Today isn't
             // on screen; the widgets and the digest follow the same entries.
             followUp.call { [awake] in
