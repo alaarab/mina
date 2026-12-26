@@ -409,6 +409,18 @@ enum WidgetTimeline {
         return drawn + [since.addingTimeInterval(Logbook.forgottenAfter + 1)]
     }
 
+    static func logsDiapers(at dates: [Date], lookup: (Date) -> Bool) -> [Bool] {
+        let calendar = Calendar.current
+        var byDay = [Date: Bool]()
+        return dates.map { date in
+            let day = calendar.startOfDay(for: date)
+            if let known = byDay[day] { return known }
+            let logged = lookup(date)
+            byDay[day] = logged
+            return logged
+        }
+    }
+
     /// When to look again at a log that couldn't be opened. A widget drawn after
     /// a restart, before the first unlock, can't read it, and would go on saying
     /// so for as long as its entries last.

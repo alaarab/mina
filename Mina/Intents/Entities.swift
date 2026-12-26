@@ -72,9 +72,21 @@ struct LogEntryEntity: AppEntity, Identifiable {
     }
 
     /// A medicine is found under its other names as well: "acetaminophen" for what was logged as "Tylenol".
-    func matches(_ text: String) -> Bool {
-        let needle = text.lowercased(), medicines = Medicines.named(in: text)
-        return summary.lowercased().contains(needle) || kind.lowercased().contains(needle) || Medicines.named(in: summary).contains(where: medicines.contains)
+    func matches(_ text: String) -> Bool { matches(HistorySearch.terms(text)) }
+
+    fileprivate func matches(_ terms: [HistorySearch.Term]) -> Bool {
+        let title = summary.lowercased(), type = kind.lowercased()
+        return terms.indices.allSatisfy { index in
+            let term = terms[index]
+            if index + 1 < terms.count, Double(term.text) != nil,
+               ["oz", "ml", "lb", "kg", "in", "cm", "°f", "°c", "mg", "mcg", "iu"].contains(terms[index + 1].text) {
+                let words = title.split(whereSeparator: \.isWhitespace)
+                return zip(words, words.dropFirst()).contains { $0 == term.text && $1 == terms[index + 1].text }
+            }
+            return title.contains(term.text) || type.contains(term.text)
+                || loggedBy?.range(of: term.text, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                || !term.medicine.isEmpty && Medicines.named(in: summary).contains { term.medicine.contains($0.names[0]) }
+        }
     }
 
     /// What Spotlight finds a result by, besides its two lines.
@@ -113,7 +125,8 @@ struct LogEntryQuery: EntityQuery, EntityStringQuery {
         let words = HistoryFilter.words(string)
         guard !words.isEmpty else { return try await entries(newest: 100, logbook: logbook) }
         let found = try await entries(where: NSCompoundPredicate(andPredicateWithSubpredicates: words), newest: 100, logbook: logbook), known = Set(found.map(\.id))
-        let read = try await entries(newest: 300, logbook: logbook).filter { !known.contains($0.id) && $0.matches(string) }
+        let terms = HistorySearch.terms(string)
+        let read = try await entries(newest: 300, logbook: logbook).filter { !known.contains($0.id) && $0.matches(terms) }
         return (found + read).sorted { $0.time > $1.time }
     }
 

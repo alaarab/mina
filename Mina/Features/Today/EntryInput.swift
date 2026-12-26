@@ -52,13 +52,30 @@ enum EntryInput {
 
     /// A stored temperature the way a thermometer showed it; zero when there is none.
     static func reading(celsius: Double, imperial: Bool) -> Double {
-        celsius > 0 ? tenths(imperial ? celsius * 9 / 5 + 32 : celsius) : 0
+        celsius > 0 ? Measure.temperatureValue(celsius: celsius, imperial: imperial) : 0
+    }
+
+    private static let feverC = 38.0
+
+    static func isFever(celsius: Double, unit: BodyUnit = Prefs.bodyUnit) -> Bool {
+        isFever(reading(celsius: celsius, imperial: unit.isImperial), imperial: unit.isImperial)
+    }
+
+    /// First stored Double that displays as a fever, including rounding in the conversion to °F.
+    static var minimumFeverC: Double {
+        let unit = Prefs.bodyUnit
+        var low = feverC - 1, high = feverC
+        for _ in 0..<Double.significandBitCount {
+            let middle = (low + high) / 2
+            if isFever(celsius: middle, unit: unit) { high = middle } else { low = middle }
+        }
+        return high
     }
 
     /// Whether the reading on screen is at the guide's line for a call to the
     /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
     static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
-        tenths(displayed) >= (imperial ? 100.4 : 38)
+        tenths(displayed) >= (imperial ? 100.4 : feverC)
     }
 
     /// Whether what was typed is a fever on the scale it was read from. 38.5

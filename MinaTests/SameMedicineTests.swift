@@ -104,6 +104,16 @@ final class SameMedicineTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(lines.first { $0.hasPrefix("ibuprofen/") }).contains("1 logged in 24 hours, last Motrin, "))
     }
 
+    func testAskCountsTheAccentedAliasAndGivesItsTime() throws {
+        try log("Tylenol", minutes: -600)
+        let latest = try log("Paracétamol", minutes: -375)
+        let lines = try asked(now: evening.addingTimeInterval(-6 * 3600)).components(separatedBy: "\n")
+        let line = try XCTUnwrap(lines.first { $0.hasPrefix("acetaminophen/") })
+        XCTAssertTrue(line.contains("2 logged in 24 hours, last Paracétamol"), line)
+        let at = try XCTUnwrap(latest.startedAt)
+        XCTAssertTrue(line.contains(at.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())), line)
+    }
+
     func testAskIsToldThatAnEmptyLogIsNoProof() throws {
         XCTAssertTrue(try asked(now: evening).contains("No medicine is logged. That isn't proof that none was given."))
     }

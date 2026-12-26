@@ -65,6 +65,28 @@ final class NightTheClocksChangeTests: XCTestCase {
         }
     }
 
+    func testANewerSessionAfterAShortDayClosesTheLeftoverNursingTimer() throws {
+        let night = Night("America/New_York", 3, 7, -1)
+        let start = night.at(23, 50), now = night.at(48, 10)
+        let open = looseEntry(.nursing, at: start) { $0.label = "left:\(start.timeIntervalSince1970)" }
+        let ended = looseEntry(.nursing, at: night.at(48, 5)) { $0.endedAt = now }
+        let entries = [open, ended]
+        let day = DaySummary(entries: entries, day: start, now: now, calendar: night.calendar)
+        let trends = TrendMath.stats(entries: entries, days: 3, now: now, calendar: night.calendar)
+        XCTAssertEqual(day.nursingSeconds, 0)
+        XCTAssertEqual(try XCTUnwrap(trends.first).summary.nursingSeconds, day.nursingSeconds)
+    }
+
+    func testTheFirstHourOfALongDayCountsForTheNextDaysAverage() throws {
+        let night = Night("America/New_York", 11, 1, 1)
+        let first = looseEntry(.bottle, at: night.at(0, 30)) { $0.amountML = 90 }
+        let next = looseEntry(.bottle, at: night.at(37)) { $0.amountML = 120 }
+        let days = TrendMath.stats(entries: [first, next], days: 3, now: night.at(60), calendar: night.calendar)
+        XCTAssertTrue(try XCTUnwrap(days.first { $0.day == night.at(24) }).isFull)
+        XCTAssertEqual(DayAverages(days).days, 1)
+        XCTAssertEqual(DayAverages(days).bottleML, 120)
+    }
+
     /// Eight hours between two doses are eight hours: at 6 AM after one at 10 PM it can be seven.
     func testTheTimeSinceADose() throws {
         for night in nights {

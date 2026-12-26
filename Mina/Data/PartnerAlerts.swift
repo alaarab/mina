@@ -251,7 +251,7 @@ final class PartnerAlerts {
     /// What the other parent may act on wrongly without knowing: a medicine she has
     /// had, unless it's plainly a vitamin, and a fever.
     static func mustBeTold(_ entry: LogEntry) -> Bool {
-        entry.kind == .medicine && !Medicines.isPlainlyAVitamin(entry.label ?? "") || entry.kind == .temperature && EntryInput.isFever(entry.temperatureC, imperial: false)
+        entry.kind == .medicine && !Medicines.isPlainlyAVitamin(entry.label ?? "") || entry.kind == .temperature && EntryInput.isFever(celsius: entry.temperatureC)
     }
 
     /// One line for a batch: "Kim logged 3 things for Mina: 4 oz bottle, wet diaper, sleep."

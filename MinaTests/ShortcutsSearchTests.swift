@@ -41,12 +41,41 @@ final class ShortcutsSearchTests: XCTestCase {
         XCTAssertEqual(none.map(\.summary), [])
     }
 
+    func testAMedicineAliasStillRequiresTheOtherSearchTerms() async throws {
+        try log(.medicine, hours: 1, for: ben) { $0.label = "Tylenol · 2.5 ml" }
+        let dose = try log(.medicine, hours: 2, for: ben) { $0.label = "Gave paracetamol for teething" }
+        let found = try await LogEntryQuery.entries(matching: "acetaminophen teething", logbook: logbook)
+        XCTAssertEqual(found.map(\.id), [try XCTUnwrap(dose.id)])
+    }
+
     /// As the row says it, which no field in the store does.
     func testWhatOnlyTheRowSaysIsStillFound() async throws {
+        let previous = Prefs.defaults.string(forKey: Prefs.unitKey)
+        defer { Prefs.defaults.set(previous, forKey: Prefs.unitKey) }
+        Prefs.defaults.set(VolumeUnit.ounces.rawValue, forKey: Prefs.unitKey)
+        try log(.bottle, hours: 0, for: ben) { $0.amountML = 14 * VolumeUnit.millilitersPerOunce }
         let bottle = try log(.bottle, hours: 0, for: ben) { $0.amountML = 4 * VolumeUnit.millilitersPerOunce }
+        try log(.bottle, hours: 0, for: ada) { $0.amountML = 4.5 * VolumeUnit.millilitersPerOunce }
+        let amount = try await LogEntryQuery.entries(matching: "4 oz", logbook: logbook)
+        XCTAssertEqual(amount.map(\.id), [try XCTUnwrap(bottle.id)])
         let words = bottle.title(unit: Prefs.unit)
         let found = try await LogEntryQuery.entries(matching: words, logbook: logbook)
         XCTAssertEqual(found.map(\.id), [try XCTUnwrap(bottle.id)], words)
+    }
+
+    func testDisplayedAmountAndAuthorMustMatchTheSameBottle() async throws {
+        let previous = Prefs.defaults.string(forKey: Prefs.unitKey)
+        defer { Prefs.defaults.set(previous, forKey: Prefs.unitKey) }
+        Prefs.defaults.set(VolumeUnit.ounces.rawValue, forKey: Prefs.unitKey)
+        let bottle = try log(.bottle, hours: 1, for: ben) { $0.amountML = 4 * VolumeUnit.millilitersPerOunce }
+        try log(.bottle, hours: 0, for: ben) {
+            $0.amountML = 4 * VolumeUnit.millilitersPerOunce
+            $0.loggedBy = "Sam"
+        }
+        for query in ["4 oz by Kim", "4 oz by KÍM"] {
+            let found = try await LogEntryQuery.entries(matching: query, logbook: logbook)
+            XCTAssertEqual(found.map(\.id), [try XCTUnwrap(bottle.id)], query)
+        }
     }
 
     /// Of a common word it is the newest, of each child, and every one once.

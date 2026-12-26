@@ -64,6 +64,19 @@ final class AskOlderEntriesTests: XCTestCase {
         XCTAssertTrue(text.contains("2-month checkup") && text.contains("★ First smile"), text)
     }
 
+    func testNewerGrowthDoesNotCrowdOutTheDateOfTheLastVisit() throws {
+        try log(.checkup, hoursAgo: 60 * 24) { $0.label = "2-month checkup" }
+        try log(.vaccine, hoursAgo: 59 * 24) { $0.label = "First shots" }
+        for day in 1...6 {
+            try log(.growth, hoursAgo: Double(day) * 24) { $0.lengthCM = 60 }
+            try log(.note, hoursAgo: Double(day)) { $0.note = "Fussy" }
+        }
+        let prompt = AskContext.prompt(data: try data(), after: [])
+        let visit = now.addingTimeInterval(-60 * 86_400).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        XCTAssertTrue(prompt.contains("\(visit): 2-month checkup"), prompt)
+        XCTAssertTrue(prompt.contains("First shots"), prompt)
+    }
+
     /// Two medicines taken in turn and vitamin D are more than the four that fit.
     /// "How many times did she have Tylenol today?" then came out too low.
     func testEveryDoseOfTheLastDayIsListedAndCounted() throws {
