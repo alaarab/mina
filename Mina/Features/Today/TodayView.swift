@@ -140,7 +140,7 @@ private struct TodayContent: View {
                 case .sleep:
                     if let ended = entry.endedAt, ended > lastWake ?? .distantPast { lastWake = ended }
                 case .bottle, .nursing:
-                    if lastFeed == nil { lastFeed = entry }
+                    if lastFeed == nil, let start = entry.startedAt, start <= Logbook.latestFeedStart(now: now) { lastFeed = entry }
                 default:
                     break
                 }

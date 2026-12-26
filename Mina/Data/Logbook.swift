@@ -585,11 +585,20 @@ final class Logbook: @unchecked Sendable {
         return (entry.label ?? "").components(separatedBy: " · ").compactMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
     }
 
-    func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    static func latestFeedStart(now: Date) -> Date { now.addingTimeInterval(3600) }
+
+    func recentFeeds(for baby: Baby, now: Date?, limit: Int = 12, in context: NSManagedObjectContext) throws -> [LogEntry] {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = 1
-        return try? context.fetch(request).first
+        let feeds = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
+        let cutoff = now.map { NSPredicate(format: "startedAt <= %@", Self.latestFeedStart(now: $0) as NSDate) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [feeds, cutoff].compactMap { $0 })
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+
+    /// With no reference time, read the last entry as written. Live displays pass their clock.
+    func lastFeed(for baby: Baby, now: Date? = nil, in context: NSManagedObjectContext) -> LogEntry? {
+        try? recentFeeds(for: baby, now: now, limit: 1, in: context).first
     }
 
     /// What the next bottle starts at, on the sheet and on every button that logs one
@@ -795,11 +804,8 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// Start times of the most recent feeds, newest first.
-    func recentFeedTimes(for baby: Baby, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = limit
-        return ((try? context.fetch(request)) ?? []).compactMap(\.startedAt)
+    func recentFeedTimes(for baby: Baby, now: Date = .now, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
+        ((try? recentFeeds(for: baby, now: now, limit: limit, in: context)) ?? []).compactMap(\.startedAt)
     }
 
     /// Moves every entry of `local` into `target` (a shared baby) and deletes

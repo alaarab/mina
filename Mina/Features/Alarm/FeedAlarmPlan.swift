@@ -68,7 +68,7 @@ enum FeedAlarmPlan {
     /// Also the one entry whose time was corrected since, and a feed heard of only
     /// now that was due by the time the alarm rang: whoever stopped it has seen to
     /// that one too.
-    private static func isSameFeed(_ need: Need, _ armed: Armed) -> Bool {
+    static func isSameFeed(_ need: Need, _ armed: Armed) -> Bool {
         if armed.isDismissed, let due = need.due, let rang = armed.ringsAt, due <= rang { return true }
         return isSameMeal(need, armed) || need.entry != nil && need.entry == armed.entry
     }

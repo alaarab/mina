@@ -33,7 +33,7 @@ enum TodayLog {
     /// When she'll want feeding next, from the feeds the alarm and the reminder
     /// go by. The two days on Today can hold too few to tell her rhythm.
     static func nextFeed(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> FeedPrediction? {
-        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), isUnderBirthWeight: logbook.isUnderBirthWeight(baby, now: now, in: context), now: now)
+        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, now: now, in: context), stage: baby.guideStage(on: now), isUnderBirthWeight: logbook.isUnderBirthWeight(baby, now: now, in: context), now: now)
     }
 
     /// What Today says without a feed in its two days. "No feeds logged yet",
@@ -44,7 +44,7 @@ enum TodayLog {
     /// down the last thing somebody did.
     static func noFeedTitle(for baby: Baby, now: Date, layout: TodayLayout? = nil, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
         guard let layout, layout.isToddler else {
-            guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
+            guard let last = logbook.lastFeed(for: baby, now: now, in: context)?.startedAt else { return "No feeds logged yet" }
             return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
         }
         let meals: Set<EntryKind> = [.solid, .bottle, .nursing], eats = !layout.lately.isDisjoint(with: meals), hers = NSPredicate(format: "baby == %@", baby)
