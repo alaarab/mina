@@ -44,6 +44,22 @@ final class UndoTests: XCTestCase {
         XCTAssertFalse(context.hasChanges)
     }
 
+    func testUndoUsesTheEntryAlreadyBackFromABackup() throws {
+        let entry = try logbook.add(EntryDraft(kind: .note, startedAt: start), to: baby, in: context)
+        let file = try Backup.exportData(baby: baby, in: context)
+        let deleted = DeletedEntry(entry)
+        try logbook.delete(entry, in: context)
+        try Backup.importData(file, into: baby, in: context)
+        let back = try XCTUnwrap(logbook.entries(for: baby, from: .distantPast, in: context).first)
+        back.note = "Corrected"
+        try context.save()
+
+        XCTAssertTrue(try logbook.restore(deleted, to: baby, in: context) === back)
+        XCTAssertEqual(logbook.entries(for: baby, from: .distantPast, in: context).map(\.note), ["Corrected"])
+        let other = try logbook.createBaby(name: "Ada", birthDate: start, in: context)
+        XCTAssertEqual(try logbook.restore(deleted, to: other, in: context).baby, other)
+    }
+
     func testRevertingAStoppedNursingTimerSetsItRunningAgain() throws {
         let entry = try logbook.startNursing(side: .left, for: baby, at: start, in: context)
         try logbook.switchNursingSide(entry, at: start.addingTimeInterval(480), in: context)

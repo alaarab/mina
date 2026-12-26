@@ -185,6 +185,64 @@ final class AutoBackupTests: XCTestCase {
         XCTAssertEqual(pictures, stored.filter { $0.hasPrefix(stays.id!.uuidString) })
     }
 
+    func testEachCopyKeepsItsOwnPictureUntilItGoes() throws {
+        backups.freeSpace = { _ in .max }
+        let first = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
+        let second = EntryPhoto(full: Data([3, 4]), thumb: Data([3]))
+        let entry = try log(.note, on: 0, photo: first)
+        let old = try XCTUnwrap(save(on: 0))
+        let oldName = try XCTUnwrap(pictures.first)
+        let version = try XCTUnwrap(Backup.decode(Data(contentsOf: old.url)).entries.first?.photoVersion)
+        XCTAssertEqual(oldName, "\(try XCTUnwrap(entry.id).uuidString)-\(version).jpg")
+        (entry.photo, entry.photoThumb) = (second.full, second.thumb)
+        try context.save()
+        let new = try XCTUnwrap(save(on: 1))
+        XCTAssertNil(try save(on: 2), "the same picture gives the same file")
+        XCTAssertEqual(pictures.count, 2)
+
+        for (copy, picture) in [(old, first), (new, second)] {
+            let again = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
+            XCTAssertEqual(try backups.restore(copy, to: again, in: context).lostPictures, 0)
+            XCTAssertEqual(logbook.entries(for: again, from: .distantPast, in: context).first?.photo, picture.full)
+        }
+
+        for week in 1...12 { try log(on: Double(week * 7)); try save(on: Double(week * 7)) }
+        XCTAssertFalse(copies.contains(old))
+        XCTAssertFalse(pictures.contains(oldName))
+        XCTAssertEqual(pictures.count, 1)
+    }
+
+    func testNoRoomForAReplacementDoesNotBringBackTheOldPicture() throws {
+        backups.freeSpace = { _ in .max }
+        let entry = try log(.note, on: 0, photo: EntryPhoto(full: Data([1, 2]), thumb: Data([1])))
+        try save(on: 0)
+        (entry.photo, entry.photoThumb) = (Data([3, 4]), Data([3]))
+        try context.save()
+        backups.freeSpace = { _ in AutoBackup.roomForPictures - 1 }
+        let copy = try XCTUnwrap(save(on: 1))
+        XCTAssertEqual(pictures.count, 1)
+        try logbook.delete(entry, in: context)
+        let result = try backups.restore(copy, to: baby, in: context)
+        XCTAssertEqual(result.entries, 1)
+        XCTAssertEqual(result.lostPictures, 1)
+        XCTAssertNil(logbook.entries(for: baby, from: .distantPast, in: context).first?.photo)
+    }
+
+    func testACopyFromBeforePictureVersionsStillFindsItsPicture() throws {
+        backups.freeSpace = { _ in .max }
+        let photo = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
+        let entry = try log(.note, on: 0, photo: photo)
+        let copy = try XCTUnwrap(save(on: 0))
+        var file = try Backup.decode(Data(contentsOf: copy.url))
+        file.entries[0].photoVersion = nil
+        try Backup.encode(file, as: .sortedKeys).write(to: copy.url)
+        try logbook.delete(entry, in: context)
+        try log(on: 1)
+        try save(on: 1)
+        XCTAssertEqual(try backups.restore(copy, to: baby, in: context).lostPictures, 0)
+        XCTAssertEqual(logbook.entries(for: baby, from: .distantPast, in: context).last?.photo, photo.full)
+    }
+
     func testARestoredEntryHasItsPictureOrSaysItWasLost() throws {
         let photo = EntryPhoto(full: Data(repeating: 7, count: 3000), thumb: Data([7, 1]))
         let entry = try log(.note, on: 0, note: "rash", photo: photo)
