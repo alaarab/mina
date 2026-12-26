@@ -45,6 +45,23 @@ final class NursingMinutesTests: XCTestCase {
         XCTAssertEqual(feed.endedAt, now)
     }
 
+    func testSpokenMinutesCoverTheOtherPhonesTimerOnlyOnce() throws {
+        let other = try logbook.startNursing(side: .right, for: baby, at: now.addingTimeInterval(-10 * 60), in: context)
+        other.deviceID = "other-phone"
+        try logbook.switchNursingSide(other, at: now.addingTimeInterval(-7 * 60), in: context)
+        var draft = EntryDraft(kind: .nursing, startedAt: now.addingTimeInterval(-5 * 60))
+        draft.side = .left
+        draft.label = "left:\(Int(draft.startedAt.timeIntervalSince1970))"
+        let timer = try logbook.add(draft, to: baby, in: context)
+
+        let result = try LogNursingIntent.record(side: .right, minutes: 20, for: baby, in: context, logbook: logbook, now: now)
+        XCTAssertTrue(result.stoppedTimer)
+        XCTAssertEqual(timer.label, "left 20m")
+        XCTAssertEqual(other.endedAt, other.startedAt)
+        XCTAssertNil(logbook.ongoingNursing(for: baby, in: context))
+        XCTAssertEqual(feeds.compactMap { $0.duration(now: now) }.reduce(0, +), 20 * 60)
+    }
+
     func testATimerLeftOnSinceLastNightIsAnotherFeed() throws {
         let feed = try nursed(minutes: 12, timerStarted: 10 * 60)
         XCTAssertEqual(feed.startedAt, now.addingTimeInterval(-12 * 60))

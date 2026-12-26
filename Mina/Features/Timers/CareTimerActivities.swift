@@ -12,9 +12,6 @@ enum CareTimerActivities {
     private static let bursts = Throttle(interval: 1)
     private static var observers: [NSObjectProtocol] = []
     private static var expiry: Task<Void, Never>?
-    /// Timers whose activity has been put up and not taken down here. One of
-    /// these with nothing on screen was swiped away, and stays away.
-    private static var shown: Set<UUID>?
     /// How the last tap on each activity went.
     private static var answers: [UUID: TimerTap.Answer] = [:]
 
@@ -75,8 +72,9 @@ enum CareTimerActivities {
         let persistence = PersistenceController.shared, now = Date.now
         // Off the screen's thread: it looks through all of her entries, after every save.
         let context = persistence.newBackgroundContext(), logOpened = persistence.loadError == nil
+        let policy = CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
         guard persistence.privateStore != nil || persistence.sharedStore != nil, let running = await context.perform({
-            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).running(in: context, logOpened: logOpened)
+            policy.running(in: context, logOpened: logOpened)
         }) else {
             // Not that nothing is running: nobody can tell yet.
             for activity in Activity<CareTimerAttributes>.activities {
@@ -91,8 +89,7 @@ enum CareTimerActivities {
         // Undone in Mina since: what it logged no longer holds. A tap made while the
         // log was being read is newer than `now`, and stays.
         for (id, answer) in answers where answer.logged != nil && answer.at <= now && ids.contains(id) { answers[id] = nil }
-        var shown = (Self.shown ?? Set(Activity<CareTimerAttributes>.activities.map(\.attributes.entryID))).intersection(ids)
-        defer { Self.shown = shown }
+        var shown = policy.shown
         var isUp: Set<UUID> = []
         for activity in Activity<CareTimerAttributes>.activities {
             let id = activity.attributes.entryID, timer = running.first { $0.id == id }
@@ -100,7 +97,7 @@ enum CareTimerActivities {
             // Counting it left nothing on the Lock Screen after Undo set a
             // stopped timer running again.
             let isOver = activity.activityState == .ended || activity.activityState == .dismissed
-            switch CareTimerPolicy.next(for: activity.content.state, isOver: isOver, running: timer, answer: answers[id], now: now) {
+            switch CareTimerPolicy.next(for: activity.content.state, isOver: isOver, running: timer, answer: answers[id], now: now, originalName: activity.attributes.babyName) {
             case .show(let state) where timer == nil || isUp.insert(id).inserted:
                 let deadline = timer.map { $0.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge) }
                 // Each update draws the Lock Screen again.
@@ -125,6 +122,7 @@ enum CareTimerActivities {
                 note("up")
             } catch { note("iOS says no: \(error)") }   // asked again with the next change, or once Mina is open
         }
+        policy.rememberShown(shown, running: ids)
         expiry?.cancel()
         // The words about a tap go again, too.
         let words = answers.values.filter { $0.problem != nil }.map { $0.at.addingTimeInterval(TimerTap.Answer.shownFor) }.filter { $0 > now }

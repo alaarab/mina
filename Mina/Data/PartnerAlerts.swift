@@ -17,6 +17,7 @@ final class PartnerAlerts {
 
     private let persistence = PersistenceController.shared
     private let queue = DispatchQueue(label: "mina.partner-alerts")
+    private let notifications = SerialTasks()
     private var observer: NSObjectProtocol?
     /// An iCloud catch-up posts dozens of remote-change notifications in a row.
     /// The merge itself has to happen every time, but the work that follows it
@@ -106,7 +107,7 @@ final class PartnerAlerts {
             lastToken = read.place
             let changes: [NSPersistentHistoryChange] = read.changes.flatMap { $0.changes ?? [] }
             let deleted: [NSManagedObjectID] = changes.filter { $0.changeType == .delete }.map { $0.changedObjectID }.filter { $0.entity.name == "LogEntry" }
-            if !deleted.isEmpty { DispatchQueue.main.async { Self.takeBack(deleted) } }
+            if !deleted.isEmpty { notifications.enqueue { Self.takeBack(deleted) } }
 
             let foreign = read.changes.filter { $0.author != PersistenceController.appAuthor }
             guard read.isLost || !foreign.isEmpty else { return }
@@ -136,10 +137,17 @@ final class PartnerAlerts {
             }
 
             var inserted: [NSManagedObjectID] = []
+            var updated = Set<NSManagedObjectID>()
             for transaction in foreign {
-                for change in transaction.changes ?? [] where change.changeType == .insert {
-                    if change.changedObjectID.entity.name == "LogEntry" { inserted.append(change.changedObjectID) }
+                for change in transaction.changes ?? [] where change.changedObjectID.entity.name == "LogEntry" {
+                    if change.changeType == .insert { inserted.append(change.changedObjectID) }
+                    if change.changeType == .update, transaction.author != PersistenceController.widgetAuthor { updated.insert(change.changedObjectID) }
                 }
+            }
+            updated.subtract(inserted)
+            updated.subtract(deleted)
+            if !updated.isEmpty {
+                notifications.enqueue { [updated] in await Self.correct(updated, in: context) }
             }
             guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
             let now = Date.now
@@ -155,15 +163,13 @@ final class PartnerAlerts {
                 message = Self.summary(for: recent, unit: Prefs.unit, now: now)
             }
             let name = Self.name(for: recent.map(\.objectID))
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    // Only alerts that go out count: entries watched arriving on
-                    // screen must not use up the hour before the phone is locked.
-                    guard UIApplication.shared.applicationState != .active,
-                          mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
-                    Self.recordAlertPosted(now: now)
-                    Self.post(message, name: name)
-                }
+            notifications.enqueue {
+                // Only alerts that go out count: entries watched arriving on
+                // screen must not use up the hour before the phone is locked.
+                let background = await MainActor.run { UIApplication.shared.applicationState != .active }
+                guard background, mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
+                Self.recordAlertPosted(now: now)
+                try? await UNUserNotificationCenter.current().add(Self.request(message, name: name))
             }
         }
     }
@@ -338,17 +344,49 @@ final class PartnerAlerts {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: deleted.map { name(for: [$0]) })
     }
 
-    private static func post(_ message: Message, name: String) {
+    private static func correct(_ updated: Set<NSManagedObjectID>, in context: NSManagedObjectContext) async {
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications().map(\.request)
+        guard !delivered.isEmpty else { return }
+        let background = await MainActor.run { UIApplication.shared.applicationState != .active }
+        let edits = await context.perform {
+            corrections(for: updated, delivered: delivered, in: context, allowed: background && Prefs.partnerAlerts && !Quiet.isQuiet())
+        }
+        if !edits.remove.isEmpty { center.removeDeliveredNotifications(withIdentifiers: edits.remove) }
+        for request in edits.replace {
+            do { try await center.add(request) }
+            catch { center.removeDeliveredNotifications(withIdentifiers: [request.identifier]) }
+        }
+    }
+
+    static func corrections(for updated: Set<NSManagedObjectID>, delivered: [UNNotificationRequest], in context: NSManagedObjectContext,
+                            allowed: Bool, now: Date = .now) -> (remove: [String], replace: [UNNotificationRequest]) {
+        let old = Dictionary(delivered.map { ($0.identifier, $0.content) }, uniquingKeysWith: { first, _ in first })
+        var remove: [String] = [], replace: [UNNotificationRequest] = []
+        for id in updated {
+            let key = name(for: [id])
+            guard let content = old[key], let entry = try? context.existingObject(with: id) as? LogEntry else { continue }
+            let message = Self.message(for: entry, unit: Prefs.unit, now: now)
+            guard content.title != message.title || content.body != clip(message.body) else { continue }
+            if allowed && !news(in: [entry], shown: entry.baby ?? Logbook.shared.currentBaby(in: context), now: now).isEmpty {
+                replace.append(request(message, name: key, silently: true))
+            } else {
+                remove.append(key)
+            }
+        }
+        return (remove, replace)
+    }
+
+    private static func request(_ message: Message, name: String, silently: Bool = false) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = message.title
         content.body = clip(message.body)
-        content.sound = .default
+        content.sound = silently ? nil : .default
         content.threadIdentifier = "partner"
         // A partner's entry is news, not an emergency: it must never break
         // through a Focus or a silenced phone the way .timeSensitive would.
-        content.interruptionLevel = .active
+        content.interruptionLevel = silently ? .passive : .active
         content.relevanceScore = message.relevance
-        let request = UNNotificationRequest(identifier: name, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        return UNNotificationRequest(identifier: name, content: content, trigger: nil)
     }
 }

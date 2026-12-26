@@ -473,7 +473,7 @@ final class Logbook: @unchecked Sendable {
 
     /// Ends this timer now, and any leftover that started before it.
     @discardableResult
-    func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
+    func endNursing(_ entry: LogEntry, at date: Date = .now, startingAt correctedStart: Date? = nil, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         refreshNursingSide(in: context) // Settles the side for the sessions before this one.
@@ -482,9 +482,11 @@ final class Logbook: @unchecked Sendable {
         var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
         if let baby = entry.baby {
             for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
-                ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
+                let end = try leftoverEnd(of: leftover, for: baby, by: date, in: context)
+                ends.append((leftover, min(end, correctedStart ?? end)))
             }
         }
+        if let correctedStart { entry.startedAt = correctedStart }
         // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
         let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
         for (timer, end) in ends { finishNursing(timer, at: end) }

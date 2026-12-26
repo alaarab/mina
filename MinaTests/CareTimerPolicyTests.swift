@@ -34,6 +34,34 @@ final class CareTimerPolicyTests: XCTestCase {
         try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: target ?? baby, in: context)
     }
 
+    func testSwipedTimerStaysAwayAfterRelaunchUntilStopped() throws {
+        policy.setEnabled(true, for: .sleep, now: now)
+        let nap = try sleep(at: now), id = try XCTUnwrap(nap.id)
+        policy.rememberShown([id], running: [id])
+        let reopened = CareTimerPolicy(defaults: try XCTUnwrap(UserDefaults(suiteName: domain)), deviceID: Prefs.deviceID)
+        XCTAssertTrue(reopened.shown.contains(id))
+        var stopped = StoppedTimers(.sleep, for: baby, in: context)
+        try logbook.endSleep(for: baby, at: now.addingTimeInterval(60), in: context)
+        stopped.noteEnds()
+        reopened.rememberShown(reopened.shown, running: Set(reopened.running(for: baby, in: context, now: now).map(\.id)))
+        try logbook.resume(stopped, for: baby, in: context)
+        XCTAssertEqual(reopened.running(for: baby, in: context, now: now).map(\.id), [id])
+        XCTAssertTrue(reopened.shown.isEmpty, "Undo can put the activity up again")
+    }
+
+    func testRenamedBabyUpdatesAnActivityFromBeforeTheUpdate() throws {
+        let old = Data(#"{"startedAt":801692800,"detail":"Sleeping"}"#.utf8)
+        let state = try JSONDecoder().decode(CareTimerAttributes.ContentState.self, from: old)
+        XCTAssertNil(state.babyName)
+        let nap = try sleep(at: state.startedAt)
+        let original = baby.displayName
+        baby.name = "Mina"
+        let next = CareTimerPolicy.next(for: state, isOver: false, running: TimerSnapshot(nap), answer: nil, now: state.startedAt, originalName: original)
+        guard case .show(let changed) = next else { return XCTFail("Still asleep") }
+        XCTAssertEqual(changed.babyName, "Mina")
+        XCTAssertEqual(changed.startedAt, state.startedAt)
+    }
+
     func testDefaultOffAndOptOutRemoveRunningTimers() throws {
         try sleep(at: now)
         try logbook.startNursing(side: .left, for: baby, at: now, in: context)

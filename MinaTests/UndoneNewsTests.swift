@@ -1,4 +1,5 @@
 import CoreData
+import UserNotifications
 import XCTest
 @testable import Mina
 
@@ -6,6 +7,33 @@ import XCTest
 /// Lock Screen, and only that. All that is known of a deleted entry is which one
 /// of the store's it was.
 final class UndoneNewsTests: XCTestCase {
+    func testOnlyTheDeliveredDoseIsCorrectedSilently() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        let dose = try logbook.add(EntryDraft(kind: .medicine), to: baby, in: context)
+        (dose.deviceID, dose.loggedBy, dose.label) = ("other-phone", "Kim", "Tylenol · 5 ml")
+        let old = PartnerAlerts.message(for: dose, unit: .milliliters)
+        let content = UNMutableNotificationContent()
+        (content.title, content.body, content.sound) = (old.title, old.body, .default)
+        let key = PartnerAlerts.name(for: [dose.objectID])
+        let sent = UNNotificationRequest(identifier: key, content: content, trigger: nil)
+        let summary = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        dose.note = "After lunch"
+        let unchanged = PartnerAlerts.corrections(for: [dose.objectID], delivered: [sent], in: context, allowed: false)
+        XCTAssertTrue(unchanged.remove.isEmpty && unchanged.replace.isEmpty)
+        dose.label = "Tylenol · 2.5 ml"
+        let edits = PartnerAlerts.corrections(for: [dose.objectID], delivered: [sent, summary], in: context, allowed: true)
+        XCTAssertEqual(edits.replace.map(\.identifier), [key])
+        let corrected = try XCTUnwrap(edits.replace.first?.content)
+        XCTAssertTrue(corrected.body.contains("Tylenol · 2.5 ml"))
+        XCTAssertNil(corrected.sound)
+        XCTAssertEqual(corrected.interruptionLevel, .passive)
+        XCTAssertTrue(PartnerAlerts.corrections(for: [dose.objectID], delivered: [summary], in: context, allowed: true).replace.isEmpty)
+        let quiet = PartnerAlerts.corrections(for: [dose.objectID], delivered: [sent, summary], in: context, allowed: false)
+        XCTAssertEqual(quiet.remove, [key])
+        XCTAssertTrue(quiet.replace.isEmpty)
+    }
+
     func testAnAlertGoesByItsEntry() throws {
         let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
         let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)

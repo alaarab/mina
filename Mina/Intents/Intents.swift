@@ -158,13 +158,13 @@ struct LogNursingIntent: AppIntent {
         if let minutes, Double(minutes) * 60 > CareTimerPolicy.maximumAge { throw TooLongError(minutes: minutes) }
         if let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
             if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
-                var end = now
+                var end = now, correctedStart: Date?
                 if let minutes, minutes > 0 {
                     let length = Double(minutes) * 60
-                    if now.timeIntervalSince(started) < length { running.startedAt = now.addingTimeInterval(-length) }
+                    if now.timeIntervalSince(started) < length { correctedStart = now.addingTimeInterval(-length) }
                     else { end = started.addingTimeInterval(length) }
                 }
-                let feed = EntrySnapshot(entry: try logbook.endNursing(running, at: end, in: context))
+                let feed = EntrySnapshot(entry: try logbook.endNursing(running, at: end, startingAt: correctedStart, in: context))
                 SpokenStop.remember(at: now, for: baby)
                 return (feed, true)
             }
