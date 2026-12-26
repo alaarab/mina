@@ -39,8 +39,8 @@ final class IdeaWidgetTests: XCTestCase {
 
     /// Through both clock changes, and past her third birthday.
     func testMediumHasTodaysIdeaEveryDay() throws {
-        let born = date(2026, 1, 10)
-        try baby("Ada", born: born)
+        // As it was saved: a birthday is a day where the phone is, wherever this runs.
+        let born = try baby("Ada", born: date(2026, 1, 10)).birthDate
         for week in 0..<180 {
             for card in cards(at: calendar.date(byAdding: .day, value: week * 7, to: date(2026, 1, 10, 15))!) {
                 XCTAssertEqual(card.text, DailyIdea.pick(birthDate: born, on: card.date, calendar: calendar))

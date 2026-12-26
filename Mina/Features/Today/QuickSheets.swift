@@ -455,16 +455,36 @@ struct LimitNotice: View {
 extension View {
     /// The decimal pad has no return key, so a sheet with a `NumberField` puts
     /// one Done button above the keyboard.
-    func keyboardDoneButton() -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    func keyboardDoneButton() -> some View { modifier(KeyboardDoneButton()) }
+}
+
+/// A row with room of its own, and not the keyboard's toolbar: iOS 27 lays that one
+/// over the lower half of Save, where a tap then does nothing.
+private struct KeyboardDoneButton: ViewModifier {
+    @State private var isTyping = false
+
+    func body(content: Content) -> some View {
+        let center = NotificationCenter.default
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isTyping {
+                    HStack {
+                        Spacer()
+                        Button("Done") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
+                        .fontWeight(.semibold)
+                        .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .padding(.horizontal, 20)
+                    .background(.bar)
                 }
-                .fontWeight(.semibold)
             }
-        }
+            // The fields and not the keyboard, which stays away when another one is connected.
+            .onReceive(center.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in isTyping = true }
+            .onReceive(center.publisher(for: UITextView.textDidBeginEditingNotification)) { _ in isTyping = true }
+            .onReceive(center.publisher(for: UITextField.textDidEndEditingNotification)) { _ in isTyping = false }
+            .onReceive(center.publisher(for: UITextView.textDidEndEditingNotification)) { _ in isTyping = false }
     }
 }
 
