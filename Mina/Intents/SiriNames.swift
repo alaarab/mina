@@ -21,7 +21,7 @@ struct SiriNames {
     }
 
     /// iOS can lose them without a word, so once a week it is told again.
-    func tell(_ children: [Child], now: Date = .now, by update: () -> Void = { MinaShortcuts.updateAppShortcutParameters() }) {
+    func tell(_ children: [Child], now: Date = .now, by update: () -> Void) {
         if let told = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(Told.self, from: $0) }),
            told.version == version, told.children == children, (-1..<7 * 86_400).contains(now.timeIntervalSince(told.at)) { return }
         update()
