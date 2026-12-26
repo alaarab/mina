@@ -8,6 +8,21 @@ final class WatchAmountTests: XCTestCase {
         WatchPhone(status: ["babyID": UUID().uuidString, "unit": unit.rawValue, "lastBottleML": usual, "bottleTitle": unit.format(ml: usual)])
     }
 
+    func testThePickerAndATapWaitingForThePhoneKeepTheirBaby() throws {
+        let shown = phone(.milliliters, usual: 90), later = phone(.milliliters, usual: 120)
+        let now = Date.now
+        let picked = try XCTUnwrap(shown.amounts.first)
+        let bottle = try XCTUnwrap(shown.tap("bottle", milliliters: picked.milliliters, at: now, connected: later))
+        XCTAssertEqual(bottle["babyID"] as? String, shown.babyID)
+        XCTAssertEqual(bottle["ml"] as? Double, picked.milliliters)
+        let usual = try XCTUnwrap(shown.tap("bottle", at: now, connected: later))
+        XCTAssertEqual(usual["babyID"] as? String, shown.babyID)
+        XCTAssertEqual(usual["ml"] as? Double, 90)
+        let first = try XCTUnwrap(WatchPhone(status: [:]).tap("pee", at: now, connected: later))
+        XCTAssertEqual(first["babyID"] as? String, later.babyID)
+        XCTAssertNil(WatchPhone(status: ["babyID": ""]).tap("pee", at: now, connected: later))
+    }
+
     /// The watch app can't compile `VolumeUnit`, so it has these words a second time.
     func testAmountsReadAsOnThePhone() {
         for unit in VolumeUnit.allCases {
@@ -47,7 +62,7 @@ final class WatchAmountTests: XCTestCase {
         let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
         let status = logbook.watchStatus(for: baby, in: context), phone = WatchPhone(status: status)
         let other = try XCTUnwrap(phone.amounts.last { $0 != phone.usual })
-        let message: [String: Any] = ["action": "bottle", "babyID": status["babyID"] ?? "", "id": UUID().uuidString, "at": Date.now.timeIntervalSince1970, "ml": other.milliliters]
+        let message = try XCTUnwrap(phone.tap("bottle", milliliters: other.milliliters, at: .now, connected: self.phone(.ounces, usual: 120)))
         let tap = try XCTUnwrap(WatchTap(message))
         let answer = try await WatchBridge.shared.perform(tap.action, babyID: tap.babyID, at: tap.at, milliliters: tap.milliliters, id: tap.id, logbook: logbook)
         XCTAssertEqual(answer, "Logged \(other.title)")

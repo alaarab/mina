@@ -187,15 +187,10 @@ extension Logbook {
         if logOpened { Prefs.shownBabyID = baby.id }
     }
 
-    private func hasSeveralBabies(in context: NSManagedObjectContext) -> Bool {
-        ((try? context.fetch(Baby.request())) ?? []).count > 1
-    }
-
-    /// What a button takes along, as a tap on the watch does: the baby it was
-    /// drawn with. A widget can be a while behind the one picked in Mina. Nil
-    /// while there is only one baby.
-    func babyToCarry(_ baby: Baby, in context: NSManagedObjectContext) -> String? {
-        hasSeveralBabies(in: context) ? baby.id?.uuidString : nil
+    /// Another baby may have arrived by the time the button is tapped.
+    /// Only a button drawn by an earlier version sends nil.
+    func babyToCarry(_ baby: Baby, in _: NSManagedObjectContext) -> String {
+        baby.id?.uuidString ?? ""
     }
 
     /// The baby a tap on a widget or control is for. Throws rather than guess.
@@ -205,7 +200,7 @@ extension Logbook {
             guard let baby = UUID(uuidString: carried).flatMap({ self.baby($0, among: babies) }) else { throw LogbookError.notSetUp }
             return baby
         }
-        // Drawn when there was one baby, or by an earlier version of Mina.
+        // Drawn by an earlier version of Mina.
         guard knowsWhichBaby(in: context) else { throw LogbookError.ambiguous }
         guard let baby = persistence.preferredBaby(from: babies) else { throw LogbookError.notSetUp }
         return baby
@@ -402,7 +397,7 @@ enum WidgetTimeline {
     /// `also` is when something else shown runs out.
     static func dates(from now: Date, also: Date? = nil, calendar: Calendar = .current) -> [Date] {
         let dates = stride(from: 0, through: length, by: 1800).map { now.addingTimeInterval($0) }
-        let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        let midnight = calendar.dateInterval(of: .day, for: now)?.end
         let extra = [midnight, also].compactMap { $0 }.filter { $0 > now && $0 < now.addingTimeInterval(length) }
         return Set(dates + extra).sorted()
     }

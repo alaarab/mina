@@ -154,6 +154,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 let entry = try logbook.add(draft, to: baby, in: context, save: false)
                 entry.id = id ?? entry.id
                 try Logbook.commit(context)
+                Logbook.rememberForUndo(entry)
                 logbook.didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
                 return reply
             }

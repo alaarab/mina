@@ -44,5 +44,6 @@ final class ImportedShiftOwnerTests: XCTestCase {
         let entries = logbook.entries(for: baby, from: .distantPast, in: context)
         XCTAssertEqual(entries.first { $0.loggedBy == "Sam" }?.deviceID, Prefs.deviceID, "one's own stay one's own")
         XCTAssertEqual(entries.filter(\.isFromPartner).count, 0, "and nothing alerts as just logged by the partner")
+        XCTAssertNil(try logbook.undoLastEntry(for: baby, in: context), "even Sam's came from the file")
     }
 }

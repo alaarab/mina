@@ -468,7 +468,15 @@ struct UndoLastEntryIntent: AppIntent {
     static var description = IntentDescription("Removes the last entry made from this phone within 15 minutes.")
     static var openAppWhenRun = false
 
+    /// The last entry on this phone could be in either log.
+    @MainActor
+    static func openLogs(_ persistence: PersistenceController) throws {
+        if persistence.loadError != nil { persistence.openMissingStores() }
+        guard persistence.loadError == nil else { throw LogNotOpenError() }
+    }
+
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        if baby == nil { try await Self.openLogs(.shared) }
         let named = try await baby == nil ? nil : BabyChoice.resolve($baby)
         let context = PersistenceController.shared.newBackgroundContext()
         let (last, stopWasLast) = await context.perform { (Self.lastLoggedBabyID(in: context), SpokenStop.wasLast(for: named, in: context)) }
@@ -477,15 +485,12 @@ struct UndoLastEntryIntent: AppIntent {
         }
         let hers = baby.map { " for \($0.name)" } ?? ""
         let nothing: IntentDialog = "Nothing was removed. This phone logged nothing\(hers) in the last 15 minutes. You can delete older entries in Mina."
+        guard let babyID = named ?? last else { return .result(dialog: nothing) }
         do {
-            let babyID: UUID?
-            if let known = named ?? last { babyID = known } else { babyID = try await BabyChoice.resolve(nil) { _ in throw LogbookError.ambiguous } }
             let result = try await Logbook.shared.perform(babyID: babyID) { context, baby in try Logbook.shared.undoLastEntry(for: baby, in: context) }
             await FeedAlerts.settle()
             guard let result else { return .result(dialog: nothing) }
             return .result(dialog: "\(Self.removed(result))")
-        } catch LogbookError.ambiguous {
-            return .result(dialog: nothing)   // whichever of the two: this phone never logged for either
         } catch { throw SpokenProblem.instead(of: error) }
     }
 
@@ -508,11 +513,7 @@ struct UndoLastEntryIntent: AppIntent {
     /// The baby this phone last logged for. Right after "log a bottle for
     /// Olivia", undo means Olivia's bottle, not the selected baby's last one.
     static func lastLoggedBabyID(in context: NSManagedObjectContext) -> UUID? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "deviceID == %@ AND baby != nil AND createdAt <= %@", Prefs.deviceID, Date.now as NSDate)
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
-        request.fetchLimit = 1
-        return (try? context.fetch(request))?.first?.baby?.id
+        try? Logbook.lastLoggedHere(in: context)?.baby?.id
     }
 }
 
@@ -520,20 +521,33 @@ struct UndoLastEntryIntent: AppIntent {
 /// "Undo the last entry" right after it took out the one before: a bottle that was real.
 enum SpokenStop {
     private static let key = "siri.stoppedTimer", babyKey = "siri.stoppedTimerBaby"
+    private static let lock = NSLock()
+
+    private static var stops: [String: Date] {
+        let saved = Prefs.defaults.object(forKey: key)
+        // Earlier versions kept one date, with the baby's id beside it.
+        if let date = saved as? Date { return [Prefs.defaults.string(forKey: babyKey) ?? "": date] }
+        return saved as? [String: Date] ?? [:]
+    }
 
     static func remember(at date: Date, for baby: Baby? = nil) {
-        Prefs.defaults.set(date, forKey: key)
-        Prefs.defaults.set(baby?.id?.uuidString, forKey: babyKey)
+        let id = baby?.id?.uuidString
+        lock.lock(); defer { lock.unlock() }
+        var latest = date == .distantPast ? [:] : stops
+        latest[id ?? ""] = date
+        Prefs.defaults.set(latest, forKey: key)
+        Prefs.defaults.removeObject(forKey: babyKey)
     }
 
     /// For as long as an entry can be undone, unless this phone has logged one since.
     /// With a child named, only what was hers counts.
     static func wasLast(for named: UUID? = nil, in context: NSManagedObjectContext, now: Date = .now) -> Bool {
-        guard let stopped = Prefs.defaults.object(forKey: key) as? Date, stopped <= now, now.timeIntervalSince(stopped) < 15 * 60 else { return false }
-        if let named, let whose = Prefs.defaults.string(forKey: babyKey), whose != named.uuidString { return false }
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "deviceID == %@ AND createdAt > %@ AND createdAt <= %@", Prefs.deviceID, stopped as NSDate, now as NSDate)
-        return (try? context.fetch(request))?.allSatisfy { named != nil && $0.baby?.id != named } ?? false
+        let dates = stops.filter { id, date in
+            date <= now && (named == nil || id.isEmpty || id == named?.uuidString)
+        }
+        guard let stopped = dates.values.max(), now.timeIntervalSince(stopped) < 15 * 60 else { return false }
+        guard let logged = try? Logbook.lastLoggedHere(for: named, now: now, in: context)?.createdAt else { return true }
+        return logged <= stopped
     }
 }
 

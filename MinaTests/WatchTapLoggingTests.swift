@@ -33,6 +33,7 @@ final class WatchTapLoggingTests: XCTestCase {
         let entry = try XCTUnwrap(logbook.entries(for: baby, from: .distantPast, in: context).first)
         XCTAssertEqual(try XCTUnwrap(entry.startedAt).timeIntervalSince(earlier), 0, accuracy: 0.001)
         XCTAssertEqual(entry.amountML, 100)
+        XCTAssertEqual(try logbook.undoLastEntry(for: baby, in: context)?.kind, .bottle)
     }
 
     func testAQueuedNapStartsAndEndsWhenTapped() async throws {

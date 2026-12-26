@@ -27,6 +27,26 @@ final class StoreRetryTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: readable ? 0o644 : 0], ofItemAtPath: folder.appendingPathComponent(name).path)
     }
 
+    @MainActor
+    func testUnnamedUndoNeedsBothLogs() throws {
+        let before = PersistenceController(cloud: false, folder: folder)
+        let logbook = Logbook(persistence: before), context = before.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        let id = try XCTUnwrap(baby.id)
+        try logbook.add(EntryDraft(kind: .bottle), to: baby, in: context)
+        try close(before)
+        try setReadable(false, "Mina-shared.sqlite")
+        let persistence = PersistenceController(cloud: false, folder: folder)
+        defer { try? close(persistence) }
+        XCTAssertNotNil(persistence.privateStore)
+        XCTAssertThrowsError(try UndoLastEntryIntent.openLogs(persistence)) { XCTAssertTrue($0 is LogNotOpenError) }
+        try setReadable(true, "Mina-shared.sqlite")
+        try UndoLastEntryIntent.openLogs(persistence)
+        XCTAssertNotNil(persistence.sharedStore)
+        XCTAssertEqual(try persistence.container.viewContext.fetch(LogEntry.request()).count, 1)
+        XCTAssertEqual(UndoLastEntryIntent.lastLoggedBabyID(in: persistence.container.viewContext), id)
+    }
+
     func testALockedLogOpensOnceThePhoneIsUnlocked() throws {
         let before = PersistenceController(cloud: false, folder: folder)
         XCTAssertNil(before.loadError)

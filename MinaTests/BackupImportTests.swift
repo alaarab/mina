@@ -84,6 +84,42 @@ final class BackupImportTests: XCTestCase {
         XCTAssertEqual(inLog().count, 2)
     }
 
+    func testAFreshExportIsNotWhatThisPhoneJustLogged() throws {
+        let now = Date.now
+        var draft = EntryDraft(kind: .diaper)
+        draft.loggedBy = ""
+        let original = try logbook.add(draft, to: baby, in: context)
+        let file = try Backup.exportData(baby: baby, in: context)
+        try logbook.delete(original, in: context)
+
+        let olivia = try logbook.createBaby(name: "Olivia", birthDate: start, in: context)
+        try logbook.add(EntryDraft(kind: .bath), to: olivia, in: context).createdAt = now - 120
+        try context.save()
+        SpokenStop.remember(at: now - 60, for: baby)
+        defer { SpokenStop.remember(at: .distantPast) }
+        XCTAssertEqual(try Backup.importData(file, into: baby, in: context), 1)
+        XCTAssertEqual(UndoLastEntryIntent.lastLoggedBabyID(in: context), olivia.id)
+        XCTAssertTrue(SpokenStop.wasLast(in: context))
+        XCTAssertNil(try logbook.undoLastEntry(for: baby, in: context))
+        XCTAssertEqual(inLog().map(\.kind), [.diaper])
+        XCTAssertEqual(try logbook.undoLastEntry(for: olivia, in: context)?.kind, .bath)
+        XCTAssertNil(UndoLastEntryIntent.lastLoggedBabyID(in: context))
+    }
+
+    func testANewerImportDoesNotHideTheTapThatCanBeUndone() throws {
+        let local = try logbook.add(EntryDraft(kind: .bottle), to: baby, in: context)
+        var file = try Backup.makeFile(baby: baby, in: context)
+        file.entries[0].id = UUID()
+        file.entries[0].loggedBy = nil
+        local.createdAt = Date.now - 60
+        try context.save()
+        try Backup.add(file, to: baby, in: context)
+        let tapped = local.id
+        XCTAssertEqual(try logbook.undoLastEntry(for: baby, in: context)?.id, tapped)
+        XCTAssertEqual(inLog().compactMap(\.id), [file.entries[0].id])
+        XCTAssertEqual(inLog().first?.createdAt, file.entries[0].createdAt)
+    }
+
     func testAnEntryListedTwiceIsAddedOnce() throws {
         try logbook.add(EntryDraft(kind: .diaper, startedAt: start), to: baby, in: context)
         var file = try Backup.makeFile(baby: baby, in: context)

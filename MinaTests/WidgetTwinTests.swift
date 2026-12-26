@@ -70,9 +70,19 @@ final class WidgetTwinTests: XCTestCase {
         XCTAssertEqual(kinds(shown == mina ? olivia : mina), [])
     }
 
+    func testAButtonDrawnBeforeTheSecondBabyArrived() throws {
+        let mina = try baby("Mina")
+        let drawn = state()
+        XCTAssertEqual(drawn.tapBaby, mina.id?.uuidString)
+        let olivia = try baby("Olivia")
+        Prefs.selectedBabyID = olivia.id
+        logFromWidget(EntryDraft(kind: .bottle), baby: drawn.tapBaby, logbook: logbook)
+        XCTAssertEqual(kinds(mina), [.bottle])
+        XCTAssertEqual(kinds(olivia), [])
+    }
+
     func testAButtonLogsForTheBabyItWasDrawnWith() throws {
         let mina = try baby("Mina")
-        XCTAssertNil(state().tapBaby, "a baby who comes with an invite may be the same one")
         let olivia = try baby("Olivia")
         Prefs.selectedBabyID = olivia.id
         let drawn = state()

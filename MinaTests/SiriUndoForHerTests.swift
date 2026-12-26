@@ -46,4 +46,26 @@ final class SiriUndoForHerTests: XCTestCase {
         try bottle(for: ada)
         XCTAssertFalse(SpokenStop.wasLast(for: ada.id, in: context))
     }
+
+    func testWakingBothChildrenKeepsBothStops() throws {
+        try bottle(for: ada)
+        try wake(ada)
+        try bottle(for: ben)
+        try wake(ben)
+        XCTAssertTrue(SpokenStop.wasLast(for: ada.id, in: context))
+        XCTAssertTrue(SpokenStop.wasLast(for: ben.id, in: context))
+        XCTAssertTrue(SpokenStop.wasLast(in: context), "his wake came after his bottle")
+        try bottle(for: ada)
+        XCTAssertFalse(SpokenStop.wasLast(in: context))
+        XCTAssertTrue(SpokenStop.wasLast(for: ben.id, in: context))
+    }
+
+    func testAStopFromThePreviousVersionSurvivesTheNextOne() throws {
+        Prefs.defaults.set(Date.now - 60, forKey: "siri.stoppedTimer")
+        Prefs.defaults.set(ada.id?.uuidString, forKey: "siri.stoppedTimerBaby")
+        XCTAssertTrue(SpokenStop.wasLast(for: ada.id, in: context))
+        XCTAssertFalse(SpokenStop.wasLast(for: ben.id, in: context))
+        try wake(ben)
+        XCTAssertTrue(SpokenStop.wasLast(for: ada.id, in: context))
+    }
 }
