@@ -265,6 +265,18 @@ final class ChangedHandsTests: XCTestCase {
 
     // MARK: Part of the log can't be opened
 
+    func testTheOnlyVisibleChildCanStillBeTurnedOff() throws {
+        try bottle(at(0, 30))
+        let before = Prefs.feedAlertChoices
+        defer { Prefs.feedAlertChoices = before }
+        Prefs.feedAlertChoices = [baby.id!.uuidString: false]
+        let partial = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: at(0, 31), logOpened: false)?.first)
+        XCTAssertFalse(partial.isWanted)
+        XCTAssertNil(partial.alarm.due)
+        XCTAssertNil(partial.reminder)
+        XCTAssertEqual(FeedAlerts.outlooks(logbook: logbook, in: context, now: at(0, 31), logOpened: true)?.first?.alarm.due, at(3, 30))
+    }
+
     func testALogThatCannotBeReadKeepsItsAlarm() async throws {
         let olivia = try logbook.createBaby(name: "Olivia", birthDate: at(0, 0), in: context)
         try bottle(at(0, 30))

@@ -43,7 +43,7 @@ extension Logbook {
         guard let baby else {
             return ["babyID": "", "babyName": "Mina", "lastFeedTitle": "Open Mina on iPhone", "bottleTitle": ""]
         }
-        let last = lastFeed(for: baby, in: context), bottle = bottleML(for: baby, now: now, in: context)
+        let last = lastFeed(for: baby, now: now, in: context), bottle = bottleML(for: baby, now: now, in: context)
         var status: [String: Any] = [
             "babyID": baby.id?.uuidString ?? "",
             "babyName": baby.displayName,

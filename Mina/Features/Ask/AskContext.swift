@@ -23,13 +23,18 @@ enum AskContext {
     static func entries(for baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> [LogEntry] {
         let start = start(now: now)
         var entries = try context.fetch(LogEntry.request(for: baby, from: start))
-        // Every temperature (no limit), for the last fever can be behind many since.
-        for (kind, limit) in [(EntryKind.temperature, 0), (.medicine, 5), (.growth, 3), (.vaccine, 3), (.checkup, 3), (.milestone, 6)] {
+        // One more temperature than shown, to say when there are more in History.
+        for (kind, limit) in [(EntryKind.temperature, 4), (.medicine, 5), (.growth, 3), (.vaccine, 3), (.checkup, 3), (.milestone, 6)] {
             let request = LogEntry.request()
             request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, kind.rawValue, start as NSDate)
             request.fetchLimit = limit
             entries += try context.fetch(request)
         }
+        let fever = LogEntry.request()
+        fever.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@ AND temperatureC >= %@",
+                                      baby, EntryKind.temperature.rawValue, start as NSDate, NSNumber(value: EntryInput.minimumFeverC))
+        fever.fetchLimit = 1
+        entries += try context.fetch(fever).filter { !entries.contains($0) }
         // "When did she last have Tylenol?" can be behind weeks of vitamin D, and be called Panadol there.
         for medicine in Medicines.all {
             let request = LogEntry.request()
@@ -79,8 +84,14 @@ enum AskContext {
         lines += tummyTime(log, now: now)
 
         func section(_ title: String, _ kinds: Set<EntryKind>?, limit: Int, length: Int) {
-            let all = log.filter { kinds?.contains($0.kind) ?? true }, rows = all.prefix(limit)
-            guard !rows.isEmpty else { return }
+            let all = log.filter { kinds?.contains($0.kind) ?? true }
+            guard !all.isEmpty else { return }
+            var rows = Array(all.prefix(limit))
+            if let kinds, kinds.count > 1, all.count > limit {
+                let latest = kinds.compactMap { kind in all.firstIndex { $0.kind == kind } }
+                let rest = all.indices.lazy.filter { !latest.contains($0) }.prefix(limit - latest.count)
+                rows = (latest + rest).sorted().map { all[$0] }
+            }
             // Cut without a word, four of seven doses were all there were.
             lines.append(title + ", newest first" + (all.count > limit ? " (more in History):" : ":"))
             lines += rows.map { "\(stamp($0.startedAt ?? now)): \(text($0, in: log, unit: unit, now: now, length: length))" }
@@ -250,8 +261,9 @@ enum AskContext {
     private static func fever(_ log: [LogEntry], now: Date) -> String {
         let readings = log.filter { $0.kind == .temperature && $0.temperatureC > 0 }
         guard !readings.isEmpty else { return "No temperature is logged." }
-        guard let last = readings.first(where: { EntryInput.isFever($0.temperatureC, imperial: false) }), let at = last.startedAt else { return "No logged temperature is a fever." }
-        return "Last temperature that is a fever: \(Measure.temperature(celsius: last.temperatureC)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
+        let unit = Prefs.bodyUnit
+        guard let last = readings.first(where: { EntryInput.isFever(celsius: $0.temperatureC, unit: unit) }), let at = last.startedAt else { return "No logged temperature is a fever." }
+        return "Last temperature that is a fever: \(Measure.temperature(celsius: last.temperatureC, unit: unit)), \(stamp(at)) (\(Format.ago(from: at, to: now)))."
     }
 
     /// What Today predicts, from the same feeds and sleeps, so the two agree.

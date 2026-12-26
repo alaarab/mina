@@ -76,12 +76,73 @@ final class BackupImportTests: XCTestCase {
         XCTAssertTrue(try Backup.makeFile(baby: target, in: other.container.viewContext).entries.contains { $0.kind == "swim" })
     }
 
+    func testAThumbnailOnItsOwnSurvivesImportUntilThePictureArrives() throws {
+        let thumb = Data([1, 2]), full = Data([1, 2, 3, 4])
+        let entry = try logbook.add(EntryDraft(kind: .note, startedAt: start), to: baby, in: context)
+        entry.photoThumb = thumb
+        try context.save()
+        let data = try Backup.exportData(baby: baby, in: context)
+        try logbook.delete(entry, in: context)
+        XCTAssertEqual(try Backup.importData(data, into: baby, in: context), 1)
+        let back = try XCTUnwrap(inLog().first)
+        XCTAssertNil(back.photo)
+        XCTAssertEqual(back.photoThumb, thumb)
+        XCTAssertTrue(back.hasPhoto)
+        XCTAssertEqual(try context.fetch(Moments.request(for: baby)).map(\.objectID), [back.objectID])
+        XCTAssertEqual(EntryDraft(entry: back).photo?.full, thumb)
+        let exported = try Backup.decode(Backup.exportData(baby: baby, in: context))
+        XCTAssertNil(exported.entries.first?.photo)
+        XCTAssertEqual(exported.entries.first?.photoThumb, thumb)
+        XCTAssertNil(exported.entries.first?.photoVersion)
+
+        back.photo = full
+        try context.save()
+        XCTAssertEqual(EntryDraft(entry: back).photo?.full, full)
+        XCTAssertEqual(try Backup.decode(Backup.exportData(baby: baby, in: context)).entries.first?.photo, full)
+    }
+
     func testUndoAfterAnImportLeavesTheImportedEntriesAlone() throws {
         try Backup.importData(Data(version1.utf8), into: baby, in: context)
         XCTAssertNil(try logbook.undoLastEntry(for: baby, in: context), "nothing was just logged")
         try logbook.add(EntryDraft(kind: .bath), to: baby, in: context)
         XCTAssertEqual(try logbook.undoLastEntry(for: baby, in: context)?.kind, .bath)
         XCTAssertEqual(inLog().count, 2)
+    }
+
+    func testAFreshExportIsNotWhatThisPhoneJustLogged() throws {
+        let now = Date.now
+        var draft = EntryDraft(kind: .diaper)
+        draft.loggedBy = ""
+        let original = try logbook.add(draft, to: baby, in: context)
+        let file = try Backup.exportData(baby: baby, in: context)
+        try logbook.delete(original, in: context)
+
+        let olivia = try logbook.createBaby(name: "Olivia", birthDate: start, in: context)
+        try logbook.add(EntryDraft(kind: .bath), to: olivia, in: context).createdAt = now - 120
+        try context.save()
+        SpokenStop.remember(at: now - 60, for: baby)
+        defer { SpokenStop.remember(at: .distantPast) }
+        XCTAssertEqual(try Backup.importData(file, into: baby, in: context), 1)
+        XCTAssertEqual(UndoLastEntryIntent.lastLoggedBabyID(in: context), olivia.id)
+        XCTAssertTrue(SpokenStop.wasLast(in: context))
+        XCTAssertNil(try logbook.undoLastEntry(for: baby, in: context))
+        XCTAssertEqual(inLog().map(\.kind), [.diaper])
+        XCTAssertEqual(try logbook.undoLastEntry(for: olivia, in: context)?.kind, .bath)
+        XCTAssertNil(UndoLastEntryIntent.lastLoggedBabyID(in: context))
+    }
+
+    func testANewerImportDoesNotHideTheTapThatCanBeUndone() throws {
+        let local = try logbook.add(EntryDraft(kind: .bottle), to: baby, in: context)
+        var file = try Backup.makeFile(baby: baby, in: context)
+        file.entries[0].id = UUID()
+        file.entries[0].loggedBy = nil
+        local.createdAt = Date.now - 60
+        try context.save()
+        try Backup.add(file, to: baby, in: context)
+        let tapped = local.id
+        XCTAssertEqual(try logbook.undoLastEntry(for: baby, in: context)?.id, tapped)
+        XCTAssertEqual(inLog().compactMap(\.id), [file.entries[0].id])
+        XCTAssertEqual(inLog().first?.createdAt, file.entries[0].createdAt)
     }
 
     func testAnEntryListedTwiceIsAddedOnce() throws {

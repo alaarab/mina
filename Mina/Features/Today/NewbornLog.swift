@@ -27,8 +27,8 @@ struct NewbornLog {
     // MARK: What is worth a call
 
     /// The day's one message: what `Goals.concern` says, and what else is worth a call, a line each.
-    func message(_ goals: [Goal], summary: DaySummary, weight: LoggedWeight? = nil, birthDate: Date? = nil, ageDays: Int?, calendar: Calendar = .current) -> String? {
-        let lines = [Goals.concern(goals, ageDays: ageDays), fewWet(summary, ageDays: ageDays, calendar: calendar), noStool(ageDays: ageDays),
+    func message(_ goals: [Goal], summary: DaySummary, weight: LoggedWeight? = nil, birthDate: Date? = nil, ageDays: Int?, calendar: Calendar = .current, diaperBefore: () -> Date? = { nil }) -> String? {
+        let lines = [Goals.concern(goals, ageDays: ageDays), fewWet(summary, ageDays: ageDays, calendar: calendar), noStool(ageDays: ageDays, diaperBefore: diaperBefore),
                      WeightAdvice.onToday(weight, birthDate: birthDate, now: now, calendar: calendar)].compactMap { $0 }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -44,10 +44,11 @@ struct NewbornLog {
 
     /// "No stool in 24 hours during the first week." Not on the day she is born, and only while diapers are written down day and
     /// night, without eight hours missing: a stool in a diaper nobody logged is the likelier reason otherwise.
-    private func noStool(ageDays: Int?) -> String? {
+    private func noStool(ageDays: Int?, diaperBefore: () -> Date?) -> String? {
         let dayAgo = now.addingTimeInterval(-86_400), recent = diapers.filter { $0.at >= dayAgo }
-        guard let ageDays, (1...6).contains(ageDays), !recent.contains(where: { $0.kind != .wet }), let before = diapers.first(where: { $0.at < dayAgo }) else { return nil }
-        let times = [now] + recent.map(\.at) + [before.at]
+        guard let ageDays, (1...6).contains(ageDays), !recent.contains(where: { $0.kind != .wet }),
+              let before = diapers.first(where: { $0.at < dayAgo })?.at ?? diaperBefore() else { return nil }
+        let times = [now] + recent.map(\.at) + [before]
         guard zip(times, times.dropFirst()).allSatisfy({ $0.timeIntervalSince($1) <= 8 * 3600 }) else { return nil }
         return "No dirty diaper logged in over 24 hours. If she really hasn't had one, that is worth a call to the pediatrician in her first week."
     }

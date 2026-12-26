@@ -104,6 +104,21 @@ final class ReportFirstVisitTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("On our scale") }, [lines[1]], "once, with the earlier one")
     }
 
+    func testDistinctLengthsStaySeparateWhenRoundedToTheSameQuarterInch() throws {
+        let before = Prefs.defaults.object(forKey: Prefs.bodyUnitKey)
+        defer { Prefs.defaults.set(before, forKey: Prefs.bodyUnitKey) }
+        let morning = try at(19, 10)
+        try log(.growth, morning) { $0.lengthCM = 50; $0.note = "At home" }
+        try log(.growth, morning.addingTimeInterval(60)) { $0.lengthCM = 50.4; $0.note = "At the clinic" }
+        for unit in BodyUnit.allCases {
+            Prefs.defaults.set(unit.rawValue, forKey: Prefs.bodyUnitKey)
+            let lines = try growth(now: at(20))
+            XCTAssertEqual(lines.count, 2, "\(unit): \(lines)")
+            XCTAssertTrue(lines.first?.hasSuffix("At the clinic") == true)
+            XCTAssertTrue(lines.last?.hasSuffix("At home") == true)
+        }
+    }
+
     func testAnotherValueOrAnotherDayIsAnotherLine() throws {
         try log(.growth, at(18)) { $0.weightGrams = 3100 }
         try log(.growth, at(19, 10)) { $0.weightGrams = 3100 }

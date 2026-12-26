@@ -114,6 +114,24 @@ final class EditorOpenEntryTests: XCTestCase {
         }
     }
 
+    func testMovingAForgottenSleepDoesNotRestartIt() throws {
+        let later = at(48 * 60)
+        let sleep = try logbook.add(EntryDraft(kind: .sleep, startedAt: start), to: baby, in: context)
+        let opened = EntryDraft.opening(sleep, now: later).draft
+        var edited = opened
+        edited.startedAt = at(47 * 60)
+        edited.editSleep(ongoing: false, wake: nil, latest: later)
+        try logbook.update(sleep, from: opened, to: edited, in: context, now: later)
+        XCTAssertEqual(sleep.endedAt, edited.startedAt)
+        XCTAssertNil(logbook.currentSleep(for: baby, at: later, in: context))
+
+        sleep.startedAt = start
+        sleep.endedAt = at(47 * 60 + 30)
+        try context.save()
+        try logbook.update(sleep, from: opened, to: edited, in: context, now: later)
+        XCTAssertEqual(sleep.endedAt, at(47 * 60 + 30))
+    }
+
     /// Started two days ago and never stopped, with one switch after 8 minutes.
     func testAForgottenTimerOpensWithWhatWasRecorded() throws {
         let nursing = try logbook.startNursing(side: .left, for: baby, at: start, in: context)

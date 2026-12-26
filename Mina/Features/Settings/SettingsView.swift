@@ -297,12 +297,12 @@ struct SettingsView: View {
     private var quietSection: some View {
         Section {
             Toggle("Quiet hours", isOn: $quietHours)
-                .onChange(of: quietHours) { _, on in Quiet.hoursSwitched(on: on) }
+                .onChange(of: quietHours) { _, on in Quiet.hoursChanged(switchedOn: on) { VisitReminders.refresh(in: context) } }
             if quietHours {
                 DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
-                    .onChange(of: quietStart) { _, _ in FeedAlerts.refresh() }
+                    .onChange(of: quietStart) { _, _ in Quiet.hoursChanged { VisitReminders.refresh(in: context) } }
                 DatePicker("To", selection: minuteBinding($quietEnd), displayedComponents: .hourAndMinute)
-                    .onChange(of: quietEnd) { _, _ in FeedAlerts.refresh() }
+                    .onChange(of: quietEnd) { _, _ in Quiet.hoursChanged { VisitReminders.refresh(in: context) } }
             }
             if let quiet = Quiet.label() {
                 LabeledContent("Right now", value: quiet)

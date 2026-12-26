@@ -20,6 +20,31 @@ final class ClockSetBackTests: XCTestCase {
         SpokenStop.remember(at: .distantPast)
     }
 
+    func testTheNextBottleFollowsTheCorrectedClock() throws {
+        let keys = [Prefs.lastBottleKey, Prefs.guessedBottleKey, Prefs.unitKey]
+        let saved = keys.map { Prefs.defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { Prefs.defaults.set(value, forKey: key) } }
+        Prefs.defaults.set(VolumeUnit.ounces.rawValue, forKey: Prefs.unitKey)
+        let ounce = VolumeUnit.millilitersPerOunce, ahead = now.addingTimeInterval(4 * 3600)
+        var draft = EntryDraft(kind: .bottle, startedAt: ahead)
+        draft.amountML = 8 * ounce
+        try logbook.add(draft, to: baby, in: context)
+        FirstBottle.match(baby, in: context, now: ahead)
+        XCTAssertEqual(Prefs.lastBottleML, 8 * ounce)
+        XCTAssertEqual(logbook.bottleML(for: baby, now: now, in: context), 1.5 * ounce)
+        FirstBottle.match(baby, in: context, now: now)
+        XCTAssertEqual(Prefs.lastBottleML, 1.5 * ounce)
+
+        draft.startedAt = now
+        draft.amountML = 3 * ounce
+        let corrected = try logbook.add(draft, to: baby, in: context)
+        FirstBottle.match(baby, in: context, now: now)
+        XCTAssertEqual(logbook.lastFeed(for: baby, now: now, in: context), corrected)
+        XCTAssertEqual(Prefs.lastBottleML, 3 * ounce)
+        let facts = TodayFacts(baby: baby, now: now, logbook: logbook, in: context)
+        XCTAssertEqual(BottleStart(unit: .ounces, lastML: facts.bottleML).amount, 3, accuracy: 0.001)
+    }
+
     private func wet(_ hours: Double) throws -> LogEntry {
         var draft = EntryDraft(kind: .diaper, startedAt: now.addingTimeInterval(hours * 3600))
         draft.diaper = .wet

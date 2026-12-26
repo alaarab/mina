@@ -67,6 +67,8 @@ enum Prefs {
     static let bodyUnitKey = "bodyUnit"
     static let nameKey = "yourName"
     static let lastBottleKey = "lastBottleML"
+    static let lastBottleBabyKey = "lastBottleML.baby"
+    static var lastBottleBabyID: UUID? { defaults.string(forKey: lastBottleBabyKey).flatMap(UUID.init(uuidString:)) }
     /// That amount, while it is Mina's own: no bottle was logged on this phone yet.
     static let guessedBottleKey = "lastBottleML.guessed"
     static let partnerAlertsKey = "partnerAlerts"
@@ -126,7 +128,8 @@ enum Prefs {
     }
     /// A round number until there is one: 3 oz reads as "89 ml".
     static var anyBottleML: Double { unit == .ounces ? 3 * VolumeUnit.millilitersPerOunce : 90 }
-    static func rememberBottle(ml: Double) {
+    static func rememberBottle(ml: Double, for babyID: UUID? = nil) {
+        defaults.set(babyID?.uuidString, forKey: lastBottleBabyKey)
         defaults.set(ml, forKey: lastBottleKey)
         if defaults.object(forKey: guessedBottleKey) != nil { defaults.removeObject(forKey: guessedBottleKey) }
     }

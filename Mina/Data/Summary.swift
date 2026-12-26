@@ -123,7 +123,8 @@ enum OpenTimers {
     static func sideLog(of entry: LogEntry) -> [(side: NursingSide, since: Date)] {
         (entry.label ?? "").split(separator: "|").compactMap { part in
             let bits = part.split(separator: ":")
-            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])), let stamp = Double(bits[1]) else { return nil }
+            guard bits.count == 2, let side = NursingSide(rawValue: String(bits[0])),
+                  let stamp = Double(bits[1]), stamp.isFinite, (0..<4_102_444_800).contains(stamp) else { return nil } // 1970 to 2100
             return (side, Date(timeIntervalSince1970: stamp))
         }
     }
@@ -171,8 +172,7 @@ enum Format {
 
     /// "1h 20m", "45m", "<1m".
     static func duration(_ seconds: TimeInterval) -> String {
-        let minutes = Int((seconds / 60).rounded(.down))
-        if minutes < 1 { return "<1m" }
+        guard let minutes = Int(exactly: (seconds / 60).rounded(.down)), minutes > 0 else { return "<1m" }
         let hours = minutes / 60, rest = minutes % 60
         if hours == 0 { return "\(rest)m" }
         return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"

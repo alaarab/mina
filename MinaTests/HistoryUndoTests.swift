@@ -22,6 +22,56 @@ final class HistoryUndoTests: XCTestCase {
         return try context.fetch(request).map(\.id)
     }
 
+    private func restoredBottles() throws -> (LogEntry, LogEntry) {
+        var draft = EntryDraft(kind: .bottle, startedAt: start)
+        draft.amountML = 90
+        let entry = try logbook.add(draft, to: baby, in: context)
+        let deleted = DeletedEntry(entry)
+        try logbook.delete(entry, in: context)
+        let local = try logbook.restore(deleted, to: baby, in: context)
+        let imported = try local.arrivesAgain(for: baby, in: context)
+        XCTAssertNotEqual(local.objectID, imported.objectID)
+        return (local, imported)
+    }
+
+    func testOnlyTheCopyDeletedInHistoryGoesOnBothPhones() throws {
+        let other = Logbook(persistence: PersistenceController(inMemory: true))
+        let second = other.persistence.container.viewContext
+        let child = try other.createBaby(name: "Test", birthDate: start, in: second)
+        child.id = baby.id
+        var draft = EntryDraft(kind: .note, startedAt: start)
+        draft.photo = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
+        let original = try logbook.add(draft, to: baby, in: context)
+        let deleted = DeletedEntry(original)
+        try logbook.delete(original, in: context)
+        let a = try logbook.restore(deleted, to: baby, in: context)
+        let b = try other.restore(deleted, to: child, in: second)
+        let importedA = try a.arrivesAgain(for: child, in: second)
+        let importedB = try b.arrivesAgain(for: baby, in: context)
+        let id = try XCTUnwrap(deleted.id)
+        XCTAssertEqual(Logbook.repeatedIDs(try listed(.all).compactMap { $0 }), [id])
+        XCTAssertEqual(Logbook.repeatedIDs(try second.fetch(LogEntry.request()).compactMap(\.id)), [id])
+
+        try other.delete(importedA, in: second)
+        XCTAssertEqual(try listed(.all).count, 2)
+        try logbook.delete(a, in: context)
+        XCTAssertEqual(try context.fetch(LogEntry.request()), [importedB])
+        XCTAssertEqual(try second.fetch(LogEntry.request()), [b])
+        XCTAssertEqual([importedB.photo, b.photo], [draft.photo?.full, draft.photo?.full])
+    }
+
+    func testConflictingRestoresStayForReviewAndAnotherLogStaysSeparate() throws {
+        let (local, imported) = try restoredBottles()
+        let other = try logbook.createBaby(name: "Other", birthDate: start, in: context)
+        let copy = try logbook.restore(DeletedEntry(local), to: other, in: context)
+        imported.amountML = 120
+        try context.save()
+        let entries = logbook.entries(for: baby, from: .distantPast, in: context)
+        XCTAssertEqual(entries.map(\.amountML).sorted(), [90, 120])
+        XCTAssertEqual(Logbook.repeatedIDs(entries.compactMap(\.id)), [try XCTUnwrap(local.id)])
+        XCTAssertEqual(logbook.entries(for: other, from: .distantPast, in: context), [copy])
+    }
+
     /// The bar stays up while the search changes, so the entry has to come back
     /// in its old place and under the search that found it, not as a new one.
     func testAnUndoneDeleteComesBackWhereItWas() throws {

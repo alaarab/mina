@@ -13,10 +13,15 @@ enum TodayLog {
         // All of that day's, not only those that reach yesterday: one nobody
         // ended counts up to the next, and the next may have been over by then.
         let overnight = NSPredicate(format: "kindRaw == %@ AND startedAt >= %@", EntryKind.sleep.rawValue, dayBefore as NSDate)
+        var included = [shown, overnight]
+        let dayAgo = now.addingTimeInterval(-86_400)
+        if yesterday > dayAgo, (1...6).contains(baby.ageDays(on: now, calendar: calendar) ?? 0) {
+            included.append(NSPredicate(format: "kindRaw == %@ AND startedAt >= %@", EntryKind.diaper.rawValue, dayAgo as NSDate))
+        }
         let request = LogEntry.request()
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "baby == %@", baby),
-            NSCompoundPredicate(orPredicateWithSubpredicates: [shown, overnight]),
+            NSCompoundPredicate(orPredicateWithSubpredicates: included),
         ])
         return request
     }
@@ -33,7 +38,7 @@ enum TodayLog {
     /// When she'll want feeding next, from the feeds the alarm and the reminder
     /// go by. The two days on Today can hold too few to tell her rhythm.
     static func nextFeed(for baby: Baby, now: Date, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> FeedPrediction? {
-        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, in: context), stage: baby.guideStage(on: now), isUnderBirthWeight: logbook.isUnderBirthWeight(baby, now: now, in: context), now: now)
+        Predictor.nextFeed(feedTimes: logbook.recentFeedTimes(for: baby, now: now, in: context), stage: baby.guideStage(on: now), isUnderBirthWeight: logbook.isUnderBirthWeight(baby, now: now, in: context), now: now)
     }
 
     /// What Today says without a feed in its two days. "No feeds logged yet",
@@ -44,8 +49,7 @@ enum TodayLog {
     /// down the last thing somebody did.
     static func noFeedTitle(for baby: Baby, now: Date, layout: TodayLayout? = nil, logbook: Logbook = .shared, in context: NSManagedObjectContext) -> String {
         guard let layout, layout.isToddler else {
-            guard let last = logbook.lastFeed(for: baby, in: context)?.startedAt else { return "No feeds logged yet" }
-            return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
+            return feedTitle(last: logbook.lastFeed(for: baby, now: now, in: context)?.startedAt, now: now)
         }
         let meals: Set<EntryKind> = [.solid, .bottle, .nursing], eats = !layout.lately.isDisjoint(with: meals), hers = NSPredicate(format: "baby == %@", baby)
         let request = LogEntry.request()
@@ -53,6 +57,11 @@ enum TodayLog {
         request.fetchLimit = 1
         guard let last = (try? context.fetch(request))?.first, let at = last.startedAt else { return "Nothing logged yet" }
         return "Last \(!eats ? "" : last.kind == .solid ? "meal " : "feed ")logged \(Format.spokenAgo(from: at, to: now))"
+    }
+
+    static func feedTitle(last: Date?, now: Date) -> String {
+        guard let last else { return "No feeds logged yet" }
+        return "Last feed logged \(Format.spokenAgo(from: last, to: now))"
     }
 
     /// Under "Feed alarm went off". Whoever can only view the log has no way to answer.
@@ -193,6 +202,7 @@ extension EntryDraft {
         let isRunning = entry.isRunning(at: now)
         if draft.endedAt == nil, !isRunning, draft.kind == .sleep || draft.kind == .nursing {
             draft.endedAt = draft.startedAt.addingTimeInterval(entry.duration(now: now) ?? 0)
+            draft.inferredWake = draft.kind == .sleep
         }
         return (draft, isRunning)
     }

@@ -1,4 +1,5 @@
 import CoreData
+import UserNotifications
 import XCTest
 @testable import Mina
 
@@ -77,6 +78,51 @@ final class OlderChildAlarmTests: XCTestCase {
         XCTAssertFalse(try rings(for: newborn))
         context.delete(toddler)
         XCTAssertTrue(try rings(for: newborn))
+    }
+
+    private var alarms: [UUID: Date] = [:]
+
+    @MainActor
+    private func reconcile(opened: Bool) async throws -> [String] {
+        let babies = try XCTUnwrap(FeedAlerts.outlooks(logbook: logbook, in: context, now: now, logOpened: opened))
+        let system = AlarmSystem(held: { Array(self.alarms.keys) }, cancel: { self.alarms[$0] = nil }, schedule: { id, date, _ in
+            self.alarms[id] = date
+            return true
+        })
+        let gone = FeedAlarmSlot.gone(from: babies, logOpened: opened)
+        await FeedAlarmSlot.sync(babies, forgetting: gone, with: system, settingsChanged: false, logOpened: opened, now: now)
+        let reminders = Reminders.requests(for: babies, now: now).set.map(\.identifier)
+        FeedAlarmSlot.remember(babies, logOpened: opened)
+        return reminders
+    }
+
+    @MainActor
+    func testTheOnlyChildKeepsBothAlertsWhenAStoreCloses() async throws {
+        let before = Reminders.feedRemindersOn
+        defer { Reminders.feedRemindersOn = before }
+        Reminders.feedRemindersOn = true
+        Prefs.feedAlertChoices = [newborn.id!.uuidString: false]
+        _ = try await reconcile(opened: true)
+        context.delete(toddler)
+        try bottle(newborn, now)
+        let reminders = try await reconcile(opened: true), armed = alarms
+        XCTAssertNil(Prefs.feedAlertChoices[newborn.id!.uuidString])
+        XCTAssertEqual(reminders.count, 1)
+        XCTAssertEqual(Array(armed.values), [now.addingTimeInterval(3 * 3600)])
+        let partial = try await reconcile(opened: false)
+        XCTAssertEqual(alarms, armed)
+        XCTAssertEqual(partial, reminders)
+    }
+
+    @MainActor
+    func testAnUnreadableNewbornDoesNotEnableTheToddlersAlarm() async throws {
+        _ = try await reconcile(opened: true)
+        let armed = alarms
+        XCTAssertEqual(Array(armed.values), [now.addingTimeInterval(2.5 * 3600)])
+        context.delete(newborn)
+        _ = try await reconcile(opened: false)
+        XCTAssertEqual(alarms, armed)
+        XCTAssertNil(FeedAlarmSlot(babyID: toddler.id!.uuidString).alarmID)
     }
 
     /// With nobody on, Today promised that both phones ring, also for the one they don't.

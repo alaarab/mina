@@ -63,6 +63,19 @@ enum MonthGrid {
         return DaySummary(entries: nearby, day: day, now: now, calendar: calendar)
     }
 
+    /// The day as its dots and totals show it: with the sleep that ran in from
+    /// the evening before, and the notes, meals and milestones it doesn't total.
+    static func spoken(_ day: Date, byDay: [Date: [LogEntry]], now: Date) -> String {
+        let summary = MonthGrid.totals(of: day, byDay: byDay, now: now)
+        let isToday = Calendar.current.isDate(day, inSameDayAs: now)
+        let others = (byDay[day] ?? []).filter { $0.kind.isOnlyDotted || ($0.kind == .sleep && summary.sleepSeconds == 0) }.count
+        guard others > 0 else { return Spoken.day(day, summary: summary, isToday: isToday) }
+        if summary.feeds + summary.diapers > 0 || summary.sleepSeconds > 0 {
+            return Spoken.sentence([Spoken.day(day, summary: summary, isToday: isToday), Format.count(others, "other entry", "other entries")])
+        }
+        return Spoken.sentence([day.formatted(.dateTime.month(.wide).day()), isToday ? "today" : nil, Format.count(others, "entry", "entries")])
+    }
+
     /// The three totals in words. None logged is not none: a day on which nobody wrote a
     /// diaper down was "0 wet · 0 dirty" here, and "no diapers logged" in Trends.
     static func words(_ summary: DaySummary, unit: VolumeUnit) -> (feeds: String, diapers: String, sleep: String) {
@@ -290,7 +303,7 @@ private struct MonthSection<Header: View>: View {
                         DayCell(day: day, entries: dayEntries, isSelected: day == selected, isToday: day == today, isFuture: day > today)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(spoken(day, entries: dayEntries, byDay: byDay, now: now))
+                    .accessibilityLabel(MonthGrid.spoken(day, byDay: byDay, now: now))
                     .accessibilityInputLabels(Spoken.names(of: day))
                     .accessibilityAddTraits(day == selected ? .isSelected : [])
                 } else {
@@ -299,19 +312,6 @@ private struct MonthSection<Header: View>: View {
             }
         }
         .minaCard(padding: 10)
-    }
-
-    /// The day as its dots and totals show it: with the sleep that ran in from
-    /// the evening before, and the notes, meals and milestones it doesn't total.
-    private func spoken(_ day: Date, entries: [LogEntry], byDay: [Date: [LogEntry]], now: Date) -> String {
-        let summary = MonthGrid.totals(of: day, byDay: byDay, now: now)
-        let isToday = calendar.isDate(day, inSameDayAs: now)
-        let others = entries.filter(\.kind.isOnlyDotted).count
-        guard others > 0 else { return Spoken.day(day, summary: summary, isToday: isToday) }
-        if summary.feeds + summary.diapers > 0 || summary.sleepSeconds > 0 {
-            return Spoken.sentence([Spoken.day(day, summary: summary, isToday: isToday), Format.count(others, "other entry", "other entries")])
-        }
-        return Spoken.sentence([day.formatted(.dateTime.month(.wide).day()), isToday ? "today" : nil, Format.count(others, "entry", "entries")])
     }
 
     private func dayDetail(byDay: [Date: [LogEntry]], now: Date) -> some View {

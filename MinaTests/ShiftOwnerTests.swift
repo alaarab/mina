@@ -49,6 +49,46 @@ final class ShiftOwnerTests: XCTestCase {
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "on a phone called Kim, whatever its id")
     }
 
+    func testThePhoneThatLastLoggedAsKimOwnsTheShiftEvenWhenBackdating() throws {
+        func log(_ hour: Int, created: Int?, phone: String) throws -> LogEntry {
+            var draft = EntryDraft(kind: .diaper, startedAt: at(hour, 0))
+            draft.loggedBy = "Kim"
+            let entry = try logbook.add(draft, to: baby, in: context, save: false)
+            entry.createdAt = created.map { at($0, 0) }
+            entry.deviceID = phone
+            return entry
+        }
+        _ = try log(10, created: 10, phone: Prefs.deviceID)
+        _ = try log(9, created: 12, phone: "kims-phone")
+        try context.save()
+        try Shifts.save([typedForKim], to: baby, in: context)
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "kims-phone")
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3)))
+        let legacy = try log(11, created: nil, phone: "old-phone")
+        try context.save()
+        baby.shiftsJSON = String(decoding: try JSONEncoder().encode([typedForKim]), as: UTF8.self)
+        try Shifts.repairOwners(for: baby, in: context)
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "kims-phone")
+        legacy.startedAt = at(13, 0)
+        try context.save()
+        XCTAssertEqual(Shifts.phone(goingBy: "Kim", for: baby, in: context), "old-phone")
+    }
+
+    func testFiftyNewerEntriesByDanaDoNotHideDansPhone() throws {
+        Prefs.defaults.set("Dana", forKey: Prefs.nameKey)
+        var draft = EntryDraft(kind: .diaper, startedAt: at(1))
+        draft.loggedBy = "DAN"
+        try logbook.add(draft, to: baby, in: context, save: false).deviceID = "dans-phone"
+        for minute in 0..<50 {
+            try logbook.add(EntryDraft(kind: .diaper, startedAt: at(2, minute)), to: baby, in: context, save: false)
+        }
+        try context.save()
+        let block = ShiftBlock(name: "Dan", deviceID: Prefs.deviceID, startMinute: 120, endMinute: 420)
+        try Shifts.save([block], to: baby, in: context)
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "dans-phone")
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
+    }
+
     func testABlockForSomebodyNoPhoneKnowsStillRingsHere() throws {
         try Shifts.save([mine, typedForKim], to: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "the wrong parent beats nobody")

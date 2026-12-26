@@ -16,6 +16,7 @@ struct EntryDraft: Equatable {
     var kind: EntryKind
     var startedAt: Date = .now
     var endedAt: Date? = nil
+    var inferredWake = false
     var amountML: Double = 0
     var side: NursingSide? = nil
     var diaper: DiaperKind? = nil
@@ -264,6 +265,7 @@ final class Logbook: @unchecked Sendable {
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try Self.commit(context)
+        Self.rememberForUndo(entry)
         Self.loggedHere?(entry, context)
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.setsTheAlarm)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
@@ -472,7 +474,7 @@ final class Logbook: @unchecked Sendable {
 
     /// Ends this timer now, and any leftover that started before it.
     @discardableResult
-    func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
+    func endNursing(_ entry: LogEntry, at date: Date = .now, startingAt correctedStart: Date? = nil, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         refreshNursingSide(in: context) // Settles the side for the sessions before this one.
@@ -481,14 +483,30 @@ final class Logbook: @unchecked Sendable {
         var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
         if let baby = entry.baby {
             for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
-                ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
+                let end = try leftoverEnd(of: leftover, for: baby, by: date, in: context)
+                ends.append((leftover, min(end, correctedStart ?? end)))
             }
         }
+        if let correctedStart { entry.startedAt = correctedStart }
         // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
         let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
+        if let correctedStart {
+            ends.removeAll { timer, _ in
+                guard timer != entry, let began = timer.startedAt, began >= correctedStart, began <= date,
+                      !Self.sideLog(of: timer).isEmpty else { return false }
+                let sides = (Self.sideLog(of: timer) + Self.sideLog(of: entry)).sorted { $0.since < $1.since }
+                entry.label = sides.map { "\($0.side.rawValue):\(Int($0.since.timeIntervalSince1970))" }.joined(separator: "|")
+                if timer.side != entry.side { entry.side = .both }
+                if let note = timer.note, note != entry.note {
+                    entry.note = [entry.note, note].compactMap { $0 }.joined(separator: "\n")
+                }
+                context.delete(timer)
+                return true
+            }
+        }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
-        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: correctedStart != nil) }
         else { Self.widgetsChanged() }
         for timer in timers { Self.timerChanged?(timer, true) }
         return entry
@@ -584,11 +602,20 @@ final class Logbook: @unchecked Sendable {
         return (entry.label ?? "").components(separatedBy: " · ").compactMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
     }
 
-    func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    static func latestFeedStart(now: Date) -> Date { now.addingTimeInterval(3600) }
+
+    func recentFeeds(for baby: Baby, now: Date?, limit: Int = 12, in context: NSManagedObjectContext) throws -> [LogEntry] {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = 1
-        return try? context.fetch(request).first
+        let feeds = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
+        let cutoff = now.map { NSPredicate(format: "startedAt <= %@", Self.latestFeedStart(now: $0) as NSDate) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [feeds, cutoff].compactMap { $0 })
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+
+    /// With no reference time, read the last entry as written. Live displays pass their clock.
+    func lastFeed(for baby: Baby, now: Date? = nil, in context: NSManagedObjectContext) -> LogEntry? {
+        try? recentFeeds(for: baby, now: now, limit: 1, in: context).first
     }
 
     /// What the next bottle starts at, on the sheet and on every button that logs one
@@ -597,15 +624,10 @@ final class Logbook: @unchecked Sendable {
     /// last one from anybody, or what the guide gives at her age. Read from the log
     /// each time, an amount put right is right here as well.
     func bottleML(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Double {
-        func last(_ phone: NSPredicate?) -> Double? {
-            let request = LogEntry.request(), hers = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND amountML > 0", baby, EntryKind.bottle.rawValue)
-            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [hers, phone].compactMap { $0 })
-            request.fetchLimit = 1
-            return (try? context.fetch(request))?.first?.amountML
-        }
-        if let ours = last(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) { return ours }
-        guard ((try? context.fetch(Baby.request())) ?? []).count > 1 else { return Prefs.lastBottleML }
-        return last(nil) ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
+        if let ours = FirstBottle.last(for: baby, local: true, now: now, in: context) { return ours.amountML }
+        if (try? context.count(for: Baby.request())) == 1, !FirstBottle.isAhead(now: now, in: context) { return Prefs.lastBottleML }
+        return FirstBottle.last(for: baby, local: false, now: now, in: context)?.amountML
+            ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
     }
 
     /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.
@@ -754,28 +776,48 @@ final class Logbook: @unchecked Sendable {
         return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + ($1["total"] as? Double ?? 0) }
     }
 
+    /// A backup can put back even the same entry id, with this phone's name
+    /// and the time it was made. Only the row saved by the tap counts.
+    private static let undoKey = "siri.loggedHere"
+    private static let undoLock = NSLock()
+    private static var recent: [[String: String]] { Prefs.defaults.array(forKey: undoKey) as? [[String: String]] ?? [] }
+
+    static func rememberForUndo(_ entry: LogEntry) {
+        guard let id = entry.id else { return }
+        let saved = ["id": id.uuidString, "row": entry.objectID.uriRepresentation().absoluteString]
+        undoLock.lock(); defer { undoLock.unlock() }
+        Prefs.defaults.set(Array(recent.suffix(49)) + [saved], forKey: undoKey)
+    }
+
+    static func lastLoggedHere(for named: UUID? = nil, now: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry? {
+        let saved = recent
+        let ids = saved.compactMap { $0["id"].flatMap(UUID.init(uuidString:)) }
+        guard !ids.isEmpty else { return nil }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "id IN %@ AND deviceID == %@ AND baby != nil AND createdAt <= %@", ids, Prefs.deviceID, now as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
+        return try context.fetch(request).first { entry in
+            guard named == nil || named == entry.baby?.id else { return false }
+            let row = entry.objectID.uriRepresentation().absoluteString
+            return saved.contains { $0["id"] == entry.id?.uuidString && $0["row"] == row }
+        }
+    }
+
     /// Removes only this phone's most recently created entry, and only while
     /// it is still fresh enough for “undo” to be unambiguous. One from while the
     /// phone's clock was ahead isn't the last.
     func undoLastEntry(for baby: Baby, now: Date = .now, maxAge: TimeInterval = 15 * 60,
                        in context: NSManagedObjectContext) throws -> EntrySnapshot? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND deviceID == %@ AND createdAt >= %@ AND createdAt <= %@",
-                                        baby, Prefs.deviceID, now.addingTimeInterval(-maxAge) as NSDate, now as NSDate)
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
-        request.fetchLimit = 1
-        guard let entry = try context.fetch(request).first else { return nil }
+        guard let id = baby.id, let entry = try Self.lastLoggedHere(for: id, now: now, in: context),
+              entry.baby == baby, let created = entry.createdAt, now.timeIntervalSince(created) <= maxAge else { return nil }
         let snapshot = EntrySnapshot(entry: entry)
         try delete(entry, in: context)
         return snapshot
     }
 
     /// Start times of the most recent feeds, newest first.
-    func recentFeedTimes(for baby: Baby, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = limit
-        return ((try? context.fetch(request)) ?? []).compactMap(\.startedAt)
+    func recentFeedTimes(for baby: Baby, now: Date = .now, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
+        ((try? recentFeeds(for: baby, now: now, limit: limit, in: context)) ?? []).compactMap(\.startedAt)
     }
 
     /// Moves every entry of `local` into `target` (a shared baby) and deletes

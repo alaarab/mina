@@ -71,6 +71,7 @@ enum Medicines {
 
     /// Lowercased, with "Infants’" and "Infant's" as one word, and "Tylenol®," as Tylenol.
     private static func words(in text: String) -> [String] {
-        text.lowercased().filter { !"'’‘®™".contains($0) }.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .filter { !"'’‘®™".contains($0) }.split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 }

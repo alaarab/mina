@@ -9,7 +9,8 @@ enum MissingAlarm {
 
     /// `told` is the time the parent was last told about. Once she is due it stays,
     /// and says why nothing rang.
-    static func step(for next: NextAlarm?, told: Date?) -> Step {
+    static func step(for next: NextAlarm?, told: Date?, hasFeed: Bool = true) -> Step {
+        if !hasFeed, told != nil { return .takeBack }
         guard let next else { return .leave }
         switch next {
         case .none(.past, _): return .leave
@@ -43,7 +44,7 @@ enum MissingAlarm {
         for id in gone where Prefs.defaults.object(forKey: key(id)) != nil { takeBack(id) }
         for baby in babies {
             let next = NextAlarm.find(for: baby, held: held, pending: [], now: now)
-            switch step(for: next, told: Prefs.defaults.object(forKey: key(baby.babyID)) as? Date) {
+            switch step(for: next, told: Prefs.defaults.object(forKey: key(baby.babyID)) as? Date, hasFeed: baby.alarm.feed != nil) {
             case .leave: break
             case .takeBack: takeBack(baby.babyID)
             case .tell(let due):

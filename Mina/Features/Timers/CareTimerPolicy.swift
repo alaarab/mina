@@ -5,6 +5,7 @@ import Foundation
 struct CareTimerPolicy {
     static let sleepKey = "liveActivity.sleep.enabled"
     static let nursingKey = "liveActivity.nursing.enabled"
+    private static let dismissedKey = "liveActivity.dismissed"
     static let maximumAge: TimeInterval = 8 * 60 * 60
 
     let defaults: UserDefaults
@@ -18,15 +19,30 @@ struct CareTimerPolicy {
         defaults.set(enabled, forKey: key)
     }
 
+    private var dismissed: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: Self.dismissedKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        nonmutating set {
+            if newValue != dismissed { defaults.set(newValue.map(\.uuidString), forKey: Self.dismissedKey) }
+        }
+    }
+
+    func didDismiss(_ id: UUID) { dismissed.insert(id) }
+
+    func requests(running: Set<UUID>, active: Set<UUID>) -> Set<UUID> {
+        dismissed.formIntersection(running)
+        return running.subtracting(active).subtracting(dismissed)
+    }
+
     enum Next: Equatable { case show(CareTimerAttributes.ContentState), end(CareTimerAttributes.ContentState?), leave }
 
     /// What becomes of an activity on screen. `running` is its timer, if that still
     /// goes, `isOver` whether the activity has ended and only stands there.
-    static func next(for state: CareTimerAttributes.ContentState, isOver: Bool, running: TimerSnapshot?, answer: TimerTap.Answer?, now: Date) -> Next {
+    static func next(for state: CareTimerAttributes.ContentState, isOver: Bool, running: TimerSnapshot?, answer: TimerTap.Answer?, now: Date, originalName: String? = nil) -> Next {
         let answer = answer.flatMap { now.timeIntervalSince($0.at) < TimerTap.Answer.shownFor ? $0 : nil }
         if let running {
             // Running again, after Undo in Mina. That one takes no more updates.
-            return isOver ? .end(nil) : .show(.init(startedAt: running.startedAt, detail: running.detail, problem: answer?.problem))
+            let name: String? = originalName.flatMap { $0 == running.babyName ? nil : running.babyName }
+            return isOver ? .end(nil) : .show(.init(startedAt: running.startedAt, detail: running.detail, problem: answer?.problem, babyName: name))
         }
         guard let answer, let logged = answer.logged else { return .end(nil) }
         if isOver { return .leave }

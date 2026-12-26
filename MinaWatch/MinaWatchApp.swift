@@ -33,9 +33,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// "4 oz": what the bottle button logs. Empty until the phone has said.
     @Published var bottleTitle = ""
     /// Another amount than that is being picked.
-    @Published var isPicking = false
-    private var bottleML: Double?
-    private var babyID: String?
+    @Published var picking: WatchPhone?
     private(set) var phone = WatchPhone(status: [:])
     private var clearing: Task<Void, Never>?
     /// The tap the phone hasn't answered yet, by its id.
@@ -66,9 +64,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Every tap carries its own id, the time it was made and the amount on the
     /// button, so the phone logs it once, at the right time, however late it
     /// arrives.
-    func send(_ action: String, milliliters: Double? = nil) {
+    func send(_ action: String, milliliters: Double? = nil, for picker: WatchPhone? = nil) {
         guard !working else { return }
-        let at = Date.now
+        let at = Date.now, shown = picker ?? phone
         message = ""
         working = true
         Task {
@@ -77,16 +75,14 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             for _ in 0..<50 where session.activationState != .activated { try? await Task.sleep(for: .milliseconds(100)) }
             working = false
             guard session.activationState == .activated else { return show("Not saved. Open Mina again.", .failure) }
-            if babyID == nil { apply(session.receivedApplicationContext) }
-            deliver(action, milliliters: milliliters, at: at, through: session)
+            if phone.babyID == nil { apply(session.receivedApplicationContext) }
+            guard let tap = shown.tap(action, milliliters: milliliters, at: at, connected: phone),
+                  let id = tap["id"] as? String else { return show("Choose your baby in Mina on iPhone", .failure) }
+            deliver(tap, id: id, through: session)
         }
     }
 
-    private func deliver(_ action: String, milliliters: Double?, at: Date, through session: WCSession) {
-        guard let babyID, UUID(uuidString: babyID) != nil else { return show("Choose your baby in Mina on iPhone", .failure) }
-        let id = UUID().uuidString
-        var tap: [String: Any] = ["action": phone.action(action), "babyID": babyID, "id": id, "at": at.timeIntervalSince1970]
-        if action == "bottle", let ml = milliliters ?? bottleML { tap["ml"] = ml }
+    private func deliver(_ tap: [String: Any], id: String, through session: WCSession) {
         // Behind taps that are still queued, this one has to queue as well: sent
         // at once, "awake" would reach the phone before its "asleep".
         guard session.isReachable, session.outstandingUserInfoTransfers.isEmpty else { return queue(tap) }
@@ -188,13 +184,11 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     private func apply(_ value: [String: Any]) {
         phone = WatchPhone(status: value)
-        babyID = value["babyID"] as? String
         babyName = value["babyName"] as? String ?? babyName
         lastFeedTitle = value["lastFeedTitle"] as? String ?? lastFeedTitle
         lastFeed = (value["lastFeed"] as? Double).map(Date.init(timeIntervalSince1970:))
         sleepingSince = (value["sleepingSince"] as? Double).map(Date.init(timeIntervalSince1970:))
         bottleTitle = value["bottleTitle"] as? String ?? bottleTitle
-        bottleML = value["lastBottleML"] as? Double ?? bottleML
         viewOnly = value["viewOnly"] as? Bool ?? false
         notSaved = value["notSaved"] as? Bool ?? false
         guard WCSession.default.activationState == .activated else { return }
@@ -212,7 +206,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     /// Shows a queued tap as if the phone had it, so a nap started out of reach
     /// can be ended from here too.
     private func applyPending(_ tap: [String: Any]) {
-        guard tap["babyID"] as? String == babyID, let seconds = tap["at"] as? Double else { return }
+        guard tap["babyID"] as? String == phone.babyID, let seconds = tap["at"] as? Double else { return }
         let at = Date(timeIntervalSince1970: seconds)
         switch tap["action"] as? String {
         case "bottle" where at > lastFeed ?? .distantPast:
@@ -247,11 +241,11 @@ private struct WatchHome: View {
             .navigationTitle(redactionReasons.contains(.privacy) ? "" : model.babyName)
             .navigationBarTitleDisplayMode(.inline)
         }
-        .sheet(isPresented: $model.isPicking) {
-            if let usual = model.phone.usual {
-                BottleAmount(amounts: model.phone.amounts, picked: usual) { amount in
-                    model.isPicking = false
-                    model.send("bottle", milliliters: amount.milliliters)
+        .sheet(item: $model.picking) { shown in
+            if let usual = shown.usual {
+                BottleAmount(amounts: shown.amounts, picked: usual) { amount in
+                    model.picking = nil
+                    model.send("bottle", milliliters: amount.milliliters, for: shown)
                 }
             }
         }
@@ -337,7 +331,7 @@ private struct WatchHome: View {
                 Button { model.send("poop") } label: { Image(systemName: "drop.circle.fill") }.tint(.brown).accessibilityLabel("Log poop")
                 if !isAsleep { Button { model.send("asleep") } label: { Image(systemName: "moon.zzz.fill") }.tint(.indigo).accessibilityLabel("Start sleep") }
             }
-            if !model.phone.amounts.isEmpty { Button { model.isPicking = true } label: { Text("Other amount").oneLine() } }
+            if !model.phone.amounts.isEmpty { Button { model.picking = model.phone } label: { Text("Other amount").oneLine() } }
         }
         .disabled(model.working)
     }
@@ -419,7 +413,7 @@ private extension WatchModel {
         }
         apply(status)
         switch state {
-        case "amount": isPicking = true
+        case "amount": picking = phone
         case "sending": working = true
         case "queued": (waiting, message) = (true, queuedMessage)
         case "failed": message = "A tap wasn't saved. Look on your iPhone."

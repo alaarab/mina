@@ -24,8 +24,10 @@ enum Backup {
         /// thumbnail is rebuilt on import when it is missing.
         var photo: Data?
         var photoThumb: Data?
-        /// When it was logged, which is what Siri's "undo" goes by. Files
-        /// from 1.1.1 and earlier don't have it.
+        /// Which picture beside an automatic copy belongs to this entry.
+        /// Older copies only say whether there was one.
+        var photoVersion: String?
+        /// When it was logged. Files from 1.1.1 and earlier don't have it.
         var createdAt: Date?
     }
 
@@ -62,11 +64,40 @@ enum Backup {
         }
     }
 
-    /// Without `pictures`, an entry that has one gets empty data in its place.
-    static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true) throws -> File {
+    static func photoVersion(_ thumb: Data) -> String {
+        // FNV-1a, because `hashValue` is different at every launch.
+        let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        return String(hash, radix: 16)
+    }
+
+    struct ConflictingEntries: LocalizedError {
+        var errorDescription: String? { "Two copies of an entry differ, so please check the marked entries in History." }
+    }
+
+    static func entries(for baby: Baby, in context: NSManagedObjectContext, beforeRemoval: Bool) throws -> [LogEntry] {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
-        let entries = try context.fetch(request).map { Entry($0, pictures: pictures) }
+        let entries = try context.fetch(request)
+        if beforeRemoval {
+            var seen = [UUID: LogEntry]()
+            for entry in entries {
+                guard let id = entry.id, let first = seen.updateValue(entry, forKey: id) else { continue }
+                guard Entry(first, pictures: true) == Entry(entry, pictures: true) else { throw ConflictingEntries() }
+            }
+        }
+        return entries
+    }
+
+    /// Without `pictures`, an entry that has one gets empty data and its version.
+    static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true, beforeRemoval: Bool = false) throws -> File {
+        let entries = try entries(for: baby, in: context, beforeRemoval: beforeRemoval).map { entry in
+            var item = Entry(entry, pictures: pictures)
+            if beforeRemoval, !pictures, let thumb = entry.photoThumb {
+                if entry.photo == nil { (item.photo, item.photoThumb) = (nil, thumb) }
+                if !entry.hasChanges { context.refresh(entry, mergeChanges: false) }
+            }
+            return item
+        }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
                     photoCount: photos.count, photoBytes: photos.reduce(0) { $0 + $1.count }, entries: entries, shifts: shifts(of: baby))
@@ -362,8 +393,8 @@ enum Backup {
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
             entry.id = item.id
-            // Not now: the whole file would be this phone's newest entries,
-            // and "undo the last entry" would delete one of them.
+            // Keep the time and credit for shifts. Only a tap or a spoken
+            // entry goes into Logbook.rememberForUndo.
             entry.createdAt = item.createdAt ?? item.startedAt
             // A file doesn't say which phone it was. The partner's entries must
             // not make this one the partner's: shifts ring the phone that logs
@@ -388,6 +419,8 @@ enum Backup {
             if let photo = item.photo, !photo.isEmpty {
                 entry.photo = photo
                 entry.photoThumb = item.photoThumb ?? PhotoStore.prepare(data: photo)?.thumb
+            } else if let thumb = item.photoThumb {
+                entry.photoThumb = thumb
             }
             entry.baby = baby
             if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
@@ -436,6 +469,7 @@ private extension Backup.Entry {
         self.init(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
                   amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
                   weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
-                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil, createdAt: entry.createdAt)
+                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil,
+                  photoVersion: pictures ? nil : entry.photoThumb.map(Backup.photoVersion), createdAt: entry.createdAt)
     }
 }

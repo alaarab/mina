@@ -125,14 +125,17 @@ enum Reminders {
     /// By the alarm's own rules. For a feed due in the partner's shift it comes
     /// later: iCloud may not have reached their phone. An alarm on this phone
     /// backs up by itself.
-    static func feedRequest(for baby: FeedAlerts.Outlook, alarmRings: Bool = FeedAlarm.canRing, now: Date = .now) -> UNNotificationRequest? {
+    static func feedRequest(for baby: FeedAlerts.Outlook, alarmRings: Bool? = nil, now: Date = .now) -> UNNotificationRequest? {
         let last = last(for: baby.babyID, now: now)
         let turn = FeedAlarmPlan.turn(for: baby.reminderNeed, armed: last, now: now)
         let isBackup = turn?.isBackup ?? false
-        let isWanted = feedRemindersOn && baby.reminder != nil && !(isBackup && alarmRings)
+        let covered = alarmRings ?? FeedAlarmSlot(babyID: baby.babyID).covers(baby.reminderNeed)
+        let isWanted = feedRemindersOn && baby.reminder != nil && !(isBackup && covered)
         switch isWanted ? FeedAlarmPlan.step(for: baby.reminderNeed, armed: last, now: now) : .clear {
         case .keep: remember(baby, kept: last, date: last.ringsAt, isBackup: last.isBackup, turn: turn)
-        case .clear: remember(baby, date: nil, isBackup: isBackup, turn: turn)
+        case .clear:
+            let delivered = last.isDismissed && last.feed == baby.reminderNeed.feed
+            remember(baby, date: delivered ? last.ringsAt : nil, isBackup: isBackup, turn: turn)
         case .arm(let date): remember(baby, date: date, isBackup: isBackup, turn: turn)
         }
         let next = self.last(for: baby.babyID, now: now)

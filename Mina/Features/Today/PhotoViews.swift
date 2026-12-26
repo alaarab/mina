@@ -45,7 +45,7 @@ struct PhotoAttachment: View {
                         .accessibilityAddTraits(.isButton)
                         .overlay(alignment: .topTrailing) {
                             Button {
-                                withAnimation(reduceMotion ? nil : .snappy) { self.photo = nil }
+                                withAnimation(reduceMotion ? nil : .snappy) { PhotoPreparation.remove(job, photo: &self.photo, preparing: &preparing) }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.title2)
@@ -121,12 +121,12 @@ struct PhotoAttachment: View {
         preparing = true
         failed = false
         job = Task {
-            let prepared = await prepare()
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .snappy) { photo = prepared ?? photo }
-            failed = prepared == nil
-            preparing = false
-            Announce.say(prepared == nil ? "That photo couldn't be added." : "Photo attached", after: Announce.afterASheet)
+            await PhotoPreparation.load(prepare) { prepared in
+                withAnimation(reduceMotion ? nil : .snappy) { photo = prepared ?? photo }
+                failed = prepared == nil
+                preparing = false
+                Announce.say(prepared == nil ? "That photo couldn't be added." : "Photo attached", after: Announce.afterASheet)
+            }
         }
     }
 }

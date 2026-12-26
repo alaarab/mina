@@ -149,6 +149,23 @@ final class FirstUnitsTests: XCTestCase {
 
     // MARK: Never under someone using them
 
+    func testAnOpenEditKeepsOuncesWhenMoreBottlesSettleTheUnit() throws {
+        let four = bottle(4, .ounces)
+        let baby = try arrive(bottle(120, .milliliters), four, in: america)
+        check(.ounces, .imperial)
+        let entry = try XCTUnwrap(try context.fetch(LogEntry.request()).first { $0.amountML == four.amountML })
+        let opened = EntryDraft(entry: entry)
+        let volume = EntryInput.Volume(ml: opened.amountML)
+        XCTAssertEqual(volume.shown, 4)
+        let typed = 5.0
+        try receive([bottle(90, .milliliters)], for: baby)
+        check(.milliliters, .imperial)
+        var edited = opened
+        edited.amountML = volume.milliliters(typed)
+        try logbook.update(entry, from: opened, to: edited, in: context)
+        XCTAssertEqual(entry.amountML, 147.8675, accuracy: 0.000001)
+    }
+
     func testANewLogKeepsItsUnitsWhenAPartnerTypesOthers() throws {
         Prefs.startUnits(newInstall: true, locale: germany)
         let baby = try logbook.createBaby(name: "Test", birthDate: now, in: context)

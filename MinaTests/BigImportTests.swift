@@ -148,6 +148,20 @@ final class BigImportTests: XCTestCase {
         XCTAssertEqual(context.picturesPerSave, [3, 6, 8], "three of 300 KB pass the 700 KB that are kept at once")
     }
 
+    func testImportIgnoresImpossibleSideSwitches() throws {
+        var backup = file()
+        let index = try XCTUnwrap(backup.entries.firstIndex { $0.kind == "nursing" })
+        backup.entries[index].label = "left:1780027000|right:1780027300|left:NaN|left:inf|left:-1e30|right:1e30"
+        backup.exportedAt = start.addingTimeInterval(2 * 86_400)
+        try Backup.add(backup, to: baby, in: context)
+        let feed = try XCTUnwrap(log.first { $0.kind == .nursing })
+        XCTAssertEqual(feed.endedAt, Date(timeIntervalSince1970: 1_780_027_300))
+        XCTAssertEqual(feed.label, "left 5m · right <1m")
+        for seconds in [Double.nan, .infinity, -.infinity, 1e30, -1e30] {
+            XCTAssertEqual(Format.duration(seconds), "<1m")
+        }
+    }
+
     /// Saved in parts or at once, the timers left open end at the same time.
     func testThePartsAddUpToTheSameLog() throws {
         let file = file(), other = PersistenceController(inMemory: true)

@@ -1,3 +1,4 @@
+import CoreData
 import XCTest
 @testable import Mina
 
@@ -52,6 +53,36 @@ final class FirstWeekDiapersTests: XCTestCase {
     private func wetAllAlong(dirty: Date?, every hours: Double = 4, day: Int = 4, now: Date, leavingOut: (Date) -> Bool = { _ in false }) -> String? {
         let wet = stride(from: at(1, day: 14).timeIntervalSince1970, to: now.timeIntervalSince1970, by: hours * 3600).map { Date(timeIntervalSince1970: $0) }.filter { !leavingOut($0) }.map { diaper(.wet, $0) }
         return message(feeds(from: at(1, day: 14), to: now) + wet + (dirty.map { [diaper(.both, $0)] } ?? []), day: day, now: now)
+    }
+
+    func testCoverageSurvivesMidnightOnToday() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Test", birthDate: at(0, day: 11), in: context)
+        for date in [at(22, day: 14), at(2), at(6), at(10), at(14), at(18), at(22)] {
+            var draft = EntryDraft(kind: .diaper, startedAt: date)
+            draft.diaper = .wet
+            try logbook.add(draft, to: baby, in: context, save: false)
+        }
+        try context.save()
+        for now in [at(23, 59), at(0, 1, day: 16)] {
+            let entries = try context.fetch(TodayLog.request(for: baby, now: now))
+            let facts = TodayFacts(baby: baby, now: now, logbook: logbook, in: context)
+            let newborn = NewbornLog(entries, now: now), summary = DaySummary(entries: entries, day: now, now: now)
+            let goals = facts.goals(for: summary, lastFeed: nil, newborn: newborn, custom: [:])
+            XCTAssertEqual(facts.concern(goals, summary: summary, newborn: newborn), noStool)
+        }
+    }
+
+    func testTheHourBeforeAShortYesterdayStillCounts() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 9, minute: 1)))
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Test", birthDate: now.addingTimeInterval(-4 * 86_400), in: context)
+        var draft = EntryDraft(kind: .diaper, startedAt: now.addingTimeInterval(-23.5 * 3600))
+        draft.diaper = .both
+        let diaper = try logbook.add(draft, to: baby, in: context, save: false)
+        XCTAssertEqual(try context.fetch(TodayLog.request(for: baby, now: now, calendar: calendar)), [diaper])
     }
 
     func testNoStoolInTwentyFourHours() {

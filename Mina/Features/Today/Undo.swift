@@ -53,11 +53,13 @@ struct UndoOffer: Identifiable {
 /// Why an Undo is left alone: it would no longer undo only that tap.
 enum UndoRefusal: LocalizedError {
     case newerTimer(EntryKind)
+    case sleptSince
     case changedSince
 
     var errorDescription: String? {
         switch self {
         case .newerTimer(let kind): return "Another \(kind == .sleep ? "sleep" : "nursing session") has been logged since. To correct this one, tap it in the list."
+        case .sleptSince: return "Another sleep has been logged since, so this one can't still be running. Set when it ended."
         case .changedSince: return "It has been changed since. To correct or delete it, tap it in the list."
         }
     }
@@ -176,8 +178,19 @@ struct StoppedTimers {
 }
 
 extension Logbook {
+    static func repeatedIDs(_ ids: [UUID]) -> Set<UUID> {
+        var seen = Set<UUID>()
+        return Set(ids.filter { !seen.insert($0).inserted })
+    }
+
     @discardableResult
     func restore(_ deleted: DeletedEntry, to baby: Baby, in context: NSManagedObjectContext) throws -> LogEntry {
+        if let id = deleted.id {
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@ AND id IN %@", baby, [id])
+            request.fetchLimit = 1
+            if let back = try context.fetch(request).first { return back }
+        }
         let entry = try add(deleted.draft, to: baby, in: context, save: false)
         entry.id = deleted.id ?? entry.id
         entry.createdAt = deleted.createdAt ?? entry.createdAt
@@ -210,10 +223,7 @@ extension Logbook {
                 if entry.endedAt != stop.0 || entry.side != stop.1 || entry.label != stop.2 { throw UndoRefusal.changedSince }
             }
         }
-        let stoppedEntries = stopped.timers.map { $0.entry }
-        if entries(for: baby, from: newest, in: context).contains(where: { $0.kind == kind && !stoppedEntries.contains($0) }) {
-            throw UndoRefusal.newerTimer(kind)
-        }
+        try checkForNewerTimer(kind, for: baby, from: newest, except: stopped.timers.map { $0.entry }, in: context)
         for (entry, side, label) in timers {
             entry.endedAt = nil
             entry.side = side
@@ -224,10 +234,15 @@ extension Logbook {
         for timer in timers.compactMap({ TimerSnapshot($0.entry) }) { Self.timerChanged?(timer, false) }
     }
 
+    private func checkForNewerTimer(_ kind: EntryKind, for baby: Baby, from start: Date, except timers: [LogEntry], in context: NSManagedObjectContext) throws {
+        let entries = try context.fetch(LogEntry.request(for: baby, from: start))
+        if entries.contains(where: { $0.kind == kind && !timers.contains($0) }) { throw UndoRefusal.newerTimer(kind) }
+    }
+
     /// Saves an edit, or leaves the entry as it was. `opened` is the entry when
     /// the edit began, so that only what changed since is written. `end` is for a
     /// nursing timer the edit stops, which turns its side log into the split.
-    func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext) throws {
+    func update(_ entry: LogEntry, from opened: EntryDraft? = nil, to edited: EntryDraft, stopNursingAt end: Date? = nil, in context: NSManagedObjectContext, now: Date = .now) throws {
         try requireEntry(entry)
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         let current = EntryDraft(entry: entry), opened = opened ?? current
@@ -235,6 +250,15 @@ extension Logbook {
         // partner has set that one running again, only a new length stops it.
         let end = opened.endedAt == nil ? end : nil
         var draft = edited.changes(since: opened, on: current)
+        if draft.kind == .tummyTime, let finish = draft.endedAt, finish > max(now, current.endedAt ?? .distantPast) {
+            throw UndoRefusal.changedSince
+        }
+        if draft.kind == .sleep, current.endedAt != nil, draft.endedAt == nil {
+            guard let baby = entry.baby else { throw LogbookError.entryGone }
+            do {
+                try checkForNewerTimer(.sleep, for: baby, from: min(current.startedAt, draft.startedAt), except: [entry], in: context)
+            } catch UndoRefusal.newerTimer { throw UndoRefusal.sleptSince }
+        }
         if let end = end.map({ max($0, draft.startedAt) }), draft.kind == .nursing, let theirs = current.endedAt, abs(theirs.timeIntervalSince(end)) >= 0.001 {
             // Both phones stopped it. This end is the one being saved, and the
             // split was for the other.
@@ -242,6 +266,9 @@ extension Logbook {
             draft.label = ""
         }
         apply(draft, to: entry)
+        if opened.inferredWake, draft.startedAt != current.startedAt, let wake = edited.endedAt, entry.isRunning(at: now) {
+            entry.endedAt = max(wake, draft.startedAt)
+        }
         if let end, entry.isOngoingNursing {
             // This looks for leftover timers before it saves; if that fails,
             // the edit above has to come back out as well.

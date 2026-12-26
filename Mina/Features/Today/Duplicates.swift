@@ -113,6 +113,7 @@ extension Logbook {
                 .contains(where: { $0.first == first && $0.second == second }) else { throw DuplicateChanged() }
         try requireWriteAccess(to: baby)
         let before = EntryDraft(entry: first), deleted = DeletedEntry(second)
+        guard before == pair.firstShown, deleted.draft == pair.secondShown else { throw DuplicateChanged() }
         apply(Self.fill(first, from: deleted.draft), to: first)
         try delete(second, in: context) // Saves both, or takes both back out.
         return KeptEntry(entry: first, before: before, after: EntryDraft(entry: first), deleted: deleted)

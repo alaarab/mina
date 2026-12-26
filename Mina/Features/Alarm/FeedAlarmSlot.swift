@@ -21,6 +21,7 @@ struct FeedAlarmSlot {
 
     private enum Key: String, CaseIterable {
         case alarmID = "feedAlarmID"
+        case babyName = "feedAlarmBabyName"
         case armedFor = "feedAlarmArmedForFeed"    // the last-feed time the current alarm was built from
         case entry = "feedAlarmEntry"              // the id of that feed, whose time may be corrected
         case ringsAt = "feedAlarmRingsAt"
@@ -43,6 +44,12 @@ struct FeedAlarmSlot {
     var alarmID: UUID? { (value(.alarmID) as? String).flatMap(UUID.init(uuidString:)) }
     private var armedFor: Date? { value(.armedFor) as? Date }
     private var ringsAt: Date? { value(.ringsAt) as? Date }
+    private var isStopped: Bool { value(.isStopped) as? Bool ?? (dismissedAt != nil) }
+
+    func covers(_ need: FeedAlarmPlan.Need) -> Bool {
+        guard alarmID != nil || isStopped else { return false }
+        return FeedAlarmPlan.isSameFeed(need, .init(feed: armedFor, entry: value(.entry) as? String))
+    }
 
     /// The alarm last set for her, if iOS still has it.
     func scheduled(among held: [UUID]) -> (id: UUID, date: Date, turn: FeedAlarmPlan.Turn?)? {
@@ -50,11 +57,7 @@ struct FeedAlarmSlot {
         return (alarmID, ringsAt, (value(.turn) as? String).flatMap(FeedAlarmPlan.Turn.init(rawValue:)))
     }
 
-    /// The one for this feed, whose time may have been corrected a little since.
-    func wasStopped(for feed: Date?) -> Bool {
-        guard value(.isStopped) as? Bool ?? (dismissedAt != nil), let feed, let armedFor else { return false }
-        return abs(feed.timeIntervalSince(armedFor)) < FeedAlarmPlan.oneMeal
-    }
+    func wasStopped(for need: FeedAlarmPlan.Need) -> Bool { isStopped && covers(need) }
 
     func unansweredDismissal(lastFeed: Date?) -> Date? {
         guard let dismissedAt, !FeedAlarmPlan.answers(feed: lastFeed, dismissedAt: dismissedAt, armedFor: armedFor) else { return nil }
@@ -64,6 +67,11 @@ struct FeedAlarmSlot {
     // MARK: Which baby
 
     private static let knownKey = "feedAlarmBabies"
+    private static let wantedKey = "feedAlarmWanted"
+
+    static var lastWanted: [String: Bool] {
+        Prefs.defaults.dictionary(forKey: wantedKey) as? [String: Bool] ?? [:]
+    }
 
     /// The babies there were at the last look, the one Today shows first.
     static var known: [String] {
@@ -80,6 +88,12 @@ struct FeedAlarmSlot {
     static func remember(_ babies: [FeedAlerts.Outlook], logOpened: Bool) {
         let read = babies.map(\.babyID)
         known = read + (logOpened ? [] : known.filter { !read.contains($0) })
+        guard logOpened else { return }
+        if read.count == 1, let id = read.first, Prefs.feedAlertChoices[id] == false {
+            Prefs.feedAlertChoices[id] = nil
+        }
+        let wanted = babies.reduce(into: [String: Bool]()) { $0[$1.babyID] = $1.isWanted }
+        if wanted != lastWanted { Prefs.defaults.set(wanted, forKey: wantedKey) }
     }
 
     static var shown: FeedAlarmSlot {
@@ -119,7 +133,6 @@ struct FeedAlarmSlot {
         // An id we stored but the system no longer holds (a restored phone) is no alarm at all.
         let held = system.held()
         let isScheduled = alarmID.map { held?.contains($0) ?? true } ?? false
-        let isStopped = value(.isStopped) as? Bool ?? (dismissedAt != nil)
         let armed = FeedAlarmPlan.Armed(
             feed: armedFor,
             entry: value(.entry) as? String,
@@ -133,15 +146,25 @@ struct FeedAlarmSlot {
             isDismissed: isStopped)
         if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
         let turn = FeedAlarmPlan.turn(for: need, armed: armed, now: now)
-        let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
+        var step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
+        let oldName = value(.babyName) as? String
+        var replacing: UUID?
+        if step == .keep, isScheduled, let oldName, oldName != baby.babyName, let date = ringsAt, date > now {
+            // Keep the working alarm if iOS refuses the new name.
+            replacing = alarmID
+            step = .arm(date)
+        }
         if step == .keep {
+            if isScheduled, oldName == nil { set(baby.babyName, for: .babyName) }
             if armed.turn != turn { set(turn?.rawValue, for: .turn) }
             if armed.hands != need.hands { set(need.hands, for: .hands) }
             return
         }
-        if let alarmID { system.cancel(alarmID) }
-        set(nil, for: .alarmID)
-        set(nil, for: .ringsAt)
+        if replacing == nil {
+            if let alarmID { system.cancel(alarmID) }
+            set(nil, for: .alarmID)
+            set(nil, for: .ringsAt)
+        }
         if case .arm(let date) = step {
             if turn == .handedOff { baby.alarm.partner = baby.unnamedOther }
             let id = UUID()
@@ -152,7 +175,9 @@ struct FeedAlarmSlot {
                 NSLog("feed alarm: \(error)")
                 return
             }
+            if let replacing { system.cancel(replacing) }
             set(id.uuidString, for: .alarmID)
+            set(baby.babyName, for: .babyName)
             set(date, for: .ringsAt)
             set(turn?.isBackup ?? false, for: .isBackup)
         }

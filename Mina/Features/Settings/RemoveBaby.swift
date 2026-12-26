@@ -40,21 +40,22 @@ enum RemoveBaby {
 
     // MARK: Removing her
 
-    private static let awake = BackgroundTime("Removing a child's log")
+    nonisolated private static let awake = BackgroundTime("Removing a child's log")
+    nonisolated static var isWorking: Bool { awake.isHeld }
 
     /// Backs her log up, and removes it only if every entry there is by then is in
     /// that backup. `offer` is asked again right before: somebody can have been
     /// invited on the iPad meanwhile. On the main thread there, as merges are, so
     /// that the two can't meet.
     static func remove(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(),
-                       patience: Int = 30, offer: @MainActor () -> Offer) async throws {
+                       patience: Int = 30, backupIsBusy: () -> Bool = { AutoBackup.isBusy || Backup.isBusy }, offer: @MainActor () -> Offer) async throws {
         awake.begin()
         awake.claim()
         defer { awake.end() }
         let name = baby.displayName, id = try identify(baby, in: context)
         func waitForQuiet() async throws {
             var left = patience
-            while AutoBackup.isBusy || Backup.isBusy || offer() == .notSure {
+            while backupIsBusy() || offer() == .notSure {
                 guard left > 0 else { throw NotRemoved(name: name, cause: .busy) }
                 left -= 1
                 try await Task.sleep(for: .seconds(1))
@@ -63,9 +64,11 @@ enum RemoveBaby {
         // Each time round is one more copy, and those push older ones out.
         for _ in 0..<3 {
             try await waitForQuiet()
-            let saved: Set<Backup.Entry>
+            let saved: AutoBackup.LastCopy
             do {
                 saved = try await logbook.perform(babyID: id) { context, baby in try backups.saveLast(baby, in: context) }
+            } catch let conflict as Backup.ConflictingEntries {
+                throw conflict
             } catch LogbookError.logGone {
                 throw LogbookError.logGone
             } catch { throw NotRemoved(name: name, cause: .noBackup(error)) }
@@ -73,41 +76,46 @@ enum RemoveBaby {
             // From here to the end nothing else gets a turn on the main thread.
             let now = offer()
             guard now == .yes else { throw NotRemoved(name: name, cause: now == .shared ? .shared : .isLast) }
-            if try delete(baby, id: id, backedUp: saved, in: context, logbook: logbook) { return }
+            if try delete(baby, id: id, backedUp: saved, backups: backups, in: context, logbook: logbook) { return }
         }
         throw NotRemoved(name: name, cause: .busy)
     }
 
     /// Backups go by the id of the baby and of each entry.
     private static func identify(_ baby: Baby, in context: NSManagedObjectContext) throws -> UUID {
+        let entries = try Backup.entries(for: baby, in: context, beforeRemoval: true)
         let id = baby.id ?? UUID()
         if baby.id == nil { baby.id = id }
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND id == nil", baby)
-        for entry in try context.fetch(request) { entry.id = UUID() }
+        for entry in entries where entry.id == nil { entry.id = UUID() }
         if context.hasChanges { try Logbook.commit(context) }
         return id
     }
 
     /// False if something was logged or changed for her that isn't in the backup.
-    private static func delete(_ baby: Baby, id: UUID, backedUp: Set<Backup.Entry>, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
+    private static func delete(_ baby: Baby, id: UUID, backedUp: AutoBackup.LastCopy, backups: AutoBackup, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
         let babies = try context.fetch(Baby.request())
         guard babies.contains(baby) else { throw LogbookError.logGone }
         guard let next = logbook.persistence.preferredBaby(from: babies.filter { $0 != baby }) else { throw NotRemoved(name: baby.displayName, cause: .isLast) }
         // A context of its own: this one may still have an entry as it was before
         // the iPad's correction came in.
         let store = logbook.persistence.newBackgroundContext(), log = baby.objectID
-        let entries = try store.performAndWait { () throws -> Set<Backup.Entry> in
+        let covered = try store.performAndWait {
             guard let stored = try store.fetch(Baby.request()).first(where: { $0.objectID == log }) else { throw LogbookError.logGone }
-            return try AutoBackup.asSaved(stored, in: store)
+            return try backups.covers(stored, in: store, saved: backedUp)
         }
-        guard entries.isSubset(of: backedUp) else { return false }
+        guard covered else { return false }
         let picked = Prefs.selectedBabyID, declined = MergeOffer.declinedKey(baby)
+        let owner = Prefs.lastBottleBabyID ?? FirstBottle.remembered(in: context)?.baby?.id
+        let removedML = owner == id ? Prefs.lastBottleML : nil
         Prefs.selectedBabyID = next.id
         context.delete(baby)
         do { try Logbook.commit(context) } catch {
             Prefs.selectedBabyID = picked
             throw error
+        }
+        if let removedML, removedML == Prefs.lastBottleML {
+            Prefs.defaults.removeObject(forKey: Prefs.lastBottleKey)
+            Prefs.defaults.removeObject(forKey: Prefs.lastBottleBabyKey)
         }
         RemovedLogs.remember(id)
         Prefs.feedAlertChoices[id.uuidString] = nil

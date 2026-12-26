@@ -53,6 +53,27 @@ final class BottleOfEachChildTests: XCTestCase {
         XCTAssertEqual(logbook.watchStatus(for: toddler, in: context)["bottleTitle"] as? String, "8 oz")
     }
 
+    @MainActor func testAfterRemovingTheToddlerTheNewbornStillStartsAtHerOwnAmount() async throws {
+        var backups = AutoBackup(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        backups.freeSpace = { _ in 10_000_000_000 }
+        let guessed = Prefs.defaults.object(forKey: Prefs.guessedBottleKey), removed = Prefs.defaults.object(forKey: RemovedLogs.key)
+        defer {
+            try? FileManager.default.removeItem(at: backups.root)
+            Prefs.defaults.set(guessed, forKey: Prefs.guessedBottleKey)
+            Prefs.defaults.set(removed, forKey: RemovedLogs.key)
+        }
+        try bottle(8, for: toddler)
+        XCTAssertEqual(next(newborn), "1.5 oz")
+        Logbook.anyEntryLogged = { baby, context in FirstBottle.match(baby, in: context) }
+        try await RemoveBaby.remove(toddler, in: context, logbook: logbook, backups: backups, patience: 0) { .yes }
+        let ml = logbook.bottleML(for: newborn, now: now, in: context)
+        XCTAssertEqual(BottleStart(unit: .ounces, lastML: ml).amount, 1.5, accuracy: 0.001)
+        XCTAssertEqual(ControlState.load(logbook: logbook, context: context).bottleValue, "1.5 oz")
+        XCTAssertEqual(logbook.watchStatus(for: newborn, in: context)["bottleTitle"] as? String, "1.5 oz")
+        logFromWidget(EntryDraft(kind: .bottle), logbook: logbook)
+        XCTAssertEqual(try XCTUnwrap(logbook.lastFeed(for: newborn, in: context)).amountML, 1.5 * ounce, accuracy: 0.001)
+    }
+
     /// Nothing for her from this phone: her other parent's last, or the guide's.
     func testUntilThisPhoneHasOneOfHersItIsWhatHerLogSays() throws {
         try bottle(8, for: toddler)

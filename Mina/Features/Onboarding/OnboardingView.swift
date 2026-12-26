@@ -197,9 +197,9 @@ struct OnboardingView: View {
     private func create() {
         guard !created else { return }
         do {
-            try Logbook.shared.createBaby(name: trimmedName.isEmpty ? "Baby" : trimmedName, birthDate: birthDate, in: context)
+            let baby = try Logbook.shared.createBaby(name: trimmedName.isEmpty ? "Baby" : trimmedName, birthDate: birthDate, in: context)
             created = true
-            FirstBottle.start(birthDate: birthDate)
+            FirstBottle.start(birthDate: birthDate, babyID: baby.id)
         } catch { self.error = error.localizedDescription }
     }
 }

@@ -10,11 +10,122 @@ final class LoadedRowsTests: XCTestCase {
     override func setUp() { (Logbook.feedLogged, Logbook.anyEntryLogged, Logbook.timerChanged) = (nil, nil, nil) }
     override func tearDown() { (Logbook.feedLogged, Logbook.anyEntryLogged, Logbook.timerChanged) = hooks }
 
+    override func setUpWithError() throws {
+        let previous = Prefs.defaults.string(forKey: Prefs.bodyUnitKey)
+        addTeardownBlock { Prefs.defaults.set(previous, forKey: Prefs.bodyUnitKey) }
+        Prefs.defaults.set(BodyUnit.metric.rawValue, forKey: Prefs.bodyUnitKey)
+    }
+
     func testALongLogLoadsNoMoreThanAShortOne() throws {
         let now = Date.now   // one for both, or an hour that ends between them is an entry more
         let month = try loaded(days: 30, now: now), longer = try loaded(days: 120, now: now)
         XCTAssertEqual(month, longer)
         XCTAssertGreaterThan(month["digest"] ?? 0, 300, "nothing was counted")
+    }
+
+    @MainActor func testAnUnmatchedMedicineOnlyLoadsNearbyRowsOnTheMainContext() async throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let persistence = PersistenceController(inMemory: true), logbook = Logbook(persistence: persistence)
+        let source = persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: now, in: source)
+        for index in 0..<10_000 {
+            var draft = EntryDraft(kind: .medicine, startedAt: now.addingTimeInterval(-Double(index) * 7200))
+            draft.label = index == 0 ? "Tylenol" : "Vitamin D"
+            try logbook.add(draft, to: baby, in: source, save: false)
+        }
+        try Logbook.commit(source)
+        let main = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        main.persistentStoreCoordinator = persistence.container.persistentStoreCoordinator
+        main.retainsRegisteredObjects = true
+        let child = try XCTUnwrap(main.fetch(Baby.request()).first)
+        let lookup = MedicineName.Lookup()
+        lookup.update("Unfamiliar", at: now, for: child, in: main, now: now)
+        let search = try XCTUnwrap(lookup.history)
+        XCTAssertNil(lookup.notice)
+        XCTAssertEqual(main.registeredObjects.filter { $0 is LogEntry }.count, 1)
+        lookup.update("acetaminophen", at: now, for: child, in: main, now: now)
+        XCTAssertTrue(search.isCancelled)
+        XCTAssertEqual(lookup.notice?.mayBeTwice, true)
+        let finished = expectation(description: "The superseded search stopped")
+        Task { await search.value; finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(lookup.notice?.mayBeTwice, true)
+        XCTAssertEqual(main.registeredObjects.filter { $0 is LogEntry }.count, 1)
+    }
+
+    func testWidgetCountsDiapersOncePerCalendarDay() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000))
+        let first = try XCTUnwrap(calendar.date(byAdding: .day, value: -6, to: today))
+        let baby = try logbook.createBaby(name: "Mina", birthDate: first, in: context)
+        try logbook.add(EntryDraft(kind: .diaper, startedAt: first), to: baby, in: context)
+        for hour in [9, 22] {
+            let now = try XCTUnwrap(calendar.date(bySettingHour: hour, minute: 0, second: 0, of: today))
+            let dates = WidgetTimeline.dates(from: now) + [WidgetTimeline.late(from: now)]
+            var requests = 0
+            let logged = WidgetTimeline.logsDiapers(at: dates) { date in
+                requests += 1
+                return logbook.logsDiapers(for: baby, now: date, in: context)
+            }
+            XCTAssertEqual(requests, hour == 9 ? 1 : 2)
+            XCTAssertEqual(logged, dates.map { calendar.isDate($0, inSameDayAs: today) })
+        }
+    }
+
+    func testAskLoadsBoundedTemperaturesAndKeepsTheLastRoundedFever() throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        func loaded(_ days: Int) throws -> Int {
+            let persistence = PersistenceController(inMemory: true), logbook = Logbook(persistence: persistence)
+            let context = persistence.container.viewContext
+            let baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-800 * 86_400), in: context)
+            for day in 0..<days {
+                var draft = EntryDraft(kind: .temperature, startedAt: now.addingTimeInterval(-Double(day) * 86_400))
+                draft.temperatureC = day == 25 ? 37.95 : day == 29 ? 39 : 37.949
+                try logbook.add(draft, to: baby, in: context, save: false)
+            }
+            try Logbook.commit(context)
+            let own = persistence.newBackgroundContext()
+            return try own.performAndWait {
+                own.retainsRegisteredObjects = true
+                let child = try XCTUnwrap(own.fetch(Baby.request()).first)
+                let entries = try AskContext.entries(for: child, in: own, now: now)
+                let data = AskContext.build(babyName: "Mina", birthDate: child.birthDate, entries: entries, unit: .milliliters, now: now)
+                let last = try XCTUnwrap(data.split(separator: "\n").first { $0.hasPrefix("Last temperature that is a fever") })
+                XCTAssertTrue(last.contains("(25d ago)"), "\(last)")
+                XCTAssertEqual(Set(entries).count, entries.count)
+                return own.registeredObjects.filter { $0 is LogEntry }.count
+            }
+        }
+        let month = try loaded(30)
+        XCTAssertGreaterThan(month, 0)
+        XCTAssertLessThanOrEqual(month, 21)
+        XCTAssertEqual(try loaded(730), month)
+    }
+
+    func testAskRetrievesTheLastFeverOnTheDisplayedScale() throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-60 * 86_400), in: context)
+        for day in 20...25 {
+            var draft = EntryDraft(kind: .temperature, startedAt: now.addingTimeInterval(-Double(day) * 86_400))
+            draft.temperatureC = day == 25 ? 39 : day == 24 ? 37.95 : 36.8
+            try logbook.add(draft, to: baby, in: context)
+        }
+        for unit in BodyUnit.allCases {
+            Prefs.defaults.set(unit.rawValue, forKey: Prefs.bodyUnitKey)
+            XCTAssertEqual(Measure.temperature(celsius: 37.95), unit.isImperial ? "100.3 °F" : "38 °C")
+            XCTAssertTrue(EntryInput.isFever(celsius: EntryInput.minimumFeverC))
+            XCTAssertFalse(EntryInput.isFever(celsius: EntryInput.minimumFeverC.nextDown))
+            let entries = try AskContext.entries(for: baby, in: context, now: now)
+            XCTAssertEqual(entries.count, 5)
+            for log in [entries, try context.fetch(LogEntry.request())] {
+                let data = AskContext.build(babyName: "Mina", birthDate: baby.birthDate, entries: log, unit: .milliliters, now: now)
+                let last = try XCTUnwrap(data.split(separator: "\n").first { $0.hasPrefix("Last temperature that is a fever") })
+                XCTAssertTrue(last.contains(unit.isImperial ? "102.2 °F" : "38 °C"), "\(last)")
+                XCTAssertTrue(last.contains(unit.isImperial ? "(25d ago)" : "(24d ago)"), "\(last)")
+            }
+        }
     }
 
     /// How many entries each path takes out of the store.

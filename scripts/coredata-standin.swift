@@ -247,7 +247,7 @@ open class NSManagedObjectContext: NSObject {
             }
             return a.offset < b.offset
         }
-        return sorted.prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
+        return sorted.dropFirst(request.fetchOffset).prefix(request.fetchLimit > 0 ? request.fetchLimit : .max).map { $0.element as! T }
     }
 
     func existingObject(with id: NSManagedObjectID) throws -> NSManagedObject {
@@ -331,6 +331,7 @@ final class NSFetchRequest<Result> {
     var predicate: NSPredicate?
     var sortDescriptors: [NSSortDescriptor]?
     var fetchLimit = 0
+    var fetchOffset = 0
     var propertiesToFetch: [Any]?
     var resultType = NSFetchRequestResultType.managedObjectResultType
     init(entityName: String) { self.entityName = entityName }
@@ -372,6 +373,7 @@ class NSPredicate {
                 let stored = object.values[key]
                 switch comparison {
                 case "==": return compare(stored, value) == .orderedSame
+                case "==[c]": return (stored as? String)?.caseInsensitiveCompare(value as! String) == .orderedSame
                 case "!=": return compare(stored, value) != .orderedSame
                 case "CONTAINS[cd]": return (stored as? String)?.range(of: value as! String, options: [.caseInsensitive, .diacriticInsensitive]) != nil
                 case "IN": return (value as! [Any]).contains { compare(stored, $0) == .orderedSame }

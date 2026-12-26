@@ -499,9 +499,14 @@ enum Measure {
         return label.isEmpty ? text : "\(label) \(text)"
     }
 
+    static func temperatureValue(celsius: Double, imperial: Bool) -> Double {
+        let value = imperial ? celsius * 9 / 5 + 32 : celsius
+        return (value * 10).rounded() / 10
+    }
+
     static func temperature(celsius: Double, unit: BodyUnit = Prefs.bodyUnit) -> String {
-        if unit.isImperial { return "\(VolumeUnit.trim(((celsius * 9 / 5 + 32) * 10).rounded() / 10)) °F" }
-        return "\(VolumeUnit.trim((celsius * 10).rounded() / 10)) °C"
+        let value = temperatureValue(celsius: celsius, imperial: unit.isImperial)
+        return "\(VolumeUnit.trim(value)) \(unit.isImperial ? "°F" : "°C")"
     }
 
     /// Back from what a stepper shows to what the entry stores.

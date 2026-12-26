@@ -46,6 +46,7 @@ struct TodayView: View {
     /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
         let entry = try Logbook.shared.add(draft, to: baby, in: context)
+        if draft.kind == .bottle { Prefs.rememberBottle(ml: draft.amountML, for: baby.id) }
         saved &+= 1
         Announce.say(Spoken.logged(entry, unit: unit), after: Announce.afterASheet)
     }
@@ -113,6 +114,7 @@ private struct TodayContent: View {
         var sleeping: LogEntry?
         var nursing: LogEntry?
         var lastFeed: LogEntry?
+        var hasBottle = false
         /// What the first line is about.
         var lastMeal: LogEntry?
         var summary = DaySummary()
@@ -140,7 +142,9 @@ private struct TodayContent: View {
                 case .sleep:
                     if let ended = entry.endedAt, ended > lastWake ?? .distantPast { lastWake = ended }
                 case .bottle, .nursing:
+                    guard let start = entry.startedAt, start <= Logbook.latestFeedStart(now: now) else { continue }
                     if lastFeed == nil { lastFeed = entry }
+                    if entry.kind == .bottle { hasBottle = true }
                 default:
                     break
                 }
@@ -692,7 +696,7 @@ private struct TodayContent: View {
     private func quickButton(_ kind: EntryKind, _ day: Day) -> some View {
         switch kind {
         case .bottle:
-            QuickButton(title: "Bottle", subtitle: entries.contains { $0.kind == .bottle } ? "Last \(unit.format(ml: day.facts.bottleML))" : hint("How much and when"), symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
+            QuickButton(title: "Bottle", subtitle: day.hasBottle ? "Last \(unit.format(ml: day.facts.bottleML))" : hint("How much and when"), symbol: EntryKind.bottle.symbol, color: MinaTheme.bottle) {
                 sheet = .bottle
             }
         case .nursing:

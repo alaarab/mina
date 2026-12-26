@@ -30,6 +30,21 @@ final class QuietDaysTodayTests: XCTestCase {
         XCTAssertFalse(TodayLog.isNew(baby, in: context))
     }
 
+    func testTheGapUsesTheSameFeedAsTheTitleAfterMidnight() throws {
+        let midnight = Calendar.current.startOfDay(for: self.now)
+        let then = midnight.addingTimeInterval(-86_400 - 600), now = midnight.addingTimeInterval(300)
+        try logbook.add(EntryDraft(kind: .bottle, startedAt: then), to: baby, in: context)
+        let entries = try context.fetch(TodayLog.request(for: baby, now: now))
+        XCTAssertTrue(entries.isEmpty)
+        let facts = TodayFacts(baby: baby, now: now, logbook: logbook, in: context)
+        let goals = facts.goals(for: DaySummary(entries: entries, day: now, now: now), lastFeed: nil, custom: [.feedGap: 6])
+        let gap = try XCTUnwrap(goals.first { $0.kind == .feedGap })
+        XCTAssertEqual(facts.noFeedTitle, "Last feed logged 1 day ago")
+        XCTAssertEqual(gap.target, 6)
+        XCTAssertTrue(gap.detail.hasPrefix("24h 15m since the last feed"), gap.detail)
+        XCTAssertEqual(gap.status, .short)
+    }
+
     /// Nobody fed her here, but the log isn't new.
     func testOneThatHoldsOnlyOtherThings() throws {
         try logbook.add(EntryDraft(kind: .diaper, startedAt: now.addingTimeInterval(-3.2 * 86_400)), to: baby, in: context)
