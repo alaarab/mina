@@ -28,6 +28,17 @@ enum QuickSheet: Identifiable {
 
 // MARK: Bottle
 
+struct BottleStart {
+    let unit: VolumeUnit
+    let lastML: Double
+
+    var amount: Double { min(unit.display(ml: lastML), unit.maximum) }
+
+    func milliliters(for value: Double) -> Double {
+        value == unit.display(ml: lastML) ? lastML : unit.milliliters(fromDisplay: value)
+    }
+}
+
 struct BottleSheet: View {
     let unit: VolumeUnit
     let birthDate: Date?
@@ -37,7 +48,7 @@ struct BottleSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var amount: Double
     /// The last bottle, which is what the sheet opens with.
-    @State private var opened: Double
+    @State private var opened: BottleStart
     @State private var when = Date.now
     @State private var note = ""
     @State private var saved = false
@@ -48,11 +59,9 @@ struct BottleSheet: View {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        let last = unit.display(ml: lastML)
-        // 600 ml is a little over 20 oz, once the units were changed.
-        let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
-        _amount = State(initialValue: amount)
-        _opened = State(initialValue: amount)
+        let start = BottleStart(unit: unit, lastML: lastML)
+        _amount = State(initialValue: start.amount)
+        _opened = State(initialValue: start)
     }
 
     var body: some View {
@@ -73,7 +82,7 @@ struct BottleSheet: View {
                 }
                 .padding(.top, 12)
 
-                LimitNotice(text: milk.problem(amount) ?? milk.inOtherUnit(amount, opened: opened, birthDate: birthDate, on: when)).multilineTextAlignment(.center)
+                LimitNotice(text: milk.problem(amount) ?? milk.inOtherUnit(amount, opened: opened.amount, birthDate: birthDate, on: when)).multilineTextAlignment(.center)
 
                 ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
@@ -123,7 +132,7 @@ struct BottleSheet: View {
     private func save() {
         guard !saved else { return }
         var draft = EntryDraft(kind: .bottle, startedAt: when)
-        draft.amountML = unit.milliliters(fromDisplay: amount)
+        draft.amountML = opened.milliliters(for: amount)
         draft.note = note
         do {
             try onSave(draft)

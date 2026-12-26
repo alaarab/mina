@@ -4,6 +4,20 @@ import XCTest
 /// Every number field on the sheets: what is typed stays, and past the limit
 /// Save is off with a reason. It used to be cut off at the limit and saved.
 final class NumberLimitTests: XCTestCase {
+    func testAnUntouchedBottleKeepsTheLastAmount() {
+        let ounce = VolumeUnit.millilitersPerOunce
+        for ml in [0.25 * ounce, 4.25 * ounce, 120] {
+            let start = BottleStart(unit: .ounces, lastML: ml)
+            XCTAssertEqual(start.amount, ml / ounce)
+            XCTAssertEqual(start.milliliters(for: start.amount), ml)
+            let more = Quantity.milk(.ounces).stepped(start.amount, by: 1)
+            XCTAssertEqual(start.milliliters(for: more), ml + 0.5 * ounce, accuracy: 0.001)
+        }
+        let large = BottleStart(unit: .ounces, lastML: 600)
+        XCTAssertEqual(large.amount, 20)
+        XCTAssertEqual(large.milliliters(for: large.amount), 20 * ounce)
+    }
+
     /// Key by key, as the number pad sends it.
     private func typed(_ keys: String) -> (text: String, value: Double) {
         var shown = (text: "", value: 0.0)

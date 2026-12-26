@@ -16,6 +16,7 @@ enum HistorySearch {
         var medicine: [String] = []
 
         var isMedicine: Bool { !medicine.isEmpty || kinds.contains(.medicine) }
+        func names(_ action: String) -> Bool { HistorySearch.names(text, [action]) }
     }
 
     static func terms(_ query: String) -> [Term] {
@@ -44,7 +45,7 @@ enum HistorySearch {
     /// The words on each kind's rows and buttons, and the plain ones a parent would try.
     private static let vocabulary: [EntryKind: [String]] = [
         .bottle: ["bottle", "feeding", "fed"], .nursing: ["nursing", "nursed", "feeding", "fed"], .pumping: ["pumping", "pumped"],
-        .stash: ["stash", "milk", "added", "used", "adjustment"], .solid: ["solid", "food"], .diaper: ["diaper"],
+        .stash: ["stash", "milk"], .solid: ["solid", "food"], .diaper: ["diaper"],
         .sleep: ["sleeping", "slept", "asleep", "nap", "time"], .tummyTime: ["tummy", "time"], .bath: ["bath", "time"],
         .growth: ["growth", "weight", "length", "head"], .medicine: ["medicine", "medication"], .temperature: ["temperature", "fever"],
         .vaccine: ["vaccine", "vaccination", "immunization", "shot"], .checkup: ["checkup", "visit"], .note: ["note"], .milestone: ["milestone"],

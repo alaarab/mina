@@ -44,7 +44,19 @@ final class HistoryWordsTests: XCTestCase {
             // Amounts and lengths aren't searched.
             let words = row.title(unit: .ounces, now: start).components(separatedBy: " · ").filter { $0.rangeOfCharacter(from: .decimalDigits) == nil }.joined(separator: " · ")
             XCTAssertTrue(try found(words).contains(row), "“\(words)” should find its row")
+            if row.kind == .stash { XCTAssertEqual(try found(words), [row], words) }
         }
+    }
+
+    func testStashActionsStillFindNotesAndPartialWords() throws {
+        let note = try log(.note) { $0.note = "Used from stash" }
+        let added = try log(.stash) { $0.amountML = 90 }
+        let used = try log(.stash) { $0.amountML = -90; $0.loggedBy = "" }
+        let adjustment = try log(.stash)
+        try context.save()
+        XCTAssertEqual(Set(try found("Used from stash")), [used, note])
+        XCTAssertEqual(Set(try found("ad", .feeds)), [added, adjustment])
+        XCTAssertEqual(Set(try found("stash", .feeds)), [added, used, adjustment])
     }
 
     func testASleepGoingOnIsFoundByItsRow() throws {

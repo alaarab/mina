@@ -33,7 +33,10 @@ final class TodayFacts {
         let from = Calendar.current.date(byAdding: .day, value: -TodayLayout.days, to: now) ?? now
         return Set(logbook.entries(for: baby, from: from, in: context).map(\.kind))
     }
-    private(set) lazy var noFeedTitle = TodayLog.noFeedTitle(for: baby, now: now, layout: layout, logbook: logbook, in: context)
+    private lazy var previousFeed = logbook.lastFeed(for: baby, now: now, in: context)?.startedAt
+    private(set) lazy var noFeedTitle = layout.isToddler
+        ? TodayLog.noFeedTitle(for: baby, now: now, layout: layout, logbook: logbook, in: context)
+        : TodayLog.feedTitle(last: previousFeed, now: now)
     private(set) lazy var isNew = TodayLog.isNew(baby, in: context)
     private(set) lazy var isViewOnly = logbook.persistence.isViewOnly(baby)
     /// Each child here once, for `FeedAlerts.wants`.
@@ -42,13 +45,20 @@ final class TodayFacts {
     /// Asked here, not in the view, where no test would notice that the weight she
     /// was born with, say, was left out.
     func goals(for summary: DaySummary, lastFeed: Date?, newborn: NewbornLog? = nil, custom: [Goal.Kind: Double]) -> [Goal] {
-        Goals.evaluate(summary: summary, lastFeed: lastFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
+        Goals.evaluate(summary: summary, lastFeed: lastFeed ?? previousFeed, stage: baby.guideStage(on: now), ageDays: baby.ageDays(on: now),
                        weightGrams: weight?.grams, weighedAt: weight?.at, birth: weight?.birth, nurses: mostlyNurses, logsDiapers: logsDiapers, sleepBefore: sleepBefore,
                        lastWet: newborn?.lastWet, onlyBottles: newborn?.onlyBottles ?? false, custom: custom, now: now)
     }
 
+    private lazy var diaperBefore: Date? = {
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt < %@", baby, EntryKind.diaper.rawValue, now.addingTimeInterval(-86_400) as NSDate)
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.first?.startedAt
+    }()
+
     func concern(_ goals: [Goal], summary: DaySummary, newborn: NewbornLog) -> String? {
-        newborn.message(goals, summary: summary, weight: weight, birthDate: baby.birthDate, ageDays: baby.ageDays(on: now))
+        newborn.message(goals, summary: summary, weight: weight, birthDate: baby.birthDate, ageDays: baby.ageDays(on: now), diaperBefore: { self.diaperBefore })
     }
 
     /// What a row says under a weight. Only a weight looks anything up.

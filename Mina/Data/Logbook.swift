@@ -623,15 +623,10 @@ final class Logbook: @unchecked Sendable {
     /// last one from anybody, or what the guide gives at her age. Read from the log
     /// each time, an amount put right is right here as well.
     func bottleML(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Double {
-        func last(_ phone: NSPredicate?) -> Double? {
-            let request = LogEntry.request(), hers = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND amountML > 0", baby, EntryKind.bottle.rawValue)
-            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [hers, phone].compactMap { $0 })
-            request.fetchLimit = 1
-            return (try? context.fetch(request))?.first?.amountML
-        }
-        if let ours = last(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) { return ours }
-        guard ((try? context.fetch(Baby.request())) ?? []).count > 1 else { return Prefs.lastBottleML }
-        return last(nil) ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
+        if let ours = FirstBottle.last(for: baby, local: true, now: now, in: context) { return ours }
+        if (try? context.count(for: Baby.request())) == 1, !FirstBottle.isAhead(now: now, in: context) { return Prefs.lastBottleML }
+        return FirstBottle.last(for: baby, local: false, now: now, in: context)
+            ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
     }
 
     /// Her most recent recorded weight and when it was measured, or nil before the first growth entry.
