@@ -71,6 +71,22 @@ final class EditedWhileRemovingTests: XCTestCase {
         XCTAssertEqual(folders.filter { $0.hasSuffix(".jpg") }.count, 1)
     }
 
+    func testAPictureReplacedMeanwhileGetsAnotherBackup() async throws {
+        let id = try XCTUnwrap(bea.id)
+        (bottle.photo, bottle.photoThumb) = (Data([1, 2]), Data([1]))
+        try context.save()
+        let replacement = Data([3, 4])
+        let removed = try await remove {
+            (self.bottle.photo, self.bottle.photoThumb) = (replacement, Data([3]))
+            try self.context.save()
+        }
+        XCTAssertEqual(removed.backups, 2)
+        let last = try XCTUnwrap(backups.copies(of: id).first)
+        let again = try logbook.createBaby(name: "Bea", birthDate: start, in: context)
+        XCTAssertEqual(try backups.restore(last, to: again, in: context).lostPictures, 0)
+        XCTAssertEqual(logbook.lastFeed(for: again, in: context)?.photo, replacement)
+    }
+
     func testAnEntryLoggedMeanwhileIsInTheBackup() async throws {
         let removed = try await remove { try self.logbook.add(EntryDraft(kind: .diaper, startedAt: self.start), to: self.bea, in: self.context) }
         XCTAssertEqual(removed.last.entries.count, 2)

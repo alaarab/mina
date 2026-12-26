@@ -15,7 +15,7 @@ import UIKit
 ///
 /// A copy is a file as `Backup` writes it, without the pictures. A year of
 /// those is tens of megabytes, too much to have twelve times over or in memory
-/// at once, so each is kept once, beside the copies.
+/// at once, so each version is kept once, beside the copies.
 ///
 /// What this does not protect against: the copies are on this phone only.
 /// Losing it, erasing it or deleting Mina takes them along, and they are left
@@ -230,7 +230,7 @@ struct AutoBackup {
             try write(data, to: new.url)
             // Never the new one, also when the clock was ahead and the others look newer.
             for old in Self.surplus([new] + earlier) where old.url != new.url && !Self.isOnScreen { try? FileManager.default.removeItem(at: old.url) }
-            dropLoosePictures(in: folder, babyID: id, inUse: Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString)))
+            dropLoosePictures(in: folder, babyID: id, inUse: Self.pictureKeys(in: file))
             copy = new
         }
         // After the entries, which the copy is for. One that can't be kept now
@@ -300,6 +300,16 @@ struct AutoBackup {
 
     // MARK: Pictures
 
+    /// Older copies can only ask for a picture by entry id.
+    private static func pictureKey(_ id: UUID, version: String?) -> String {
+        guard let version else { return id.uuidString }
+        return "\(id.uuidString)-\(version).jpg"
+    }
+
+    private static func pictureKeys(in file: Backup.File) -> Set<String> {
+        Set(file.entries.compactMap { $0.photo == nil ? nil : pictureKey($0.id, version: $0.photoVersion) })
+    }
+
     /// Adds the ones that aren't here yet, while there is room for them. Named
     /// after the entry and its thumbnail, so a changed picture is a new file.
     /// With `all`, one there is no room for is an error, and only the room the
@@ -316,10 +326,8 @@ struct AutoBackup {
         let deadline = Date.now.addingTimeInterval(5)
         for entry in try context.fetch(request) {
             guard all || (room > 0 && Date.now < deadline) else { return }
-            guard let id = entry.id?.uuidString, let thumb = entry.photoThumb else { continue }
-            // FNV-1a, because `hashValue` is different at every launch.
-            let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
-            let name = "\(id)-\(String(hash, radix: 16)).jpg"
+            guard let id = entry.id, let thumb = entry.photoThumb else { continue }
+            let name = Self.pictureKey(id, version: Backup.photoVersion(thumb))
             guard !names.contains(name) else { continue }
             // One in memory at a time.
             try autoreleasepool {
@@ -331,22 +339,20 @@ struct AutoBackup {
                 }
                 try write(picture, to: folder.appendingPathComponent(name))
                 room -= picture.count
-                for old in saved where old.lastPathComponent.hasPrefix(id) { try? FileManager.default.removeItem(at: old) }
             }
         }
     }
 
     private static func entryID(ofPicture url: URL) -> String { String(url.lastPathComponent.prefix(36)) }
 
-    /// A deleted entry's picture stays as long as a copy has the entry. The
-    /// copies are only opened when there is such a picture.
+    /// A deleted or replaced picture stays as long as a copy needs it.
     private func dropLoosePictures(in folder: URL, babyID: UUID, inUse: Set<String>) {
-        var loose = pictures(in: folder).filter { !inUse.contains(Self.entryID(ofPicture: $0)) }
+        var loose = pictures(in: folder).filter { !inUse.contains($0.lastPathComponent) }
         for copy in copies(of: babyID) where !loose.isEmpty {
             // One that can't be read may still need its pictures.
             guard let data = try? Data(contentsOf: copy.url), let file = try? Backup.decode(data) else { return }
-            let needed = Set(file.entries.filter { $0.photo != nil }.map(\.id.uuidString))
-            loose.removeAll { needed.contains(Self.entryID(ofPicture: $0)) }
+            let needed = Self.pictureKeys(in: file)
+            loose.removeAll { needed.contains($0.lastPathComponent) || needed.contains(Self.entryID(ofPicture: $0)) }
         }
         for url in loose { try? FileManager.default.removeItem(at: url) }
     }
@@ -369,10 +375,16 @@ struct AutoBackup {
         Self.awake.claim()
         defer { Self.awake.end() }
         let file = try missing(from: copy, in: baby, context: context)
-        let pictures = Dictionary(pictures(in: copy.url.deletingLastPathComponent()).map { (Self.entryID(ofPicture: $0), $0) }) { first, _ in first }
+        var picturesByKey: [String: URL] = [:]
+        for url in pictures(in: copy.url.deletingLastPathComponent()) {
+            picturesByKey[url.lastPathComponent] = url
+            let id = Self.entryID(ofPicture: url)
+            if picturesByKey[id] == nil { picturesByKey[id] = url }
+        }
         var lost = 0
         func picture(of entry: Backup.Entry) throws -> Data? {
-            guard let url = pictures[entry.id.uuidString] else { lost += 1; return nil }
+            let key = Self.pictureKey(entry.id, version: entry.photoVersion)
+            guard let url = picturesByKey[key] else { lost += 1; return nil }
             do { return try Data(contentsOf: url) } catch {
                 // With the phone locked the copy can't be read either. That is a
                 // reason to stop, not to put the entry back without its picture.
