@@ -47,7 +47,6 @@ struct MinaApp: App {
             Task { @MainActor in CareTimerActivities.refresh() }
         }
         Prefs.keepDeviceID(waited: waited)
-        MinaShortcuts.updateAppShortcutParameters()
         PartnerAlerts.shared.start()
         WatchBridge.shared.start()
         EntryIndex.refresh()
@@ -219,8 +218,10 @@ struct RootView: View {
             }
             offerMergeIfNeeded()
         }
-        // Siri knows the names it was last told: at launch, before she was added or renamed.
-        .onChange(of: babies.map(\.displayName)) { _, _ in MinaShortcuts.updateAppShortcutParameters() }
+        // Siri knows the names it was last told, which can be from before she was added or renamed.
+        .onChange(of: babies.map { SiriNames.Child(id: $0.id, name: $0.displayName) }, initial: true) { _, children in
+            SiriNames().tell(children) { MinaShortcuts.updateAppShortcutParameters() }
+        }
         // With twins there can be a second log to ask about once the first is settled.
         .onChange(of: mergeSettled) { _, settled in if settled { offerMergeIfNeeded() } }
         .onChange(of: mergeOffer, initial: true) { _, offer in TodayVisit.shared.hasLogsToMerge = offer != nil && OwnLog.isHere() }
