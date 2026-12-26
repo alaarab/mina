@@ -178,6 +178,12 @@ struct StoppedTimers {
 extension Logbook {
     @discardableResult
     func restore(_ deleted: DeletedEntry, to baby: Baby, in context: NSManagedObjectContext) throws -> LogEntry {
+        if let id = deleted.id {
+            let request = LogEntry.request()
+            request.predicate = NSPredicate(format: "baby == %@ AND id IN %@", baby, [id])
+            request.fetchLimit = 1
+            if let back = try context.fetch(request).first { return back }
+        }
         let entry = try add(deleted.draft, to: baby, in: context, save: false)
         entry.id = deleted.id ?? entry.id
         entry.createdAt = deleted.createdAt ?? entry.createdAt
