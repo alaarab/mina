@@ -21,20 +21,40 @@ enum FirstBottle {
         defaults.set(ml, forKey: Prefs.lastBottleKey)
     }
 
+    static func last(for baby: Baby? = nil, local: Bool, now: Date, in context: NSManagedObjectContext) -> Double? {
+        let request = LogEntry.request()
+        var parts = [NSPredicate(format: "kindRaw == %@ AND amountML > 0 AND startedAt <= %@", EntryKind.bottle.rawValue, Logbook.latestFeedStart(now: now) as NSDate)]
+        if let baby { parts.append(NSPredicate(format: "baby == %@", baby)) }
+        if local { parts.append(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: parts)
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.first?.amountML
+    }
+
+    static func remembered(in context: NSManagedObjectContext) -> LogEntry? {
+        guard let ml = Prefs.defaults.object(forKey: Prefs.lastBottleKey) as? Double, ml > 0 else { return nil }
+        let request = LogEntry.request()
+        let amount = NSPredicate(format: "kindRaw == %@ AND amountML == %@", EntryKind.bottle.rawValue, NSNumber(value: ml))
+        request.predicate = isOpen(in: Prefs.defaults) ? amount : NSCompoundPredicate(andPredicateWithSubpredicates: [amount, NSPredicate(format: "deviceID == %@", Prefs.deviceID)])
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.first
+    }
+
+    static func isAhead(now: Date, in context: NSManagedObjectContext) -> Bool {
+        guard let at = remembered(in: context)?.startedAt else { return false }
+        return at > Logbook.latestFeedStart(now: now)
+    }
+
     /// After every change to the log, from either phone. An 8 oz typed for 1 and
     /// put right since, here or by the other parent, was still what one tap on
     /// the widget logged next.
     static func match(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) {
-        func last(_ which: NSPredicate) -> Double? {
-            let request = LogEntry.request()
-            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "kindRaw == %@ AND amountML > 0", EntryKind.bottle.rawValue), which])
-            request.fetchLimit = 1
-            return (try? context.fetch(request))?.first?.amountML
-        }
-        if let ours = last(NSPredicate(format: "deviceID == %@", Prefs.deviceID)) {
+        if let ours = last(local: true, now: now, in: context) {
             if ours != Prefs.defaults.object(forKey: Prefs.lastBottleKey) as? Double { Prefs.rememberBottle(ml: ours) }
-        } else if isOpen(in: Prefs.defaults) {
-            start(birthDate: baby.birthDate, last: last(NSPredicate(format: "baby == %@", baby)), now: now)
+        } else {
+            if isAhead(now: now, in: context) { Prefs.defaults.removeObject(forKey: Prefs.lastBottleKey) }
+            guard isOpen(in: Prefs.defaults) else { return }
+            start(birthDate: baby.birthDate, last: last(for: baby, local: false, now: now, in: context), now: now)
         }
     }
 

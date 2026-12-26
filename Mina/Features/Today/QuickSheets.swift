@@ -28,6 +28,17 @@ enum QuickSheet: Identifiable {
 
 // MARK: Bottle
 
+struct BottleStart {
+    let unit: VolumeUnit
+    let lastML: Double
+
+    var amount: Double { min(unit.display(ml: lastML), unit.maximum) }
+
+    func milliliters(for value: Double) -> Double {
+        value == unit.display(ml: lastML) ? lastML : unit.milliliters(fromDisplay: value)
+    }
+}
+
 struct BottleSheet: View {
     let unit: VolumeUnit
     let birthDate: Date?
@@ -37,7 +48,7 @@ struct BottleSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var amount: Double
     /// The last bottle, which is what the sheet opens with.
-    @State private var opened: Double
+    @State private var opened: BottleStart
     @State private var when = Date.now
     @State private var note = ""
     @State private var saved = false
@@ -48,11 +59,9 @@ struct BottleSheet: View {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
-        let last = unit.display(ml: lastML)
-        // 600 ml is a little over 20 oz, once the units were changed.
-        let amount = min((last / unit.step).rounded() * unit.step, unit.maximum)
-        _amount = State(initialValue: amount)
-        _opened = State(initialValue: amount)
+        let start = BottleStart(unit: unit, lastML: lastML)
+        _amount = State(initialValue: start.amount)
+        _opened = State(initialValue: start)
     }
 
     var body: some View {
@@ -73,7 +82,7 @@ struct BottleSheet: View {
                 }
                 .padding(.top, 12)
 
-                LimitNotice(text: milk.problem(amount) ?? milk.inOtherUnit(amount, opened: opened, birthDate: birthDate, on: when)).multilineTextAlignment(.center)
+                LimitNotice(text: milk.problem(amount) ?? milk.inOtherUnit(amount, opened: opened.amount, birthDate: birthDate, on: when)).multilineTextAlignment(.center)
 
                 ChipRow {
                     ForEach(unit.quickPicks, id: \.self) { pick in
@@ -123,7 +132,7 @@ struct BottleSheet: View {
     private func save() {
         guard !saved else { return }
         var draft = EntryDraft(kind: .bottle, startedAt: when)
-        draft.amountML = unit.milliliters(fromDisplay: amount)
+        draft.amountML = opened.milliliters(for: amount)
         draft.note = note
         do {
             try onSave(draft)
@@ -598,12 +607,11 @@ struct EntryEditor: View {
 
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @StoredVolumeUnit private var unit
     @State private var draft: EntryDraft
     @State private var amountDisplay: Double
     @State private var minutes: Int
     @State private var ongoing: Bool
-    @State private var endedAt: Date
+    @State private var wake: Date?
     @State private var confirmDelete = false
     @State private var error: String?
     @State private var preparingPhoto = false
@@ -619,7 +627,8 @@ struct EntryEditor: View {
     @State private var opened: EntryDraft
     /// How the fields showed it. What nobody touched keeps its exact value: the
     /// seconds of a session, the milliliters behind "4.06".
-    @State private var original: (minutes: Int, length: TimeInterval, running: Bool, amount: Double)
+    @State private var original: (minutes: Int, length: TimeInterval, running: Bool, volume: EntryInput.Volume)
+    private var unit: VolumeUnit { original.volume.unit }
     /// When the editor opened, or the latest time in the entry if that is later.
     private let openedLatest: Date
     private let canStillBeAsleep: Bool
@@ -636,16 +645,15 @@ struct EntryEditor: View {
         let (draft, running) = EntryDraft.opening(entry, now: now)
         _draft = State(initialValue: draft)
         _opened = State(initialValue: draft)
-        let amount = Prefs.unit.display(ml: abs(draft.amountML))
-        _amountDisplay = State(initialValue: amount)
+        let volume = EntryInput.Volume(ml: draft.amountML)
+        _amountDisplay = State(initialValue: volume.shown)
         openedLatest = max(now, draft.startedAt, draft.endedAt ?? .distantPast)
         canStillBeAsleep = Logbook.shared.canStillBeAsleep(entry)
         isViewOnly = entry.baby.map(PersistenceController.shared.isViewOnly) ?? false
         let session = EntryInput.session(from: draft.startedAt, to: draft.endedAt ?? (running ? now : draft.startedAt))
         _minutes = State(initialValue: session.minutes)
-        _original = State(initialValue: (minutes: session.minutes, length: session.length, running: running, amount: amount))
+        _original = State(initialValue: (minutes: session.minutes, length: session.length, running: running, volume: volume))
         _ongoing = State(initialValue: running)
-        _endedAt = State(initialValue: draft.endedAt ?? now)
         _growth = State(initialValue: GrowthInput(grams: draft.weightGrams, lengthCM: draft.lengthCM, headCM: draft.headCM, unit: Prefs.bodyUnit))
         _temperature = State(initialValue: EntryInput.reading(celsius: draft.temperatureC, imperial: Prefs.bodyUnit.isImperial))
         _stashAdding = State(initialValue: draft.amountML >= 0)
@@ -673,8 +681,8 @@ struct EntryEditor: View {
                             Stepper("Amount", value: $amountDisplay, in: amount.steps(from: amountDisplay), step: amount.step).labelsHidden()
                                 .accessibilityValue(Spoken.amount(amountDisplay, amount))
                         }
-                        LimitNotice(text: amount.problem(amountDisplay, opened: original.amount)
-                            ?? amount.inOtherUnit(amountDisplay, opened: original.amount, birthDate: entry.baby?.birthDate, on: start))
+                        LimitNotice(text: amount.problem(amountDisplay, opened: original.volume.shown)
+                            ?? amount.inOtherUnit(amountDisplay, opened: original.volume.shown, birthDate: entry.baby?.birthDate, on: start))
                         ChipRow {
                             ForEach(unit.quickPicks, id: \.self) { pick in
                                 Button { amountDisplay = pick } label: { Text(VolumeUnit.trim(pick)).frame(minWidth: 24, minHeight: 30) }
@@ -712,13 +720,14 @@ struct EntryEditor: View {
                         if canStillBeAsleep { Toggle("Still asleep", isOn: ongoingBinding) }
                         if !ongoing {
                             let start = self.start
-                            DatePicker("Woke up", selection: $endedAt, in: start...max(start, latest), displayedComponents: [.date, .hourAndMinute])
-                            TimeChips(date: $endedAt, range: start...max(start, latest))
+                            let end = Binding(get: { max(start, wake ?? opened.endedAt ?? start) }, set: { wake = $0 })
+                            DatePicker("Woke up", selection: end, in: start...max(start, latest), displayedComponents: [.date, .hourAndMinute])
+                            TimeChips(date: end, range: start...max(start, latest))
                         }
                     }
                 case .pumping:
                     Section {
-                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
+                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.volume.shown)
                         Picker("Side", selection: Binding(get: { draft.side ?? .both }, set: { draft.side = $0 })) {
                             ForEach(NursingSide.allCases) { Text($0.title).tag($0) }
                         }
@@ -731,7 +740,7 @@ struct EntryEditor: View {
                             Text("Use").tag(false)
                         }
                         .pickerStyle(.segmented)
-                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.amount)
+                        MeasureRow(title: "Amount", quantity: amount, value: $amountDisplay, opened: original.volume.shown)
                     }
                 case .solid:
                     Section {
@@ -843,7 +852,7 @@ struct EntryEditor: View {
                 minutes = session.minutes
                 original.minutes = session.minutes
                 original.length = session.length
-                endedAt = now
+                wake = now
             }
             ongoing = isOngoing
         })
@@ -879,7 +888,7 @@ struct EntryEditor: View {
     }
 
     private var amount: Quantity { draft.kind == .stash ? .stash(unit) : .milk(unit) }
-    private var takesAmount: Bool { amount.takes(amountDisplay, opened: original.amount) }
+    private var takesAmount: Bool { amount.takes(amountDisplay, opened: original.volume.shown) }
 
     private var openedTemperature: Double { EntryInput.reading(celsius: draft.temperatureC, imperial: growth.unit.isImperial) }
     private var temperatureChanged: Bool { EntryInput.tenths(temperature) != openedTemperature }
@@ -900,7 +909,7 @@ struct EntryEditor: View {
         final.startedAt = start
         switch draft.kind {
         case .bottle, .pumping, .stash:
-            let amount = amountDisplay == original.amount ? abs(opened.amountML) : unit.milliliters(fromDisplay: amountDisplay)
+            let amount = original.volume.milliliters(amountDisplay)
             final.amountML = draft.kind == .stash && !stashAdding ? -amount : amount
         case .solid: final.label = SolidMetadata.encode(food: solidFood, allergens: Array(solidAllergens))
         case .tummyTime: final.endedAt = start.addingTimeInterval(length)
@@ -909,7 +918,7 @@ struct EntryEditor: View {
             final.endedAt = start.addingTimeInterval(length)
             // "left 8m · right 6m" no longer describes a session whose minutes or side changed.
             if minutes != original.minutes || draft.side != opened.side { final.label = "" }
-        case .sleep: final.endedAt = ongoing ? nil : min(max(endedAt, start), latest)
+        case .sleep: final.editSleep(ongoing: ongoing, wake: wake, latest: latest)
         case .growth:
             final.weightGrams = growth.grams
             final.lengthCM = growth.lengthCM

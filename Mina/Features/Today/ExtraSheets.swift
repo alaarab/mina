@@ -14,15 +14,13 @@ struct ExtraSheet: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @State private var opened = Date.now
-    /// Nil until a time is picked.
-    @State private var chosen: Date?
+    @State private var session: EntryInput.FinishedSession
     @State private var note = ""
     // Empty, both of them. With 3 oz and 98.6 °F filled in, Save alone put a number in the
     // log that nobody had measured, and a normal temperature is what a doctor goes by.
     @State private var amount = 0.0
     @State private var temperature = 0.0
     @State private var side: NursingSide = .both
-    @State private var minutes = 5
     @State private var growth: GrowthInput
     @State private var medicine = ""
     /// What she was given lately, to pick from.
@@ -49,6 +47,7 @@ struct ExtraSheet: View {
         self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
+        _session = State(initialValue: EntryInput.FinishedSession(minutes: kind == .tummyTime ? 5 : 0))
         _growth = State(initialValue: GrowthInput(unit: Prefs.bodyUnit))
     }
 
@@ -118,7 +117,7 @@ struct ExtraSheet: View {
                     if logged?.mayBeTwice == true { TwiceSection() }
                 case .tummyTime:
                     Section {
-                        MinuteStepper(minutes: $minutes, most: 60)
+                        MinuteStepper(minutes: Binding(get: { session.minutes }, set: { session.setMinutes($0, now: .now) }), most: 60)
                     }
                 case .temperature:
                     TemperatureFields(temperature: $temperature, unit: bodyUnit, birthDate: birthDate, date: start)
@@ -126,7 +125,7 @@ struct ExtraSheet: View {
                     EmptyView()
                 }
                 Section {
-                    let started = Binding(get: { start }, set: { chosen = $0 }), latest = Date.now.addingTimeInterval(-length)
+                    let started = Binding(get: { start }, set: { session.chosen = $0 }), latest = Date.now.addingTimeInterval(-session.length)
                     DatePicker(kind == .tummyTime ? "Started" : "When", selection: started, in: ...latest, displayedComponents: [.date, .hourAndMinute])
                     TimeChips(date: started, range: .distantPast ... latest)
                     TextField("Note (optional)", text: $note, axis: .vertical).lineLimit(1...4)
@@ -144,7 +143,7 @@ struct ExtraSheet: View {
         .onAppear(perform: suggestMedicine)
         .onDisappear { lookup.cancel() }
         .onChange(of: medicine) { lookUpMedicine() }
-        .onChange(of: chosen) { lookUpMedicine() }
+        .onChange(of: session.chosen) { lookUpMedicine() }
         // Left open when the phone was put down, "2h ago" is no longer true.
         .onChange(of: scenePhase) { if scenePhase == .active { lookUpMedicine() } }
         // The other parent's dose can arrive while this is open.
@@ -178,8 +177,7 @@ struct ExtraSheet: View {
     }
 
     /// Tummy time is logged once it's over, so it counts back from now; everything else just happened.
-    private var length: TimeInterval { kind == .tummyTime ? Double(minutes) * 60 : 0 }
-    private var start: Date { EntryInput.finishedStart(chosen, length: length, now: chosen == nil ? opened : .now) }
+    private var start: Date { session.start(opened: opened, now: .now) }
 
     private var canSave: Bool {
         switch kind {
@@ -213,7 +211,7 @@ struct ExtraSheet: View {
             guard lookup.canSave(medicine, at: draft.startedAt, for: shownBaby, in: context, showing: logged) else { return }
             draft.label = [medicine, dose].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .tummyTime:
-            draft.endedAt = start.addingTimeInterval(length)
+            draft.endedAt = draft.startedAt.addingTimeInterval(session.length)
         case .temperature:
             draft.temperatureC = Measure.celsius(fromDisplay: EntryInput.tenths(temperature), unit: bodyUnit)
         default:

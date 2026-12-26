@@ -45,7 +45,7 @@ struct PhotoAttachment: View {
                         .accessibilityAddTraits(.isButton)
                         .overlay(alignment: .topTrailing) {
                             Button {
-                                withAnimation(reduceMotion ? nil : .snappy) { self.photo = nil }
+                                withAnimation(reduceMotion ? nil : .snappy) { Self.remove(job, photo: &self.photo, preparing: &preparing) }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.title2)
@@ -116,17 +116,29 @@ struct PhotoAttachment: View {
         }
     }
 
+    static func remove(_ job: Task<Void, Never>?, photo: inout EntryPhoto?, preparing: inout Bool) {
+        job?.cancel()
+        preparing = false
+        photo = nil
+    }
+
+    static func load(_ prepare: @MainActor () async -> EntryPhoto?, apply: (EntryPhoto?) -> Void) async {
+        let prepared = await prepare()
+        guard !Task.isCancelled else { return }
+        apply(prepared)
+    }
+
     /// Keeps the picture there was when the new one can't be read, and says so.
     private func add(_ prepare: @escaping () async -> EntryPhoto?) {
         preparing = true
         failed = false
         job = Task {
-            let prepared = await prepare()
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .snappy) { photo = prepared ?? photo }
-            failed = prepared == nil
-            preparing = false
-            Announce.say(prepared == nil ? "That photo couldn't be added." : "Photo attached", after: Announce.afterASheet)
+            await Self.load(prepare) { prepared in
+                withAnimation(reduceMotion ? nil : .snappy) { photo = prepared ?? photo }
+                failed = prepared == nil
+                preparing = false
+                Announce.say(prepared == nil ? "That photo couldn't be added." : "Photo attached", after: Announce.afterASheet)
+            }
         }
     }
 }

@@ -73,7 +73,7 @@ enum RemoveBaby {
             // From here to the end nothing else gets a turn on the main thread.
             let now = offer()
             guard now == .yes else { throw NotRemoved(name: name, cause: now == .shared ? .shared : .isLast) }
-            if try delete(baby, id: id, backedUp: saved, in: context, logbook: logbook) { return }
+            if try delete(baby, id: id, backedUp: saved, backups: backups, in: context, logbook: logbook) { return }
         }
         throw NotRemoved(name: name, cause: .busy)
     }
@@ -90,25 +90,28 @@ enum RemoveBaby {
     }
 
     /// False if something was logged or changed for her that isn't in the backup.
-    private static func delete(_ baby: Baby, id: UUID, backedUp: Set<Backup.Entry>, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
+    private static func delete(_ baby: Baby, id: UUID, backedUp: Set<Backup.Entry>, backups: AutoBackup, in context: NSManagedObjectContext, logbook: Logbook) throws -> Bool {
         let babies = try context.fetch(Baby.request())
         guard babies.contains(baby) else { throw LogbookError.logGone }
         guard let next = logbook.persistence.preferredBaby(from: babies.filter { $0 != baby }) else { throw NotRemoved(name: baby.displayName, cause: .isLast) }
         // A context of its own: this one may still have an entry as it was before
         // the iPad's correction came in.
         let store = logbook.persistence.newBackgroundContext(), log = baby.objectID
-        let entries = try store.performAndWait { () throws -> Set<Backup.Entry> in
+        let covered = try store.performAndWait {
             guard let stored = try store.fetch(Baby.request()).first(where: { $0.objectID == log }) else { throw LogbookError.logGone }
-            return try AutoBackup.asSaved(stored, in: store)
+            return try backups.covers(stored, in: store, saved: backedUp)
         }
-        guard entries.isSubset(of: backedUp) else { return false }
+        guard covered else { return false }
         let picked = Prefs.selectedBabyID, declined = MergeOffer.declinedKey(baby)
+        let bottle = FirstBottle.remembered(in: context)
+        let removedML = bottle?.baby == baby ? bottle?.amountML : nil
         Prefs.selectedBabyID = next.id
         context.delete(baby)
         do { try Logbook.commit(context) } catch {
             Prefs.selectedBabyID = picked
             throw error
         }
+        if let removedML, removedML == Prefs.lastBottleML { Prefs.defaults.removeObject(forKey: Prefs.lastBottleKey) }
         RemovedLogs.remember(id)
         Prefs.feedAlertChoices[id.uuidString] = nil
         if !Goals.custom(for: id).isEmpty { Goals.setCustom([:], for: id) }
