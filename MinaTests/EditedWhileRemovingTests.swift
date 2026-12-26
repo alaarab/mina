@@ -93,7 +93,7 @@ final class EditedWhileRemovingTests: XCTestCase {
         var draft = EntryDraft(kind: .note, startedAt: start)
         draft.photo = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
         try logbook.add(draft, to: bea, in: context).photo = nil
-        try logbook.restore(DeletedEntry(bottle), to: bea, in: context)
+        try bottle.arrivesAgain(for: bea, in: context)
         try context.save()
         let removed = try await remove()
         XCTAssertEqual(removed.backups, 1)
@@ -110,7 +110,7 @@ final class EditedWhileRemovingTests: XCTestCase {
     func testAFileThatCanOnlyRestoreOneVersionCannotReplaceBoth() async throws {
         let id = try XCTUnwrap(bea.id)
         let earlier = try XCTUnwrap(backups.save(bea, in: context))
-        let other = try logbook.restore(DeletedEntry(bottle), to: bea, in: context)
+        let other = try bottle.arrivesAgain(for: bea, in: context)
         other.amountML = 120
         try context.save()
         for _ in 0..<2 {

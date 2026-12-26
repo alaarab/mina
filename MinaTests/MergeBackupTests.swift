@@ -144,7 +144,7 @@ final class MergeBackupTests: XCTestCase {
         let local = try phone.add([Entry(minute: 0)], to: hers)
         try phone.add([], to: his)
         let bottle = try XCTUnwrap(phone.entries(of: hers).first)
-        let other = try phone.logbook.restore(DeletedEntry(bottle), to: local, in: phone.context)
+        let other = try bottle.arrivesAgain(for: local, in: phone.context)
         other.amountML = 120
         try phone.context.save()
         XCTAssertThrowsError(try phone.merge(mine: hers, theirs: his)) {
