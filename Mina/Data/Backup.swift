@@ -24,8 +24,7 @@ enum Backup {
         /// thumbnail is rebuilt on import when it is missing.
         var photo: Data?
         var photoThumb: Data?
-        /// When it was logged, which is what Siri's "undo" goes by. Files
-        /// from 1.1.1 and earlier don't have it.
+        /// When it was logged. Files from 1.1.1 and earlier don't have it.
         var createdAt: Date?
     }
 
@@ -362,8 +361,8 @@ enum Backup {
             // The model names "LogEntry" as this exact class, so the cast holds.
             let entry = NSEntityDescription.insertNewObject(forEntityName: "LogEntry", into: context) as! LogEntry
             entry.id = item.id
-            // Not now: the whole file would be this phone's newest entries,
-            // and "undo the last entry" would delete one of them.
+            // Keep the time and credit for shifts. Only a tap or a spoken
+            // entry goes into Logbook.rememberForUndo.
             entry.createdAt = item.createdAt ?? item.startedAt
             // A file doesn't say which phone it was. The partner's entries must
             // not make this one the partner's: shifts ring the phone that logs

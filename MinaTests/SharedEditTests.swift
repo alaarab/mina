@@ -66,6 +66,25 @@ final class SharedEditTests: XCTestCase {
         XCTAssertEqual([entry.startedAt, entry.endedAt], [at(-10), at(40)])
     }
 
+    func testStillAsleepChecksAgainWhenSaving() throws {
+        let entry = try add(.sleep, minutes: 40)
+        XCTAssertTrue(logbook.canStillBeAsleep(entry, now: at(45)))
+        XCTAssertThrowsError(try edit(entry) { _ in
+            try logbook.add(EntryDraft(kind: .sleep, startedAt: at(60)), to: baby, in: context)
+        } _: { $0.endedAt = nil; $0.note = "Fussy" }) {
+            XCTAssertEqual(SaveTrouble.words(for: $0), UndoRefusal.sleptSince.errorDescription)
+        }
+        XCTAssertEqual(entry.endedAt, at(40))
+        XCTAssertNil(entry.note)
+        XCTAssertEqual(logbook.ongoingSleep(for: baby, in: context)?.startedAt, at(60))
+    }
+
+    func testStillAsleepCanReopenTheLatestSleep() throws {
+        let entry = try add(.sleep, minutes: 40)
+        try edit(entry) { _ in } _: { $0.endedAt = nil }
+        XCTAssertNil(entry.endedAt)
+    }
+
     /// Nursing and tummy time are a start and a length on screen.
     func testMovingASessionKeepsThePartnersLength() throws {
         for kind in [EntryKind.nursing, .tummyTime] {

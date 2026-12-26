@@ -264,6 +264,7 @@ final class Logbook: @unchecked Sendable {
         if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
         guard save else { return entry }
         try Self.commit(context)
+        Self.rememberForUndo(entry)
         Self.loggedHere?(entry, context)
         didChangeEntries(for: baby, in: context, feedChanged: draft.kind.setsTheAlarm)
         if entry.endedAt == nil, let timer = TimerSnapshot(entry) { Self.timerChanged?(timer, false) }
@@ -754,17 +755,40 @@ final class Logbook: @unchecked Sendable {
         return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + ($1["total"] as? Double ?? 0) }
     }
 
+    /// A backup can put back even the same entry id, with this phone's name
+    /// and the time it was made. Only the row saved by the tap counts.
+    private static let undoKey = "siri.loggedHere"
+    private static let undoLock = NSLock()
+    private static var recent: [[String: String]] { Prefs.defaults.array(forKey: undoKey) as? [[String: String]] ?? [] }
+
+    static func rememberForUndo(_ entry: LogEntry) {
+        guard let id = entry.id else { return }
+        let saved = ["id": id.uuidString, "row": entry.objectID.uriRepresentation().absoluteString]
+        undoLock.lock(); defer { undoLock.unlock() }
+        Prefs.defaults.set(Array(recent.suffix(49)) + [saved], forKey: undoKey)
+    }
+
+    static func lastLoggedHere(for named: UUID? = nil, now: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry? {
+        let saved = recent
+        let ids = saved.compactMap { $0["id"].flatMap(UUID.init(uuidString:)) }
+        guard !ids.isEmpty else { return nil }
+        let request = LogEntry.request()
+        request.predicate = NSPredicate(format: "id IN %@ AND deviceID == %@ AND baby != nil AND createdAt <= %@", ids, Prefs.deviceID, now as NSDate)
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
+        return try context.fetch(request).first { entry in
+            guard named == nil || named == entry.baby?.id else { return false }
+            let row = entry.objectID.uriRepresentation().absoluteString
+            return saved.contains { $0["id"] == entry.id?.uuidString && $0["row"] == row }
+        }
+    }
+
     /// Removes only this phone's most recently created entry, and only while
     /// it is still fresh enough for “undo” to be unambiguous. One from while the
     /// phone's clock was ahead isn't the last.
     func undoLastEntry(for baby: Baby, now: Date = .now, maxAge: TimeInterval = 15 * 60,
                        in context: NSManagedObjectContext) throws -> EntrySnapshot? {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND deviceID == %@ AND createdAt >= %@ AND createdAt <= %@",
-                                        baby, Prefs.deviceID, now.addingTimeInterval(-maxAge) as NSDate, now as NSDate)
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
-        request.fetchLimit = 1
-        guard let entry = try context.fetch(request).first else { return nil }
+        guard let id = baby.id, let entry = try Self.lastLoggedHere(for: id, now: now, in: context),
+              entry.baby == baby, let created = entry.createdAt, now.timeIntervalSince(created) <= maxAge else { return nil }
         let snapshot = EntrySnapshot(entry: entry)
         try delete(entry, in: context)
         return snapshot

@@ -35,5 +35,8 @@ final class WidgetTimelineTests: XCTestCase {
         let calendar = calendar("Asia/Beirut")
         let dates = WidgetTimeline.dates(from: date(calendar, 3, 28, 22, 10), calendar: calendar)
         XCTAssertTrue(dates.contains(calendar.startOfDay(for: date(calendar, 3, 29, 12, 0))))
+        let next = WidgetTimeline.dates(from: date(calendar, 3, 29, 22, 10), calendar: calendar)
+        XCTAssertTrue(next.contains(date(calendar, 3, 30, 0, 0)))
+        XCTAssertFalse(next.contains(date(calendar, 3, 30, 1, 0)))
     }
 }

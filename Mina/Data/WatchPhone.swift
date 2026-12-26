@@ -4,7 +4,10 @@ import Foundation
 /// The watch app is updated on its own and can be days ahead of the phone.
 ///
 /// The watch app compiles this file as well; its tests run here.
-struct WatchPhone {
+struct WatchPhone: Identifiable {
+    let babyID: String?
+    var id: String? { babyID }
+
     /// 1.1.1 is the only version whose status doesn't name the bottle.
     let is111: Bool
 
@@ -14,6 +17,7 @@ struct WatchPhone {
     private let usualML: Double?
 
     init(status: [String: Any]) {
+        babyID = status["babyID"] as? String
         is111 = status["babyID"] != nil && status["bottleTitle"] == nil
         said = (status["asOf"] as? Double).map(Date.init(timeIntervalSince1970:))
         isInOunces = (status["unit"] as? String).map { $0 == "ounces" }
@@ -71,6 +75,16 @@ struct WatchPhone {
     /// "Unknown action" to being told which way, and saves nothing.
     func action(_ action: String) -> String {
         is111 && ["asleep", "awake"].contains(action) ? "sleep" : action
+    }
+
+    /// Keep the baby and amount on the button. Only the very first tap may
+    /// have to wait for the phone to say whose log it is.
+    func tap(_ action: String, milliliters: Double? = nil, at date: Date, connected: WatchPhone) -> [String: Any]? {
+        let shown = babyID == nil ? connected : self
+        guard let id = shown.babyID, UUID(uuidString: id) != nil else { return nil }
+        var tap: [String: Any] = ["action": connected.action(action), "babyID": id, "id": UUID().uuidString, "at": date.timeIntervalSince1970]
+        if action == "bottle", let ml = milliliters ?? shown.usualML { tap["ml"] = ml }
+        return tap
     }
 
     /// 1.1.1 throws away what the watch queues for it.
