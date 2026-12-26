@@ -294,22 +294,15 @@ struct SettingsView: View {
         }
     }
 
-    static func quietHoursChanged(in context: NSManagedObjectContext, switchedOn: Bool? = nil,
-                                  refreshVisits: (NSManagedObjectContext) -> Void = { VisitReminders.refresh(in: $0) }) {
-        if let switchedOn { Quiet.hoursSwitched(on: switchedOn) }
-        else { FeedAlerts.refresh() }
-        refreshVisits(context)
-    }
-
     private var quietSection: some View {
         Section {
             Toggle("Quiet hours", isOn: $quietHours)
-                .onChange(of: quietHours) { _, on in Self.quietHoursChanged(in: context, switchedOn: on) }
+                .onChange(of: quietHours) { _, on in Quiet.hoursChanged(switchedOn: on) { VisitReminders.refresh(in: context) } }
             if quietHours {
                 DatePicker("From", selection: minuteBinding($quietStart), displayedComponents: .hourAndMinute)
-                    .onChange(of: quietStart) { _, _ in Self.quietHoursChanged(in: context) }
+                    .onChange(of: quietStart) { _, _ in Quiet.hoursChanged { VisitReminders.refresh(in: context) } }
                 DatePicker("To", selection: minuteBinding($quietEnd), displayedComponents: .hourAndMinute)
-                    .onChange(of: quietEnd) { _, _ in Self.quietHoursChanged(in: context) }
+                    .onChange(of: quietEnd) { _, _ in Quiet.hoursChanged { VisitReminders.refresh(in: context) } }
             }
             if let quiet = Quiet.label() {
                 LabeledContent("Right now", value: quiet)

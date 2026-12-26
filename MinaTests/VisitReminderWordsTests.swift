@@ -27,14 +27,13 @@ final class VisitReminderWordsTests: XCTestCase {
         XCTAssertFalse(titles.contains { $0.contains("vaccines is") })
     }
 
-    @MainActor
     func testChangingQuietHoursReschedulesTheSameVisit() throws {
         let day = Calendar.current.startOfDay(for: .now)
         let baby = try logbook.createBaby(name: "Mina", birthDate: day, in: context)
         let visit = try XCTUnwrap(CareSchedule.reminders(for: baby, in: context).last).identifier
         var hours: [Int] = []
         func changed(_ on: Bool? = nil) {
-            SettingsView.quietHoursChanged(in: context, switchedOn: on) { context in
+            Quiet.hoursChanged(switchedOn: on) {
                 let request = CareSchedule.reminders(for: baby, in: context).first { $0.identifier == visit }
                 if let trigger = request?.trigger as? UNCalendarNotificationTrigger, let hour = trigger.dateComponents.hour { hours.append(hour) }
             }
