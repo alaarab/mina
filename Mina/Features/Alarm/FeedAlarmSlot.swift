@@ -21,6 +21,7 @@ struct FeedAlarmSlot {
 
     private enum Key: String, CaseIterable {
         case alarmID = "feedAlarmID"
+        case babyName = "feedAlarmBabyName"
         case armedFor = "feedAlarmArmedForFeed"    // the last-feed time the current alarm was built from
         case entry = "feedAlarmEntry"              // the id of that feed, whose time may be corrected
         case ringsAt = "feedAlarmRingsAt"
@@ -43,6 +44,11 @@ struct FeedAlarmSlot {
     var alarmID: UUID? { (value(.alarmID) as? String).flatMap(UUID.init(uuidString:)) }
     private var armedFor: Date? { value(.armedFor) as? Date }
     private var ringsAt: Date? { value(.ringsAt) as? Date }
+
+    func covers(_ need: FeedAlarmPlan.Need) -> Bool {
+        guard alarmID != nil || wasStopped(for: need.feed) else { return false }
+        return FeedAlarmPlan.isSameFeed(need, .init(feed: armedFor, entry: value(.entry) as? String))
+    }
 
     /// The alarm last set for her, if iOS still has it.
     func scheduled(among held: [UUID]) -> (id: UUID, date: Date, turn: FeedAlarmPlan.Turn?)? {
@@ -133,15 +139,25 @@ struct FeedAlarmSlot {
             isDismissed: isStopped)
         if let dismissedAt, FeedAlarmPlan.answers(feed: need.feed, dismissedAt: dismissedAt, armedFor: armedFor) { self.dismissedAt = nil }
         let turn = FeedAlarmPlan.turn(for: need, armed: armed, now: now)
-        let step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
+        var step = FeedAlarmPlan.step(for: need, armed: armed, now: now, settingsChanged: settingsChanged)
+        let oldName = value(.babyName) as? String
+        var replacing: UUID?
+        if step == .keep, isScheduled, let oldName, oldName != baby.babyName, let date = armed.ringsAt, date > now {
+            // Keep the working alarm if iOS refuses the new name.
+            replacing = alarmID
+            step = .arm(date)
+        }
         if step == .keep {
+            if isScheduled, oldName == nil { set(baby.babyName, for: .babyName) }
             if armed.turn != turn { set(turn?.rawValue, for: .turn) }
             if armed.hands != need.hands { set(need.hands, for: .hands) }
             return
         }
-        if let alarmID { system.cancel(alarmID) }
-        set(nil, for: .alarmID)
-        set(nil, for: .ringsAt)
+        if replacing == nil {
+            if let alarmID { system.cancel(alarmID) }
+            set(nil, for: .alarmID)
+            set(nil, for: .ringsAt)
+        }
         if case .arm(let date) = step {
             if turn == .handedOff { baby.alarm.partner = baby.unnamedOther }
             let id = UUID()
@@ -152,7 +168,9 @@ struct FeedAlarmSlot {
                 NSLog("feed alarm: \(error)")
                 return
             }
+            if let replacing { system.cancel(replacing) }
             set(id.uuidString, for: .alarmID)
+            set(baby.babyName, for: .babyName)
             set(date, for: .ringsAt)
             set(turn?.isBackup ?? false, for: .isBackup)
         }

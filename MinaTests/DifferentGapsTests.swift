@@ -32,6 +32,21 @@ final class DifferentGapsTests: XCTestCase {
         try await other.hears(from: phone, at: at(fed + 6))
     }
 
+    func testPredictedCanLeaveTheFeedToTheNextShiftBeyondFourHours() async throws {
+        let fed = -150
+        (sams.gapMinutes, kims.gapMinutes) = (0, 120)
+        try SimulatedPhone.startTheNight(sams, kims, kinds: [.alarm, .alarm], scheduled: true, evening: at(fed - 360))
+        for phone in [sams!, kims!] { phone.baby.birthDate = at(fed - 40 * 1440) }
+        // Sam's corrections haven't reached Kim. Only Sam predicts six hours.
+        for (index, entry) in try sams.context.fetch(LogEntry.request()).enumerated() {
+            entry.startedAt = at(fed - (index + 1) * 360)
+        }
+        try await sams.bottle(at(fed), at: at(fed + 5))
+        try await kims.hears(from: sams, at: at(fed + 6))
+        XCTAssertEqual(Array(sams.alarms.values), [at(240)], "six hours plus the backup delay")
+        XCTAssertEqual(Array(kims.alarms.values), [at(150)], "half an hour into Kim's shift")
+    }
+
     func testThePhoneThatIsOnNextAsks() async throws {
         try await night(sam: 240, kim: 120)
         XCTAssertEqual(Array(sams.alarms.values), [at(4 * 60)], "for Kim's shift")

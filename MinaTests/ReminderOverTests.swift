@@ -36,6 +36,17 @@ final class ReminderOverTests: XCTestCase {
         return (requests.set.count, requests.over)
     }
 
+    func testAnEntryAfterThePredictionIsSpentStillLeavesTheReminderToRemove() throws {
+        XCTAssertEqual(try look(at(0, 5)).set, 1)
+        try logbook.add(EntryDraft(kind: .diaper, startedAt: at(6, 5)), to: baby, in: context)
+        let spent = try look(at(6, 5))
+        XCTAssertEqual(spent.set, 0)
+        XCTAssertEqual(spent.over, [])
+        try bottle(at(6, 10))
+        XCTAssertEqual(try look(at(6, 11)).over, ["next-feed.\(baby.id!.uuidString)"])
+        XCTAssertEqual(try look(at(6, 12)).over, [])
+    }
+
     func testTheOneThatCameGoesOnceSheIsFed() throws {
         let name = "next-feed.\(baby.id!.uuidString)"
         XCTAssertEqual(try look(at(0, 5)).set, 1)

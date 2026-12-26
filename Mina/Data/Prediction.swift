@@ -23,6 +23,14 @@ enum Predictor {
     /// A log picked up again at four months must not space her feeds, and ring
     /// the alarm, the way it did when she was a newborn.
     private static let rhythmSpan: TimeInterval = 3 * 86_400
+    private static let longestInterval: TimeInterval = 6 * 3600
+
+    static func longestGap(stage: GuideStage?, isUnderBirthWeight: @autoclosure () -> Bool) -> TimeInterval {
+        if let stage, stage.expectation.feedsPerDay != nil, stage.ageDays.upperBound < 14 || isUnderBirthWeight() {
+            return Goals.wakeAfterHours * 3600
+        }
+        return longestInterval
+    }
 
     /// Nil once the guess is spent. When a whole further interval has gone by
     /// the feed after it was due too, so the likelier story is one nobody
@@ -36,7 +44,7 @@ enum Predictor {
     /// her then. That is only asked when it matters, as it looks up her weights.
     static func nextFeed(feedTimes: [Date], stage: GuideStage?, isUnderBirthWeight: @autoclosure () -> Bool = false, now: Date = .now) -> FeedPrediction? {
         guard let last = feedTimes.first, var (interval, basis) = rhythm(feedTimes: feedTimes, last: last, stage: stage) else { return nil }
-        if let stage, stage.expectation.feedsPerDay != nil, interval > Goals.wakeAfterHours * 3600, stage.ageDays.upperBound < 14 || isUnderBirthWeight() {
+        if interval > Goals.wakeAfterHours * 3600, interval > longestGap(stage: stage, isUnderBirthWeight: isUnderBirthWeight()) {
             (interval, basis) = (Goals.wakeAfterHours * 3600, "the Guide for newborns")
         }
         guard now < last.addingTimeInterval(2 * interval) else { return nil }
@@ -48,7 +56,7 @@ enum Predictor {
         var intervals: [TimeInterval] = []
         for index in 0..<(recent.count - 1) {
             let gap = recent[index].timeIntervalSince(recent[index + 1])
-            if gap >= 20 * 60, gap <= 6 * 3600 { intervals.append(gap) }
+            if gap >= 20 * 60, gap <= longestInterval { intervals.append(gap) }
         }
         if intervals.count >= 3 {
             let sorted = intervals.sorted()

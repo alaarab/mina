@@ -53,7 +53,7 @@ struct MinaSnapshot {
             let name = Logbook.shared.shortNameToShow(for: baby, in: context)
             let tapBaby = Logbook.shared.babyToCarry(baby, in: context)
             let bottle = Logbook.shared.bottleML(for: baby, now: first, in: context)
-            let feed = Logbook.shared.lastFeed(for: baby, in: context)
+            let feed = Logbook.shared.lastFeed(for: baby, now: first, in: context)
             let sleepingSince = Logbook.shared.ongoingSleep(for: baby, in: context)?.startedAt
             let dates = WidgetTimeline.dates(dates, asleepSince: sleepingSince)
             let weight = Logbook.shared.latestWeight(for: baby, in: context)

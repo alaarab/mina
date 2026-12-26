@@ -71,11 +71,12 @@ enum FeedAlerts {
 
     /// One for each baby on this phone, the one Today shows first. Nil when the
     /// log can't be read.
-    static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now, hasPartner: (Baby) -> Bool = { _ in false }) -> [Outlook]? {
+    static func outlooks(logbook: Logbook, in context: NSManagedObjectContext, now: Date = .now, logOpened: Bool? = nil, hasPartner: (Baby) -> Bool = { _ in false }) -> [Outlook]? {
+        let opened = logOpened ?? (logbook.persistence.loadError == nil)
         guard let babies = try? context.fetch(Baby.request()) else { return nil }
-        guard let shown = logbook.persistence.preferredBaby(from: babies) else { return logbook.persistence.loadError == nil ? [] : nil }
+        guard let shown = logbook.persistence.preferredBaby(from: babies) else { return opened ? [] : nil }
         let children = oneLogEach(babies, shown: shown, isShared: logbook.persistence.isShared)
-        let outlooks = children.map { outlook(logbook: logbook, in: context, for: $0, isWanted: wants($0, among: children, now: now), now: now, hasPartner: hasPartner) }
+        let outlooks = children.map { outlook(logbook: logbook, in: context, for: $0, isWanted: wants($0, among: children, now: now, logOpened: opened), now: now, hasPartner: hasPartner) }
         // One that can't be read isn't one that is gone.
         return outlooks.contains { $0 == nil } ? nil : outlooks.compactMap { $0 }
     }
@@ -84,9 +85,9 @@ enum FeedAlerts {
     /// Except for a child past her first birthday, with one here who isn't. The
     /// alarm is on for the baby then, and rang for the other one as well, three
     /// hours after her bedtime milk, every night. `babies` is each child once: with
-    /// only one, Settings has no switch for her, and one turned off before is void.
-    static func wants(_ baby: Baby, among babies: [Baby], now: Date = .now, calendar: Calendar = .current) -> Bool {
-        guard babies.count > 1 else { return true }
+    /// only one in the complete log, Settings has no switch for her.
+    static func wants(_ baby: Baby, among babies: [Baby], now: Date = .now, calendar: Calendar = .current, logOpened: Bool = PersistenceController.shared.loadError == nil) -> Bool {
+        guard babies.count > 1 || !logOpened else { return true }
         if let id = baby.id?.uuidString, let choice = Prefs.feedAlertChoices[id] { return choice }
         func isPastOne(_ child: Baby) -> Bool? {
             child.birthDate.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }.map { $0 <= now }
@@ -102,7 +103,7 @@ enum FeedAlerts {
     /// The switch can be on for the others and off for her. Whether it was.
     @discardableResult
     static func turnOnForHer(_ baby: Baby, in context: NSManagedObjectContext, logbook: Logbook = .shared, now: Date = .now) -> Bool {
-        guard let id = baby.id?.uuidString, !wants(baby, among: children(shown: baby, logbook: logbook, in: context), now: now) else { return false }
+        guard let id = baby.id?.uuidString, !wants(baby, among: children(shown: baby, logbook: logbook, in: context), now: now, logOpened: logbook.persistence.loadError == nil) else { return false }
         Prefs.feedAlertChoices[id] = true
         return true
     }
@@ -133,13 +134,11 @@ enum FeedAlerts {
             return logbook.persistence.loadError == nil ? outlook : nil
         }
         // Fetched here, where a failure is told from a baby who hasn't been fed.
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = 12
-        guard let recent = try? context.fetch(request) else { return nil }
+        guard let recent = try? logbook.recentFeeds(for: baby, now: now, in: context) else { return nil }
         let feeds = recent.compactMap(\.startedAt)
         let isUnder = logbook.isUnderBirthWeight(baby, now: now, in: context)
-        let prediction = Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), isUnderBirthWeight: isUnder, now: now)
+        let stage = baby.guideStage(on: now)
+        let prediction = Predictor.nextFeed(feedTimes: feeds, stage: stage, isUnderBirthWeight: isUnder, now: now)
         outlook.babyID = baby.id?.uuidString ?? ""
         outlook.babyName = baby.displayName
         outlook.hasManyPhones = baby.hasManyPhones
@@ -158,6 +157,8 @@ enum FeedAlerts {
                                           loggedHere: loggedHere, onDutyNow: onDutyNow,
                                           onDutyWhenFed: feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false)
         let unnamed = outlook.unnamedOther
+        // The other phone may predict from a different set of feeds.
+        let longestGap = max(FeedAlarm.longestGap, Predictor.longestGap(stage: stage, isUnderBirthWeight: isUnder))
         func ask(_ need: inout FeedAlarmPlan.Need, due: Date) {
             need.due = due
             need.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)
@@ -174,13 +175,13 @@ enum FeedAlerts {
             guard !need.onDutyThen else { return }
             need.partner = name.flatMap { $0.isEmpty ? nil : $0 } ?? unnamed
             need.backup = backup
-            if let feed = feeds.first, let next = Shifts.nextTurn(for: baby, from: due), next.timeIntervalSince(feed) <= FeedAlarm.longestGap { need.nextTurn = next }
+            if let feed = feeds.first, let next = Shifts.nextTurn(for: baby, from: due), next.timeIntervalSince(feed) <= longestGap { need.nextTurn = next }
         }
         outlook.reminderNeed = outlook.alarm
         // Once a guess is spent Today stops making it, but an alarm already set
         // by it still has to ring: late beats never. So this asks for the guess
         // as it stood at the feed.
-        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: baby.guideStage(on: now), isUnderBirthWeight: isUnder, now: $0) }
+        let guess = feeds.first.flatMap { Predictor.nextFeed(feedTimes: feeds, stage: stage, isUnderBirthWeight: isUnder, now: $0) }
         if isWanted, FeedAlarm.isOn, let due = FeedAlarm.fireDate(lastFeed: feeds.first, prediction: guess) {
             ask(&outlook.alarm, due: due)
         }
@@ -221,7 +222,7 @@ enum FeedAlerts {
             TimesHere.look(now: now)
             WhileOff.look(at: all, isViewOnly: PersistenceController.shared.isViewOnly, now: now)
             Prefs.manyPhones = all.filter { Shifts.areManyPhones(for: $0, people: peopleOnShare($0), in: context, now: now) }.compactMap(\.id?.uuidString)
-            return outlooks(logbook: .shared, in: context, now: now, hasPartner: partnerAccepted)
+            return outlooks(logbook: .shared, in: context, now: now, logOpened: logOpened, hasPartner: partnerAccepted)
         }) else { return }
         let isOpen = await MainActor.run { UIApplication.shared.applicationState == .active }
         if isOpen {

@@ -67,6 +67,25 @@ final class TwinAlarmTests: XCTestCase {
     private func slot(_ baby: Baby) -> FeedAlarmSlot { FeedAlarmSlot(babyID: baby.id!.uuidString) }
     private func rings(_ baby: String, _ hour: Int, _ minute: Int) -> String { "\(baby)'s feed \(Format.time(at(hour, minute)))" }
 
+    func testRenamingChangesOnlyHerFutureAlarm() async throws {
+        try bottle(mina, at(0, 30))
+        try bottle(olivia, at(0, 0))
+        try await refresh(at(0, 31))
+        let other = try XCTUnwrap(slot(olivia).alarmID)
+        mina.name = "Ada"
+        clock.isAllowed = false
+        try await refresh(at(0, 50))
+        XCTAssertEqual(clock.next, [rings("Olivia", 3, 0), rings("Mina", 3, 30)])
+        clock.isAllowed = true
+        try await refresh(at(1, 0))
+        XCTAssertEqual(clock.next, [rings("Olivia", 3, 0), rings("Ada", 3, 30)])
+        XCTAssertEqual(slot(olivia).alarmID, other)
+        let ringing = try XCTUnwrap(slot(mina).alarmID)
+        mina.name = "Mina"
+        try await refresh(at(3, 31))
+        XCTAssertEqual(slot(mina).alarmID, ringing, "iOS can still be ringing or counting down a snooze")
+    }
+
     func testEachIsRungForInTurnUnderHerOwnName() async throws {
         try bottle(mina, at(0, 30))
         try bottle(olivia, at(0, 0))

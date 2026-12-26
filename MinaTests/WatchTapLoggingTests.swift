@@ -28,6 +28,21 @@ final class WatchTapLoggingTests: XCTestCase {
         return logbook.entries(for: baby, from: .distantPast, in: context).filter { $0.kind == .sleep }
     }
 
+    func testAWatchBottleMovesTheShiftsAfterTheSave() async throws {
+        try Shifts.save([ShiftBlock(name: "Sam", deviceID: Prefs.deviceID, startMinute: 0, endMinute: 120, zone: "America/New_York")], to: baby, in: context)
+        let before = Logbook.loggedHere
+        defer { Logbook.loggedHere = before }
+        Logbook.loggedHere = { entry, context in
+            XCTAssertFalse(context.hasChanges)
+            var london = Calendar.current
+            london.timeZone = TimeZone(identifier: "Europe/London")!
+            Shifts.follow(entry, in: context, calendar: london)
+        }
+        _ = try await tap("bottle")
+        context.refreshAllObjects()
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.zone, "Europe/London")
+    }
+
     func testALateBottleIsLoggedWhenItWasTappedAtTheAmountShown() async throws {
         _ = try await tap("bottle", at: earlier, milliliters: 100)
         let entry = try XCTUnwrap(logbook.entries(for: baby, from: .distantPast, in: context).first)

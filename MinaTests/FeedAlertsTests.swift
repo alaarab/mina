@@ -32,6 +32,19 @@ final class FeedAlertsTests: XCTestCase {
         try logbook.add(draft, to: baby, in: context)
     }
 
+    func testFeedsMoreThanAnHourAheadCannotFillTheFetchLimit() throws {
+        let now = at(12, 0)
+        let baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-30 * 86_400), in: context)
+        for hour in [3, 6, 9, 12] { try bottle(at: at(hour, 0), for: baby) }
+        for minute in 1...12 { try bottle(at: at(13, minute), for: baby) }
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+        XCTAssertEqual(outlook.alarm.due, at(15, 0))
+        XCTAssertEqual(TodayLog.nextFeed(for: baby, now: now, logbook: logbook, in: context)?.expectedAt, at(15, 0))
+        XCTAssertEqual(SpokenStatus(of: baby, in: context, logbook: logbook, now: now).milk?.startedAt, now)
+        try logbook.add(EntryDraft(kind: .nursing, startedAt: at(13, 0)), to: baby, in: context)
+        XCTAssertEqual(logbook.lastFeed(for: baby, now: now, in: context)?.startedAt, at(13, 0))
+    }
+
     func testTheShiftAtRingTimeDecidesNotTheShiftAtTheFeed() throws {
         let baby = try logbook.createBaby(name: "Test", birthDate: at(0, 0), in: context)
         let mine = ShiftBlock(name: "Me", deviceID: Prefs.deviceID, startMinute: 21 * 60, endMinute: 2 * 60)

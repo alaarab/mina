@@ -48,6 +48,19 @@ final class RefusedAlarmTests: XCTestCase {
         XCTAssertEqual(MissingAlarm.step(for: set, told: nil), .leave)
     }
 
+    func testUndoingTheOnlyFeedWithdrawsTheWarning() async throws {
+        let sams = try SimulatedPhone("Sam")
+        sams.refusals = 2
+        try await sams.bottle(at(0), at: at(0, 5))
+        let entry = try XCTUnwrap(sams.logbook.lastFeed(for: sams.baby, now: at(0, 6), in: sams.context))
+        try sams.logbook.delete(entry, in: sams.context)
+        let baby = try XCTUnwrap(FeedAlerts.outlook(logbook: sams.logbook, in: sams.context, now: at(0, 6)))
+        let next = NextAlarm.find(for: baby, held: [], pending: [], now: at(0, 6))
+        XCTAssertNil(next)
+        XCTAssertEqual(MissingAlarm.step(for: next, told: at(3), hasFeed: baby.alarm.feed != nil), .takeBack)
+        XCTAssertEqual(MissingAlarm.step(for: nil, told: at(3)), .leave)
+    }
+
     func testNobodyIsToldOfAnAlarmTheyDoNotWant() {
         for why in [NextAlarm.Why.off, .blocked, .noGuess, .partners("Kim", at: at(3)), .quiet(at(3))] {
             XCTAssertEqual(MissingAlarm.step(for: NextAlarm.none(why, isAlarm: true), told: nil), .leave)
