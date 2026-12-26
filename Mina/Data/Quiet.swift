@@ -138,6 +138,12 @@ enum Quiet {
         FeedAlerts.refresh()
     }
 
+    /// Visits keep out of the quiet hours as well, so they move with them.
+    static func hoursChanged(switchedOn: Bool? = nil, refreshVisits: () -> Void) {
+        if let switchedOn { hoursSwitched(on: switchedOn) } else { FeedAlerts.refresh() }
+        refreshVisits()
+    }
+
     static func resume(now: Date = .now, calendar: Calendar = .current) {
         until = nil
         if inHours(now, calendar: calendar) { hoursSkippedUntil = hoursEnd(after: now, calendar: calendar) }

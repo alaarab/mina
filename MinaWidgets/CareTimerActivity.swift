@@ -167,7 +167,8 @@ extension View {
     private var title: String {
         if let logged = state.logged { return logged }
         if isStale { return "Open Mina to check this timer" }
-        return isNursing ? "Nursing \(attributes.babyName)" : "\(attributes.babyName) is asleep"
+        let name = state.babyName ?? attributes.babyName
+        return isNursing ? "Nursing \(name)" : "\(name) is asleep"
     }
 }
 

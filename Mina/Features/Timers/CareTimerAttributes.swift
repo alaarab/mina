@@ -15,6 +15,7 @@ struct CareTimerAttributes: ActivityAttributes {
         var logged: String?
         /// Why the last tap here wasn't saved.
         var problem: String?
+        var babyName: String?
 
         /// The other side, for "Switch side" to ask for.
         var nextSide: NursingSide? {

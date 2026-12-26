@@ -158,13 +158,13 @@ struct LogNursingIntent: AppIntent {
         if let minutes, Double(minutes) * 60 > CareTimerPolicy.maximumAge { throw TooLongError(minutes: minutes) }
         if let running = logbook.ongoingNursing(for: baby, in: context), let started = running.startedAt {
             if now.timeIntervalSince(started) < CareTimerPolicy.maximumAge {
-                var end = now
+                var end = now, correctedStart: Date?
                 if let minutes, minutes > 0 {
                     let length = Double(minutes) * 60
-                    if now.timeIntervalSince(started) < length { running.startedAt = now.addingTimeInterval(-length) }
+                    if now.timeIntervalSince(started) < length { correctedStart = now.addingTimeInterval(-length) }
                     else { end = started.addingTimeInterval(length) }
                 }
-                let feed = EntrySnapshot(entry: try logbook.endNursing(running, at: end, in: context))
+                let feed = EntrySnapshot(entry: try logbook.endNursing(running, at: end, startingAt: correctedStart, in: context))
                 SpokenStop.remember(at: now, for: baby)
                 return (feed, true)
             }
@@ -445,7 +445,7 @@ extension SpokenStatus {
         if let timer = logbook.ongoingNursing(for: baby, in: context), let since = timer.startedAt, since <= now, now.timeIntervalSince(since) < CareTimerPolicy.maximumAge {
             nursingNow = (since, Logbook.sideLog(of: timer).last?.side ?? timer.side)
         }
-        milk = logbook.lastFeed(for: baby, in: context).map(EntrySnapshot.init)
+        milk = logbook.lastFeed(for: baby, now: now, in: context).map(EntrySnapshot.init)
         nextSide = Prefs.lastNursingSide == nil ? nil : Prefs.suggestedNursingSide
         let meals = LogEntry.request()
         meals.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.solid.rawValue)

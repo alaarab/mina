@@ -473,7 +473,7 @@ final class Logbook: @unchecked Sendable {
 
     /// Ends this timer now, and any leftover that started before it.
     @discardableResult
-    func endNursing(_ entry: LogEntry, at date: Date = .now, in context: NSManagedObjectContext) throws -> LogEntry {
+    func endNursing(_ entry: LogEntry, at date: Date = .now, startingAt correctedStart: Date? = nil, in context: NSManagedObjectContext) throws -> LogEntry {
         guard entry.isOngoingNursing else { return entry }
         if let baby = entry.baby { try requireWriteAccess(to: baby) }
         refreshNursingSide(in: context) // Settles the side for the sessions before this one.
@@ -482,14 +482,30 @@ final class Logbook: @unchecked Sendable {
         var ends = [(entry, forgotten ? Self.sideLog(of: entry).last?.since ?? start : date)]
         if let baby = entry.baby {
             for leftover in try openTimers(.nursing, for: baby, in: context) where leftover != entry && (leftover.startedAt ?? .distantPast) <= start {
-                ends.append((leftover, try leftoverEnd(of: leftover, for: baby, by: date, in: context)))
+                let end = try leftoverEnd(of: leftover, for: baby, by: date, in: context)
+                ends.append((leftover, min(end, correctedStart ?? end)))
             }
         }
+        if let correctedStart { entry.startedAt = correctedStart }
         // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
         let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
+        if let correctedStart {
+            ends.removeAll { timer, _ in
+                guard timer != entry, let began = timer.startedAt, began >= correctedStart, began <= date,
+                      !Self.sideLog(of: timer).isEmpty else { return false }
+                let sides = (Self.sideLog(of: timer) + Self.sideLog(of: entry)).sorted { $0.since < $1.since }
+                entry.label = sides.map { "\($0.side.rawValue):\(Int($0.since.timeIntervalSince1970))" }.joined(separator: "|")
+                if timer.side != entry.side { entry.side = .both }
+                if let note = timer.note, note != entry.note {
+                    entry.note = [entry.note, note].compactMap { $0 }.joined(separator: "\n")
+                }
+                context.delete(timer)
+                return true
+            }
+        }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
-        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: correctedStart != nil) }
         else { Self.widgetsChanged() }
         for timer in timers { Self.timerChanged?(timer, true) }
         return entry
@@ -585,11 +601,20 @@ final class Logbook: @unchecked Sendable {
         return (entry.label ?? "").components(separatedBy: " · ").compactMap { NursingSide(rawValue: String($0.prefix { $0 != " " })) }
     }
 
-    func lastFeed(for baby: Baby, in context: NSManagedObjectContext) -> LogEntry? {
+    static func latestFeedStart(now: Date) -> Date { now.addingTimeInterval(3600) }
+
+    func recentFeeds(for baby: Baby, now: Date?, limit: Int = 12, in context: NSManagedObjectContext) throws -> [LogEntry] {
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = 1
-        return try? context.fetch(request).first
+        let feeds = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
+        let cutoff = now.map { NSPredicate(format: "startedAt <= %@", Self.latestFeedStart(now: $0) as NSDate) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [feeds, cutoff].compactMap { $0 })
+        request.fetchLimit = limit
+        return try context.fetch(request)
+    }
+
+    /// With no reference time, read the last entry as written. Live displays pass their clock.
+    func lastFeed(for baby: Baby, now: Date? = nil, in context: NSManagedObjectContext) -> LogEntry? {
+        try? recentFeeds(for: baby, now: now, limit: 1, in: context).first
     }
 
     /// What the next bottle starts at, on the sheet and on every button that logs one
@@ -795,11 +820,8 @@ final class Logbook: @unchecked Sendable {
     }
 
     /// Start times of the most recent feeds, newest first.
-    func recentFeedTimes(for baby: Baby, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND kindRaw IN %@", baby, [EntryKind.bottle.rawValue, EntryKind.nursing.rawValue])
-        request.fetchLimit = limit
-        return ((try? context.fetch(request)) ?? []).compactMap(\.startedAt)
+    func recentFeedTimes(for baby: Baby, now: Date = .now, limit: Int = 12, in context: NSManagedObjectContext) -> [Date] {
+        ((try? recentFeeds(for: baby, now: now, limit: limit, in: context)) ?? []).compactMap(\.startedAt)
     }
 
     /// Moves every entry of `local` into `target` (a shared baby) and deletes

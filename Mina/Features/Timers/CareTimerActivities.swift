@@ -12,9 +12,7 @@ enum CareTimerActivities {
     private static let bursts = Throttle(interval: 1)
     private static var observers: [NSObjectProtocol] = []
     private static var expiry: Task<Void, Never>?
-    /// Timers whose activity has been put up and not taken down here. One of
-    /// these with nothing on screen was swiped away, and stays away.
-    private static var shown: Set<UUID>?
+    private static var watching: [String: Task<Void, Never>] = [:]
     /// How the last tap on each activity went.
     private static var answers: [UUID: TimerTap.Answer] = [:]
 
@@ -71,12 +69,32 @@ enum CareTimerActivities {
         #endif
     }
 
+    private static func watch(_ activity: Activity<CareTimerAttributes>, policy: CareTimerPolicy, until deadline: Date) {
+        guard watching[activity.id] == nil else { return }
+        watching[activity.id] = Task {
+            let expiry = Task {
+                do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) }
+                catch { return }
+                watching[activity.id]?.cancel()
+            }
+            defer { expiry.cancel(); watching[activity.id] = nil }
+            for await state in activity.activityStateUpdates {
+                guard !Task.isCancelled, state != .ended else { return }
+                if state == .dismissed {
+                    policy.didDismiss(activity.attributes.entryID)
+                    return
+                }
+            }
+        }
+    }
+
     private static func reconcile() async {
         let persistence = PersistenceController.shared, now = Date.now
         // Off the screen's thread: it looks through all of her entries, after every save.
         let context = persistence.newBackgroundContext(), logOpened = persistence.loadError == nil
+        let policy = CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID)
         guard persistence.privateStore != nil || persistence.sharedStore != nil, let running = await context.perform({
-            CareTimerPolicy(defaults: Prefs.defaults, deviceID: Prefs.deviceID).running(in: context, logOpened: logOpened)
+            policy.running(in: context, logOpened: logOpened)
         }) else {
             // Not that nothing is running: nobody can tell yet.
             for activity in Activity<CareTimerAttributes>.activities {
@@ -91,18 +109,23 @@ enum CareTimerActivities {
         // Undone in Mina since: what it logged no longer holds. A tap made while the
         // log was being read is newer than `now`, and stays.
         for (id, answer) in answers where answer.logged != nil && answer.at <= now && ids.contains(id) { answers[id] = nil }
-        var shown = (Self.shown ?? Set(Activity<CareTimerAttributes>.activities.map(\.attributes.entryID))).intersection(ids)
-        defer { Self.shown = shown }
         var isUp: Set<UUID> = []
-        for activity in Activity<CareTimerAttributes>.activities {
+        let activities = Activity<CareTimerAttributes>.activities
+        let present = Set(activities.map(\.id))
+        for (id, task) in watching where !present.contains(id) { task.cancel() }
+        for activity in activities {
             let id = activity.attributes.entryID, timer = running.first { $0.id == id }
             // An ended activity can still be listed, and takes no more updates.
             // Counting it left nothing on the Lock Screen after Undo set a
             // stopped timer running again.
-            let isOver = activity.activityState == .ended || activity.activityState == .dismissed
-            switch CareTimerPolicy.next(for: activity.content.state, isOver: isOver, running: timer, answer: answers[id], now: now) {
+            let status = activity.activityState
+            let isOver = status == .ended || status == .dismissed
+            if status == .dismissed, timer != nil { policy.didDismiss(id) }
+            if timer == nil || isOver || isUp.contains(id) { watching[activity.id]?.cancel() }
+            switch CareTimerPolicy.next(for: activity.content.state, isOver: isOver, running: timer, answer: answers[id], now: now, originalName: activity.attributes.babyName) {
             case .show(let state) where timer == nil || isUp.insert(id).inserted:
                 let deadline = timer.map { $0.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge) }
+                if let deadline { watch(activity, policy: policy, until: deadline) }
                 // Each update draws the Lock Screen again.
                 if activity.content.state != state || activity.content.staleDate != deadline { await activity.update(ActivityContent(state: state, staleDate: deadline)) }
             case .show, .end(nil):
@@ -112,16 +135,15 @@ enum CareTimerActivities {
             case .leave: break
             }
         }
-        shown.formUnion(isUp)
-        for snapshot in running where !isUp.contains(snapshot.id) {
+        let requests = policy.requests(running: ids, active: isUp)
+        for snapshot in running where requests.contains(snapshot.id) {
             let deadline = snapshot.startedAt.addingTimeInterval(CareTimerPolicy.maximumAge)
             let content = ActivityContent(state: CareTimerAttributes.ContentState(startedAt: snapshot.startedAt, detail: snapshot.detail), staleDate: deadline)
-            guard !shown.contains(snapshot.id) else { continue }   // swiped away
             guard areAllowed else { note("not asked for, Live Activities are off in iOS Settings"); continue }
             let attributes = CareTimerAttributes(entryID: snapshot.id, babyName: snapshot.babyName, kind: snapshot.kind.rawValue)
             do {
-                _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
-                shown.insert(snapshot.id)
+                let activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                watch(activity, policy: policy, until: deadline)
                 note("up")
             } catch { note("iOS says no: \(error)") }   // asked again with the next change, or once Mina is open
         }

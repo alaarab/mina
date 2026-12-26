@@ -72,7 +72,7 @@ enum NextAlarm: Equatable {
         if Reminders.feedRemindersOn, !Reminders.areRefused, let set = Reminders.scheduled(for: baby.babyID, among: pending, now: now) {
             return set.turn?.isBackup == true ? .backup(set.date, isAlarm: false, partner: partner(baby.reminderNeed, set.turn)) : .reminder(set.date)
         }
-        return .none(why(baby, isAlarm: isAlarm, wasStopped: isAlarm && slot.wasStopped(for: baby.alarm.feed), now: now), isAlarm: isAlarm)
+        return .none(why(baby, isAlarm: isAlarm, wasStopped: isAlarm && slot.wasStopped(for: baby.alarm), now: now), isAlarm: isAlarm)
     }
 
     private static func partner(_ need: FeedAlarmPlan.Need, _ turn: FeedAlarmPlan.Turn?) -> String? { turn == .handedOff ? nil : need.partner ?? "" }
