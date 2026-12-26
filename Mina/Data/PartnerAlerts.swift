@@ -53,9 +53,10 @@ final class PartnerAlerts {
         }
     }
 
-    /// Offline it stays noted, and the next launch tries again.
+    /// Offline it stays noted, and the next launch tries again. Earlier builds
+    /// noted `false` even when the removal had failed, so any note is tried once more.
     static func removeCloudSubscription(defaults: UserDefaults, delete: () async throws -> Void) async {
-        guard defaults.bool(forKey: subscriptionKey) else { return }
+        guard defaults.object(forKey: subscriptionKey) != nil else { return }
         do {
             try await delete()
         } catch let error as CKError where error.code == .unknownItem {
@@ -63,7 +64,7 @@ final class PartnerAlerts {
         } catch {
             return
         }
-        defaults.set(false, forKey: subscriptionKey)
+        defaults.removeObject(forKey: subscriptionKey)
     }
 
     // MARK: History
