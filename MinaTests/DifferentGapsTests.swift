@@ -47,6 +47,36 @@ final class DifferentGapsTests: XCTestCase {
         XCTAssertEqual(Array(kims.alarms.values), [at(150)], "half an hour into Kim's shift")
     }
 
+    func testOnlyKimKnowsSheIsUnderBirthWeightAtTheHandover() async throws {
+        let fed = -150
+        try SimulatedPhone.startTheNight(sams, kims, kinds: [.alarm, .alarm], scheduled: true, evening: at(fed - 360))
+        for phone in [sams!, kims!] {
+            phone.gapMinutes = 0
+            phone.baby.birthDate = at(fed - 21 * 1440)
+            for (index, entry) in try phone.context.fetch(LogEntry.request()).enumerated() {
+                entry.startedAt = at(fed - (index + 1) * 360)
+            }
+        }
+        for (days, grams) in [(21, 3500.0), (2, 3300.0)] {
+            var weight = EntryDraft(kind: .growth, startedAt: at(fed - days * 1440))
+            weight.weightGrams = grams
+            try kims.logbook.add(weight, to: kims.baby, in: kims.context)
+        }
+        let before = (Quiet.hoursOn, Quiet.hoursStart, Quiet.hoursEnd)
+        defer { (Quiet.hoursOn, Quiet.hoursStart, Quiet.hoursEnd) = before }
+        (Quiet.hoursOn, Quiet.hoursStart, Quiet.hoursEnd) = (true, 225, 420)
+        try await sams.bottle(at(fed), at: at(fed + 5))
+        XCTAssertTrue(sams.alarms.isEmpty, "Sam's 04:00 backup is quiet")
+        Quiet.hoursOn = false
+        try await kims.hears(from: sams, at: at(fed + 6))
+        let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: kims.logbook, in: kims.context, now: at(fed + 6)))
+        XCTAssertEqual(outlook.alarm.due, at(90), "Kim still predicts four hours")
+        XCTAssertEqual(Array(kims.alarms.values), [at(150)])
+        kims.kind = .reminder
+        try await kims.refresh(at(fed + 7))
+        XCTAssertEqual(kims.reminder, at(150))
+    }
+
     func testThePhoneThatIsOnNextAsks() async throws {
         try await night(sam: 240, kim: 120)
         XCTAssertEqual(Array(sams.alarms.values), [at(4 * 60)], "for Kim's shift")

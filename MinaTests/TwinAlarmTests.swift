@@ -86,6 +86,22 @@ final class TwinAlarmTests: XCTestCase {
         XCTAssertEqual(slot(mina).alarmID, ringing, "iOS can still be ringing or counting down a snooze")
     }
 
+    func testRenamingKeepsALegacySnoozeAfterASmallCorrection() async throws {
+        try bottle(mina, at(0, 0))
+        let old = UUID()
+        clock.alarms[old] = (at(3, 0), "Mina's feed")
+        Prefs.defaults.set(old.uuidString, forKey: "feedAlarmID")
+        Prefs.defaults.set(at(0, 0), forKey: "feedAlarmArmedForFeed")
+        try await refresh(at(1, 0))
+        XCTAssertEqual(slot(mina).alarmID, old)
+        clock.alarms[old]?.rings = at(3, 10)
+        logbook.lastFeed(for: mina, in: context)?.startedAt = at(0, 5)
+        mina.name = "Ada"
+        try await refresh(at(3, 2))
+        XCTAssertEqual(slot(mina).alarmID, old)
+        XCTAssertEqual(clock.alarms[old]?.rings, at(3, 10))
+    }
+
     func testEachIsRungForInTurnUnderHerOwnName() async throws {
         try bottle(mina, at(0, 30))
         try bottle(olivia, at(0, 0))

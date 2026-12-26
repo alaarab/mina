@@ -5,7 +5,7 @@ import Foundation
 struct CareTimerPolicy {
     static let sleepKey = "liveActivity.sleep.enabled"
     static let nursingKey = "liveActivity.nursing.enabled"
-    private static let shownKey = "liveActivity.shown"
+    private static let dismissedKey = "liveActivity.dismissed"
     static let maximumAge: TimeInterval = 8 * 60 * 60
 
     let defaults: UserDefaults
@@ -19,15 +19,18 @@ struct CareTimerPolicy {
         defaults.set(enabled, forKey: key)
     }
 
-    /// A running timer with no activity after it was shown was swiped away.
-    var shown: Set<UUID> {
-        Set((defaults.stringArray(forKey: Self.shownKey) ?? []).compactMap(UUID.init(uuidString:)))
+    private var dismissed: Set<UUID> {
+        get { Set((defaults.stringArray(forKey: Self.dismissedKey) ?? []).compactMap(UUID.init(uuidString:))) }
+        nonmutating set {
+            if newValue != dismissed { defaults.set(newValue.map(\.uuidString), forKey: Self.dismissedKey) }
+        }
     }
 
-    func rememberShown(_ ids: Set<UUID>, running: Set<UUID>) {
-        let keep = ids.intersection(running)
-        guard keep != shown else { return }
-        defaults.set(keep.map(\.uuidString), forKey: Self.shownKey)
+    func didDismiss(_ id: UUID) { dismissed.insert(id) }
+
+    func requests(running: Set<UUID>, active: Set<UUID>) -> Set<UUID> {
+        dismissed.formIntersection(running)
+        return running.subtracting(active).subtracting(dismissed)
     }
 
     enum Next: Equatable { case show(CareTimerAttributes.ContentState), end(CareTimerAttributes.ContentState?), leave }

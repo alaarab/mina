@@ -88,7 +88,10 @@ enum FeedAlerts {
     /// only one in the complete log, Settings has no switch for her.
     static func wants(_ baby: Baby, among babies: [Baby], now: Date = .now, calendar: Calendar = .current, logOpened: Bool = PersistenceController.shared.loadError == nil) -> Bool {
         guard babies.count > 1 || !logOpened else { return true }
-        if let id = baby.id?.uuidString, let choice = Prefs.feedAlertChoices[id] { return choice }
+        if let id = baby.id?.uuidString {
+            if let choice = Prefs.feedAlertChoices[id] { return choice }
+            if !logOpened, let wanted = FeedAlarmSlot.lastWanted[id] { return wanted }
+        }
         func isPastOne(_ child: Baby) -> Bool? {
             child.birthDate.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }.map { $0 <= now }
         }
@@ -134,7 +137,13 @@ enum FeedAlerts {
             return logbook.persistence.loadError == nil ? outlook : nil
         }
         // Fetched here, where a failure is told from a baby who hasn't been fed.
-        guard let recent = try? logbook.recentFeeds(for: baby, now: now, in: context) else { return nil }
+        guard var recent = try? logbook.recentFeeds(for: baby, now: now, in: context) else { return nil }
+        // A clock set back can put every feed beyond the cutoff. Keep the alerts
+        // based on those entries until there is a feed by the corrected clock.
+        if recent.isEmpty {
+            guard let unfiltered = try? logbook.recentFeeds(for: baby, now: nil, in: context) else { return nil }
+            recent = unfiltered
+        }
         let feeds = recent.compactMap(\.startedAt)
         let isUnder = logbook.isUnderBirthWeight(baby, now: now, in: context)
         let stage = baby.guideStage(on: now)
@@ -157,8 +166,8 @@ enum FeedAlerts {
                                           loggedHere: loggedHere, onDutyNow: onDutyNow,
                                           onDutyWhenFed: feeds.first.map { Shifts.thisPhoneIsOn(for: baby, at: $0) } ?? false)
         let unnamed = outlook.unnamedOther
-        // The other phone may predict from a different set of feeds.
-        let longestGap = max(FeedAlarm.longestGap, Predictor.longestGap(stage: stage, isUnderBirthWeight: isUnder))
+        // The other phone may not have received the latest weight or feeds.
+        let longestGap = max(FeedAlarm.longestGap, Predictor.longestGap(stage: stage, isUnderBirthWeight: false))
         func ask(_ need: inout FeedAlarmPlan.Need, due: Date) {
             need.due = due
             need.onDutyThen = Shifts.thisPhoneIsOn(for: baby, at: due)

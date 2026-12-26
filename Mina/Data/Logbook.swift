@@ -489,9 +489,23 @@ final class Logbook: @unchecked Sendable {
         if let correctedStart { entry.startedAt = correctedStart }
         // Nursing told to Siri on 1.1.1 is open as well, but was never a timer.
         let timers = ends.filter { $0.0 == entry || !Self.sideLog(of: $0.0).isEmpty }.compactMap { TimerSnapshot($0.0) }
+        if let correctedStart {
+            ends.removeAll { timer, _ in
+                guard timer != entry, let began = timer.startedAt, began >= correctedStart, began <= date,
+                      !Self.sideLog(of: timer).isEmpty else { return false }
+                let sides = (Self.sideLog(of: timer) + Self.sideLog(of: entry)).sorted { $0.since < $1.since }
+                entry.label = sides.map { "\($0.side.rawValue):\(Int($0.since.timeIntervalSince1970))" }.joined(separator: "|")
+                if timer.side != entry.side { entry.side = .both }
+                if let note = timer.note, note != entry.note {
+                    entry.note = [entry.note, note].compactMap { $0 }.joined(separator: "\n")
+                }
+                context.delete(timer)
+                return true
+            }
+        }
         for (timer, end) in ends { finishNursing(timer, at: end) }
         try Self.commit(context)
-        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: false) }
+        if let baby = entry.baby { didChangeEntries(for: baby, in: context, feedChanged: correctedStart != nil) }
         else { Self.widgetsChanged() }
         for timer in timers { Self.timerChanged?(timer, true) }
         return entry

@@ -34,6 +34,47 @@ final class UndoneNewsTests: XCTestCase {
         XCTAssertTrue(quiet.replace.isEmpty)
     }
 
+    func testEditingOrDeletingADoseWithdrawsTheDeliveredSummary() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        let dose = try logbook.add(EntryDraft(kind: .medicine), to: baby, in: context)
+        let diaper = try logbook.add(EntryDraft(kind: .diaper), to: baby, in: context)
+        (dose.deviceID, diaper.deviceID, dose.label) = ("other-phone", "other-phone", "Tylenol · 5 ml")
+        let summary = PartnerAlerts.request(for: [dose, diaper])
+        let unrelated = PartnerAlerts.request(for: [diaper])
+        XCTAssertTrue(summary.content.body.contains("tylenol · 5 ml"))
+        dose.label = "Tylenol · 2.5 ml"
+        var history = PartnerAlerts.EntryHistory()
+        history.update(dose.objectID, author: nil)
+        let edited = history.corrections(delivered: [summary, unrelated], in: context, allowed: true)
+        XCTAssertEqual(edited.remove, [summary.identifier])
+        XCTAssertTrue(edited.replace.isEmpty)
+
+        let corrected = PartnerAlerts.request(for: [dose, diaper])
+        XCTAssertTrue(corrected.content.body.contains("tylenol · 2.5 ml"))
+        let id = dose.objectID
+        try logbook.delete(dose, in: context)
+        let deleted = PartnerAlerts.EntryHistory(deleted: [id]).corrections(delivered: [corrected, unrelated], in: context, allowed: false)
+        XCTAssertEqual(deleted.remove, [corrected.identifier])
+        XCTAssertTrue(deleted.replace.isEmpty)
+    }
+
+    func testLocalHistoryWithdrawsThePartnersDoseWithoutPostingAgain() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)
+        let dose = try logbook.add(EntryDraft(kind: .medicine), to: baby, in: context)
+        (dose.deviceID, dose.loggedBy, dose.label) = ("other-phone", "Kim", "Tylenol · 5 ml")
+        let sent = PartnerAlerts.request(for: [dose])
+        var draft = EntryDraft(entry: dose)
+        draft.label = "Tylenol · 2.5 ml"
+        try logbook.update(dose, to: draft, in: context)
+        var history = PartnerAlerts.EntryHistory()
+        history.update(dose.objectID, author: PersistenceController.appAuthor)
+        let edits = history.corrections(delivered: [sent], in: context, allowed: true)
+        XCTAssertEqual(edits.remove, [sent.identifier])
+        XCTAssertTrue(edits.replace.isEmpty)
+    }
+
     func testAnAlertGoesByItsEntry() throws {
         let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
         let baby = try logbook.createBaby(name: "Mina", birthDate: .now, in: context)

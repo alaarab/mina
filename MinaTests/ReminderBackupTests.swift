@@ -102,6 +102,30 @@ final class ReminderBackupTests: XCTestCase {
         XCTAssertNotNil(Reminders.feedRequest(for: twin, now: now))
     }
 
+    @MainActor
+    func testCorrectingTheBottleAfterStoppingItsAlarmDoesNotSendABackup() async throws {
+        let before = (FeedAlarm.isOn, FeedAlarm.gapMinutes)
+        defer { (FeedAlarm.isOn, FeedAlarm.gapMinutes) = before }
+        (FeedAlarm.isOn, FeedAlarm.gapMinutes) = (true, 120)
+        var alarms: [UUID: Date] = [:]
+        let system = AlarmSystem(held: { Array(alarms.keys) }, cancel: { alarms[$0] = nil }, schedule: { id, date, _ in
+            alarms[id] = date
+            return true
+        })
+        let first = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: at(0, 31)))
+        await FeedAlarmSlot.sync([first], forgetting: [], with: system, settingsChanged: false, now: at(0, 31))
+        XCTAssertEqual(Array(alarms.values), [at(3, 0)])
+        XCTAssertNil(Reminders.feedRequest(for: first, now: at(0, 31)))
+        FeedAlarmSlot(babyID: first.babyID).stop(with: system, now: at(3, 0))
+        logbook.lastFeed(for: baby, in: context)?.startedAt = at(0, 0)
+        let now = at(3, 5)
+        let corrected = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+        XCTAssertEqual(corrected.reminder?.expectedAt, at(3, 0))
+        await FeedAlarmSlot.sync([corrected], forgetting: [], with: system, settingsChanged: false, now: now)
+        XCTAssertTrue(alarms.isEmpty)
+        XCTAssertNil(Reminders.feedRequest(for: corrected, now: now))
+    }
+
     func testNoBackupWhereOneIsNotWanted() throws {
         XCTAssertNil(try reminder(at(0, 31), alarmRings: true), "the alarm backs up by itself")
         Quiet.hoursOn = true

@@ -1,4 +1,5 @@
 import CoreData
+import UserNotifications
 import XCTest
 @testable import Mina
 
@@ -43,6 +44,31 @@ final class FeedAlertsTests: XCTestCase {
         XCTAssertEqual(SpokenStatus(of: baby, in: context, logbook: logbook, now: now).milk?.startedAt, now)
         try logbook.add(EntryDraft(kind: .nursing, startedAt: at(13, 0)), to: baby, in: context)
         XCTAssertEqual(logbook.lastFeed(for: baby, now: now, in: context)?.startedAt, at(13, 0))
+    }
+
+    @MainActor
+    func testSettingTheClockBackKeepsBothAlertsForTheOnlyBottle() async throws {
+        let baby = try logbook.createBaby(name: "Mina", birthDate: at(0, 0), in: context)
+        let before = Reminders.feedRemindersOn
+        defer { Reminders.feedRemindersOn = before }
+        Reminders.feedRemindersOn = true
+        try bottle(at: at(12, 0), for: baby)
+        var alarms: [UUID: Date] = [:]
+        let system = AlarmSystem(held: { Array(alarms.keys) }, cancel: { alarms[$0] = nil }, schedule: { id, date, _ in
+            alarms[id] = date
+            return true
+        })
+        @MainActor func refresh(_ now: Date) async throws -> Date {
+            let outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+            await FeedAlarmSlot.sync([outlook], forgetting: [], with: system, settingsChanged: false, now: now)
+            let pending = Set(Reminders.requests(for: [outlook], now: now).set.map(\.identifier))
+            return try XCTUnwrap(Reminders.scheduled(for: outlook.babyID, among: pending, now: now)?.date)
+        }
+        let reminder = try await refresh(at(12, 0)), armed = alarms
+        XCTAssertEqual(Array(armed.values), [at(15, 0)])
+        let after = try await refresh(at(10, 5))
+        XCTAssertEqual(alarms, armed)
+        XCTAssertEqual(after, reminder)
     }
 
     func testTheShiftAtRingTimeDecidesNotTheShiftAtTheFeed() throws {

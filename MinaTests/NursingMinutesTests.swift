@@ -46,8 +46,12 @@ final class NursingMinutesTests: XCTestCase {
     }
 
     func testSpokenMinutesCoverTheOtherPhonesTimerOnlyOnce() throws {
+        let before = (FeedAlarm.isOn, FeedAlarm.gapMinutes)
+        defer { (FeedAlarm.isOn, FeedAlarm.gapMinutes) = before }
+        (FeedAlarm.isOn, FeedAlarm.gapMinutes) = (true, 180)
         let other = try logbook.startNursing(side: .right, for: baby, at: now.addingTimeInterval(-10 * 60), in: context)
         other.deviceID = "other-phone"
+        other.note = "Burped"
         try logbook.switchNursingSide(other, at: now.addingTimeInterval(-7 * 60), in: context)
         var draft = EntryDraft(kind: .nursing, startedAt: now.addingTimeInterval(-5 * 60))
         draft.side = .left
@@ -56,8 +60,13 @@ final class NursingMinutesTests: XCTestCase {
 
         let result = try LogNursingIntent.record(side: .right, minutes: 20, for: baby, in: context, logbook: logbook, now: now)
         XCTAssertTrue(result.stoppedTimer)
-        XCTAssertEqual(timer.label, "left 20m")
-        XCTAssertEqual(other.endedAt, other.startedAt)
+        XCTAssertEqual(timer.label, "right 13m · left 7m")
+        XCTAssertEqual(timer.note, "Burped")
+        XCTAssertEqual(feeds, [timer])
+        let start = now.addingTimeInterval(-20 * 60)
+        XCTAssertEqual(logbook.lastFeed(for: baby, now: now, in: context)?.startedAt, start)
+        XCTAssertEqual(DaySummary(entries: feeds, day: start, now: now).feeds, 1)
+        XCTAssertEqual(FeedAlerts.outlook(logbook: logbook, in: context, now: now)?.alarm.due, start.addingTimeInterval(3 * 3600))
         XCTAssertNil(logbook.ongoingNursing(for: baby, in: context))
         XCTAssertEqual(feeds.compactMap { $0.duration(now: now) }.reduce(0, +), 20 * 60)
     }

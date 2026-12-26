@@ -19,6 +19,7 @@ final class PartnerAlerts {
     private let queue = DispatchQueue(label: "mina.partner-alerts")
     private let notifications = SerialTasks()
     private var observer: NSObjectProtocol?
+    private var editObserver: NSObjectProtocol?
     /// An iCloud catch-up posts dozens of remote-change notifications in a row.
     /// The merge itself has to happen every time, but the work that follows it
     /// (re-arm the alarm, rebuild the digest, reload the widgets) runs once for
@@ -36,6 +37,12 @@ final class PartnerAlerts {
         observer = NotificationCenter.default.addObserver(
             forName: .NSPersistentStoreRemoteChange, object: persistence.container.persistentStoreCoordinator, queue: nil
         ) { [weak self] _ in
+            self?.queue.async { self?.processHistory() }
+        }
+        editObserver = NotificationCenter.default.addObserver(
+            forName: .NSManagedObjectContextDidSave, object: persistence.container.viewContext, queue: nil
+        ) { [weak self] save in
+            guard save.userInfo?[NSUpdatedObjectsKey] != nil || save.userInfo?[NSDeletedObjectsKey] != nil else { return }
             self?.queue.async { self?.processHistory() }
         }
     }
@@ -95,6 +102,23 @@ final class PartnerAlerts {
         }
     }
 
+    struct EntryHistory {
+        var inserted: [NSManagedObjectID] = []
+        var updated = Set<NSManagedObjectID>()
+        var local = Set<NSManagedObjectID>()
+        var deleted = Set<NSManagedObjectID>()
+
+        mutating func update(_ id: NSManagedObjectID, author: String?) {
+            guard author != PersistenceController.widgetAuthor else { return }
+            updated.insert(id)
+            if author == PersistenceController.appAuthor { local.insert(id) }
+        }
+
+        func corrections(delivered: [UNNotificationRequest], in context: NSManagedObjectContext, allowed: Bool) -> (remove: [String], replace: [UNNotificationRequest]) {
+            PartnerAlerts.corrections(for: updated, local: local, deleted: deleted, delivered: delivered, in: context, allowed: allowed)
+        }
+    }
+
     private func processHistory() {
         let context = persistence.newBackgroundContext()
         context.performAndWait {
@@ -105,9 +129,25 @@ final class PartnerAlerts {
             }
             guard read.isLost || !read.changes.isEmpty else { return }
             lastToken = read.place
-            let changes: [NSPersistentHistoryChange] = read.changes.flatMap { $0.changes ?? [] }
-            let deleted: [NSManagedObjectID] = changes.filter { $0.changeType == .delete }.map { $0.changedObjectID }.filter { $0.entity.name == "LogEntry" }
-            if !deleted.isEmpty { notifications.enqueue { Self.takeBack(deleted) } }
+            var history = EntryHistory()
+            for transaction in read.changes {
+                for change in transaction.changes ?? [] where change.changedObjectID.entity.name == "LogEntry" {
+                    let id = change.changedObjectID
+                    switch change.changeType {
+                    case .insert: if transaction.author != PersistenceController.appAuthor { history.inserted.append(id) }
+                    case .update: history.update(id, author: transaction.author)
+                    case .delete: history.deleted.insert(id)
+                    @unknown default: break
+                    }
+                }
+            }
+            let local = history.local
+            history.inserted.removeAll { local.contains($0) }
+            history.updated.subtract(history.inserted)
+            history.updated.subtract(history.deleted)
+            if !history.updated.isEmpty || !history.deleted.isEmpty {
+                notifications.enqueue { [history] in await Self.correct(history, in: context) }
+            }
 
             let foreign = read.changes.filter { $0.author != PersistenceController.appAuthor }
             guard read.isLost || !foreign.isEmpty else { return }
@@ -136,40 +176,21 @@ final class PartnerAlerts {
                 }
             }
 
-            var inserted: [NSManagedObjectID] = []
-            var updated = Set<NSManagedObjectID>()
-            for transaction in foreign {
-                for change in transaction.changes ?? [] where change.changedObjectID.entity.name == "LogEntry" {
-                    if change.changeType == .insert { inserted.append(change.changedObjectID) }
-                    if change.changeType == .update, transaction.author != PersistenceController.widgetAuthor { updated.insert(change.changedObjectID) }
-                }
-            }
-            updated.subtract(inserted)
-            updated.subtract(deleted)
-            if !updated.isEmpty {
-                notifications.enqueue { [updated] in await Self.correct(updated, in: context) }
-            }
-            guard !inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
+            guard !history.inserted.isEmpty, Prefs.partnerAlerts, !Quiet.isQuiet() else { return }
             let now = Date.now
-            let recent = Self.news(in: inserted.compactMap { try? context.existingObject(with: $0) as? LogEntry }, shown: Logbook.shared.currentBaby(in: context), now: now)
+            let recent = Self.news(in: history.inserted.compactMap { try? context.existingObject(with: $0) as? LogEntry }, shown: Logbook.shared.currentBaby(in: context), now: now)
             guard !recent.isEmpty else { return }
             // Never more than one notification per sync, and never more than a few per hour,
             // except for a dose or a fever: a sick night has many entries.
             let mustTell = recent.contains(where: Self.mustBeTold)
-            let message: Message
-            if recent.count == 1 {
-                message = Self.message(for: recent[0], unit: Prefs.unit, now: now)
-            } else {
-                message = Self.summary(for: recent, unit: Prefs.unit, now: now)
-            }
-            let name = Self.name(for: recent.map(\.objectID))
+            let request = Self.request(for: recent, now: now)
             notifications.enqueue {
                 // Only alerts that go out count: entries watched arriving on
                 // screen must not use up the hour before the phone is locked.
                 let background = await MainActor.run { UIApplication.shared.applicationState != .active }
                 guard background, mustTell || Self.alertsPostedRecently(now: now) < Self.maxAlertsPerHour else { return }
                 Self.recordAlertPosted(now: now)
-                try? await UNUserNotificationCenter.current().add(Self.request(message, name: name))
+                try? await UNUserNotificationCenter.current().add(request)
             }
         }
     }
@@ -338,19 +359,21 @@ final class PartnerAlerts {
         entries.count == 1 ? "partner.\(entries[0].uriRepresentation().absoluteString)" : UUID().uuidString
     }
 
-    /// "Kim fed Mina" stays on the Lock Screen until somebody looks. When Kim has
-    /// tapped Undo since, she wasn't fed.
-    private static func takeBack(_ deleted: [NSManagedObjectID]) {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: deleted.map { name(for: [$0]) })
+    private static let membersKey = "partner.entries"
+
+    static func request(for entries: [LogEntry], now: Date = .now) -> UNNotificationRequest {
+        let text = entries.count == 1 ? message(for: entries[0], unit: Prefs.unit, now: now) : summary(for: entries, unit: Prefs.unit, now: now)
+        let ids = entries.map(\.objectID)
+        return request(text, name: name(for: ids), members: ids.count > 1 ? ids.map { name(for: [$0]) } : [])
     }
 
-    private static func correct(_ updated: Set<NSManagedObjectID>, in context: NSManagedObjectContext) async {
+    private static func correct(_ history: EntryHistory, in context: NSManagedObjectContext) async {
         let center = UNUserNotificationCenter.current()
         let delivered = await center.deliveredNotifications().map(\.request)
         guard !delivered.isEmpty else { return }
         let background = await MainActor.run { UIApplication.shared.applicationState != .active }
         let edits = await context.perform {
-            corrections(for: updated, delivered: delivered, in: context, allowed: background && Prefs.partnerAlerts && !Quiet.isQuiet())
+            history.corrections(delivered: delivered, in: context, allowed: background && Prefs.partnerAlerts && !Quiet.isQuiet())
         }
         if !edits.remove.isEmpty { center.removeDeliveredNotifications(withIdentifiers: edits.remove) }
         for request in edits.replace {
@@ -359,16 +382,23 @@ final class PartnerAlerts {
         }
     }
 
-    static func corrections(for updated: Set<NSManagedObjectID>, delivered: [UNNotificationRequest], in context: NSManagedObjectContext,
+    static func corrections(for updated: Set<NSManagedObjectID>, local: Set<NSManagedObjectID> = [], deleted: Set<NSManagedObjectID> = [],
+                            delivered: [UNNotificationRequest], in context: NSManagedObjectContext,
                             allowed: Bool, now: Date = .now) -> (remove: [String], replace: [UNNotificationRequest]) {
         let old = Dictionary(delivered.map { ($0.identifier, $0.content) }, uniquingKeysWith: { first, _ in first })
-        var remove: [String] = [], replace: [UNNotificationRequest] = []
+        let gone = Set(deleted.map { name(for: [$0]) })
+        let changed = gone.union(updated.map { name(for: [$0]) })
+        var remove = delivered.filter { request in
+            let members = request.content.userInfo[membersKey] as? [String] ?? []
+            return gone.contains(request.identifier) || !changed.isDisjoint(with: members)
+        }.map(\.identifier)
+        var replace: [UNNotificationRequest] = []
         for id in updated {
             let key = name(for: [id])
             guard let content = old[key], let entry = try? context.existingObject(with: id) as? LogEntry else { continue }
             let message = Self.message(for: entry, unit: Prefs.unit, now: now)
             guard content.title != message.title || content.body != clip(message.body) else { continue }
-            if allowed && !news(in: [entry], shown: entry.baby ?? Logbook.shared.currentBaby(in: context), now: now).isEmpty {
+            if allowed && !local.contains(id) && !news(in: [entry], shown: entry.baby ?? Logbook.shared.currentBaby(in: context), now: now).isEmpty {
                 replace.append(request(message, name: key, silently: true))
             } else {
                 remove.append(key)
@@ -377,8 +407,9 @@ final class PartnerAlerts {
         return (remove, replace)
     }
 
-    private static func request(_ message: Message, name: String, silently: Bool = false) -> UNNotificationRequest {
+    private static func request(_ message: Message, name: String, members: [String] = [], silently: Bool = false) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
+        if !members.isEmpty { content.userInfo[membersKey] = members }
         content.title = message.title
         content.body = clip(message.body)
         content.sound = silently ? nil : .default
