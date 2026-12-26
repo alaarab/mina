@@ -76,6 +76,31 @@ final class BackupImportTests: XCTestCase {
         XCTAssertTrue(try Backup.makeFile(baby: target, in: other.container.viewContext).entries.contains { $0.kind == "swim" })
     }
 
+    func testAThumbnailOnItsOwnSurvivesImportUntilThePictureArrives() throws {
+        let thumb = Data([1, 2]), full = Data([1, 2, 3, 4])
+        let entry = try logbook.add(EntryDraft(kind: .note, startedAt: start), to: baby, in: context)
+        entry.photoThumb = thumb
+        try context.save()
+        let data = try Backup.exportData(baby: baby, in: context)
+        try logbook.delete(entry, in: context)
+        XCTAssertEqual(try Backup.importData(data, into: baby, in: context), 1)
+        let back = try XCTUnwrap(inLog().first)
+        XCTAssertNil(back.photo)
+        XCTAssertEqual(back.photoThumb, thumb)
+        XCTAssertTrue(back.hasPhoto)
+        XCTAssertEqual(try context.fetch(Moments.request(for: baby)).map(\.objectID), [back.objectID])
+        XCTAssertEqual(EntryDraft(entry: back).photo?.full, thumb)
+        let exported = try Backup.decode(Backup.exportData(baby: baby, in: context))
+        XCTAssertNil(exported.entries.first?.photo)
+        XCTAssertEqual(exported.entries.first?.photoThumb, thumb)
+        XCTAssertNil(exported.entries.first?.photoVersion)
+
+        back.photo = full
+        try context.save()
+        XCTAssertEqual(EntryDraft(entry: back).photo?.full, full)
+        XCTAssertEqual(try Backup.decode(Backup.exportData(baby: baby, in: context)).entries.first?.photo, full)
+    }
+
     func testUndoAfterAnImportLeavesTheImportedEntriesAlone() throws {
         try Backup.importData(Data(version1.utf8), into: baby, in: context)
         XCTAssertNil(try logbook.undoLastEntry(for: baby, in: context), "nothing was just logged")
