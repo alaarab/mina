@@ -54,6 +54,15 @@ final class CalendarDayTests: XCTestCase {
         XCTAssertFalse(MonthGrid.title(of: try day(2026, 12, 3), now: try day(2026, 12, 24)).contains("2026"))
     }
 
+    func testASleepWithTheSameStartAndWakeIsSpoken() {
+        let now = Date.now, day = Calendar.current.startOfDay(for: now)
+        let sleep = looseEntry(.sleep, at: now, until: now)
+        let label = MonthGrid.spoken(day, byDay: [day: [sleep]], now: now)
+        XCTAssertTrue(label.contains("1 entry"), label)
+        XCTAssertFalse(label.contains("nothing logged"), label)
+        XCTAssertTrue(MonthGrid.spoken(day, byDay: [:], now: now).contains("nothing logged"))
+    }
+
     func testADayWithOnlyLastNightsSleepIsNotCalledEmpty() throws {
         let calendar = try calendar("America/Los_Angeles")
         func date(_ day: Int, _ hour: Int) throws -> Date {

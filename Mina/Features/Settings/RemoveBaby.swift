@@ -103,12 +103,15 @@ enum RemoveBaby {
         }
         guard covered else { return false }
         let picked = Prefs.selectedBabyID, declined = MergeOffer.declinedKey(baby)
+        let bottle = FirstBottle.remembered(in: context)
+        let removedML = bottle?.baby == baby ? bottle?.amountML : nil
         Prefs.selectedBabyID = next.id
         context.delete(baby)
         do { try Logbook.commit(context) } catch {
             Prefs.selectedBabyID = picked
             throw error
         }
+        if let removedML, removedML == Prefs.lastBottleML { Prefs.defaults.removeObject(forKey: Prefs.lastBottleKey) }
         RemovedLogs.remember(id)
         Prefs.feedAlertChoices[id.uuidString] = nil
         if !Goals.custom(for: id).isEmpty { Goals.setCustom([:], for: id) }

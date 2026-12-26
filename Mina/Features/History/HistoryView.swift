@@ -44,6 +44,9 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
         HistorySearch.terms(query).map { term -> NSPredicate in
             var text = ["note", "label", "loggedBy"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, term.text) }
             if !term.kinds.isEmpty { text.append(NSPredicate(format: "kindRaw IN %@", term.kinds.map(\.rawValue))) }
+            if term.names("added") { text.append(NSPredicate(format: "kindRaw == %@ AND amountML > 0", EntryKind.stash.rawValue)) }
+            if term.names("used") { text.append(NSPredicate(format: "kindRaw == %@ AND amountML < 0", EntryKind.stash.rawValue)) }
+            if term.names("adjustment") { text.append(NSPredicate(format: "kindRaw == %@ AND amountML == 0", EntryKind.stash.rawValue)) }
             if !term.diapers.isEmpty { text.append(NSPredicate(format: "diaperRaw IN %@", term.diapers.map(\.rawValue))) }
             if !term.sides.isEmpty { text.append(NSPredicate(format: "sideRaw IN %@", term.sides.map(\.rawValue))) }
             text += term.medicine.flatMap { name in ["note", "label"].map { NSPredicate(format: "%K CONTAINS[cd] %@", $0, name) } }
