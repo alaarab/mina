@@ -46,11 +46,13 @@ enum TrendMath {
         }
         return (0..<days).compactMap { offset -> DayStat? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: start),
-                  let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+                  let day = calendar.dateInterval(of: .day, for: date),
+                  let next = calendar.dateInterval(of: .day, for: day.end) else { return nil }
             // A day's own entries and those within a day of it, for the sleep
             // that crosses midnight. Reading the whole log once per day would
             // make a longer chart cost its length squared.
-            let nearby = dated[index(of: day.start.addingTimeInterval(-86_400))..<index(of: day.end.addingTimeInterval(86_400))].map(\.entry)
+            let previous = calendar.startOfDay(for: day.start.addingTimeInterval(-1))
+            let nearby = dated[index(of: previous)..<index(of: next.end)].map(\.entry)
             let all = dated[index(of: day.start)..<index(of: day.end)].map(\.entry)
             let onDay = all.filter(\.kind.isCounted)
             let longest = stretches(in: nearby, now: now).filter { $0.from >= day.start && $0.from < day.end }.map { $0.to.timeIntervalSince($0.from) }.max() ?? 0

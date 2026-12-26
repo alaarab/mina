@@ -17,6 +17,56 @@ final class LoadedRowsTests: XCTestCase {
         XCTAssertGreaterThan(month["digest"] ?? 0, 300, "nothing was counted")
     }
 
+    func testWidgetCountsDiapersOncePerCalendarDay() throws {
+        let logbook = Logbook(persistence: PersistenceController(inMemory: true)), context = logbook.persistence.container.viewContext
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000))
+        let first = try XCTUnwrap(calendar.date(byAdding: .day, value: -6, to: today))
+        let baby = try logbook.createBaby(name: "Mina", birthDate: first, in: context)
+        try logbook.add(EntryDraft(kind: .diaper, startedAt: first), to: baby, in: context)
+        for hour in [9, 22] {
+            let now = try XCTUnwrap(calendar.date(bySettingHour: hour, minute: 0, second: 0, of: today))
+            let dates = WidgetTimeline.dates(from: now) + [WidgetTimeline.late(from: now)]
+            var requests = 0
+            let logged = WidgetTimeline.logsDiapers(at: dates) { date in
+                requests += 1
+                return logbook.logsDiapers(for: baby, now: date, in: context)
+            }
+            XCTAssertEqual(requests, hour == 9 ? 1 : 2)
+            XCTAssertEqual(logged, dates.map { calendar.isDate($0, inSameDayAs: today) })
+        }
+    }
+
+    func testAskLoadsBoundedTemperaturesAndKeepsTheLastRoundedFever() throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        func loaded(_ days: Int) throws -> Int {
+            let persistence = PersistenceController(inMemory: true), logbook = Logbook(persistence: persistence)
+            let context = persistence.container.viewContext
+            let baby = try logbook.createBaby(name: "Mina", birthDate: now.addingTimeInterval(-800 * 86_400), in: context)
+            for day in 0..<days {
+                var draft = EntryDraft(kind: .temperature, startedAt: now.addingTimeInterval(-Double(day) * 86_400))
+                draft.temperatureC = day == 25 ? 37.95 : day == 29 ? 39 : 37.949
+                try logbook.add(draft, to: baby, in: context, save: false)
+            }
+            try Logbook.commit(context)
+            let own = persistence.newBackgroundContext()
+            return try own.performAndWait {
+                own.retainsRegisteredObjects = true
+                let child = try XCTUnwrap(own.fetch(Baby.request()).first)
+                let entries = try AskContext.entries(for: child, in: own, now: now)
+                let data = AskContext.build(babyName: "Mina", birthDate: child.birthDate, entries: entries, unit: .milliliters, now: now)
+                let last = try XCTUnwrap(data.split(separator: "\n").first { $0.hasPrefix("Last temperature that is a fever") })
+                XCTAssertTrue(last.contains("(25d ago)"), "\(last)")
+                XCTAssertEqual(Set(entries).count, entries.count)
+                return own.registeredObjects.filter { $0 is LogEntry }.count
+            }
+        }
+        let month = try loaded(30)
+        XCTAssertGreaterThan(month, 0)
+        XCTAssertLessThanOrEqual(month, 21)
+        XCTAssertEqual(try loaded(730), month)
+    }
+
     /// How many entries each path takes out of the store.
     private func loaded(days: Int, now: Date) throws -> [String: Int] {
         let persistence = PersistenceController(inMemory: true), logbook = Logbook(persistence: persistence)

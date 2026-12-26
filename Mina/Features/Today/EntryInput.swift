@@ -55,10 +55,14 @@ enum EntryInput {
         celsius > 0 ? tenths(imperial ? celsius * 9 / 5 + 32 : celsius) : 0
     }
 
+    private static let feverC = 38.0
+    /// Lowest stored value that rounds up to the line at one decimal place.
+    static let minimumFeverC = feverC - 0.05
+
     /// Whether the reading on screen is at the guide's line for a call to the
     /// doctor: 100.4 °F or 38 °C, as in `Guidance`.
     static func isFever(_ displayed: Double, imperial: Bool) -> Bool {
-        tenths(displayed) >= (imperial ? 100.4 : 38)
+        tenths(displayed) >= (imperial ? 100.4 : feverC)
     }
 
     /// Whether what was typed is a fever on the scale it was read from. 38.5

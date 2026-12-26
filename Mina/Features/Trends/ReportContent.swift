@@ -121,7 +121,14 @@ struct ReportContent: Equatable {
         }
         // A weight both parents typed in after the visit is two entries. The earliest of
         // those that say the most is the line, with the notes of the others.
-        func values(_ entry: LogEntry) -> Set<String> { Set(entry.title(unit: unit).components(separatedBy: " · ")) }
+        enum Measurement: Hashable { case weight(Double), length(Double), head(Double), empty }
+        func values(_ entry: LogEntry) -> Set<Measurement> {
+            var result = Set<Measurement>()
+            if entry.weightGrams > 0 { result.insert(.weight(entry.weightGrams)) }
+            if entry.lengthCM > 0 { result.insert(.length(entry.lengthCM)) }
+            if entry.headCM > 0 { result.insert(.head(entry.headCM)) }
+            return result.isEmpty ? [.empty] : result
+        }
         var sameDay: [LogEntry: [LogEntry]] = [:]
         for day in Dictionary(grouping: growth, by: { date($0.startedAt) }).values {
             for entry in day {
@@ -150,7 +157,9 @@ struct ReportContent: Equatable {
                 let allergens = SolidMetadata.decode(entry.label).allergens
                 return "\(moment(entry)): \(text(entry, allergens.isEmpty ? [] : [allergens.joined(separator: ", ")]))"
             },
-            section("Medicine and temperature\(since)", doses, limit: 20, stays: { $0.kind == .temperature || lastDoses[name($0)] === $0 }) { "\(moment($0)): \(text($0))" },
+            section("Medicine and temperature\(since)", doses, limit: 20, stays: {
+                $0.kind == .temperature ? EntryInput.isFever($0.temperatureC, imperial: false) : lastDoses[name($0)] === $0
+            }) { "\(moment($0)): \(text($0))" },
             section("Checkups and vaccines\(since)", visits.filter { copies($0).last === $0 }, limit: 20) { visit in
                 return "\(date(visit.startedAt)): \(([visit.title(unit: unit)] + written(copies(visit))).joined(separator: " · "))"
             },

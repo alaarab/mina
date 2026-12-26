@@ -120,6 +120,23 @@ final class DoubleDoseTests: XCTestCase {
         XCTAssertEqual(notice("Advil", at: 90, now: 120)?.text, "Already logged: Motrin, today at \(Format.time(last.startedAt!)) by Dad, 10 minutes after this one.")
     }
 
+    func testABackfilledDoseFindsItsNeighborBeyondTheHundredSuggestions() throws {
+        let original = try log("Tylenol", minutes: -100 * 1440)
+        for day in 0..<100 {
+            var draft = EntryDraft(kind: .medicine, startedAt: at(-Double(day) * 1440))
+            draft.label = "Vitamin D"
+            try logbook.add(draft, to: baby, in: context, save: false)
+        }
+        try context.save()
+        let date = try XCTUnwrap(original.startedAt)
+        let near = try XCTUnwrap(notice("acetaminophen", at: -100 * 1440 + 5, now: 0))
+        XCTAssertTrue(near.mayBeTwice)
+        XCTAssertEqual(near.text, "Already logged: Tylenol, \(Format.dayTitle(date, now: evening)) at \(Format.time(date)) by Dad, 5 minutes before this one.")
+        let last = try XCTUnwrap(notice("acetaminophen", at: 0))
+        XCTAssertFalse(last.mayBeTwice)
+        XCTAssertTrue(last.text.contains("Last logged 100 days ago: Tylenol"), last.text)
+    }
+
     func testVitaminDIsShownWithoutAnAlarm() throws {
         try log("Vitamin D · 400 IU")
         let notice = try XCTUnwrap(notice("vitamin d", at: 20))

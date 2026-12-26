@@ -334,8 +334,12 @@ enum MedicineName {
     /// look the same. It is no rule about how soon, and nothing on screen says it.
     static func notice(_ name: String, at start: Date, for baby: Baby?, in context: NSManagedObjectContext, now: Date = .now) -> Notice? {
         func distance(_ entry: LogEntry) -> TimeInterval { abs((entry.startedAt ?? .distantPast).timeIntervalSince(start)) }
-        let entries = entries(of: name, for: baby, in: context), beside = entries.filter { distance($0) < LikelyDuplicate.quiet }.min { distance($0) < distance($1) }
-        guard let entry = beside ?? entries.first, let at = entry.startedAt else { return nil }
+        guard let baby, !name.isEmpty else { return nil }
+        let near = LogEntry.request()
+        near.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@ AND startedAt > %@ AND startedAt < %@", baby, EntryKind.medicine.rawValue,
+                                     start.addingTimeInterval(-LikelyDuplicate.quiet) as NSDate, start.addingTimeInterval(LikelyDuplicate.quiet) as NSDate)
+        let beside = (try? context.fetch(near))?.filter { Medicines.isAbout(name, in: $0.label ?? "") }.min { distance($0) < distance($1) }
+        guard let entry = beside ?? entries(of: name, for: baby, in: context).first, let at = entry.startedAt else { return nil }
         let day = Format.dayTitle(at, now: now), when = Calendar.current.isDate(at, inSameDayAs: now) || day == "Yesterday" ? day.lowercased() : day
         let label = entry.label ?? "", who = entry.loggedBy.flatMap { $0.isEmpty ? nil : " by \($0)" } ?? ""
         let logged = "\(label), \(when) at \(Format.time(at))\(who)", isVitamin = [name, label].allSatisfy(Medicines.isPlainlyAVitamin)
@@ -349,17 +353,28 @@ enum MedicineName {
         !Medicines.named(in: name).isEmpty && TemperatureAdvice.isUnderThreeMonths(birthDate, on: date) ? Guidance.feverUnderThreeMonths : nil
     }
 
-    /// The entries of a medicine, under any name Mina has for it, newest first, among the last hundred of any.
-    static func entries(of name: String, for baby: Baby?, in context: NSManagedObjectContext) -> [LogEntry] {
-        entries(for: baby, in: context).filter { Medicines.isAbout(name, in: $0.label ?? "") }
-    }
-
-    private static func entries(for baby: Baby?, in context: NSManagedObjectContext) -> [LogEntry] {
+    /// Suggestions use the first page. A named medicine can be further back.
+    static func entries(of name: String? = nil, for baby: Baby?, in context: NSManagedObjectContext) -> [LogEntry] {
         guard let baby else { return [] }
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND kindRaw == %@", baby, EntryKind.medicine.rawValue)
-        request.fetchLimit = 100
-        return (try? context.fetch(request)) ?? []
+        let pageSize = 100
+        request.fetchLimit = pageSize
+        let recent = (try? context.fetch(request)) ?? []
+        guard let name else { return recent }
+        func matches(_ entry: LogEntry) -> Bool { Medicines.isAbout(name, in: entry.label ?? "") }
+        let found = recent.filter(matches)
+        guard found.isEmpty, recent.count == pageSize else { return found }
+        request.fetchLimit = 0
+        let count = (try? context.count(for: request)) ?? 0
+        request.fetchLimit = pageSize
+        for offset in stride(from: pageSize, to: count, by: pageSize) {
+            request.fetchOffset = offset
+            guard let page = try? context.fetch(request), !page.isEmpty else { return [] }
+            let older = page.filter(matches)
+            if !older.isEmpty { return older }
+        }
+        return []
     }
 }
 

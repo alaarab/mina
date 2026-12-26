@@ -65,6 +65,16 @@ final class NightTheClocksChangeTests: XCTestCase {
         }
     }
 
+    func testTheFirstHourOfALongDayCountsForTheNextDaysAverage() throws {
+        let night = Night("America/New_York", 11, 1, 1)
+        let first = looseEntry(.bottle, at: night.at(0, 30)) { $0.amountML = 90 }
+        let next = looseEntry(.bottle, at: night.at(37)) { $0.amountML = 120 }
+        let days = TrendMath.stats(entries: [first, next], days: 3, now: night.at(60), calendar: night.calendar)
+        XCTAssertTrue(try XCTUnwrap(days.first { $0.day == night.at(24) }).isFull)
+        XCTAssertEqual(DayAverages(days).days, 1)
+        XCTAssertEqual(DayAverages(days).bottleML, 120)
+    }
+
     /// Eight hours between two doses are eight hours: at 6 AM after one at 10 PM it can be seven.
     func testTheTimeSinceADose() throws {
         for night in nights {

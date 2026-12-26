@@ -22,6 +22,17 @@ final class ReportFeverTests: XCTestCase {
         XCTAssertEqual(lines.last, "and 24 more, in Mina", "some are between these")
     }
 
+    func testNormalReadingsLeaveRoomForTheFeverAndAntibiotic() throws {
+        let normal = (0..<20).map { hour in looseEntry(.temperature, at: at(-1, hour)) { $0.temperatureC = 36.8 } }
+        let fever = looseEntry(.temperature, at: at(-2, 3)) { $0.temperatureC = 39.6 }
+        let dose = looseEntry(.medicine, at: at(-2, 12)) { $0.label = "Amoxicillin" }
+        let lines = try XCTUnwrap(report(normal + [fever, dose]).sections.first { $0.title.hasPrefix("Medicine") }).lines
+        XCTAssertEqual(lines.count, 21)
+        XCTAssertTrue(lines.contains { $0.contains(Measure.temperature(celsius: 39.6)) })
+        XCTAssertTrue(lines.contains { $0.contains("Amoxicillin") })
+        XCTAssertEqual(lines.last, "and 2 more, in Mina")
+    }
+
     private func report(_ entries: [LogEntry]) -> ReportContent {
         ReportContent(babyName: "Mina", birthDate: nil, age: "", stats: [], entries: entries.sorted { $0.startedAt! > $1.startedAt! }, growth: [], milestones: [], unit: .milliliters, calendar: calendar)
     }

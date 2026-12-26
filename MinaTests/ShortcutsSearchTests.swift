@@ -41,6 +41,13 @@ final class ShortcutsSearchTests: XCTestCase {
         XCTAssertEqual(none.map(\.summary), [])
     }
 
+    func testAMedicineAliasStillRequiresTheOtherSearchTerms() async throws {
+        try log(.medicine, hours: 1, for: ben) { $0.label = "Tylenol · 2.5 ml" }
+        let dose = try log(.medicine, hours: 2, for: ben) { $0.label = "Gave paracetamol for teething" }
+        let found = try await LogEntryQuery.entries(matching: "acetaminophen teething", logbook: logbook)
+        XCTAssertEqual(found.map(\.id), [try XCTUnwrap(dose.id)])
+    }
+
     /// As the row says it, which no field in the store does.
     func testWhatOnlyTheRowSaysIsStillFound() async throws {
         let bottle = try log(.bottle, hours: 0, for: ben) { $0.amountML = 4 * VolumeUnit.millilitersPerOunce }

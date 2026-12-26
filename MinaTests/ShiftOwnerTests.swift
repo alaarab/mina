@@ -49,6 +49,21 @@ final class ShiftOwnerTests: XCTestCase {
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "on a phone called Kim, whatever its id")
     }
 
+    func testFiftyNewerEntriesByDanaDoNotHideDansPhone() throws {
+        Prefs.defaults.set("Dana", forKey: Prefs.nameKey)
+        var draft = EntryDraft(kind: .diaper, startedAt: at(1))
+        draft.loggedBy = "DAN"
+        try logbook.add(draft, to: baby, in: context, save: false).deviceID = "dans-phone"
+        for minute in 0..<50 {
+            try logbook.add(EntryDraft(kind: .diaper, startedAt: at(2, minute)), to: baby, in: context, save: false)
+        }
+        try context.save()
+        let block = ShiftBlock(name: "Dan", deviceID: Prefs.deviceID, startMinute: 120, endMinute: 420)
+        try Shifts.save([block], to: baby, in: context)
+        XCTAssertEqual(Shifts.blocks(for: baby).first?.deviceID, "dans-phone")
+        XCTAssertFalse(Shifts.thisPhoneIsOn(for: baby, at: at(3, 0)))
+    }
+
     func testABlockForSomebodyNoPhoneKnowsStillRingsHere() throws {
         try Shifts.save([mine, typedForKim], to: baby, in: context)
         XCTAssertTrue(Shifts.thisPhoneIsOn(for: baby, at: at(3)), "the wrong parent beats nobody")

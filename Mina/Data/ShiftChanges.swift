@@ -77,10 +77,11 @@ extension Shifts {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return nil }
         let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "baby == %@ AND deviceID != nil AND loggedBy CONTAINS[cd] %@", baby, name)
-        request.fetchLimit = 50
-        let gone = SharingEnded.phones(without: baby)
-        return (try? context.fetch(request))?.first { $0.loggedBy?.lowercased() == name.lowercased() && !gone.contains($0.deviceID ?? "") }?.deviceID
+        let match = NSPredicate(format: "baby == %@ AND deviceID != nil AND loggedBy ==[c] %@", baby, name)
+        let exclusions = SharingEnded.phones(without: baby).map { NSPredicate(format: "deviceID != %@", $0) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [match] + exclusions)
+        request.fetchLimit = 1
+        return (try? context.fetch(request))?.first?.deviceID
     }
 
     /// Whoever corrects the name of this phone corrects it on this phone's own
