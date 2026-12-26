@@ -24,6 +24,9 @@ enum Backup {
         /// thumbnail is rebuilt on import when it is missing.
         var photo: Data?
         var photoThumb: Data?
+        /// Which picture beside an automatic copy belongs to this entry.
+        /// Older copies only say whether there was one.
+        var photoVersion: String?
         /// When it was logged. Files from 1.1.1 and earlier don't have it.
         var createdAt: Date?
     }
@@ -61,6 +64,12 @@ enum Backup {
         }
     }
 
+    static func photoVersion(_ thumb: Data) -> String {
+        // FNV-1a, because `hashValue` is different at every launch.
+        let hash = thumb.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        return String(hash, radix: 16)
+    }
+
     struct ConflictingEntries: LocalizedError {
         var errorDescription: String? { "Two copies of an entry differ, so please check the marked entries in History." }
     }
@@ -79,6 +88,7 @@ enum Backup {
         return entries
     }
 
+    /// Without `pictures`, an entry that has one gets empty data and its version.
     static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true, beforeRemoval: Bool = false) throws -> File {
         let entries = try entries(for: baby, in: context, beforeRemoval: beforeRemoval).map { entry in
             var item = Entry(entry, pictures: pictures)
@@ -409,8 +419,8 @@ enum Backup {
             if let photo = item.photo, !photo.isEmpty {
                 entry.photo = photo
                 entry.photoThumb = item.photoThumb ?? PhotoStore.prepare(data: photo)?.thumb
-            } else {
-                entry.photoThumb = item.photoThumb
+            } else if let thumb = item.photoThumb {
+                entry.photoThumb = thumb
             }
             entry.baby = baby
             if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }
@@ -459,6 +469,7 @@ private extension Backup.Entry {
         self.init(id: entry.id ?? UUID(), kind: entry.kindRaw ?? EntryKind.note.rawValue, startedAt: entry.startedAt ?? .now, endedAt: entry.endedAt,
                   amountML: entry.amountML, side: entry.sideRaw, diaper: entry.diaperRaw, note: entry.note, loggedBy: entry.loggedBy,
                   weightGrams: entry.weightGrams, lengthCM: entry.lengthCM, headCM: entry.headCM, temperatureC: entry.temperatureC, label: entry.label,
-                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil, createdAt: entry.createdAt)
+                  photo: pictures ? entry.photo : entry.hasPhoto ? Data() : nil, photoThumb: pictures ? entry.photoThumb : nil,
+                  photoVersion: pictures ? nil : entry.photoThumb.map(Backup.photoVersion), createdAt: entry.createdAt)
     }
 }

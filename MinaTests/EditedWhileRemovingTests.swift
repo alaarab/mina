@@ -138,6 +138,38 @@ final class EditedWhileRemovingTests: XCTestCase {
         try backups.deleteAll()
     }
 
+    func testAPictureReplacedMeanwhileGetsAnotherBackup() async throws {
+        let id = try XCTUnwrap(bea.id)
+        (bottle.photo, bottle.photoThumb) = (Data([1, 2]), Data([1]))
+        try context.save()
+        let replacement = Data([3, 4])
+        let removed = try await remove {
+            (self.bottle.photo, self.bottle.photoThumb) = (replacement, Data([3]))
+            try self.context.save()
+        }
+        XCTAssertEqual(removed.backups, 2)
+        let last = try XCTUnwrap(backups.copies(of: id).first)
+        let again = try logbook.createBaby(name: "Bea", birthDate: start, in: context)
+        XCTAssertEqual(try backups.restore(last, to: again, in: context).lostPictures, 0)
+        XCTAssertEqual(logbook.lastFeed(for: again, in: context)?.photo, replacement)
+    }
+
+    func testAnOlderBackupsPictureDoesNotBlockRemoval() async throws {
+        let id = try XCTUnwrap(bea.id)
+        (bottle.photo, bottle.photoThumb) = (Data([1, 2]), Data([1]))
+        try context.save()
+        let earlier = try XCTUnwrap(backups.save(bea, in: context, now: .now.addingTimeInterval(-86_400)))
+        (bottle.photo, bottle.photoThumb) = (Data([3, 4]), Data([3]))
+        try context.save()
+        _ = try await remove()
+        XCTAssertTrue(backups.copies(of: id).contains(earlier))
+        for (copy, picture) in [(earlier, Data([1, 2])), (try XCTUnwrap(backups.copies(of: id).first), Data([3, 4]))] {
+            let back = try logbook.createBaby(name: "Bea", birthDate: start, in: context)
+            XCTAssertEqual(try backups.restore(copy, to: back, in: context).lostPictures, 0)
+            XCTAssertEqual(logbook.lastFeed(for: back, in: context)?.photo, picture)
+        }
+    }
+
     func testAnEntryLoggedMeanwhileIsInTheBackup() async throws {
         let removed = try await remove { try self.logbook.add(EntryDraft(kind: .diaper, startedAt: self.start), to: self.bea, in: self.context) }
         XCTAssertEqual(removed.last.entries.count, 2)
