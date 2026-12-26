@@ -202,7 +202,7 @@ struct RootView: View {
                     .task { WatchBridge.shared.refresh(for: baby) }
                     .task { WeeklyDigest.schedule(in: context) }
                     .task { CareTimerActivities.refresh() }
-                    .task { PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
+                    .task { await PartnerAlerts.shared.removeCloudSubscriptionIfPresent() }
             } else if let error = persistence.loadError {
                 LogUnavailable(error: error)
             } else {

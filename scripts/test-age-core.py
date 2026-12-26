@@ -44,6 +44,8 @@ SIMULATOR_ONLY = {
         'final class ChangelogTests: XCTestCase': 'reads CHANGELOG.md from the app',
         'final class PhotoTests: XCTestCase': 'draws and strips pictures',
     },
+    'MinaTests/OldAlertCleanupTests.swift': "needs CloudKit's own errors",
+    'MinaTests/OldStoreMoveTests.swift': 'opens a store file',
     'MinaTests/OneLogClosedTests.swift': {'func testWithTheSharedFileClosed(': 'opens a store file'},
     'MinaTests/OwnLogClosedTests.swift': 'opens a store file',
     'MinaTests/PhotoUndoOnDiskTests.swift': 'opens a store file',
