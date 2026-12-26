@@ -2,6 +2,7 @@ import CloudKit
 import Combine
 import CoreData
 import Foundation
+import SQLite3
 import UIKit
 
 /// One Core Data stack mirrored to CloudKit. The private store holds the baby
@@ -142,19 +143,37 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
 
     /// The first build kept the stores in the app's own container. Move them
     /// once so nothing logged before the widgets existed is lost.
-    private static func moveLegacyStores(into directory: URL) {
-        let legacy = NSPersistentContainer.defaultDirectoryURL()
+    static func moveLegacyStores(
+        from legacy: URL = NSPersistentContainer.defaultDirectoryURL(), into directory: URL
+    ) {
         guard legacy != directory else { return }
         let files = FileManager.default
         for name in ["Mina.sqlite", "Mina-shared.sqlite"] {
+            let source = legacy.appendingPathComponent(name)
             let target = directory.appendingPathComponent(name)
-            guard !files.fileExists(atPath: target.path) else { continue }
-            for suffix in ["", "-wal", "-shm"] {
-                let source = legacy.appendingPathComponent(name + suffix)
-                guard files.fileExists(atPath: source.path) else { continue }
-                try? files.moveItem(at: source, to: directory.appendingPathComponent(name + suffix))
+            guard files.fileExists(atPath: source.path), !files.fileExists(atPath: target.path) else { continue }
+            // The latest entries may be only in the journal beside the file. Once
+            // they are in the file itself, the move is one step that can't stop halfway.
+            let isWhole = foldJournal(of: source)
+            guard (try? files.moveItem(at: source, to: target)) != nil, !isWhole else { continue }
+            for suffix in ["-wal", "-shm"] {
+                try? files.moveItem(
+                    at: legacy.appendingPathComponent(name + suffix),
+                    to: directory.appendingPathComponent(name + suffix)
+                )
             }
         }
+    }
+
+    /// Whether everything in the journal is now in the file itself.
+    private static func foldJournal(of store: URL) -> Bool {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        guard sqlite3_open_v2(store.path, &database, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              // SQLite only looks for a journal once something is read.
+              sqlite3_exec(database, "SELECT COUNT(*) FROM sqlite_master", nil, nil, nil) == SQLITE_OK
+        else { return false }
+        return sqlite3_wal_checkpoint_v2(database, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil) == SQLITE_OK
     }
 
     // MARK: Helpers
