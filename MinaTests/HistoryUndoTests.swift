@@ -34,17 +34,30 @@ final class HistoryUndoTests: XCTestCase {
         return (local, imported)
     }
 
-    func testTwoIndependentUndosCountAsOneBottle() throws {
-        let (local, imported) = try restoredBottles()
-        let survivor = imported.objectID
-        try logbook.reconcileRestores([imported.objectID], in: context) { $0 == local.objectID ? nil : "A" }
-        XCTAssertEqual(try listed(.feeds).count, 2, "both stay until the phones can agree which to keep")
-        try logbook.reconcileRestores([imported.objectID], in: context) { $0 == local.objectID ? "B" : "A" }
-        let entries = logbook.entries(for: baby, from: .distantPast, in: context)
-        XCTAssertEqual(entries.map(\.objectID), [survivor])
-        let day = DaySummary(entries: entries, day: start, now: start.addingTimeInterval(60))
-        XCTAssertEqual(day.feeds, 1)
-        XCTAssertEqual(day.bottleML, 90)
+    func testOnlyTheCopyDeletedInHistoryGoesOnBothPhones() throws {
+        let other = Logbook(persistence: PersistenceController(inMemory: true))
+        let second = other.persistence.container.viewContext
+        let child = try other.createBaby(name: "Test", birthDate: start, in: second)
+        child.id = baby.id
+        var draft = EntryDraft(kind: .note, startedAt: start)
+        draft.photo = EntryPhoto(full: Data([1, 2]), thumb: Data([1]))
+        let original = try logbook.add(draft, to: baby, in: context)
+        let deleted = DeletedEntry(original)
+        try logbook.delete(original, in: context)
+        let a = try logbook.restore(deleted, to: baby, in: context)
+        let b = try other.restore(deleted, to: child, in: second)
+        let importedA = try other.restore(deleted, to: child, in: second)
+        let importedB = try logbook.restore(deleted, to: baby, in: context)
+        let id = try XCTUnwrap(deleted.id)
+        XCTAssertEqual(Logbook.repeatedIDs(try listed(.all).compactMap { $0 }), [id])
+        XCTAssertEqual(Logbook.repeatedIDs(try second.fetch(LogEntry.request()).compactMap(\.id)), [id])
+
+        try other.delete(importedA, in: second)
+        XCTAssertEqual(try listed(.all).count, 2)
+        try logbook.delete(a, in: context)
+        XCTAssertEqual(try context.fetch(LogEntry.request()), [importedB])
+        XCTAssertEqual(try second.fetch(LogEntry.request()), [b])
+        XCTAssertEqual([importedB.photo, b.photo], [draft.photo?.full, draft.photo?.full])
     }
 
     func testConflictingRestoresStayForReviewAndAnotherLogStaysSeparate() throws {
@@ -53,7 +66,6 @@ final class HistoryUndoTests: XCTestCase {
         let copy = try logbook.restore(DeletedEntry(local), to: other, in: context)
         imported.amountML = 120
         try context.save()
-        try logbook.reconcileRestores([imported.objectID, copy.objectID], in: context) { $0.uriRepresentation().absoluteString }
         let entries = logbook.entries(for: baby, from: .distantPast, in: context)
         XCTAssertEqual(entries.map(\.amountML).sorted(), [90, 120])
         XCTAssertEqual(Logbook.repeatedIDs(entries.compactMap(\.id)), [try XCTUnwrap(local.id)])

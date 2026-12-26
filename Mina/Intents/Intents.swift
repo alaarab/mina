@@ -105,7 +105,7 @@ struct LogBottleIntent: AppIntent {
         var draft = EntryDraft(kind: .bottle)
         draft.amountML = milliliters
         let entry = try logbook.add(draft, to: baby, in: context)
-        Prefs.rememberBottle(ml: milliliters)   // only one that was saved
+        Prefs.rememberBottle(ml: milliliters, for: baby.id)   // only one that was saved
         return EntrySnapshot(entry: entry)
     }
 }

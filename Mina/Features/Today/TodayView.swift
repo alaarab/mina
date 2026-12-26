@@ -46,6 +46,7 @@ struct TodayView: View {
     /// Throws back to the sheet, which stays open to try again.
     private func save(_ draft: EntryDraft) throws {
         let entry = try Logbook.shared.add(draft, to: baby, in: context)
+        if draft.kind == .bottle { Prefs.rememberBottle(ml: draft.amountML, for: baby.id) }
         saved &+= 1
         Announce.say(Spoken.logged(entry, unit: unit), after: Announce.afterASheet)
     }

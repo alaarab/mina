@@ -40,7 +40,6 @@ struct BottleStart {
 }
 
 struct BottleSheet: View {
-    let unit: VolumeUnit
     let birthDate: Date?
     let onSave: (EntryDraft) throws -> Void
 
@@ -56,7 +55,6 @@ struct BottleSheet: View {
 
     /// `lastML` is hers, from `Logbook.bottleML`.
     init(unit: VolumeUnit, birthDate: Date?, lastML: Double, onSave: @escaping (EntryDraft) throws -> Void) {
-        self.unit = unit
         self.birthDate = birthDate
         self.onSave = onSave
         let start = BottleStart(unit: unit, lastML: lastML)
@@ -126,6 +124,8 @@ struct BottleSheet: View {
     }
 
     private var isTyped: Bool { !note.isEmpty }
+    /// The one it opened with: bottles arriving meanwhile can change the setting.
+    private var unit: VolumeUnit { opened.unit }
     private var milk: Quantity { .milk(unit) }
     private var spokenAmount: String { Spoken.text("\(VolumeUnit.trim(amount)) \(unit.symbol)") }
 
@@ -137,7 +137,6 @@ struct BottleSheet: View {
         do {
             try onSave(draft)
             saved = true
-            Prefs.rememberBottle(ml: draft.amountML)
             dismiss()
         } catch { self.error = SaveTrouble.words(for: error) }
     }

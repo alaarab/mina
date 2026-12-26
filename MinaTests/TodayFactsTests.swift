@@ -113,6 +113,26 @@ final class TodayFactsTests: XCTestCase {
         XCTAssertEqual(next.sleepBefore?.last, 3600, "today's nap is yesterday's now")
     }
 
+    func testToddlerGoalsOnlyFetchAnOlderFeedForACustomGap() throws {
+        baby.birthDate = now.addingTimeInterval(-730 * 86_400)
+        try logbook.add(draft(.bottle, hours: 720) { $0.amountML = 90 }, to: baby, in: context)
+        try logbook.add(draft(.solid, hours: 1), to: baby, in: context)
+        let store = logbook.persistence.newBackgroundContext()
+        try store.performAndWait {
+            store.retainsRegisteredObjects = true
+            let child = try XCTUnwrap(store.fetch(Baby.request()).first)
+            let facts = TodayFacts(baby: child, now: now, logbook: logbook, in: store)
+            let summary = DaySummary(entries: try store.fetch(TodayLog.request(for: child, now: now)), day: now, now: now)
+            func feedsLoaded() -> Int { store.registeredObjects.compactMap { $0 as? LogEntry }.filter { $0.kind == .bottle }.count }
+            let usual = facts.goals(for: summary, lastFeed: nil, custom: [:])
+            XCTAssertFalse(usual.contains { $0.kind == .feedGap })
+            XCTAssertEqual(feedsLoaded(), 0)
+            let custom = facts.goals(for: summary, lastFeed: nil, custom: [.feedGap: 5])
+            XCTAssertEqual(custom.first { $0.kind == .feedGap }?.value, 5)
+            XCTAssertEqual(feedsLoaded(), 1)
+        }
+    }
+
     /// At sixteen days Leo is still 200 g under what he was born with: his milk goal
     /// goes by that weight, and he is woken after four hours, not five.
     func testTheGoalsKnowWhatSheWasBornWith() throws {

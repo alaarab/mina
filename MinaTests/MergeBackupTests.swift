@@ -139,6 +139,23 @@ final class MergeBackupTests: XCTestCase {
 
     // MARK: Every time
 
+    func testConflictingRestoresStopBeforeTheFirstEntryMoves() throws {
+        let phone = phones[0]
+        let local = try phone.add([Entry(minute: 0)], to: hers)
+        try phone.add([], to: his)
+        let bottle = try XCTUnwrap(phone.entries(of: hers).first)
+        let other = try phone.logbook.restore(DeletedEntry(bottle), to: local, in: phone.context)
+        other.amountML = 120
+        try phone.context.save()
+        XCTAssertThrowsError(try phone.merge(mine: hers, theirs: his)) {
+            XCTAssertTrue($0 is Backup.ConflictingEntries)
+            XCTAssertTrue($0.localizedDescription.contains("marked entries in History"))
+        }
+        XCTAssertEqual(try phone.entries(of: hers).map(\.amountML).sorted(), [90, 120])
+        XCTAssertEqual(try phone.entries(of: his), [])
+        XCTAssertEqual(phone.backups.copies(of: hers), [])
+    }
+
     func testTodaysBackupIsNotEnough() throws {
         let phone = phones[0]
         let log = try phone.add([Entry(minute: 0)], to: hers)

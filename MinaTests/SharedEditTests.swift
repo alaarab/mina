@@ -171,9 +171,9 @@ final class SharedEditTests: XCTestCase {
         var job: Task<Void, Never>?
         job = Task {
             defer { finished.fulfill() }
-            await PhotoAttachment.load {
+            await PhotoPreparation.load {
                 await Task.yield()
-                PhotoAttachment.remove(job, photo: &edited.photo, preparing: &preparing)
+                PhotoPreparation.remove(job, photo: &edited.photo, preparing: &preparing)
                 return EntryPhoto(full: Data([3, 4]), thumb: Data([3]))
             } apply: { edited.photo = $0 }
         }

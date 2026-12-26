@@ -87,13 +87,15 @@ extension MergeOffer {
     func merge(in context: NSManagedObjectContext, logbook: Logbook = .shared, backups: AutoBackup = AutoBackup(), isHere: Bool? = nil) throws -> Int {
         guard isHere ?? (logbook.persistence.inMemory || OwnLog.isHere()) else { throw StillArriving() }
         // Said before anything is moved, if it is clear by then.
-        let count = try context.count(for: LogEntry.request(for: local, from: .distantPast))
+        let count = try Backup.entries(for: local, in: context, beforeRemoval: true).count
         func requireRoom() throws {
             if backups.freeSpace(backups.root) < AutoBackup.roomForTheLog { throw NotBackedUp(cause: CocoaError(.fileWriteOutOfSpace)) }
         }
         if count > 0 { try requireRoom() }
         return try logbook.merge(local, into: shared, in: context, beforeNextPart: requireRoom) { log in
-            do { try backups.save(log, in: context, isLast: true) } catch { throw NotBackedUp(cause: error) }
+            do { try backups.save(log, in: context, isLast: true) }
+            catch let conflict as Backup.ConflictingEntries { throw conflict }
+            catch { throw NotBackedUp(cause: error) }
         }
     }
 }

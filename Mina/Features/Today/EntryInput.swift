@@ -155,6 +155,22 @@ enum EntryInput {
     }
 }
 
+// MARK: A picture on its way
+
+enum PhotoPreparation {
+    static func remove(_ job: Task<Void, Never>?, photo: inout EntryPhoto?, preparing: inout Bool) {
+        job?.cancel()
+        preparing = false
+        photo = nil
+    }
+
+    static func load(_ prepare: @MainActor () async -> EntryPhoto?, apply: (EntryPhoto?) -> Void) async {
+        let prepared = await prepare()
+        guard !Task.isCancelled else { return }
+        apply(prepared)
+    }
+}
+
 // MARK: Two phones, one entry
 
 extension EntryDraft {

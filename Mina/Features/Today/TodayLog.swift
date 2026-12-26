@@ -202,6 +202,7 @@ extension EntryDraft {
         let isRunning = entry.isRunning(at: now)
         if draft.endedAt == nil, !isRunning, draft.kind == .sleep || draft.kind == .nursing {
             draft.endedAt = draft.startedAt.addingTimeInterval(entry.duration(now: now) ?? 0)
+            draft.inferredWake = draft.kind == .sleep
         }
         return (draft, isRunning)
     }

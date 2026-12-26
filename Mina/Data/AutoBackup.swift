@@ -208,7 +208,7 @@ struct AutoBackup {
     func save(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now, calendar: Calendar = .current, isLast: Bool = false) throws -> Copy? {
         guard let id = baby.id, isLast || !hasCopy(of: id, from: now, calendar: calendar) else { return nil }
         let earlier = copies(of: id)
-        var file = try Backup.makeFile(baby: baby, in: context, pictures: false)
+        var file = try Backup.makeFile(baby: baby, in: context, pictures: false, beforeRemoval: isLast)
         guard !file.entries.isEmpty else { return nil }
         // The same log has to give the same file, or no two would ever match.
         file.entries.sort { ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString) }
@@ -241,32 +241,31 @@ struct AutoBackup {
         return copy
     }
 
-    /// The copy to go by once the log is removed. Returns the entries that are in
-    /// it, by what the file says; none for an empty log, which leaves no copy.
-    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> Set<Backup.Entry> {
-        guard let copy = try save(baby, in: context, now: now, isLast: true) else { return [] }
-        return Set(try Backup.decode(try Data(contentsOf: copy.url)).entries)
+    typealias LastCopy = (url: URL?, count: Int)
+
+    /// An empty log leaves no copy.
+    func saveLast(_ baby: Baby, in context: NSManagedObjectContext, now: Date = .now) throws -> LastCopy {
+        let copy = try save(baby, in: context, now: now, isLast: true)
+        return (copy?.url, copy?.entries ?? 0)
     }
 
-    /// The file has times to the second. Only the picture filenames say which
-    /// version of each attachment would come back.
-    func covers(_ baby: Baby, in context: NSManagedObjectContext, saved: Set<Backup.Entry>) throws -> Bool {
-        let file = try Backup.makeFile(baby: baby, in: context, pictures: false)
+    /// Read the actual copy after the wait for iCloud. Its times are to the second.
+    func covers(_ baby: Baby, in context: NSManagedObjectContext, saved: LastCopy) throws -> Bool {
+        let file = try Backup.makeFile(baby: baby, in: context, pictures: false, beforeRemoval: true)
+        guard let url = saved.url else { return file.entries.isEmpty }
+        guard let data = try? Data(contentsOf: url), let copy = try? Backup.decode(data), copy.entries.count == saved.count else { return false }
         let entries = Set(try Backup.decode(try Backup.encode(file, as: [])).entries)
-        // Restore can put back only one version of an entry with the same id.
-        guard Set(entries.map(\.id)).count == entries.count, Set(saved.map(\.id)).count == saved.count,
-              entries.isSubset(of: saved) else { return false }
+        guard entries.isSubset(of: Set(copy.entries)) else { return false }
         if file.photoCount == 0 { return true }
         guard let id = baby.id else { return false }
         let names = Dictionary(grouping: pictures(in: folder(id)), by: Self.entryID(ofPicture:))
+        let full = Set(file.entries.filter { $0.photo != nil }.map(\.id))
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@ AND photoThumb != nil", baby)
-        let attached = try context.fetch(request)
+        let attached = try context.fetch(request).filter { $0.id.map(full.contains) == true }
         return attached.count == file.photoCount && attached.allSatisfy { entry in
             guard let key = entry.id?.uuidString, let thumb = entry.photoThumb else { return false }
-            // One that never came with its full picture has nothing more to save.
-            guard let saved = names[key] else { return entry.photo == nil }
-            return saved.map(\.lastPathComponent) == [Self.pictureName(key, thumb)]
+            return names[key]?.map(\.lastPathComponent) == [Self.pictureName(key, thumb)]
         }
     }
 
@@ -424,8 +423,13 @@ struct AutoBackup {
         return (added, lost)
     }
 
+    struct RemovalInProgress: LocalizedError {
+        var errorDescription: String? { "Wait until Mina finishes removing the log, then try again." }
+    }
+
     /// For a parent who wants something they deleted gone from here as well.
     func deleteAll() throws {
+        guard !RemoveBaby.isWorking else { throw RemovalInProgress() }
         guard FileManager.default.fileExists(atPath: root.path) else { return }
         try FileManager.default.removeItem(at: root)
     }

@@ -16,6 +16,7 @@ struct EntryDraft: Equatable {
     var kind: EntryKind
     var startedAt: Date = .now
     var endedAt: Date? = nil
+    var inferredWake = false
     var amountML: Double = 0
     var side: NursingSide? = nil
     var diaper: DiaperKind? = nil
@@ -623,9 +624,9 @@ final class Logbook: @unchecked Sendable {
     /// last one from anybody, or what the guide gives at her age. Read from the log
     /// each time, an amount put right is right here as well.
     func bottleML(for baby: Baby, now: Date = .now, in context: NSManagedObjectContext) -> Double {
-        if let ours = FirstBottle.last(for: baby, local: true, now: now, in: context) { return ours }
+        if let ours = FirstBottle.last(for: baby, local: true, now: now, in: context) { return ours.amountML }
         if (try? context.count(for: Baby.request())) == 1, !FirstBottle.isAhead(now: now, in: context) { return Prefs.lastBottleML }
-        return FirstBottle.last(for: baby, local: false, now: now, in: context)
+        return FirstBottle.last(for: baby, local: false, now: now, in: context)?.amountML
             ?? baby.birthDate.flatMap { FirstBottle.milliliters(birthDate: $0, unit: Prefs.unit, now: now) } ?? Prefs.anyBottleML
     }
 

@@ -61,11 +61,33 @@ enum Backup {
         }
     }
 
-    /// Without `pictures`, an entry that has one gets empty data in its place.
-    static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true) throws -> File {
+    struct ConflictingEntries: LocalizedError {
+        var errorDescription: String? { "Two copies of an entry differ, so please check the marked entries in History." }
+    }
+
+    static func entries(for baby: Baby, in context: NSManagedObjectContext, beforeRemoval: Bool) throws -> [LogEntry] {
         let request = LogEntry.request()
         request.predicate = NSPredicate(format: "baby == %@", baby)
-        let entries = try context.fetch(request).map { Entry($0, pictures: pictures) }
+        let entries = try context.fetch(request)
+        if beforeRemoval {
+            var seen = [UUID: LogEntry]()
+            for entry in entries {
+                guard let id = entry.id, let first = seen.updateValue(entry, forKey: id) else { continue }
+                guard Entry(first, pictures: true) == Entry(entry, pictures: true) else { throw ConflictingEntries() }
+            }
+        }
+        return entries
+    }
+
+    static func makeFile(baby: Baby, in context: NSManagedObjectContext, pictures: Bool = true, beforeRemoval: Bool = false) throws -> File {
+        let entries = try entries(for: baby, in: context, beforeRemoval: beforeRemoval).map { entry in
+            var item = Entry(entry, pictures: pictures)
+            if beforeRemoval, !pictures, let thumb = entry.photoThumb {
+                if entry.photo == nil { (item.photo, item.photoThumb) = (nil, thumb) }
+                if !entry.hasChanges { context.refresh(entry, mergeChanges: false) }
+            }
+            return item
+        }
         let photos = entries.compactMap(\.photo)
         return File(babyName: baby.displayName, birthDate: baby.birthDate,
                     photoCount: photos.count, photoBytes: photos.reduce(0) { $0 + $1.count }, entries: entries, shifts: shifts(of: baby))
@@ -387,6 +409,8 @@ enum Backup {
             if let photo = item.photo, !photo.isEmpty {
                 entry.photo = photo
                 entry.photoThumb = item.photoThumb ?? PhotoStore.prepare(data: photo)?.thumb
+            } else {
+                entry.photoThumb = item.photoThumb
             }
             entry.baby = baby
             if let store = baby.objectID.persistentStore { context.assign(entry, to: store) }

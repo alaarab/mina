@@ -197,9 +197,11 @@ enum Goals {
     /// `sleepBefore` is the sleep logged on each day of the week before, from
     /// `Logbook.sleepBefore`; without it her sleep is judged as if all of it is logged.
     /// `lastWet` and `onlyBottles` are from `NewbornLog`, for Today alone.
-    static func evaluate(summary: DaySummary, lastFeed: Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, nurses: Bool = false, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, lastWet: Date? = nil, onlyBottles: Bool = false, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
+    static func evaluate(summary: DaySummary, lastFeed readLastFeed: @autoclosure () -> Date?, stage: GuideStage?, ageDays: Int?, weightGrams: Double? = nil, weighedAt: Date? = nil, birth: BirthWeight? = nil, nurses: Bool = false, logsDiapers: Bool = true, sleepBefore: [TimeInterval]? = nil, lastWet: Date? = nil, onlyBottles: Bool = false, custom: [Goal.Kind: Double] = [:], unit: VolumeUnit = Prefs.unit, now: Date = .now, calendar: Calendar = .current) -> [Goal] {
         let t = targets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, nurses: nurses, custom: custom, now: now)
         let guide = guideTargets(for: stage, ageDays: ageDays, weightGrams: weightGrams, weighedAt: weighedAt, birth: birth, nurses: nurses, now: now)
+        let needsFeed = t[.feedGap] != nil || (t[.sleep] != nil && (ageDays ?? 14) < 14)
+        let lastFeed = needsFeed ? readLastFeed() : nil
         // On the day logging begins, only the hours since then can be judged.
         let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21

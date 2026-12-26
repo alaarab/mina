@@ -183,39 +183,6 @@ extension Logbook {
         return Set(ids.filter { !seen.insert($0).inserted })
     }
 
-    /// Two offline Undos insert separate records. Both phones must keep the
-    /// same CloudKit record, even when each saw its own copy first.
-    func reconcileRestores(_ changed: Set<NSManagedObjectID>, in context: NSManagedObjectContext,
-                           recordName: (NSManagedObjectID) -> String?) throws {
-        guard !changed.isEmpty else { return }
-        let ids = NSFetchRequest<NSDictionary>(entityName: "LogEntry")
-        ids.resultType = .dictionaryResultType
-        ids.propertiesToFetch = ["id"]
-        ids.predicate = NSPredicate(format: "SELF IN %@", Array(changed))
-        let incoming = try context.fetch(ids).compactMap { $0["id"] as? UUID }
-        guard !incoming.isEmpty else { return }
-        ids.predicate = NSPredicate(format: "id IN %@", incoming)
-        let repeated = Self.repeatedIDs(try context.fetch(ids).compactMap { $0["id"] as? UUID })
-        guard !repeated.isEmpty else { return }
-
-        let request = LogEntry.request()
-        request.predicate = NSPredicate(format: "id IN %@ AND baby != nil", Array(repeated))
-        let matches = try context.fetch(request)
-        for (baby, entries) in Dictionary(grouping: matches, by: \.baby) {
-            guard let baby, !persistence.isViewOnly(baby) else { continue }
-            for group in Dictionary(grouping: entries, by: \.id).values where group.count > 1 {
-                guard group.contains(where: { changed.contains($0.objectID) }) else { continue }
-                let names = group.compactMap { recordName($0.objectID) }
-                guard Set(names).count == group.count, let first = names.min() else { continue }
-                let keys = Array(group[0].entity.attributesByName.keys)
-                let values = group[0].dictionaryWithValues(forKeys: keys) as NSDictionary
-                guard group.dropFirst().allSatisfy({ values.isEqual(to: $0.dictionaryWithValues(forKeys: keys)) }) else { continue }
-                for (entry, name) in zip(group, names) where name != first { context.delete(entry) }
-            }
-        }
-        if context.hasChanges { try Self.commit(context) }
-    }
-
     @discardableResult
     func restore(_ deleted: DeletedEntry, to baby: Baby, in context: NSManagedObjectContext) throws -> LogEntry {
         let entry = try add(deleted.draft, to: baby, in: context, save: false)
@@ -293,6 +260,9 @@ extension Logbook {
             draft.label = ""
         }
         apply(draft, to: entry)
+        if opened.inferredWake, draft.startedAt != current.startedAt, let wake = edited.endedAt, entry.isRunning(at: now) {
+            entry.endedAt = max(wake, draft.startedAt)
+        }
         if let end, entry.isOngoingNursing {
             // This looks for leftover timers before it saves; if that fails,
             // the edit above has to come back out as well.
