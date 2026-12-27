@@ -104,6 +104,7 @@ final class OneHandUITests: XCTestCase {
         let more = app.buttons["quick-log-more"], item = app.buttons[kind]
         scroll(to: more, in: app)
         tap(more, in: app) { item.exists }
+        waitUntilStill(item)
         tap(item, in: app, until: isDone)
     }
 

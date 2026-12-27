@@ -21,6 +21,7 @@ final class GermanPhoneUITests: XCTestCase {
             let more = app.buttons["quick-log-more"], item = app.buttons[kind]
             scroll(to: more, in: app)
             tap(more, in: app) { item.exists }
+            waitUntilStill(item)
             type(number, in: field, openedBy: item, saveWith: "Save \(kind.lowercased())")
         }
 
