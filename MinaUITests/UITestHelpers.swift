@@ -7,12 +7,35 @@ extension XCTestCase {
         var seen: [Int] = []
         for _ in 0..<40 {
             if element.exists {
+                let frame = element.frame, middle = frame.midY, bar = app.navigationBars.firstMatch
+                seen.append(Int(middle))
+                // iOS calls one under the title bar hittable too, but the bar gets the tap.
+                // A whole swipe back could put it under the tabs, so only a little.
+                if bar.exists, !frame.isEmpty, middle < bar.frame.maxY {
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.2)
+                    continue
+                }
                 if element.isHittable { return }
-                seen.append(Int(element.frame.midY))
             }
             app.swipeUp(velocity: .slow)
         }
         XCTFail("never reached \(element); its middle was at \(seen) on a screen \(Int(app.frame.height)) tall", file: file, line: line)
+    }
+
+    /// Waits until one that has just appeared is where it is going to stay. A menu's items
+    /// exist while it still opens, and on a slow Mac a tap on one got lost. It needn't be in
+    /// sight: in the largest text a menu is longer than its room, and the tap scrolls it.
+    func waitUntilStill(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        var last = CGRect.null
+        let giveUp = Date.now.addingTimeInterval(30)
+        while Date.now < giveUp {
+            let now = element.exists ? element.frame : .null
+            if !now.isEmpty, now == last { return }
+            last = now
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
+        }
+        XCTFail("\(element) never stood still", file: file, line: line)
     }
 
     /// Taps, and waits for what the tap is for.

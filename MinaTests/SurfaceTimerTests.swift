@@ -27,7 +27,8 @@ final class SurfaceTimerTests: XCTestCase {
     private var logbook: Logbook!
     private var baby: Baby!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
-    private let now = Date.now
+    /// Never the hour of the run: after midnight, five hours ago is "yesterday" in an alert.
+    private let now = Calendar.current.date(bySettingHour: 15, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_780_000_000))!
 
     override func setUpWithError() throws {
         logbook = Logbook(persistence: PersistenceController(inMemory: true))
