@@ -363,4 +363,78 @@ final class OldStoreMoveTests: XCTestCase {
                                                                  includingPropertiesForKeys: nil)
         XCTAssertTrue(try pictures.contains { try Data(contentsOf: $0) == photo })
     }
+
+    func testMissingOrTruncatedPhotoStopsTheMove() throws {
+        try checkTwoPhotoLogs(on: FileManager.default.temporaryDirectory, nearlyFull: false)
+    }
+
+    /// On a dedicated test volume the caller also leaves just enough space to keep logging.
+    func checkTwoPhotoLogs(on volume: URL, nearlyFull: Bool) throws {
+        let files = FileManager.default
+        let root = volume.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let old = root.appendingPathComponent("old"), new = root.appendingPathComponent("new")
+        for folder in [old, new] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let before = PersistenceController(cloud: false, folder: old)
+        let pictures = [Data(repeating: 17, count: 4_600_000), Data(repeating: 23, count: 4_600_001)]
+        for (i, store) in [before.privateStore, before.sharedStore].enumerated() {
+            let entry = LogEntry(context: before.container.viewContext)
+            entry.photo = pictures[i]
+            before.container.viewContext.assign(entry, to: try XCTUnwrap(store))
+        }
+        try before.container.viewContext.save()
+        try close(before)
+        let filler = root.appendingPathComponent("filler")
+        if nearlyFull {
+            func freeSpace() throws -> Int {
+                let disk = try files.attributesOfFileSystem(forPath: root.path)
+                return try XCTUnwrap(disk[.systemFreeSize] as? NSNumber).intValue
+            }
+            guard (10_000_000...220_000_000).contains(try freeSpace()) else { return XCTFail("Expected a small test volume") }
+            // APFS also needs space for its bookkeeping. Measure after each write.
+            try Data().write(to: filler)
+            let handle = try FileHandle(forWritingTo: filler)
+            defer { try? handle.close() }
+            for _ in 0..<220 {
+                let spare = try freeSpace()
+                if spare <= 6_300_000 { break }
+                try handle.write(contentsOf: Data(repeating: 1, count: min(4_000_000, spare - 6_100_000)))
+                try handle.synchronize()
+            }
+            XCTAssertEqual(try freeSpace(), 6_000_000, accuracy: 500_000)
+        }
+        var touched: [String] = []
+        let during = PersistenceController(cloud: false, folder: new, legacyFolder: old) { name, step in
+            if nearlyFull { return XCTFail("Started a move on a full volume") }
+            let shared = name == "Mina-shared.sqlite"
+            guard step == (shared ? .installed : .copied) else { return }
+            let dir = shared ? new : new.appendingPathComponent(".moving-\(name)")
+            let folder = dir.appendingPathComponent(shared ? ".Mina-shared_SUPPORT" : ".Mina_SUPPORT")
+            let urls = try files.contentsOfDirectory(at: folder.appendingPathComponent("_EXTERNAL_DATA"),
+                                                     includingPropertiesForKeys: nil)
+            let photo = try XCTUnwrap(urls.first)
+            if shared { try Data([0]).write(to: photo) } else { try files.removeItem(at: photo) }
+            touched.append(name)
+        }
+        if !nearlyFull { XCTAssertEqual(touched, ["Mina.sqlite", "Mina-shared.sqlite"]) }
+        func check(_ stack: PersistenceController, in folder: URL) throws {
+            XCTAssertNil(stack.loadError)
+            let entries = try stack.container.viewContext.fetch(LogEntry.request())
+            XCTAssertEqual(entries.count, 2)
+            for (i, store) in [stack.privateStore, stack.sharedStore].enumerated() {
+                let opened = try XCTUnwrap(store)
+                XCTAssertEqual(opened.url?.deletingLastPathComponent().path, folder.path)
+                let entry = try XCTUnwrap(entries.first { $0.objectID.persistentStore === opened })
+                XCTAssertTrue(entry.photo == pictures[i])
+            }
+        }
+        try check(during, in: old)
+        try add("Another", to: during)
+        try close(during)
+        if nearlyFull { try files.removeItem(at: filler) }
+        let after = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        try check(after, in: new)
+        XCTAssertEqual(try names(after), ["Another"])
+        try close(after)
+    }
 }

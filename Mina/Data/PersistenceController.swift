@@ -99,6 +99,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         let coordinator = container.persistentStoreCoordinator
         var errors: [Error] = []
         var opening: [NSPersistentStoreDescription] = []
+        let room = legacy.map { Self.roomToMove(from: $0, targets: targets) } ?? true
         for i in targets.indices where coordinator.persistentStore(for: files[i]) == nil {
             let target = targets[i]
             let name = target.lastPathComponent
@@ -106,7 +107,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
             if let legacy {
                 let directory = target.deletingLastPathComponent()
                 do {
-                    try Self.moveLegacyStores(from: legacy, into: directory, names: [name], after: afterMoveStep)
+                    try Self.moveLegacyStores(from: legacy, into: directory, names: [name], room: room, after: afterMoveStep)
                 } catch {
                     // A failed move never decides which log to open. Before
                     // verification the original owns all writes. Afterwards
@@ -126,12 +127,24 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
             }
             opening.append(describe(files[i]))
         }
-        if !opening.isEmpty {
-            container.persistentStoreDescriptions = opening
-            container.loadPersistentStores { _, error in
-                if let error { errors.append(error) }
+        func open(_ descriptions: [NSPersistentStoreDescription], retry: Bool) {
+            guard !descriptions.isEmpty else { return }
+            var again: [NSPersistentStoreDescription] = []
+            container.persistentStoreDescriptions = descriptions
+            container.loadPersistentStores { description, error in
+                guard let error else { return }
+                // Space can run out during the move despite the initial check.
+                // Discard only temporary copies, keeping the directory that
+                // distinguishes a partial installation from an unrelated log.
+                if retry, let url = description.url, let i = self.files.firstIndex(of: url),
+                   url != self.targets[i] {
+                    try? Self.clearStage(for: self.targets[i])
+                    again.append(description)
+                } else { errors.append(error) }
             }
+            if !again.isEmpty { open(again, retry: false) }
         }
+        open(opening, retry: true)
         container.persistentStoreDescriptions = files.map(describe)
         // Without a file there is one store, and nothing else to know it by.
         privateStore = inMemory ? coordinator.persistentStores.first : coordinator.persistentStore(for: files[0])
@@ -168,6 +181,49 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     private static func support(_ file: URL) -> URL {
         let stem = file.deletingPathExtension().lastPathComponent
         return file.deletingLastPathComponent().appendingPathComponent(".\(stem)_SUPPORT", isDirectory: true)
+    }
+
+    /// Budget for both copies of both logs, leaving room to open and write.
+    private static func roomToMove(from legacy: URL, targets: [URL]) -> Bool {
+        guard !isExtension, let directory = targets.first?.deletingLastPathComponent() else { return false }
+        let files = FileManager.default
+        do {
+            var bytes = 0
+            for target in targets {
+                let source = legacy.appendingPathComponent(target.lastPathComponent)
+                guard files.fileExists(atPath: source.path), activeLog(from: legacy, target: target) == source else { continue }
+                for suffix in ["", "-wal", "-shm"] {
+                    let url = URL(fileURLWithPath: source.path + suffix)
+                    if files.fileExists(atPath: url.path) { bytes += try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
+                }
+                bytes += try photos(source, read: false).values.reduce(0, +)
+            }
+            if bytes == 0 { return true }
+            let disk = try files.attributesOfFileSystem(forPath: directory.path)
+            return ((disk[.systemFreeSize] as? NSNumber)?.intValue ?? 0) >= bytes * 2 + 50_000_000
+        } catch { return false }
+    }
+
+    private static func photos(_ file: URL, read: Bool = true) throws -> [String: Int] {
+        let folder = support(file).appendingPathComponent("_EXTERNAL_DATA")
+        var result: [String: Int] = [:]
+        let urls: [URL]
+        do {
+            urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+        } catch CocoaError.fileReadNoSuchFile { return [:] }
+        for url in urls {
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw MoveError() }
+            if read, try Data(contentsOf: url, options: .uncached).count != size { throw MoveError() }
+            result[url.lastPathComponent] = size
+        }
+        return result
+    }
+
+    private static func clearStage(for target: URL) throws {
+        let folder = target.deletingLastPathComponent().appendingPathComponent(".moving-\(target.lastPathComponent)")
+        for item in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: item)
+        }
     }
 
     /// Never share a database that's still being written. Keep old and current files separate.
@@ -227,7 +283,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     static func moveLegacyStores(
         from legacy: URL = NSPersistentContainer.defaultDirectoryURL(), into directory: URL,
         names: [String] = ["Mina.sqlite", "Mina-shared.sqlite"],
-        after: (String, MoveStep) throws -> Void = { _, _ in }
+        room: Bool = true, after: (String, MoveStep) throws -> Void = { _, _ in }
     ) throws {
         guard legacy.standardizedFileURL != directory.standardizedFileURL else { return }
         let files = FileManager.default
@@ -269,26 +325,26 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                     }
                     continue
                 }
+                guard room else { throw MoveError() }
                 let expected = try identity(source)
                 let contents = try snapshot(source)
+                let pictures = try photos(source)
                 // Keep the staging directory in place until the verified marker
                 // exists. Its contents, including a torn ready file, are disposable.
                 try files.createDirectory(at: staging, withIntermediateDirectories: true)
-                for item in try files.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil) {
-                    try files.removeItem(at: item)
-                }
+                try clearStage(for: target)
                 try after(name, .staging)
                 // Refresh even a previously verified stage after a low-storage launch.
                 try coordinator.replacePersistentStore(at: staged, withPersistentStoreFrom: source, type: .sqlite)
                 try after(name, .copied)
                 guard foldJournal(of: staged), try identity(staged) == expected,
-                      try snapshot(staged) == contents else { throw MoveError() }
+                      try snapshot(staged) == contents, try photos(staged) == pictures else { throw MoveError() }
                 try expected.write(to: ready, atomically: true, encoding: .utf8)
                 try after(name, .ready)
                 try coordinator.replacePersistentStore(at: target, withPersistentStoreFrom: staged, type: .sqlite)
                 try after(name, .installed)
                 guard try identity(target) == expected, try snapshot(target) == contents,
-                      foldJournal(of: target) else { throw MoveError() }
+                      try photos(target) == pictures, foldJournal(of: target) else { throw MoveError() }
                 try flushCopy(target)
                 try after(name, .synced)
                 try files.moveItem(at: ready, to: verified)
@@ -339,7 +395,11 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         let fd = Darwin.open(url.path, O_RDONLY)
         guard fd >= 0 else { throw MoveError() }
         defer { Darwin.close(fd) }
-        guard (full ? fcntl(fd, F_FULLFSYNC) : fsync(fd)) == 0 else { throw MoveError() }
+        if full {
+            if fcntl(fd, F_FULLFSYNC) == 0 { return }
+            guard url.hasDirectoryPath else { throw MoveError() }
+        }
+        guard fsync(fd) == 0 else { throw MoveError() }
     }
 
     /// Compare every entity count and the last row number, including the
