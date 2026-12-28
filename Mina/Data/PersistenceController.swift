@@ -1,6 +1,7 @@
 import CloudKit
 import Combine
 import CoreData
+import Darwin
 import Foundation
 import SQLite3
 import UIKit
@@ -33,31 +34,31 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     /// Why some of the log couldn't be opened. Cleared once all of it is open.
     @Published private(set) var loadError: Error?
     /// The private store's file, then the shared one's.
-    private let files: [URL]
+    private let targets: [URL]
+    private var files: [URL]
+    private let legacy: URL?
+    private let afterMoveStep: (String, MoveStep) throws -> Void
     private var retries: [NSObjectProtocol] = []
 
     var author: String { Self.isExtension ? Self.widgetAuthor : Self.appAuthor }
 
     /// `folder` is for tests that need real files.
-    init(inMemory: Bool = false, cloud: Bool = true, folder: URL? = nil) {
+    init(inMemory: Bool = false, cloud: Bool = true, folder: URL? = nil, legacyFolder: URL? = nil,
+         afterMoveStep: @escaping (String, MoveStep) throws -> Void = { _, _ in }) {
+        self.afterMoveStep = afterMoveStep
         self.inMemory = inMemory
         self.cloud = cloud && !inMemory
         if inMemory {
-            files = [URL(fileURLWithPath: "/dev/null")]
+            targets = [URL(fileURLWithPath: "/dev/null")]
+            legacy = nil
         } else {
             let directory = folder ?? Self.storeDirectory()
-            files = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
-            if folder == nil {
-                Self.moveLegacyStores(into: directory)
-                let isNew = !FileManager.default.fileExists(atPath: files[0].path)
-                Prefs.startUnits(newInstall: isNew)
-                // A log this parent has already may come down from iCloud: see `OwnLog`.
-                if isNew { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
-            }
+            targets = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
+            legacy = folder == nil ? NSPersistentContainer.defaultDirectoryURL() : legacyFolder
         }
+        files = targets
         container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
-        container.persistentStoreDescriptions = files.map(describe)
-        loadStores()
+        loadStores(firstLaunch: folder == nil && !inMemory)
 
         container.viewContext.automaticallyMergesChangesFromParent = true
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
@@ -93,13 +94,58 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         return description
     }
 
-    /// Opens what `persistentStoreDescriptions` names.
-    private func loadStores() {
-        var errors: [Error] = []
-        container.loadPersistentStores { _, error in
-            if let error { errors.append(error) }
-        }
+    /// Only open files whose own move is complete. A retry leaves open logs alone.
+    private func loadStores(firstLaunch: Bool = false) {
         let coordinator = container.persistentStoreCoordinator
+        var errors: [Error] = []
+        var opening: [NSPersistentStoreDescription] = []
+        let room = legacy.map { Self.roomToMove(from: $0, targets: targets) } ?? true
+        for i in targets.indices where coordinator.persistentStore(for: files[i]) == nil {
+            let target = targets[i]
+            let name = target.lastPathComponent
+            files[i] = target
+            if let legacy {
+                let directory = target.deletingLastPathComponent()
+                do {
+                    try Self.moveLegacyStores(from: legacy, into: directory, names: [name], room: room, after: afterMoveStep)
+                } catch {
+                    // A failed move never decides which log to open. Before
+                    // verification the original owns all writes. Afterwards
+                    // only cleanup remains, even if it takes another launch.
+                    guard !Self.isExtension,
+                          let active = Self.activeLog(from: legacy, target: target) else {
+                        errors.append(error)
+                        continue
+                    }
+                    files[i] = active
+                }
+            }
+            if firstLaunch && i == 0 {
+                let isNew = !FileManager.default.fileExists(atPath: files[0].path)
+                Prefs.startUnits(newInstall: isNew)
+                if isNew { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
+            }
+            opening.append(describe(files[i]))
+        }
+        func open(_ descriptions: [NSPersistentStoreDescription], retry: Bool) {
+            guard !descriptions.isEmpty else { return }
+            var again: [NSPersistentStoreDescription] = []
+            container.persistentStoreDescriptions = descriptions
+            container.loadPersistentStores { description, error in
+                guard let error else { return }
+                // Space can run out during the move despite the initial check.
+                // Discard only temporary copies, keeping the directory that
+                // distinguishes a partial installation from an unrelated log.
+                if retry, let url = description.url, let i = self.files.firstIndex(of: url),
+                   url != self.targets[i] {
+                    try? Self.clearStage(for: self.targets[i])
+                    again.append(description)
+                } else { errors.append(error) }
+            }
+            if !again.isEmpty { open(again, retry: false) }
+        }
+        open(opening, retry: true)
+        container.persistentStoreDescriptions = files.map(describe)
         // Without a file there is one store, and nothing else to know it by.
         privateStore = inMemory ? coordinator.persistentStores.first : coordinator.persistentStore(for: files[0])
         if files.count > 1 { sharedStore = coordinator.persistentStore(for: files[1]) }
@@ -113,12 +159,95 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     func openMissingStores() {
         let missing = files.filter { container.persistentStoreCoordinator.persistentStore(for: $0) == nil }
         guard loadError != nil, !missing.isEmpty else { return }
-        container.persistentStoreDescriptions = missing.map(describe)
         loadStores()
-        container.persistentStoreDescriptions = files.map(describe)
         guard loadError == nil else { return }
         retries.forEach { NotificationCenter.default.removeObserver($0) }
         retries = []
+    }
+
+    private static func activeLog(from legacy: URL, target: URL) -> URL? {
+        let directory = target.deletingLastPathComponent(), name = target.lastPathComponent
+        let source = legacy.appendingPathComponent(name)
+        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+        if exists(directory.appendingPathComponent(".verified-\(name)")) {
+            return exists(target) ? target : nil
+        }
+        if !exists(directory.appendingPathComponent(".moving-\(name)")), exists(target) {
+            return target
+        }
+        return exists(source) ? source : nil
+    }
+
+    private static func support(_ file: URL) -> URL {
+        let stem = file.deletingPathExtension().lastPathComponent
+        return file.deletingLastPathComponent().appendingPathComponent(".\(stem)_SUPPORT", isDirectory: true)
+    }
+
+    /// Budget for both copies of both logs, leaving room to open and write.
+    private static func roomToMove(from legacy: URL, targets: [URL]) -> Bool {
+        guard !isExtension, let directory = targets.first?.deletingLastPathComponent() else { return false }
+        let files = FileManager.default
+        do {
+            var bytes = 0
+            for target in targets {
+                let source = legacy.appendingPathComponent(target.lastPathComponent)
+                guard files.fileExists(atPath: source.path), activeLog(from: legacy, target: target) == source else { continue }
+                for suffix in ["", "-wal", "-shm"] {
+                    let url = URL(fileURLWithPath: source.path + suffix)
+                    if files.fileExists(atPath: url.path) { bytes += try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
+                }
+                bytes += try photos(source, read: false).values.reduce(0, +)
+            }
+            if bytes == 0 { return true }
+            let disk = try files.attributesOfFileSystem(forPath: directory.path)
+            return ((disk[.systemFreeSize] as? NSNumber)?.intValue ?? 0) >= bytes * 2 + 50_000_000
+        } catch { return false }
+    }
+
+    private static func photos(_ file: URL, read: Bool = true) throws -> [String: Int] {
+        let folder = support(file).appendingPathComponent("_EXTERNAL_DATA")
+        var result: [String: Int] = [:]
+        let urls: [URL]
+        do {
+            urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
+        } catch CocoaError.fileReadNoSuchFile { return [:] }
+        for url in urls {
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw MoveError() }
+            if read, try Data(contentsOf: url, options: .uncached).count != size { throw MoveError() }
+            result[url.lastPathComponent] = size
+        }
+        return result
+    }
+
+    private static func clearStage(for target: URL) throws {
+        let folder = target.deletingLastPathComponent().appendingPathComponent(".moving-\(target.lastPathComponent)")
+        for item in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: item)
+        }
+    }
+
+    /// Never share a database that's still being written. Keep old and current files separate.
+    func recoveryFiles(old: Bool) -> [URL] {
+        guard !inMemory else { return [] }
+        var result: [URL] = []
+        for target in targets {
+            var file = target
+            if old {
+                guard let legacy, legacy.standardizedFileURL != target.deletingLastPathComponent().standardizedFileURL else { continue }
+                file = legacy.appendingPathComponent(target.lastPathComponent)
+            }
+            guard container.persistentStoreCoordinator.persistentStore(for: file) == nil else { continue }
+            let photos = Self.support(file)
+            if FileManager.default.fileExists(atPath: photos.path) { result.append(photos) }
+            let journal = URL(fileURLWithPath: file.path + "-wal")
+            guard FileManager.default.fileExists(atPath: file.path) ||
+                (try? journal.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 > 0 else { continue }
+            for suffix in ["", "-wal", "-shm"] {
+                let url = URL(fileURLWithPath: file.path + suffix)
+                if FileManager.default.fileExists(atPath: url.path) { result.append(url) }
+            }
+        }
+        return result
     }
 
     // MARK: Locations
@@ -141,32 +270,173 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         return NSPersistentContainer.defaultDirectoryURL()
     }
 
-    /// The first build kept the stores in the app's own container. Move them
-    /// once so nothing logged before the widgets existed is lost.
+    enum MoveStep: CaseIterable {
+        case staging, copied, ready, installed, synced, verified, cleaned, retired, finished
+    }
+
+    private struct MoveError: LocalizedError {
+        var errorDescription: String? { "Couldn’t verify the move of the old log." }
+    }
+
+    /// Only the app sees the old container. Until it has finished, a widget
+    /// must neither create a blank log nor open one halfway through a move.
     static func moveLegacyStores(
-        from legacy: URL = NSPersistentContainer.defaultDirectoryURL(), into directory: URL
-    ) {
-        guard legacy != directory else { return }
+        from legacy: URL = NSPersistentContainer.defaultDirectoryURL(), into directory: URL,
+        names: [String] = ["Mina.sqlite", "Mina-shared.sqlite"],
+        room: Bool = true, after: (String, MoveStep) throws -> Void = { _, _ in }
+    ) throws {
+        guard legacy.standardizedFileURL != directory.standardizedFileURL else { return }
         let files = FileManager.default
-        for name in ["Mina.sqlite", "Mina-shared.sqlite"] {
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: MinaModel.model)
+        func exists(_ url: URL) -> Bool { files.fileExists(atPath: url.path) }
+        func identity(_ url: URL) throws -> String {
+            let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url)
+            guard let uuid = metadata[NSStoreUUIDKey] as? String else { throw MoveError() }
+            return uuid
+        }
+        for name in names {
             let source = legacy.appendingPathComponent(name)
             let target = directory.appendingPathComponent(name)
-            guard files.fileExists(atPath: source.path), !files.fileExists(atPath: target.path) else { continue }
-            // The latest entries may be only in the journal beside the file. Once
-            // they are in the file itself, the move is one step that can't stop halfway.
-            let isWhole = foldJournal(of: source)
-            guard (try? files.moveItem(at: source, to: target)) != nil, !isWhole else { continue }
-            for suffix in ["-wal", "-shm"] {
-                try? files.moveItem(
-                    at: legacy.appendingPathComponent(name + suffix),
-                    to: directory.appendingPathComponent(name + suffix)
-                )
+            let staging = directory.appendingPathComponent(".moving-\(name)", isDirectory: true)
+            let staged = staging.appendingPathComponent(name)
+            let ready = staging.appendingPathComponent("ready")
+            let verified = directory.appendingPathComponent(".verified-\(name)")
+            if isExtension {
+                guard exists(target), !exists(staging), !exists(verified) else { throw MoveError() }
+                continue
             }
+
+            if exists(verified) {
+                // Retirement may already have removed part or all of the source.
+                let expected = try String(contentsOf: verified, encoding: .utf8)
+                guard try identity(target) == expected, foldJournal(of: target) else { throw MoveError() }
+            } else {
+                // Older versions could leave an empty or detached journal, or
+                // even both stores. Keep the current log and leave old files alone.
+                if exists(target), !exists(staging) {
+                    if exists(source) { _ = try identity(target) }
+                    continue
+                }
+                guard exists(source) else {
+                    guard !exists(staging) else { throw MoveError() }
+                    let journal = legacy.appendingPathComponent(name + "-wal")
+                    if exists(journal), try journal.resourceValues(forKeys: [.fileSizeKey]).fileSize != 0 {
+                        throw MoveError()
+                    }
+                    continue
+                }
+                guard room else { throw MoveError() }
+                let expected = try identity(source)
+                let contents = try snapshot(source)
+                let pictures = try photos(source)
+                // Keep the staging directory in place until the verified marker
+                // exists. Its contents, including a torn ready file, are disposable.
+                try files.createDirectory(at: staging, withIntermediateDirectories: true)
+                try clearStage(for: target)
+                try after(name, .staging)
+                // Refresh even a previously verified stage after a low-storage launch.
+                try coordinator.replacePersistentStore(at: staged, withPersistentStoreFrom: source, type: .sqlite)
+                try after(name, .copied)
+                guard foldJournal(of: staged), try identity(staged) == expected,
+                      try snapshot(staged) == contents, try photos(staged) == pictures else { throw MoveError() }
+                try expected.write(to: ready, atomically: true, encoding: .utf8)
+                try after(name, .ready)
+                try coordinator.replacePersistentStore(at: target, withPersistentStoreFrom: staged, type: .sqlite)
+                try after(name, .installed)
+                guard try identity(target) == expected, try snapshot(target) == contents,
+                      try photos(target) == pictures, foldJournal(of: target) else { throw MoveError() }
+                try flushCopy(target)
+                try after(name, .synced)
+                try files.moveItem(at: ready, to: verified)
+                try after(name, .verified)
+            }
+
+            // Make the marker durable before removing anything from the original.
+            try flush(verified, full: true)
+            try flush(directory, full: true)
+            // A successful truncate can still leave an empty journal on disk.
+            let journal = directory.appendingPathComponent(name + "-wal")
+            if exists(journal) {
+                guard try journal.resourceValues(forKeys: [.fileSizeKey]).fileSize == 0 else { throw MoveError() }
+                try files.removeItem(at: journal)
+            }
+            if exists(staging) { try files.removeItem(at: staging) }
+            try after(name, .cleaned)
+            // A stop during retirement can leave any subset of the old files.
+            for suffix in ["", "-wal", "-shm"] {
+                let old = legacy.appendingPathComponent(name + suffix)
+                if exists(old) { try files.removeItem(at: old) }
+            }
+            let photos = support(source)
+            if exists(photos) { try files.removeItem(at: photos) }
+            try after(name, .retired)
+            try files.removeItem(at: verified)
+            try after(name, .finished)
         }
     }
 
+    /// Flush external photos before the store and its directory. A full sync
+    /// also asks the device to commit its write cache.
+    private static func flushCopy(_ target: URL) throws {
+        func flushTree(_ directory: URL) throws {
+            for item in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey]) {
+                if try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true { try flushTree(item) }
+                else { try flush(item) }
+            }
+            try flush(directory)
+        }
+        let folder = support(target)
+        if FileManager.default.fileExists(atPath: folder.path) { try flushTree(folder) }
+        try flush(target, full: true)
+        try flush(target.deletingLastPathComponent(), full: true)
+    }
+
+    private static func flush(_ url: URL, full: Bool = false) throws {
+        let fd = Darwin.open(url.path, O_RDONLY)
+        guard fd >= 0 else { throw MoveError() }
+        defer { Darwin.close(fd) }
+        if full {
+            if fcntl(fd, F_FULLFSYNC) == 0 { return }
+            guard url.hasDirectoryPath else { throw MoveError() }
+        }
+        guard fsync(fd) == 0 else { throw MoveError() }
+    }
+
+    /// Compare every entity count and the last row number, including the
+    /// newest history transaction, without migrating a legacy model to read it.
+    static func snapshot(_ store: URL) throws -> [String: String] {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(store.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw MoveError() }
+        func column(_ sql: String) throws -> [String] {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw MoveError() }
+            var values: [String] = []
+            while true {
+                switch sqlite3_step(statement) {
+                case SQLITE_DONE: return values
+                case SQLITE_ROW:
+                    guard let value = sqlite3_column_text(statement, 0) else { throw MoveError() }
+                    values.append(String(cString: value))
+                default: throw MoveError()
+                }
+            }
+        }
+        guard try column("PRAGMA quick_check") == ["ok"] else { throw MoveError() }
+        var result: [String: String] = [:]
+        let tables = "FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'"
+        let keyed = try Set(column("SELECT name \(tables) AND wr=1"))
+        for name in try column("SELECT name \(tables)") {
+            let table = name.replacingOccurrences(of: "\"", with: "\"\"")
+            let newest = keyed.contains(name) ? "0" : "coalesce(max(rowid), 0)"
+            result[name] = try column("SELECT count(*) || ':' || \(newest) FROM \"\(table)\"").first
+        }
+        return result
+    }
+
     /// Whether everything in the journal is now in the file itself.
-    private static func foldJournal(of store: URL) -> Bool {
+    static func foldJournal(of store: URL) -> Bool {
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
         guard sqlite3_open_v2(store.path, &database, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,

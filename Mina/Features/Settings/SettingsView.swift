@@ -397,6 +397,7 @@ struct SettingsView: View {
 
     private var backupSection: some View {
         Section {
+            LogRecovery(persistence: persistence)
             NavigationLink { AutoBackupsView(baby: baby) } label: { Label("Automatic backups", systemImage: "clock.arrow.circlepath") }
             if let exportURL {
                 ShareLink(item: exportURL, subject: Text("\(baby.displayName)'s log")) { Label("Share the file", systemImage: "square.and.arrow.up") }
