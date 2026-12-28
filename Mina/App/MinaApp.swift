@@ -90,7 +90,7 @@ struct MinaApp: App {
         WindowGroup {
             RootView()
                 // A fetch made before the log could be opened stays empty, so start over once it is.
-                .id(persistence.loadError == nil)
+                .id([persistence.privateStore != nil, persistence.sharedStore != nil])
                 .environment(\.managedObjectContext, persistence.container.viewContext)
                 .environmentObject(sync)
                 // Links and plain buttons are words. Switches are fills, and keep the brighter coral.
@@ -338,6 +338,27 @@ private struct IdeasSheet: View {
     }
 }
 
+struct LogRecovery: View {
+    @ObservedObject var persistence: PersistenceController
+
+    var body: some View {
+        let old = persistence.recoveryFiles(old: true)
+        let current = persistence.recoveryFiles(old: false)
+        if persistence.loadError != nil {
+            Button("Try opening the log again") { persistence.openMissingStores() }
+        }
+        if !old.isEmpty || !current.isEmpty {
+            Text("Keep these private files together for recovery. They can contain the full log.")
+            if !old.isEmpty {
+                ShareLink(items: old) { Label("Export old log files", systemImage: "square.and.arrow.up") }
+            }
+            if !current.isEmpty {
+                ShareLink(items: current) { Label("Export unopened log files", systemImage: "square.and.arrow.up") }
+            }
+        }
+    }
+}
+
 /// The log's files wouldn't open: the phone is out of storage, or something
 /// launched Mina after a restart before the first unlock. They read as empty
 /// then, and onboarding would tell a parent of three weeks that the log is gone.
@@ -354,9 +375,10 @@ private struct LogUnavailable: View {
                 Text("Mina couldn't open the log")
                     .font(.mina(.title3, weight: .bold))
                     .foregroundStyle(MinaTheme.text)
-                Text("Mina hasn't deleted anything. Close Mina in the app switcher and open it again. If you still see this, check that your phone has free storage. Don't delete Mina: entries that haven't reached iCloud are only on this phone.")
+                Text("Unlock your phone and check that it has free storage, then try again. Keep Mina installed. Entries that haven’t reached iCloud may be only on this phone.")
                     .font(.mina(.body))
                     .foregroundStyle(MinaTheme.textSecondary)
+                LogRecovery(persistence: .shared)
                 Text(error.localizedDescription)
                     .font(.mina(.footnote))
                     .foregroundStyle(MinaTheme.textMuted)

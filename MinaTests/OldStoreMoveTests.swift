@@ -116,4 +116,162 @@ final class OldStoreMoveTests: XCTestCase {
             }
         }
     }
+
+    private func trial() throws -> (URL, URL) {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try files.removeItem(at: root) }
+        let old = root.appendingPathComponent("old"), new = root.appendingPathComponent("new")
+        for folder in [old, new] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        return (old, new)
+    }
+
+    private func add(_ name: String, to stack: PersistenceController) throws {
+        let context = stack.container.viewContext
+        let baby = Baby(context: context)
+        baby.name = name
+        context.assign(baby, to: try XCTUnwrap(stack.privateStore))
+        try context.save()
+    }
+
+    private func names(_ stack: PersistenceController) throws -> [String] {
+        try stack.container.viewContext.fetch(Baby.request()).compactMap(\.name).sorted()
+    }
+
+    private func close(_ stack: PersistenceController) throws {
+        stack.container.viewContext.reset()
+        let coordinator = stack.container.persistentStoreCoordinator
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+    }
+
+    private func seed(_ folder: URL, _ name: String) throws {
+        let stack = PersistenceController(cloud: false, folder: folder)
+        try add(name, to: stack)
+        try close(stack)
+    }
+
+    func testLeftoverJournalCannotHideTheCurrentLog() throws {
+        for bytes in [Data(), Data("detached".utf8)] {
+            let (old, new) = try trial()
+            try seed(new, "Current")
+            let journal = old.appendingPathComponent("Mina.sqlite-wal")
+            try bytes.write(to: journal)
+            for _ in 0..<2 { try PersistenceController.moveLegacyStores(from: old, into: new) }
+            let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+            XCTAssertNil(stack.loadError)
+            XCTAssertEqual(try names(stack), ["Current"])
+            XCTAssertEqual(try Data(contentsOf: journal), bytes)
+        }
+    }
+
+    func testUpgradeAfterThePreviousSingleFileMove() throws {
+        let (old, new) = try trial()
+        let live = old.appendingPathComponent("live")
+        try FileManager.default.createDirectory(at: live, withIntermediateDirectories: true)
+        let stack = PersistenceController(cloud: false, folder: live)
+        try add("Recent", to: stack)
+        for suffix in ["", "-wal", "-shm"] {
+            let file = "Mina.sqlite" + suffix
+            try FileManager.default.copyItem(at: live.appendingPathComponent(file), to: old.appendingPathComponent(file))
+        }
+        let source = old.appendingPathComponent("Mina.sqlite")
+        XCTAssertTrue(PersistenceController.foldJournal(of: source))
+        try FileManager.default.moveItem(at: source, to: new.appendingPathComponent("Mina.sqlite"))
+        let after = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        XCTAssertNil(after.loadError)
+        XCTAssertEqual(try names(after), ["Recent"])
+    }
+
+    func testBothLogsExistAndOldOneIsLeftForRecovery() throws {
+        let (old, new) = try trial()
+        try seed(old, "Old")
+        try seed(new, "New")
+        let source = old.appendingPathComponent("Mina.sqlite")
+        let bytes = try Data(contentsOf: source)
+        let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        XCTAssertNil(stack.loadError)
+        XCTAssertEqual(try names(stack), ["New"])
+        try add("Another", to: stack)
+        XCTAssertEqual(try names(stack), ["Another", "New"])
+        XCTAssertTrue(stack.recoveryFiles(old: true).contains(source))
+        XCTAssertTrue(stack.recoveryFiles(old: false).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
+
+    func testBadSharedLogDoesNotBlockPrivateWritesOrRetry() throws {
+        let (old, new) = try trial()
+        try seed(old, "First")
+        let broken = old.appendingPathComponent("Mina-shared.sqlite")
+        let original = try Data(contentsOf: broken)
+        let bytes = Data("broken".utf8)
+        try bytes.write(to: broken)
+        let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        XCTAssertNotNil(stack.loadError)
+        XCTAssertNil(stack.sharedStore)
+        try add("Second", to: stack)
+        XCTAssertEqual(try names(stack), ["First", "Second"])
+        XCTAssertEqual(try Data(contentsOf: broken), bytes)
+        XCTAssertTrue(stack.recoveryFiles(old: true).contains(broken))
+        try original.write(to: broken)
+        stack.openMissingStores()
+        XCTAssertNil(stack.loadError)
+        XCTAssertNotNil(stack.sharedStore)
+        XCTAssertEqual(try names(stack), ["First", "Second"])
+    }
+
+    func testBothUnavailableCanBeExportedAndRetried() throws {
+        let (old, new) = try trial()
+        let files = ["Mina.sqlite", "Mina-shared.sqlite"].map { old.appendingPathComponent($0) }
+        for file in files { try Data("broken".utf8).write(to: file) }
+        let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        XCTAssertNotNil(stack.loadError)
+        XCTAssertTrue(stack.container.persistentStoreCoordinator.persistentStores.isEmpty)
+        XCTAssertTrue(files.allSatisfy { stack.recoveryFiles(old: true).contains($0) })
+        for file in files { try FileManager.default.removeItem(at: file) }
+        try seed(old, "Recovered")
+        stack.openMissingStores()
+        XCTAssertNil(stack.loadError)
+        XCTAssertEqual(try names(stack), ["Recovered"])
+    }
+
+    func testStaleCopyWithTheSameIdentityIsRejected() throws {
+        let (old, new) = try trial()
+        try seed(old, "First")
+        let source = old.appendingPathComponent("Mina.sqlite")
+        XCTAssertTrue(PersistenceController.foldJournal(of: source))
+        let stale = try Data(contentsOf: source)
+        try seed(old, "Second")
+        var replaced = false
+        XCTAssertThrowsError(try PersistenceController.moveLegacyStores(from: old, into: new) { name, step in
+            if name == "Mina.sqlite", step == .copied {
+                let staged = new.appendingPathComponent(".moving-Mina.sqlite/Mina.sqlite")
+                XCTAssertTrue(PersistenceController.foldJournal(of: staged))
+                try stale.write(to: staged)
+                replaced = true
+            }
+        })
+        XCTAssertTrue(replaced)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+        XCTAssertNil(stack.loadError)
+        XCTAssertEqual(try names(stack), ["First", "Second"])
+    }
+
+    func testFullDiskKeepsTheOriginalWritableUntilNextLaunch() throws {
+        for stop in [PersistenceController.MoveStep.staging, .installed] {
+            let (old, new) = try trial()
+            try seed(old, "First")
+            let stack = PersistenceController(cloud: false, folder: new, legacyFolder: old) { name, step in
+                if name == "Mina.sqlite", step == stop { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+            XCTAssertNil(stack.loadError)
+            XCTAssertEqual(stack.privateStore?.url?.path, old.appendingPathComponent("Mina.sqlite").path)
+            try add("Second", to: stack)
+            try close(stack)
+            let after = PersistenceController(cloud: false, folder: new, legacyFolder: old)
+            XCTAssertNil(after.loadError)
+            XCTAssertEqual(after.privateStore?.url?.path, new.appendingPathComponent("Mina.sqlite").path)
+            XCTAssertEqual(try names(after), ["First", "Second"])
+        }
+    }
 }

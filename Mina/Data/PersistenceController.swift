@@ -33,26 +33,31 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     /// Why some of the log couldn't be opened. Cleared once all of it is open.
     @Published private(set) var loadError: Error?
     /// The private store's file, then the shared one's.
-    private let files: [URL]
-    private var needsLegacyMove = false
+    private let targets: [URL]
+    private var files: [URL]
+    private let legacy: URL?
+    private let afterMoveStep: (String, MoveStep) throws -> Void
     private var retries: [NSObjectProtocol] = []
 
     var author: String { Self.isExtension ? Self.widgetAuthor : Self.appAuthor }
 
     /// `folder` is for tests that need real files.
-    init(inMemory: Bool = false, cloud: Bool = true, folder: URL? = nil) {
+    init(inMemory: Bool = false, cloud: Bool = true, folder: URL? = nil, legacyFolder: URL? = nil,
+         afterMoveStep: @escaping (String, MoveStep) throws -> Void = { _, _ in }) {
+        self.afterMoveStep = afterMoveStep
         self.inMemory = inMemory
         self.cloud = cloud && !inMemory
         if inMemory {
-            files = [URL(fileURLWithPath: "/dev/null")]
+            targets = [URL(fileURLWithPath: "/dev/null")]
+            legacy = nil
         } else {
             let directory = folder ?? Self.storeDirectory()
-            files = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
-            needsLegacyMove = folder == nil
+            targets = ["Mina.sqlite", "Mina-shared.sqlite"].map { directory.appendingPathComponent($0) }
+            legacy = folder == nil ? NSPersistentContainer.defaultDirectoryURL() : legacyFolder
         }
+        files = targets
         container = NSPersistentCloudKitContainer(name: "Mina", managedObjectModel: MinaModel.model)
-        container.persistentStoreDescriptions = files.map(describe)
-        loadStores()
+        loadStores(firstLaunch: folder == nil && !inMemory)
 
         container.viewContext.automaticallyMergesChangesFromParent = true
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
@@ -88,27 +93,44 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         return description
     }
 
-    /// Opens what `persistentStoreDescriptions` names.
-    private func loadStores() {
-        if needsLegacyMove {
-            do {
-                try Self.moveLegacyStores(into: files[0].deletingLastPathComponent())
-            } catch {
-                // An unlock or foreground retry must finish the move too.
-                loadError = error
-                return
-            }
-            needsLegacyMove = false
-            let isNew = !FileManager.default.fileExists(atPath: files[0].path)
-            Prefs.startUnits(newInstall: isNew)
-            // A log this parent has already may come down from iCloud: see `OwnLog`.
-            if isNew { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
-        }
-        var errors: [Error] = []
-        container.loadPersistentStores { _, error in
-            if let error { errors.append(error) }
-        }
+    /// Only open files whose own move is complete. A retry leaves open logs alone.
+    private func loadStores(firstLaunch: Bool = false) {
         let coordinator = container.persistentStoreCoordinator
+        var errors: [Error] = []
+        var opening: [NSPersistentStoreDescription] = []
+        for i in targets.indices where coordinator.persistentStore(for: files[i]) == nil {
+            let target = targets[i]
+            let name = target.lastPathComponent
+            files[i] = target
+            if let legacy {
+                let directory = target.deletingLastPathComponent()
+                do {
+                    try Self.moveLegacyStores(from: legacy, into: directory, names: [name], after: afterMoveStep)
+                } catch {
+                    // Until installation is verified, the original is authoritative.
+                    // Start over from it next launch, including any writes made today.
+                    let source = legacy.appendingPathComponent(name)
+                    guard !Self.isExtension, Self.outOfSpace(error),
+                          FileManager.default.fileExists(atPath: source.path),
+                          !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".verified-\(name)").path)
+                    else { errors.append(error); continue }
+                    files[i] = source
+                }
+            }
+            if firstLaunch && i == 0 {
+                let isNew = !FileManager.default.fileExists(atPath: files[0].path)
+                Prefs.startUnits(newInstall: isNew)
+                if isNew { Prefs.defaults.set(true, forKey: Prefs.ownLogArrivingKey) }
+            }
+            opening.append(describe(files[i]))
+        }
+        if !opening.isEmpty {
+            container.persistentStoreDescriptions = opening
+            container.loadPersistentStores { _, error in
+                if let error { errors.append(error) }
+            }
+        }
+        container.persistentStoreDescriptions = files.map(describe)
         // Without a file there is one store, and nothing else to know it by.
         privateStore = inMemory ? coordinator.persistentStores.first : coordinator.persistentStore(for: files[0])
         if files.count > 1 { sharedStore = coordinator.persistentStore(for: files[1]) }
@@ -122,12 +144,41 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     func openMissingStores() {
         let missing = files.filter { container.persistentStoreCoordinator.persistentStore(for: $0) == nil }
         guard loadError != nil, !missing.isEmpty else { return }
-        container.persistentStoreDescriptions = missing.map(describe)
         loadStores()
-        container.persistentStoreDescriptions = files.map(describe)
         guard loadError == nil else { return }
         retries.forEach { NotificationCenter.default.removeObserver($0) }
         retries = []
+    }
+
+    private static func outOfSpace(_ error: Error) -> Bool {
+        let problem = error as NSError
+        return (problem.domain == NSCocoaErrorDomain && problem.code == CocoaError.fileWriteOutOfSpace.rawValue) ||
+            (problem.domain == NSPOSIXErrorDomain && problem.code == Int(ENOSPC)) ||
+            (problem.domain == "NSSQLiteErrorDomain" && problem.code == Int(SQLITE_FULL)) ||
+            problem.userInfo["NSSQLiteErrorDomain"] as? Int == Int(SQLITE_FULL) ||
+            (problem.userInfo[NSUnderlyingErrorKey] as? Error).map(outOfSpace) == true
+    }
+
+    /// Never share a database that's still being written. Keep old and current files separate.
+    func recoveryFiles(old: Bool) -> [URL] {
+        guard !inMemory else { return [] }
+        var result: [URL] = []
+        for target in targets {
+            var file = target
+            if old {
+                guard let legacy, legacy.standardizedFileURL != target.deletingLastPathComponent().standardizedFileURL else { continue }
+                file = legacy.appendingPathComponent(target.lastPathComponent)
+            }
+            guard container.persistentStoreCoordinator.persistentStore(for: file) == nil else { continue }
+            let journal = URL(fileURLWithPath: file.path + "-wal")
+            guard FileManager.default.fileExists(atPath: file.path) ||
+                (try? journal.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 > 0 else { continue }
+            for suffix in ["", "-wal", "-shm"] {
+                let url = URL(fileURLWithPath: file.path + suffix)
+                if FileManager.default.fileExists(atPath: url.path) { result.append(url) }
+            }
+        }
+        return result
     }
 
     // MARK: Locations
@@ -162,6 +213,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     /// must neither create a blank log nor open one halfway through a move.
     static func moveLegacyStores(
         from legacy: URL = NSPersistentContainer.defaultDirectoryURL(), into directory: URL,
+        names: [String] = ["Mina.sqlite", "Mina-shared.sqlite"],
         after: (String, MoveStep) throws -> Void = { _, _ in }
     ) throws {
         guard legacy.standardizedFileURL != directory.standardizedFileURL else { return }
@@ -173,7 +225,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
             guard let uuid = metadata[NSStoreUUIDKey] as? String else { throw MoveError() }
             return uuid
         }
-        for name in ["Mina.sqlite", "Mina-shared.sqlite"] {
+        for name in names {
             let source = legacy.appendingPathComponent(name)
             let target = directory.appendingPathComponent(name)
             let staging = directory.appendingPathComponent(".moving-\(name)", isDirectory: true)
@@ -190,29 +242,41 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 let expected = try String(contentsOf: verified, encoding: .utf8)
                 guard try identity(target) == expected, foldJournal(of: target) else { throw MoveError() }
             } else {
+                // Older versions could leave an empty or detached journal, or
+                // even both stores. Keep the current log and leave old files alone.
+                if exists(target), !exists(staging) {
+                    if exists(source) { _ = try identity(target) }
+                    continue
+                }
                 guard exists(source) else {
-                    // Never open a bare database left behind by an older partial move.
-                    if exists(staging) || files.fileExists(atPath: source.path + "-wal") { throw MoveError() }
+                    guard !exists(staging) else { throw MoveError() }
+                    let journal = legacy.appendingPathComponent(name + "-wal")
+                    if exists(journal), try journal.resourceValues(forKeys: [.fileSizeKey]).fileSize != 0 {
+                        throw MoveError()
+                    }
                     continue
                 }
                 let expected = try identity(source)
-                if !exists(ready) {
-                    // Only a verified stage gives us permission to replace a partial install.
+                let contents = try snapshot(source)
+                if exists(ready) {
+                    guard try String(contentsOf: ready, encoding: .utf8) == expected else { throw MoveError() }
+                } else {
                     guard !exists(target) else { throw MoveError() }
                     if exists(staging) { try files.removeItem(at: staging) }
                     try files.createDirectory(at: staging, withIntermediateDirectories: true)
-                    try after(name, .staging)
-                    try coordinator.replacePersistentStore(at: staged, withPersistentStoreFrom: source, type: .sqlite)
-                    try after(name, .copied)
-                    guard foldJournal(of: staged), try identity(staged) == expected else { throw MoveError() }
-                    try expected.write(to: ready, atomically: true, encoding: .utf8)
-                    try after(name, .ready)
                 }
-                guard try String(contentsOf: ready, encoding: .utf8) == expected,
-                      try identity(staged) == expected else { throw MoveError() }
+                try after(name, .staging)
+                // Refresh even a previously verified stage after a low-storage launch.
+                try coordinator.replacePersistentStore(at: staged, withPersistentStoreFrom: source, type: .sqlite)
+                try after(name, .copied)
+                guard foldJournal(of: staged), try identity(staged) == expected,
+                      try snapshot(staged) == contents else { throw MoveError() }
+                try expected.write(to: ready, atomically: true, encoding: .utf8)
+                try after(name, .ready)
                 try coordinator.replacePersistentStore(at: target, withPersistentStoreFrom: staged, type: .sqlite)
                 try after(name, .installed)
-                guard try identity(target) == expected, foldJournal(of: target) else { throw MoveError() }
+                guard try identity(target) == expected, try snapshot(target) == contents,
+                      foldJournal(of: target) else { throw MoveError() }
                 try files.moveItem(at: ready, to: verified)
                 try after(name, .verified)
             }
@@ -236,8 +300,41 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// Compare every entity count and the last row number, including the
+    /// newest history transaction, without migrating a legacy model to read it.
+    private static func snapshot(_ store: URL) throws -> [String: String] {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(store.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw MoveError() }
+        func column(_ sql: String) throws -> [String] {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw MoveError() }
+            var values: [String] = []
+            while true {
+                switch sqlite3_step(statement) {
+                case SQLITE_DONE: return values
+                case SQLITE_ROW:
+                    guard let value = sqlite3_column_text(statement, 0) else { throw MoveError() }
+                    values.append(String(cString: value))
+                default: throw MoveError()
+                }
+            }
+        }
+        guard try column("PRAGMA quick_check") == ["ok"] else { throw MoveError() }
+        var result: [String: String] = [:]
+        let tables = "FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%'"
+        let keyed = try Set(column("SELECT name \(tables) AND wr=1"))
+        for name in try column("SELECT name \(tables)") {
+            let table = name.replacingOccurrences(of: "\"", with: "\"\"")
+            let newest = keyed.contains(name) ? "0" : "coalesce(max(rowid), 0)"
+            result[name] = try column("SELECT count(*) || ':' || \(newest) FROM \"\(table)\"").first
+        }
+        return result
+    }
+
     /// Whether everything in the journal is now in the file itself.
-    private static func foldJournal(of store: URL) -> Bool {
+    static func foldJournal(of store: URL) -> Bool {
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
         guard sqlite3_open_v2(store.path, &database, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
