@@ -8,7 +8,10 @@ final class GermanPhoneUITests: XCTestCase {
     func testAPhoneInGermany() {
         continueAfterFailure = false
         // On a log of its own, or the units would be the ones the last test left.
-        app.launchArguments = ["-fresh-install", "-seed-demo", "-seed-days", "20", "-appearance", "light", "-AppleLanguages", "(de-DE)", "-AppleLocale", "de_DE"]
+        // Changing the region alone can leave the simulator measuring in inches.
+        app.launchArguments = ["-fresh-install", "-seed-demo", "-seed-days", "20", "-appearance", "light",
+                               "-AppleLanguages", "(de-DE)", "-AppleLocale", "de_DE",
+                               "-AppleMetricUnits", "YES", "-AppleMeasurementUnits", "Centimeters"]
         app.launch()
         XCTAssertTrue(app.navigationBars["Mina"].waitForExistence(timeout: 30))
         keep(app.screenshot(), "Germany, Today")
