@@ -1,6 +1,7 @@
 import CloudKit
 import Combine
 import CoreData
+import Darwin
 import Foundation
 import SQLite3
 import UIKit
@@ -107,14 +108,15 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 do {
                     try Self.moveLegacyStores(from: legacy, into: directory, names: [name], after: afterMoveStep)
                 } catch {
-                    // Until installation is verified, the original is authoritative.
-                    // Start over from it next launch, including any writes made today.
-                    let source = legacy.appendingPathComponent(name)
-                    guard !Self.isExtension, Self.outOfSpace(error),
-                          FileManager.default.fileExists(atPath: source.path),
-                          !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".verified-\(name)").path)
-                    else { errors.append(error); continue }
-                    files[i] = source
+                    // A failed move never decides which log to open. Before
+                    // verification the original owns all writes. Afterwards
+                    // only cleanup remains, even if it takes another launch.
+                    guard !Self.isExtension,
+                          let active = Self.activeLog(from: legacy, target: target) else {
+                        errors.append(error)
+                        continue
+                    }
+                    files[i] = active
                 }
             }
             if firstLaunch && i == 0 {
@@ -150,13 +152,22 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
         retries = []
     }
 
-    private static func outOfSpace(_ error: Error) -> Bool {
-        let problem = error as NSError
-        return (problem.domain == NSCocoaErrorDomain && problem.code == CocoaError.fileWriteOutOfSpace.rawValue) ||
-            (problem.domain == NSPOSIXErrorDomain && problem.code == Int(ENOSPC)) ||
-            (problem.domain == "NSSQLiteErrorDomain" && problem.code == Int(SQLITE_FULL)) ||
-            problem.userInfo["NSSQLiteErrorDomain"] as? Int == Int(SQLITE_FULL) ||
-            (problem.userInfo[NSUnderlyingErrorKey] as? Error).map(outOfSpace) == true
+    private static func activeLog(from legacy: URL, target: URL) -> URL? {
+        let directory = target.deletingLastPathComponent(), name = target.lastPathComponent
+        let source = legacy.appendingPathComponent(name)
+        func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+        if exists(directory.appendingPathComponent(".verified-\(name)")) {
+            return exists(target) ? target : nil
+        }
+        if !exists(directory.appendingPathComponent(".moving-\(name)")), exists(target) {
+            return target
+        }
+        return exists(source) ? source : nil
+    }
+
+    private static func support(_ file: URL) -> URL {
+        let stem = file.deletingPathExtension().lastPathComponent
+        return file.deletingLastPathComponent().appendingPathComponent(".\(stem)_SUPPORT", isDirectory: true)
     }
 
     /// Never share a database that's still being written. Keep old and current files separate.
@@ -170,6 +181,8 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 file = legacy.appendingPathComponent(target.lastPathComponent)
             }
             guard container.persistentStoreCoordinator.persistentStore(for: file) == nil else { continue }
+            let photos = Self.support(file)
+            if FileManager.default.fileExists(atPath: photos.path) { result.append(photos) }
             let journal = URL(fileURLWithPath: file.path + "-wal")
             guard FileManager.default.fileExists(atPath: file.path) ||
                 (try? journal.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 > 0 else { continue }
@@ -202,7 +215,7 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
     }
 
     enum MoveStep: CaseIterable {
-        case staging, copied, ready, installed, verified, cleaned, retired, finished
+        case staging, copied, ready, installed, synced, verified, cleaned, retired, finished
     }
 
     private struct MoveError: LocalizedError {
@@ -258,12 +271,11 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 }
                 let expected = try identity(source)
                 let contents = try snapshot(source)
-                if exists(ready) {
-                    guard try String(contentsOf: ready, encoding: .utf8) == expected else { throw MoveError() }
-                } else {
-                    guard !exists(target) else { throw MoveError() }
-                    if exists(staging) { try files.removeItem(at: staging) }
-                    try files.createDirectory(at: staging, withIntermediateDirectories: true)
+                // Keep the staging directory in place until the verified marker
+                // exists. Its contents, including a torn ready file, are disposable.
+                try files.createDirectory(at: staging, withIntermediateDirectories: true)
+                for item in try files.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil) {
+                    try files.removeItem(at: item)
                 }
                 try after(name, .staging)
                 // Refresh even a previously verified stage after a low-storage launch.
@@ -277,10 +289,15 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 try after(name, .installed)
                 guard try identity(target) == expected, try snapshot(target) == contents,
                       foldJournal(of: target) else { throw MoveError() }
+                try flushCopy(target)
+                try after(name, .synced)
                 try files.moveItem(at: ready, to: verified)
                 try after(name, .verified)
             }
 
+            // Make the marker durable before removing anything from the original.
+            try flush(verified, full: true)
+            try flush(directory, full: true)
             // A successful truncate can still leave an empty journal on disk.
             let journal = directory.appendingPathComponent(name + "-wal")
             if exists(journal) {
@@ -294,15 +311,40 @@ final class PersistenceController: ObservableObject, @unchecked Sendable {
                 let old = legacy.appendingPathComponent(name + suffix)
                 if exists(old) { try files.removeItem(at: old) }
             }
+            let photos = support(source)
+            if exists(photos) { try files.removeItem(at: photos) }
             try after(name, .retired)
             try files.removeItem(at: verified)
             try after(name, .finished)
         }
     }
 
+    /// Flush external photos before the store and its directory. A full sync
+    /// also asks the device to commit its write cache.
+    private static func flushCopy(_ target: URL) throws {
+        func flushTree(_ directory: URL) throws {
+            for item in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey]) {
+                if try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true { try flushTree(item) }
+                else { try flush(item) }
+            }
+            try flush(directory)
+        }
+        let folder = support(target)
+        if FileManager.default.fileExists(atPath: folder.path) { try flushTree(folder) }
+        try flush(target, full: true)
+        try flush(target.deletingLastPathComponent(), full: true)
+    }
+
+    private static func flush(_ url: URL, full: Bool = false) throws {
+        let fd = Darwin.open(url.path, O_RDONLY)
+        guard fd >= 0 else { throw MoveError() }
+        defer { Darwin.close(fd) }
+        guard (full ? fcntl(fd, F_FULLFSYNC) : fsync(fd)) == 0 else { throw MoveError() }
+    }
+
     /// Compare every entity count and the last row number, including the
     /// newest history transaction, without migrating a legacy model to read it.
-    private static func snapshot(_ store: URL) throws -> [String: String] {
+    static func snapshot(_ store: URL) throws -> [String: String] {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         guard sqlite3_open_v2(store.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw MoveError() }
