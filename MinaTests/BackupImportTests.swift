@@ -38,6 +38,8 @@ final class BackupImportTests: XCTestCase {
         file.entries.append(other)
         XCTAssertThrowsError(try Backup.importMessage(file, into: baby, in: context)) {
             XCTAssertTrue($0 is Backup.ConflictingEntries)
+            XCTAssertTrue($0.localizedDescription.contains("backup"))
+            XCTAssertFalse($0.localizedDescription.contains("History"))
         }
         XCTAssertTrue(inLog().isEmpty)
     }
@@ -53,6 +55,8 @@ final class BackupImportTests: XCTestCase {
         let data = try encoder.encode(file)
         XCTAssertThrowsError(try Backup.importData(data, into: baby, in: context)) {
             XCTAssertTrue($0 is Backup.ConflictingEntries)
+            XCTAssertTrue($0.localizedDescription.contains("backup"))
+            XCTAssertFalse($0.localizedDescription.contains("History"))
         }
         XCTAssertTrue(inLog().isEmpty)
     }

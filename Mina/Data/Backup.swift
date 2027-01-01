@@ -72,7 +72,12 @@ enum Backup {
     }
 
     struct ConflictingEntries: LocalizedError {
-        var errorDescription: String? { "Two copies of an entry differ, so please check the marked entries in History." }
+        var inBackup = false
+
+        var errorDescription: String? {
+            if inBackup { return "This backup contains two different versions of the same entry. Try another backup." }
+            return "Two copies of an entry differ, so please check the marked entries in History."
+        }
     }
 
     static func entries(for baby: Baby, in context: NSManagedObjectContext, beforeRemoval: Bool) throws -> [LogEntry] {
@@ -318,10 +323,10 @@ enum Backup {
         for (index, entry) in file.entries.enumerated() {
             guard let previous = seen.updateValue(index, forKey: entry.id) else { continue }
             try autoreleasepool {
-                guard file.entries[previous] == entry else { throw ConflictingEntries() }
+                guard file.entries[previous] == entry else { throw ConflictingEntries(inBackup: true) }
                 // The streaming reader replaces each photo with empty data.
                 if entry.photo != nil, let whole = file.whole, try whole(previous) != whole(index) {
-                    throw ConflictingEntries()
+                    throw ConflictingEntries(inBackup: true)
                 }
             }
         }
