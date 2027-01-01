@@ -2,9 +2,6 @@ import CoreData
 import XCTest
 @testable import Mina
 
-/// The shared log can have an entry of this one already: the partner imported
-/// the file it was exported to, or a merge stopped with the phone full. What the
-/// parent has added to theirs since goes with their log, unless it moves too.
 final class MergeKnownEntriesTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_780_000_000)
     private var logbook: Logbook!
@@ -22,7 +19,7 @@ final class MergeKnownEntriesTests: XCTestCase {
 
     private var merged: [LogEntry] { logbook.entries(for: shared, from: .distantPast, in: context) }
 
-    func testAPhotoAndANoteAddedSinceTheFileWasMadeComeAlong() throws {
+    func testSharedFieldsStayAsEdited() throws {
         let smile = try logbook.add(EntryDraft(kind: .milestone, startedAt: start), to: local, in: context)
         let bottle = try logbook.add(EntryDraft(kind: .bottle, startedAt: start + 60), to: local, in: context)
         try Backup.importData(Backup.exportData(baby: local, in: context), into: shared, in: context)
@@ -33,10 +30,28 @@ final class MergeKnownEntriesTests: XCTestCase {
 
         XCTAssertEqual(try logbook.merge(local, into: shared, in: context), 0, "none is new")
         XCTAssertEqual(merged.map(\.kind), [.bottle, .milestone])
-        XCTAssertEqual(merged.last?.photo, Data(repeating: 7, count: 3000))
-        XCTAssertEqual(merged.last?.photoThumb, Data([7, 1]))
-        XCTAssertEqual(merged.last?.note, "At the cat")
+        XCTAssertNil(merged.last?.photo)
+        XCTAssertNil(merged.last?.photoThumb)
+        XCTAssertNil(merged.last?.note)
         XCTAssertEqual(merged.first?.note, "Took it all", "what the shared log says stays")
+    }
+
+    func testMergeKeepsADeletedNoteAndPhotoDeleted() throws {
+        let entry = try logbook.add(EntryDraft(kind: .milestone, startedAt: start), to: local, in: context)
+        entry.note = "Removed"
+        entry.photo = Data([1, 2])
+        entry.photoThumb = Data([1])
+        try context.save()
+        try Backup.importData(Backup.exportData(baby: local, in: context), into: shared, in: context)
+        let copy = try XCTUnwrap(merged.first)
+        copy.photo = nil
+        copy.photoThumb = nil
+        copy.note = nil
+        try context.save()
+        try logbook.merge(local, into: shared, in: context)
+        XCTAssertNil(copy.note)
+        XCTAssertNil(copy.photo)
+        XCTAssertNil(copy.photoThumb)
     }
 
     /// "Woke up" on the widget while the backup is being written: her nap went

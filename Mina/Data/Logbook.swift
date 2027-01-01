@@ -931,27 +931,17 @@ final class Logbook: @unchecked Sendable {
         return moved
     }
 
-    /// Adds what only `entry` says to the same one in the shared log: a photo
-    /// or a note from after the partner imported it, or that her nap is over,
-    /// from the widget while the backup was written. What `theirs` says stays,
-    /// because nothing tells which is newer.
+    /// A blank shared note or photo may be a deletion. Leave private versions
+    /// in the backup made before removal. Still pick up timer and visit changes.
     private func complete(_ theirs: LogEntry, from entry: LogEntry, in context: NSManagedObjectContext) -> Bool {
         // The widget's change isn't in an object that was read before it.
         if entry.endedAt == nil, entry.kind == .sleep || entry.kind == .nursing { context.refresh(entry, mergeChanges: true) }
         guard theirs.id != nil else { return false }   // the partner has deleted it since
         var isChanged = false
-        if theirs.photoThumb == nil, let thumb = entry.photoThumb {
-            (theirs.photo, theirs.photoThumb) = (entry.photo?.withUnsafeBytes { Data($0) }, thumb)
-            isChanged = true
-        }
-        if theirs.note == nil, let note = entry.note {
-            theirs.note = note
-            isChanged = true
-        }
         // A question for the pediatrician, marked or answered since. Asked twice is better than forgotten.
         if let mark = entry.visitMark, theirs.visitMark == nil || (theirs.visitMark == .open && mark == .answered) {
             theirs.label = mark.rawValue
-            if let note = entry.note, note.hasPrefix(theirs.note ?? "") { theirs.note = note }
+            if let current = theirs.note, !current.isEmpty, let note = entry.note, note.hasPrefix(current) { theirs.note = note }
             isChanged = true
         }
         if theirs.endedAt == nil, let end = entry.endedAt {
