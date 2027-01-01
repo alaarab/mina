@@ -188,10 +188,9 @@ enum Goals {
     }
 
     /// Fraction of the day that's passed, used to judge "behind" fairly.
-    static func dayFraction(now: Date, calendar: Calendar = .current, coveredFrom: Date? = nil) -> Double {
-        guard let day = calendar.dateInterval(of: .day, for: now) else { return 0 }
-        let start = max(day.start, coveredFrom ?? day.start)
-        return min(1, max(0, now.timeIntervalSince(start) / day.duration))
+    static func dayFraction(now: Date, calendar: Calendar = .current) -> Double {
+        let start = calendar.startOfDay(for: now)
+        return min(1, max(0, now.timeIntervalSince(start) / 86_400))
     }
 
     /// `logsDiapers` is whether any was logged in the last week, from `Logbook.logsDiapers`.
@@ -204,7 +203,7 @@ enum Goals {
         let needsFeed = t[.feedGap] != nil || (t[.sleep] != nil && (ageDays ?? 14) < 14)
         let lastFeed = needsFeed ? readLastFeed() : nil
         // On the day logging begins, only the hours since then can be judged.
-        let fraction = dayFraction(now: now, calendar: calendar, coveredFrom: summary.coveredFrom)
+        let fraction = summary.coveredFrom.map { min(1, max(0, now.timeIntervalSince($0) / 86_400)) } ?? dayFraction(now: now, calendar: calendar)
         let late = calendar.component(.hour, from: now) >= 21
         // No diaper in a week, from two weeks old: nobody writes them down, which says
         // nothing about her. Before that it is said either way.

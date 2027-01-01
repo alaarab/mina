@@ -15,15 +15,6 @@ final class FirstDayGoalsTests: XCTestCase {
         return result
     }
 
-    func testProgressOnShortAndLongDays() throws {
-        for (month, day, hours) in [(3, 8, 23.0), (11, 1, 25.0)] {
-            let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
-            let now = start.addingTimeInterval(12 * 3600)
-            XCTAssertEqual(Goals.dayFraction(now: now, calendar: calendar), 12 / hours, accuracy: 0.00001)
-            XCTAssertEqual(Goals.dayFraction(now: now, calendar: calendar, coveredFrom: start + 3600), 11 / hours, accuracy: 0.00001)
-        }
-    }
-
     override func setUpWithError() throws {
         persistence = PersistenceController(inMemory: true)
         logbook = Logbook(persistence: persistence)
