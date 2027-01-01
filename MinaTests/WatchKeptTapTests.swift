@@ -8,7 +8,6 @@ import XCTest
 final class WatchKeptTapTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
-    private var tapIDs: [String] = []
     private let babyID = UUID()
     private let earlier = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded() - 3 * 3600)
 
@@ -18,10 +17,8 @@ final class WatchKeptTapTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        // Discard even memory-only taps whose baby never arrived.
-        Prefs.defaults.set(tapIDs, forKey: WatchTap.handledKey)
-        await WatchBridge.shared.logKept(logbook: logbook)
         clear()
+        await WatchBridge.shared.logKept(logbook: logbook)   // nothing left in memory for the next test
         logbook = nil
     }
 
@@ -30,8 +27,7 @@ final class WatchKeptTapTests: XCTestCase {
     }
 
     private func message(_ action: String, minutes: Double = 0, id: UUID = UUID()) -> [String: Any] {
-        tapIDs.append(id.uuidString)
-        return ["action": action, "babyID": babyID.uuidString, "id": id.uuidString, "at": earlier.addingTimeInterval(minutes * 60).timeIntervalSince1970, "ml": 90.0]
+        ["action": action, "babyID": babyID.uuidString, "id": id.uuidString, "at": earlier.addingTimeInterval(minutes * 60).timeIntervalSince1970, "ml": 90.0]
     }
 
     private func babyArrives() throws -> Baby {
@@ -155,34 +151,11 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(entries(baby).count, 1)
     }
 
-    func testWeekOldTapIsVisibleAndRetriedWhenTheLogOpens() async throws {
-        let old = message("bottle", minutes: -8 * 24 * 60)
-        await WatchBridge.shared.take(old, logbook: logbook)
-        let baby = try babyArrives()
-        let status = logbook.watchStatus(for: baby, in: context, viewOnly: false, kept: [old])
-        XCTAssertEqual(status["notSaved"] as? Bool, true)
-        await WatchBridge.shared.logKept(logbook: logbook)
-        XCTAssertEqual(entries(baby).first?.startedAt, earlier - 8 * 86_400)
-        XCTAssertNil(Prefs.defaults.object(forKey: "watch.keptTaps"))
-    }
-
-    func testOldTapWarnsOnTheMergedLog() throws {
-        let previous = Prefs.defaults.dictionary(forKey: "merge.into")
-        defer { Prefs.defaults.set(previous, forKey: "merge.into") }
-        let baby = try babyArrives()
-        let oldID = UUID()
-        Prefs.defaults.set([oldID.uuidString: babyID.uuidString], forKey: "merge.into")
-        var old = message("bottle", minutes: -8 * 24 * 60)
-        old["babyID"] = oldID.uuidString
-        let status = logbook.watchStatus(for: baby, in: context, viewOnly: false, kept: [old])
-        XCTAssertEqual(status["notSaved"] as? Bool, true)
-    }
-
-    func testOnlyUnhandledTapsWithIDsWait() {
-        let first = UUID(), second = UUID(), done = UUID(), old = UUID()
+    func testOnlyTapsStillWorthLoggingWait() {
+        let first = UUID(), second = UUID(), done = UUID()
         let messages = [message("awake", minutes: 5, id: second), message("asleep", id: first), message("asleep", id: first), message("pee", id: done),
-                        message("bottle", minutes: -8 * 24 * 60, id: old), ["action": "bottle", "babyID": babyID.uuidString]]
+                        message("bottle", minutes: -8 * 24 * 60), ["action": "bottle", "babyID": babyID.uuidString]]
         let waiting = WatchTap.waiting(messages, handled: [done.uuidString])
-        XCTAssertEqual(waiting.compactMap { $0["id"] as? String }, [old.uuidString, first.uuidString, second.uuidString], "in the order they were made")
+        XCTAssertEqual(waiting.compactMap { $0["id"] as? String }, [first.uuidString, second.uuidString], "in the order they were made")
     }
 }

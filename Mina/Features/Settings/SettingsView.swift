@@ -505,14 +505,14 @@ struct SettingsView: View {
 
     private func importFile(_ url: URL) {
         let isArriving = OwnLog.mayStillCome(sync.accountStatus) && !PersistenceController.shared.isShared(baby)
-        inBackground("Importing…", failure: "Import failed") { context, baby -> (message: String, question: ImportQuestion?) in
+        inBackground("Importing…", failure: "Import failed") { context, baby -> (added: Int, question: ImportQuestion?) in
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             let file = try Backup.read(url)
-            if let question = try ImportQuestion(file, into: baby, in: context, isArriving: isArriving) { return (message: "", question: question) }
-            return (message: try Backup.importMessage(file, into: baby, in: context), question: nil)
+            if let question = try ImportQuestion(file, into: baby, in: context, isArriving: isArriving) { return (added: 0, question: question) }
+            return (added: try Backup.add(file, to: baby, in: context), question: nil)
         } then: { result in
-            guard let question = result.question else { backupMessage = result.message; return }
+            guard let question = result.question else { return showImported(result.added) }
             // The file picker may still be closing, and an alert asked for meanwhile is dropped.
             Task { @MainActor in
                 try? await Screen.uncovered()
@@ -523,8 +523,12 @@ struct SettingsView: View {
 
     private func add(_ file: Backup.File) {
         inBackground("Importing…", failure: "Import failed") { context, baby in
-            try Backup.importMessage(file, into: baby, in: context)
-        } then: { backupMessage = $0 }
+            try Backup.add(file, to: baby, in: context)
+        } then: { showImported($0) }
+    }
+
+    private func showImported(_ added: Int) {
+        backupMessage = added == 0 ? "Nothing new in that file." : "Imported \(Format.count(added, "entry", "entries"))."
     }
 
     /// With a year of photos a backup is tens of megabytes, so files are read

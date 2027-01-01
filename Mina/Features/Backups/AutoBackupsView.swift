@@ -165,7 +165,7 @@ struct AutoBackupsView: View {
     private func findMissing(in copy: AutoBackup.Copy) async throws -> String? {
         let file = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().missing(from: copy, in: baby, context: context) }
         let isArriving = OwnLog.mayStillCome(sync.accountStatus) && !PersistenceController.shared.isShared(baby)
-        guard let question = AutoBackupWords.question(file, for: baby.displayName, isArriving: isArriving) else { return file.differences == 0 ? AutoBackupWords.nothingMissing : Backup.differenceText(file.differences) }
+        guard let question = AutoBackupWords.question(file, for: baby.displayName, isArriving: isArriving) else { return AutoBackupWords.nothingMissing }
         found = Found(copy: copy, question: question, count: file.entries.count)
         return nil
     }
@@ -199,14 +199,9 @@ struct AutoBackupsView: View {
 
     private func restore(_ copy: AutoBackup.Copy) {
         run(copy, "Putting the entries back…") {
-            let message = try await Logbook.shared.perform(babyID: baby.id) { context, baby in
-                var differences = 0
-                let result = try AutoBackup().restore(copy, to: baby, in: context) { differences = $0 }
-                return AutoBackupWords.putBack(result.entries, lostPictures: result.lostPictures)
-                    + (differences == 0 ? "" : " " + Backup.differenceText(differences))
-            }
+            let result = try await Logbook.shared.perform(babyID: baby.id) { context, baby in try AutoBackup().restore(copy, to: baby, in: context) }
             await load()
-            return message
+            return AutoBackupWords.putBack(result.entries, lostPictures: result.lostPictures)
         }
     }
 

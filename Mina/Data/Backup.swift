@@ -45,7 +45,6 @@ enum Backup {
         /// Who is on when, if there is a schedule. 1.1.1 has no such key, and
         /// neither reads this one nor misses it. See `ShiftsFromBackup`.
         var shifts: [ShiftBlock]?
-        var differences = 0   // Result of comparing an automatic copy, never encoded.
         /// Set by `read`, whose entries have empty data in place of a picture:
         /// takes the one at this index from the file again, with its pictures.
         var whole: (@Sendable (Int) throws -> Entry)?
@@ -72,12 +71,7 @@ enum Backup {
     }
 
     struct ConflictingEntries: LocalizedError {
-        var inBackup = false
-
-        var errorDescription: String? {
-            if inBackup { return "This backup contains two different versions of the same entry. Try another backup." }
-            return "Two copies of an entry differ, so please check the marked entries in History."
-        }
+        var errorDescription: String? { "Two copies of an entry differ, so please check the marked entries in History." }
     }
 
     static func entries(for baby: Baby, in context: NSManagedObjectContext, beforeRemoval: Bool) throws -> [LogEntry] {
@@ -318,64 +312,6 @@ enum Backup {
         value == 0 ? "" : String(format: "%.6f", value).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
     }
 
-    private static func checkDuplicates(_ file: File) throws {
-        var seen = [UUID: Int]()
-        for (index, entry) in file.entries.enumerated() {
-            guard let previous = seen.updateValue(index, forKey: entry.id) else { continue }
-            try autoreleasepool {
-                guard file.entries[previous] == entry else { throw ConflictingEntries(inBackup: true) }
-                // The streaming reader replaces each photo with empty data.
-                if entry.photo != nil, let whole = file.whole, try whole(previous) != whole(index) {
-                    throw ConflictingEntries(inBackup: true)
-                }
-            }
-        }
-    }
-
-    /// Creation and export times don't tell us which edit came last.
-    static func differences(_ file: File, from baby: Baby, in context: NSManagedObjectContext, automatic: Bool = false) throws -> Int {
-        // ISO 8601 files omit fractional seconds. Thumbnails can be rebuilt.
-        func comparable(_ entry: Entry) -> Entry {
-            var copy = entry
-            copy.startedAt = Date(timeIntervalSince1970: floor(entry.startedAt.timeIntervalSince1970))
-            copy.endedAt = entry.endedAt.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
-            copy.createdAt = nil
-            if copy.photo != nil { copy.photoThumb = nil }
-            return copy
-        }
-        try checkDuplicates(file)
-        let rows = try entries(for: baby, in: context, beforeRemoval: false)
-        let byID = Dictionary(grouping: rows, by: \.id)
-        var changed = Set<UUID>()
-        for (index, item) in file.entries.enumerated() {
-            guard let matches = byID[item.id], !changed.contains(item.id) else { continue }
-            try autoreleasepool {
-                var incoming = item
-                if item.photo != nil, let whole = file.whole { incoming = try whole(index) }
-                let saved = comparable(incoming)
-                for row in matches {
-                    defer { if !automatic && !row.hasChanges && row.hasPhoto { context.refresh(row, mergeChanges: false) } }
-                    var current = comparable(Entry(row, pictures: !automatic))
-                    if saved.photoVersion == nil { current.photoVersion = nil }
-                    if saved != current { changed.insert(item.id); break }
-                }
-            }
-        }
-        return changed.count
-    }
-
-    static func differenceText(_ count: Int) -> String {
-        guard count > 0 else { return "" }
-        return Format.count(count, "entry differs", "entries differ") + (count == 1 ? ". Kept the version in the log." : ". Kept the versions in the log.")
-    }
-
-    static func importMessage(_ file: File, into baby: Baby, in context: NSManagedObjectContext) throws -> String {
-        let changed = try differences(file, from: baby, in: context)
-        let added = try add(file, to: baby, in: context)
-        if added == 0 { return changed == 0 ? "Nothing new in that file." : differenceText(changed) }
-        return "Imported \(Format.count(added, "entry", "entries"))." + (changed == 0 ? "" : " " + differenceText(changed))
-    }
-
     /// Adds entries whose ids aren't in the log yet. Returns how many were added.
     /// Refuses a file that belongs to another baby on this phone: two logs run
     /// together can't be told apart again.
@@ -407,7 +343,6 @@ enum Backup {
         try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
-        try checkDuplicates(file)
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
         // Into a log that goes on, only what is missing: its shifts are what her parents made of them since.
         let isNew = known.isEmpty
