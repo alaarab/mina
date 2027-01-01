@@ -127,10 +127,19 @@ final class ShiftsOnATripTests: XCTestCase {
 
     // MARK: What is saved
 
+    func testEqualSummerOffsetsCanHaveDifferentWinterHours() throws {
+        let destination = calendar("America/Puerto_Rico")
+        try log(.bottle, by: "A", at: at(18, by: newYork), newYork)
+        XCTAssertEqual(zones, ["America/New_York"])
+        try log(.diaper, by: "A", at: at(19, by: destination), destination)
+        XCTAssertEqual(zones, ["America/Puerto_Rico"])
+    }
+
     func testNothingIsSavedForAnotherNameOfOneClock() throws {
         try log(.bottle, by: "Sam", at: at(18, by: newYork), newYork)
         let saved = baby.shiftsJSON
-        try log(.bottle, by: "Kim", at: at(21, by: newYork), calendar("America/Toronto"))
+        try log(.bottle, by: "B", at: at(21, by: newYork), calendar("America/Toronto"))
+        XCTAssertEqual(baby.shiftsJSON, saved)
         try log(.bottle, by: "Kim", at: at(23, by: newYork), newYork)
         XCTAssertEqual(baby.shiftsJSON, saved)
     }
