@@ -31,6 +31,32 @@ final class BackupImportTests: XCTestCase {
         XCTAssertEqual(inLog().map(\.amountML), [80])
     }
 
+    func testConflictingCopiesOfANewEntryStopTheWholeImport() throws {
+        var file = try Backup.decode(Data(version1.utf8))
+        var other = file.entries[0]
+        other.amountML += 10
+        file.entries.append(other)
+        XCTAssertThrowsError(try Backup.importMessage(file, into: baby, in: context)) {
+            XCTAssertTrue($0 is Backup.ConflictingEntries)
+        }
+        XCTAssertTrue(inLog().isEmpty)
+    }
+
+    func testStreamingImportChecksTheFullPhotosOfRepeatedIDs() throws {
+        var file = try Backup.decode(Data(version1.utf8))
+        file.entries[0].photo = Data([1])
+        var other = file.entries[0]
+        other.photo = Data([2])
+        file.entries.append(other)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(file)
+        XCTAssertThrowsError(try Backup.importData(data, into: baby, in: context)) {
+            XCTAssertTrue($0 is Backup.ConflictingEntries)
+        }
+        XCTAssertTrue(inLog().isEmpty)
+    }
+
     /// As 1.0.0 wrote it, before photos.
     private let version1 = """
     {

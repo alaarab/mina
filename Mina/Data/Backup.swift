@@ -313,6 +313,20 @@ enum Backup {
         value == 0 ? "" : String(format: "%.6f", value).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
     }
 
+    private static func checkDuplicates(_ file: File) throws {
+        var seen = [UUID: Int]()
+        for (index, entry) in file.entries.enumerated() {
+            guard let previous = seen.updateValue(index, forKey: entry.id) else { continue }
+            try autoreleasepool {
+                guard file.entries[previous] == entry else { throw ConflictingEntries() }
+                // The streaming reader replaces each photo with empty data.
+                if entry.photo != nil, let whole = file.whole, try whole(previous) != whole(index) {
+                    throw ConflictingEntries()
+                }
+            }
+        }
+    }
+
     /// Creation and export times don't tell us which edit came last.
     static func differences(_ file: File, from baby: Baby, in context: NSManagedObjectContext, automatic: Bool = false) throws -> Int {
         // ISO 8601 files omit fractional seconds. Thumbnails can be rebuilt.
@@ -324,6 +338,7 @@ enum Backup {
             if copy.photo != nil { copy.photoThumb = nil }
             return copy
         }
+        try checkDuplicates(file)
         let rows = try entries(for: baby, in: context, beforeRemoval: false)
         let byID = Dictionary(grouping: rows, by: \.id)
         var changed = Set<UUID>()
@@ -387,6 +402,7 @@ enum Backup {
         try Logbook.shared.requireWriteAccess(to: baby)
         func isNamed(_ candidate: Baby) -> Bool { candidate.displayName.caseInsensitiveCompare(file.babyName) == .orderedSame }
         if !isNamed(baby), try context.fetch(Baby.request()).contains(where: isNamed) { throw ImportError.otherBaby(name: file.babyName) }
+        try checkDuplicates(file)
         var known = try Logbook.shared.entryIDs(for: baby, in: context)
         // Into a log that goes on, only what is missing: its shifts are what her parents made of them since.
         let isNew = known.isEmpty
