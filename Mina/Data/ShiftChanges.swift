@@ -50,8 +50,8 @@ extension Shifts {
         guard let baby = entry.baby, entry.kind.isDoneWithHer, !entry.isFromCamera, isMine(entry),
               [entry.startedAt, entry.endedAt].contains(where: { $0.map { abs(now.timeIntervalSince($0)) < 3600 } ?? false }) else { return }
         let blocks = blocks(for: baby), here = calendar.timeZone
-        // Toronto's is New York's: a change for nothing goes to every phone.
-        guard !blocks.isEmpty, blocks.contains(where: { $0.zone == nil }) || clock(for: blocks, else: calendar).timeZone.secondsFromGMT(for: now) != here.secondsFromGMT(for: now) else { return }
+        // Regions sharing an offset today can change clocks on different dates.
+        guard blocks.contains(where: { $0.zone != here.identifier }) else { return }
         do {
             try checking(baby)
             try store(blocks.map { $0.by(here.identifier) }, to: baby, in: context)
