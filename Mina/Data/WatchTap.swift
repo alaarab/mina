@@ -60,10 +60,12 @@ extension Logbook {
         // partner had already ended that nap. iOS doesn't send a status that is
         // the same as the last one, so every tap taken makes it a new one.
         if let tap = WatchTap.handled.last { status["lastTap"] = tap }
-        if viewOnly ?? persistence.isViewOnly(baby) {
-            status["viewOnly"] = true
-            if kept.contains(where: { WatchTap($0, now: now)?.babyID == baby.id }) { status["notSaved"] = true }
-        }
+        let readOnly = viewOnly ?? persistence.isViewOnly(baby)
+        if readOnly { status["viewOnly"] = true }
+        if kept.contains(where: { message in
+            guard let tap = WatchTap(message, now: now), tap.babyID == baby.id else { return false }
+            return readOnly || now.timeIntervalSince(tap.at) >= 7 * 86_400
+        }) { status["notSaved"] = true }
         return status
     }
 }
@@ -101,17 +103,13 @@ struct WatchTap: Equatable {
 
     // MARK: Taps that couldn't be saved yet
 
-    /// A tap that still can't be saved after this long never will be: its baby
-    /// is no longer on this phone.
-    static let keptFor: TimeInterval = 7 * 86_400
-
     /// The taps still to log, in the order they were made: each once, and none
     /// that is already in the log.
     static func waiting(_ messages: [[String: Any]], handled: [String], now: Date = .now) -> [[String: Any]] {
         var seen = Set(handled)
         return messages
             .compactMap { message -> (tap: WatchTap, message: [String: Any])? in
-                guard let tap = WatchTap(message, now: now), let id = tap.id, now.timeIntervalSince(tap.at) < keptFor,
+                guard let tap = WatchTap(message, now: now), let id = tap.id,
                       seen.insert(id.uuidString).inserted else { return nil }
                 return (tap, message)
             }

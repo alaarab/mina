@@ -127,6 +127,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     @discardableResult
     func logKept(logbook: Logbook = .shared, incoming: WatchTap? = nil) async -> [UUID: Error] {
         var failed: [UUID: Error] = [:]
+        var saved: [String] = []
         let waiting = kept.update(handled: Self.handled).compactMap { WatchTap($0) }
         for (index, tap) in waiting.enumerated() where failed[tap.babyID] == nil {
             var wake: Date?
@@ -140,6 +141,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             }
             do {
                 _ = try await log(tap, logbook: logbook, queued: true, wake: wake)
+                if let id = tap.id { saved.append(id.uuidString) }
             } catch is WaitingForWake {
                 continue
             } catch {
@@ -147,7 +149,8 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 failed[tap.babyID] = error
             }
         }
-        kept.update(handled: Self.handled)
+        // A long backlog can outgrow the last 50 remembered IDs.
+        kept.update(handled: Self.handled + saved)
         return failed
     }
 

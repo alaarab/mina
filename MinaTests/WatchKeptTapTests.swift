@@ -164,11 +164,22 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(entries(baby).count, 1)
     }
 
-    func testOnlyTapsStillWorthLoggingWait() {
-        let first = UUID(), second = UUID(), done = UUID()
+    func testWeekOldTapIsVisibleAndRetriedWhenTheLogOpens() async throws {
+        let old = message("bottle", minutes: -8 * 24 * 60)
+        await WatchBridge.shared.take(old, logbook: logbook)
+        let baby = try babyArrives()
+        let status = logbook.watchStatus(for: baby, in: context, viewOnly: false, kept: [old])
+        XCTAssertEqual(status["notSaved"] as? Bool, true)
+        await WatchBridge.shared.logKept(logbook: logbook)
+        XCTAssertEqual(entries(baby).first?.startedAt, earlier - 8 * 86_400)
+        XCTAssertNil(Prefs.defaults.object(forKey: "watch.keptTaps"))
+    }
+
+    func testOnlyUnhandledTapsWithIDsWait() {
+        let first = UUID(), second = UUID(), done = UUID(), old = UUID()
         let messages = [message("awake", minutes: 5, id: second), message("asleep", id: first), message("asleep", id: first), message("pee", id: done),
-                        message("bottle", minutes: -8 * 24 * 60), ["action": "bottle", "babyID": babyID.uuidString]]
+                        message("bottle", minutes: -8 * 24 * 60, id: old), ["action": "bottle", "babyID": babyID.uuidString]]
         let waiting = WatchTap.waiting(messages, handled: [done.uuidString])
-        XCTAssertEqual(waiting.compactMap { $0["id"] as? String }, [first.uuidString, second.uuidString], "in the order they were made")
+        XCTAssertEqual(waiting.compactMap { $0["id"] as? String }, [old.uuidString, first.uuidString, second.uuidString], "in the order they were made")
     }
 }

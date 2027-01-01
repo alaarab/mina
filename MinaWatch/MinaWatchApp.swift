@@ -275,6 +275,10 @@ private struct WatchHome: View {
                 }
                 if !model.viewOnly {
                     buttons(isAsleep: sleepingSince != nil).allowsHitTesting(!haveMoved)
+                    if model.notSaved, model.message.isEmpty {
+                        Text("A tap is still waiting. Open the log on iPhone to retry.")
+                            .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
                 } else if model.message.isEmpty {
                     Text(model.notSaved ? "Your last tap isn't saved. You can only view this log." : "You can only view this log.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
