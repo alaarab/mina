@@ -48,6 +48,20 @@ final class ReminderBackupTests: XCTestCase {
         return (request.content, now.addingTimeInterval(try XCTUnwrap(request.trigger as? UNTimeIntervalNotificationTrigger).timeInterval))
     }
 
+    @MainActor
+    func testFailedRegistrationDoesNotCountAsDelivery() async throws {
+        try schedule(mine: (2 * 60, 7 * 60), kims: (21 * 60, 2 * 60))
+        let now = at(3, 10)
+        var outlook = try XCTUnwrap(FeedAlerts.outlook(logbook: logbook, in: context, now: now))
+        outlook.reminderNeed.isAttended = false
+        let request = try XCTUnwrap(Reminders.feedRequest(for: outlook, alarmRings: false, now: now))
+        do {
+            try await Reminders.register(request) { _ in throw CocoaError(.fileWriteUnknown) }
+            XCTFail("Registration should fail")
+        } catch {}
+        XCTAssertNotNil(Reminders.feedRequest(for: outlook, alarmRings: false, now: at(3, 31)))
+    }
+
     func testThePhoneGoingOffDutyBacksUpHalfAnHourLater() throws {
         let backup = try XCTUnwrap(reminder(at(0, 31)))
         XCTAssertEqual(backup.at.timeIntervalSince(at(4, 0)), 0, accuracy: 1)

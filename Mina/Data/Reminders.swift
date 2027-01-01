@@ -50,11 +50,23 @@ enum Reminders {
             // Waited for: only then has iOS taken it, and Today reads next what iOS has.
             // Should the list lag behind all the same, Today says that there is none,
             // and a parent sets an alarm they didn't need.
-            do { try await center.add(request) } catch {
+            do { try await register(request) { try await center.add($0) } } catch {
                 NSLog("feed reminder: \(error)")
                 // The last one, for a feed that is over, mustn't pass for it.
                 center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
             }
+        }
+    }
+
+    static func register(_ request: UNNotificationRequest, add: (UNNotificationRequest) async throws -> Void) async throws {
+        do {
+            try await add(request)
+        } catch {
+            // Only an accepted request can have rung by the next refresh.
+            let id = request.identifier.dropFirst(feedIdentifier.count + 1)
+            let key = "\(lastKey).\(id)"
+            Prefs.defaults.removeObject(forKey: key)
+            throw error
         }
     }
 
