@@ -73,16 +73,6 @@ final class WatchTapLoggingTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(sleeps().first).isOngoingSleep)
     }
 
-    func testLateWakeDoesNotExtendAnOlderOpenTimer() async throws {
-        try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier), to: baby, in: context)
-        var newer = EntryDraft(kind: .sleep, startedAt: earlier + 1800)
-        newer.endedAt = earlier + 3600
-        try logbook.add(newer, to: baby, in: context)
-        let reply = try await tap("awake", at: earlier + 3660)
-        XCTAssertEqual(reply, "Already awake")
-        XCTAssertTrue(try XCTUnwrap(sleeps().last).isOngoingSleep)
-    }
-
     func testALateAsleepTapDoesNotReopenTheNapThePartnerLogged() async throws {
         var draft = EntryDraft(kind: .sleep, startedAt: earlier.addingTimeInterval(120))
         draft.endedAt = earlier.addingTimeInterval(3600)
