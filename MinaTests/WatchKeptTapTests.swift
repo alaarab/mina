@@ -83,6 +83,56 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(nap.duration()), 45 * 60, accuracy: 0.001)
     }
 
+    func testQueuedPairClosesTheOriginalOpenSleepBehindANewerNap() async throws {
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        await WatchBridge.shared.take(message("awake", minutes: 30), logbook: logbook)
+        let baby = try babyArrives()
+        let original = try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier), to: baby, in: context)
+        var later = EntryDraft(kind: .sleep, startedAt: earlier + 3600)
+        later.endedAt = earlier + 5400
+        try logbook.add(later, to: baby, in: context)
+        await WatchBridge.shared.logKept(logbook: logbook)
+        let naps = entries(baby)
+        XCTAssertEqual(naps.count, 2)
+        XCTAssertEqual(naps.last?.id, original.id)
+        XCTAssertEqual(naps.last?.endedAt, earlier + 1800)
+        XCTAssertEqual(naps.first?.endedAt, later.endedAt)
+    }
+
+    func testDaysOldStartWaitsForItsOwnWake() async throws {
+        let start = message("asleep", minutes: -2 * 24 * 60)
+        await WatchBridge.shared.take(start, logbook: logbook)
+        let baby = try babyArrives()
+        _ = await WatchBridge.shared.receive(message("awake"), logbook: logbook)
+        XCTAssertTrue(entries(baby).isEmpty)
+        let kept = Prefs.defaults.array(forKey: "watch.keptTaps") as? [[String: Any]]
+        XCTAssertEqual(kept?.first?["id"] as? String, start["id"] as? String)
+    }
+
+    func testQueuedWakeAtTheLimitLeavesTheStartForRetry() async throws {
+        await WatchBridge.shared.take(message("asleep", minutes: -24 * 60), logbook: logbook)
+        await WatchBridge.shared.take(message("awake"), logbook: logbook)
+        let baby = try babyArrives()
+        await WatchBridge.shared.logKept(logbook: logbook)
+        XCTAssertTrue(entries(baby).isEmpty)
+        let kept = Prefs.defaults.array(forKey: "watch.keptTaps") as? [[String: Any]]
+        XCTAssertEqual(kept?.first?["action"] as? String, "asleep")
+    }
+
+    func testWakeThirtySecondsBeforeANapLeavesItOpen() async throws {
+        let baby = try babyArrives()
+        try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier + 30), to: baby, in: context)
+        await WatchBridge.shared.take(message("awake"), logbook: logbook)
+        XCTAssertTrue(try XCTUnwrap(entries(baby).first).isOngoingSleep)
+    }
+
+    func testLateLegacyToggleAlsoLeavesANewerNapOpen() async throws {
+        let baby = try babyArrives()
+        try logbook.add(EntryDraft(kind: .sleep, startedAt: earlier + 30), to: baby, in: context)
+        await WatchBridge.shared.take(message("sleep"), logbook: logbook)
+        XCTAssertTrue(try XCTUnwrap(entries(baby).first).isOngoingSleep)
+    }
+
     func testShortQueuedNapEndsBeforeTheNextNap() async throws {
         let baby = try babyArrives()
         var later = EntryDraft(kind: .sleep, startedAt: earlier + 12 * 60)
@@ -133,7 +183,9 @@ final class WatchKeptTapTests: XCTestCase {
         await WatchBridge.shared.take(message("asleep", minutes: 85), logbook: logbook)
         XCTAssertEqual(entries(baby).count, 2, "five minutes apart is one nap on two phones")
         await WatchBridge.shared.take(message("awake", minutes: 110), logbook: logbook)
-        XCTAssertEqual(entries(baby).count, 2)
+        let finished = entries(baby)
+        XCTAssertEqual(finished.map(\.startedAt), [earlier + 90 * 60, earlier])
+        XCTAssertEqual(finished.map(\.endedAt), [earlier + 110 * 60, earlier + 40 * 60])
     }
 
     /// The watch shows a waiting tap as if it were logged: "awake" at 40 minutes,
@@ -173,6 +225,18 @@ final class WatchKeptTapTests: XCTestCase {
         await WatchBridge.shared.logKept(logbook: logbook)
         XCTAssertEqual(entries(baby).first?.startedAt, earlier - 8 * 86_400)
         XCTAssertNil(Prefs.defaults.object(forKey: "watch.keptTaps"))
+    }
+
+    func testOldTapWarnsOnTheMergedLog() throws {
+        let previous = Prefs.defaults.dictionary(forKey: "merge.into")
+        defer { Prefs.defaults.set(previous, forKey: "merge.into") }
+        let baby = try babyArrives()
+        let oldID = UUID()
+        Prefs.defaults.set([oldID.uuidString: babyID.uuidString], forKey: "merge.into")
+        var old = message("bottle", minutes: -8 * 24 * 60)
+        old["babyID"] = oldID.uuidString
+        let status = logbook.watchStatus(for: baby, in: context, viewOnly: false, kept: [old])
+        XCTAssertEqual(status["notSaved"] as? Bool, true)
     }
 
     func testOnlyUnhandledTapsWithIDsWait() {

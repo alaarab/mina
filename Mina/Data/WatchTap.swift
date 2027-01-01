@@ -62,9 +62,10 @@ extension Logbook {
         if let tap = WatchTap.handled.last { status["lastTap"] = tap }
         let readOnly = viewOnly ?? persistence.isViewOnly(baby)
         if readOnly { status["viewOnly"] = true }
+        let babies: [Baby] = kept.isEmpty ? [] : (try? context.fetch(Baby.request())) ?? []
         if kept.contains(where: { message in
-            guard let tap = WatchTap(message, now: now), tap.babyID == baby.id else { return false }
-            return readOnly || now.timeIntervalSince(tap.at) >= 7 * 86_400
+            guard let tap = WatchTap(message, now: now), readOnly || now.timeIntervalSince(tap.at) >= 7 * 86_400 else { return false }
+            return self.baby(tap.babyID, among: babies) == baby
         }) { status["notSaved"] = true }
         return status
     }

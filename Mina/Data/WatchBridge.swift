@@ -178,6 +178,12 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 logbook.didChangeEntries(for: baby, in: context, feedChanged: draft.kind.isFeed)
                 return reply
             }
+            func close(_ sleep: LogEntry, at end: Date) throws {
+                try logbook.requireWriteAccess(to: baby)
+                sleep.endedAt = end
+                try Logbook.commit(context)
+                logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+            }
             switch action {
             case "bottle":
                 var draft = EntryDraft(kind: .bottle, startedAt: date)
@@ -191,9 +197,20 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             // flipping whatever is saved would start a sleep when the partner
             // has already marked her awake.
             case "asleep":
-                // One still open behind a newer nap isn't going; it says nothing about this tap.
-                let naps = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), in: context).filter { $0.kind == .sleep && $0.endedAt != nil }
                 let woke = wake ?? (id == nil ? nil : WatchTap.wake(after: date, for: babyID))
+                if let woke, woke.timeIntervalSince(date) >= Logbook.forgottenAfter { throw WaitingForWake() }
+                if queued, woke == nil, Date.now.timeIntervalSince(date) >= Logbook.forgottenAfter { throw WaitingForWake() }
+                let sleeps = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), in: context).filter { $0.kind == .sleep }
+                if let original = sleeps.first(where: { $0.startedAt == date && $0.endedAt == nil }) {
+                    guard let woke, woke > date else { return "Already asleep" }
+                    if original == logbook.ongoingSleep(for: baby, in: context) {
+                        try logbook.endSleep(for: baby, at: woke, in: context)
+                    } else {
+                        try close(original, at: woke)
+                    }
+                    return "Logged sleep"
+                }
+                let naps = sleeps.filter { $0.endedAt != nil }
                 let later = logbook.ongoingSleep(for: baby, in: context)?.startedAt
                 // A nearby start may be the next nap. Keep the queued tap until
                 // its wake tells us whether the two intervals overlap.
@@ -223,28 +240,27 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 // A nap that began after the tap isn't the one it ended.
                 if id != nil, logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: date, in: context)
                     .contains(where: { $0.kind == .sleep && $0.endedAt == date }) { return "Marked awake" }
-                let latest = date.addingTimeInterval(60)
-                if let sleep = logbook.ongoingSleep(for: baby, in: context), (sleep.startedAt ?? date) <= latest {
+                if let start = logbook.ongoingSleep(for: baby, in: context)?.startedAt, start <= date,
+                   date.timeIntervalSince(start) < Logbook.forgottenAfter {
                     try logbook.endSleep(for: baby, at: date, in: context)
                     return "Marked awake"
                 }
                 // A pair that waited can arrive after a newer nap was logged.
                 // Its "asleep" is then open behind that one; this ends it.
-                let naps = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: latest, in: context)
+                let naps = logbook.entries(for: baby, from: date.addingTimeInterval(-Logbook.forgottenAfter), in: context)
                     .filter { $0.kind == .sleep && ($0.startedAt ?? .distantFuture) <= date }
-                guard let earlier = naps.first(where: \.isOngoingSleep) else {
+                guard let earlier = naps.first(where: \.isOngoingSleep),
+                      date.timeIntervalSince(earlier.startedAt ?? date) < Logbook.forgottenAfter else {
                     if id != nil { WatchTap.rememberWake(at: date, for: babyID) }
                     return "Already awake"
                 }
                 if naps.contains(where: { $0.endedAt != nil && ($0.startedAt ?? .distantPast) >= (earlier.startedAt ?? date) }) {
                     return "Already awake"
                 }
-                try logbook.requireWriteAccess(to: baby)
-                earlier.endedAt = max(date, earlier.startedAt ?? date)
-                try Logbook.commit(context)
-                logbook.didChangeEntries(for: baby, in: context, feedChanged: false)
+                try close(earlier, at: date)
                 return "Marked awake"
             case "sleep":   // the 1.1.1 watch app's toggle
+                if let start = logbook.ongoingSleep(for: baby, in: context)?.startedAt, start > date { return "Already awake" }
                 guard try logbook.startSleep(for: baby, at: date, in: context).wasAsleep else { return "Started sleep" }
                 try logbook.endSleep(for: baby, at: date, in: context)
                 return "Marked awake"
