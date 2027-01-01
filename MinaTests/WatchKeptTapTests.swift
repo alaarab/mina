@@ -83,6 +83,17 @@ final class WatchKeptTapTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(nap.duration()), 45 * 60, accuracy: 0.001)
     }
 
+    func testShortQueuedNapEndsBeforeTheNextNap() async throws {
+        let baby = try babyArrives()
+        var later = EntryDraft(kind: .sleep, startedAt: earlier + 12 * 60)
+        later.endedAt = earlier + 42 * 60
+        try logbook.add(later, to: baby, in: context)
+        await WatchBridge.shared.take(message("asleep"), logbook: logbook)
+        await WatchBridge.shared.take(message("awake", minutes: 8), logbook: logbook)
+        XCTAssertEqual(try entries(baby).map { try XCTUnwrap($0.duration()) / 60 }, [30, 8])
+        XCTAssertNil(Prefs.defaults.object(forKey: "watch.keptTaps"))
+    }
+
     func testAPairThatWaitedLeavesNoNapOpenBehindANewerOne() async throws {
         await WatchBridge.shared.take(message("asleep"), logbook: logbook)
         await WatchBridge.shared.take(message("awake", minutes: 30), logbook: logbook)
@@ -121,6 +132,8 @@ final class WatchKeptTapTests: XCTestCase {
 
         await WatchBridge.shared.take(message("asleep", minutes: 85), logbook: logbook)
         XCTAssertEqual(entries(baby).count, 2, "five minutes apart is one nap on two phones")
+        await WatchBridge.shared.take(message("awake", minutes: 110), logbook: logbook)
+        XCTAssertEqual(entries(baby).count, 2)
     }
 
     /// The watch shows a waiting tap as if it were logged: "awake" at 40 minutes,
