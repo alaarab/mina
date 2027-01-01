@@ -50,12 +50,26 @@ extension Shifts {
         guard let baby = entry.baby, entry.kind.isDoneWithHer, !entry.isFromCamera, isMine(entry),
               [entry.startedAt, entry.endedAt].contains(where: { $0.map { abs(now.timeIntervalSince($0)) < 3600 } ?? false }) else { return }
         let blocks = blocks(for: baby), here = calendar.timeZone
-        // Regions sharing an offset today can change clocks on different dates.
-        guard blocks.contains(where: { $0.zone != here.identifier }) else { return }
+        guard blocks.contains(where: { block in
+            guard let id = block.zone, let zone = TimeZone(identifier: id) else { return true }
+            return zone != here && !sameClock(zone, here, from: now)
+        }) else { return }
         do {
             try checking(baby)
             try store(blocks.map { $0.by(here.identifier) }, to: baby, in: context)
         } catch { NSLog("shifts: \(error)") }
+    }
+
+    // Compare offsets at each clock change over the coming year.
+    private static func sameClock(_ a: TimeZone, _ b: TimeZone, from now: Date) -> Bool {
+        let end = now.addingTimeInterval(366 * 86_400)
+        var date = now
+        while date < end {
+            guard a.secondsFromGMT(for: date) == b.secondsFromGMT(for: date) else { return false }
+            date = min(a.nextDaylightSavingTimeTransition(after: date) ?? end,
+                       b.nextDaylightSavingTimeTransition(after: date) ?? end)
+        }
+        return true
     }
 
     // MARK: Whose block

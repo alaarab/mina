@@ -135,9 +135,11 @@ final class ShiftsOnATripTests: XCTestCase {
         XCTAssertEqual(zones, ["America/Puerto_Rico"])
     }
 
-    func testNothingIsSavedAgainForTheSameZone() throws {
+    func testNothingIsSavedForAnotherNameOfOneClock() throws {
         try log(.bottle, by: "Sam", at: at(18, by: newYork), newYork)
         let saved = baby.shiftsJSON
+        try log(.bottle, by: "B", at: at(21, by: newYork), calendar("America/Toronto"))
+        XCTAssertEqual(baby.shiftsJSON, saved)
         try log(.bottle, by: "Kim", at: at(23, by: newYork), newYork)
         XCTAssertEqual(baby.shiftsJSON, saved)
     }
