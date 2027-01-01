@@ -227,8 +227,13 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 }
                 // A pair that waited can arrive after a newer nap was logged.
                 // Its "asleep" is then open behind that one; this ends it.
-                guard let earlier = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: latest, in: context).first(where: \.isOngoingSleep) else {
+                let naps = logbook.entries(for: baby, from: date.addingTimeInterval(-86_400), to: latest, in: context)
+                    .filter { $0.kind == .sleep && ($0.startedAt ?? .distantFuture) <= date }
+                guard let earlier = naps.first(where: \.isOngoingSleep) else {
                     if id != nil { WatchTap.rememberWake(at: date, for: babyID) }
+                    return "Already awake"
+                }
+                if naps.contains(where: { $0.endedAt != nil && ($0.startedAt ?? .distantPast) >= (earlier.startedAt ?? date) }) {
                     return "Already awake"
                 }
                 try logbook.requireWriteAccess(to: baby)
