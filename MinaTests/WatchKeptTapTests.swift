@@ -8,6 +8,7 @@ import XCTest
 final class WatchKeptTapTests: XCTestCase {
     private var logbook: Logbook!
     private var context: NSManagedObjectContext { logbook.persistence.container.viewContext }
+    private var tapIDs: [String] = []
     private let babyID = UUID()
     private let earlier = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded() - 3 * 3600)
 
@@ -17,8 +18,10 @@ final class WatchKeptTapTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // Discard even memory-only taps whose baby never arrived.
+        Prefs.defaults.set(tapIDs, forKey: WatchTap.handledKey)
+        await WatchBridge.shared.logKept(logbook: logbook)
         clear()
-        await WatchBridge.shared.logKept(logbook: logbook)   // nothing left in memory for the next test
         logbook = nil
     }
 
@@ -27,7 +30,8 @@ final class WatchKeptTapTests: XCTestCase {
     }
 
     private func message(_ action: String, minutes: Double = 0, id: UUID = UUID()) -> [String: Any] {
-        ["action": action, "babyID": babyID.uuidString, "id": id.uuidString, "at": earlier.addingTimeInterval(minutes * 60).timeIntervalSince1970, "ml": 90.0]
+        tapIDs.append(id.uuidString)
+        return ["action": action, "babyID": babyID.uuidString, "id": id.uuidString, "at": earlier.addingTimeInterval(minutes * 60).timeIntervalSince1970, "ml": 90.0]
     }
 
     private func babyArrives() throws -> Baby {
