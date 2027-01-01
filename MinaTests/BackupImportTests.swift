@@ -18,6 +18,19 @@ final class BackupImportTests: XCTestCase {
         baby = try logbook.createBaby(name: "Mina", birthDate: start, in: context)
     }
 
+    func testImportReportsEachChangedIDOnceAndKeepsTheLog() throws {
+        var draft = EntryDraft(kind: .bottle, startedAt: start)
+        draft.amountML = 80
+        try logbook.add(draft, to: baby, in: context)
+        var file = try Backup.makeFile(baby: baby, in: context)
+        XCTAssertEqual(try Backup.importMessage(file, into: baby, in: context), "Nothing new in that file.")
+        file.entries[0].amountML = 90
+        let duplicate = file.entries[0]
+        file.entries.append(duplicate)
+        XCTAssertEqual(try Backup.importMessage(file, into: baby, in: context), "1 entry differs. Kept the version in the log.")
+        XCTAssertEqual(inLog().map(\.amountML), [80])
+    }
+
     /// As 1.0.0 wrote it, before photos.
     private let version1 = """
     {
@@ -149,7 +162,8 @@ final class BackupImportTests: XCTestCase {
         try logbook.add(EntryDraft(kind: .diaper, startedAt: start), to: baby, in: context)
         var file = try Backup.makeFile(baby: baby, in: context)
         file.entries[0].id = UUID()
-        file.entries.append(file.entries[0])
+        let duplicate = file.entries[0]
+        file.entries.append(duplicate)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         XCTAssertEqual(try Backup.importData(encoder.encode(file), into: baby, in: context), 1)

@@ -45,6 +45,7 @@ enum Backup {
         /// Who is on when, if there is a schedule. 1.1.1 has no such key, and
         /// neither reads this one nor misses it. See `ShiftsFromBackup`.
         var shifts: [ShiftBlock]?
+        var differences = 0   // Result of comparing an automatic copy, never encoded.
         /// Set by `read`, whose entries have empty data in place of a picture:
         /// takes the one at this index from the file again, with its pictures.
         var whole: (@Sendable (Int) throws -> Entry)?
@@ -310,6 +311,49 @@ enum Backup {
 
     private static func number(_ value: Double) -> String {
         value == 0 ? "" : String(format: "%.6f", value).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
+    }
+
+    /// Creation and export times don't tell us which edit came last.
+    static func differences(_ file: File, from baby: Baby, in context: NSManagedObjectContext, automatic: Bool = false) throws -> Int {
+        // ISO 8601 files omit fractional seconds. Thumbnails can be rebuilt.
+        func comparable(_ entry: Entry) -> Entry {
+            var copy = entry
+            copy.startedAt = Date(timeIntervalSince1970: floor(entry.startedAt.timeIntervalSince1970))
+            copy.endedAt = entry.endedAt.map { Date(timeIntervalSince1970: floor($0.timeIntervalSince1970)) }
+            copy.createdAt = nil
+            if copy.photo != nil { copy.photoThumb = nil }
+            return copy
+        }
+        let rows = try entries(for: baby, in: context, beforeRemoval: false)
+        let byID = Dictionary(grouping: rows, by: \.id)
+        var changed = Set<UUID>()
+        for (index, item) in file.entries.enumerated() {
+            guard let matches = byID[item.id], !changed.contains(item.id) else { continue }
+            try autoreleasepool {
+                var incoming = item
+                if item.photo != nil, let whole = file.whole { incoming = try whole(index) }
+                let saved = comparable(incoming)
+                for row in matches {
+                    defer { if !automatic && !row.hasChanges && row.hasPhoto { context.refresh(row, mergeChanges: false) } }
+                    var current = comparable(Entry(row, pictures: !automatic))
+                    if saved.photoVersion == nil { current.photoVersion = nil }
+                    if saved != current { changed.insert(item.id); break }
+                }
+            }
+        }
+        return changed.count
+    }
+
+    static func differenceText(_ count: Int) -> String {
+        guard count > 0 else { return "" }
+        return Format.count(count, "entry differs", "entries differ") + (count == 1 ? ". Kept the version in the log." : ". Kept the versions in the log.")
+    }
+
+    static func importMessage(_ file: File, into baby: Baby, in context: NSManagedObjectContext) throws -> String {
+        let changed = try differences(file, from: baby, in: context)
+        let added = try add(file, to: baby, in: context)
+        if added == 0 { return changed == 0 ? "Nothing new in that file." : differenceText(changed) }
+        return "Imported \(Format.count(added, "entry", "entries"))." + (changed == 0 ? "" : " " + differenceText(changed))
     }
 
     /// Adds entries whose ids aren't in the log yet. Returns how many were added.

@@ -378,6 +378,7 @@ struct AutoBackup {
     func missing(from copy: Copy, in baby: Baby, context: NSManagedObjectContext) throws -> Backup.File {
         var file = try Backup.decode(try Data(contentsOf: copy.url))
         let known = try Logbook.shared.entryIDs(for: baby, in: context)
+        file.differences = try Backup.differences(file, from: baby, in: context, automatic: true)
         file.entries.removeAll { known.contains($0.id) }
         return file
     }
@@ -385,7 +386,7 @@ struct AutoBackup {
     /// Puts that back the way a file is imported: nothing in the log changes.
     /// Stopped halfway, what is back is whole, and the rest is still missing
     /// from the log: going back to the copy again puts it there.
-    func restore(_ copy: Copy, to baby: Baby, in context: NSManagedObjectContext) throws -> (entries: Int, lostPictures: Int) {
+    func restore(_ copy: Copy, to baby: Baby, in context: NSManagedObjectContext, report: (Int) -> Void = { _ in }) throws -> (entries: Int, lostPictures: Int) {
         Self.awake.begin()
         Self.awake.claim()
         defer { Self.awake.end() }
@@ -428,6 +429,7 @@ struct AutoBackup {
                 }
             }
         } catch { throw added > 0 ? Backup.Stopped(added: added, cause: error) : error }
+        report(file.differences)
         return (added, lost)
     }
 
